@@ -585,3 +585,10 @@
 .approve-options > label:has(input:disabled) { opacity: .6; }
 .approve-options .hint { margin: .45rem 0 0; }
 #approve-sheet-field { margin-top: .55rem; }
+
+.canon-search { flex-wrap: nowrap; }
+.canon-search input { min-width: 0; flex: 1; }
+#canon-current { overflow-wrap: anywhere; }
+.canon-sources { display: grid; gap: .55rem; overflow-wrap: anywhere; }
+.canon-sources pre { margin: .35rem 0; padding: .5rem; border-inline-start: 2px solid var(--brass); white-space: pre-wrap; font: inherit; max-height: 16rem; overflow: auto; }
+.canon-links { margin: .35rem 0; }

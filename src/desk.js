@@ -967,6 +967,7 @@ function showTable(title, caption, asHost) {
   $('tool-rules').hidden = !asHost || host.rules !== 'v20@1';
   $('table-more-toggle').hidden = !asHost || host.rules !== 'v20@1';
   $('storyteller-settings').hidden = !local || host?.rules !== 'v20@1';
+  $('canon-tool').hidden = $('storyteller-settings').hidden;
   document.querySelector('[data-mode="speech"]').hidden = asHost;
   $('audience-field').hidden = true;
   $('composer').hidden = !asHost;
@@ -3045,6 +3046,118 @@ for (const [button,abort] of [['turn-abort',true],['turn-undo',false]]) $(button
 };
 
 let aiSettings = {};
+
+let canonCandidate = null;
+const canonRevision = value => value.repository + ' / ' + value.branch + ' @ ' + value.commit;
+function canonPanel() {
+  const snapshot = host?.canon;
+  $('canon-current').textContent = snapshot ? 'Pinned locally: ' + canonRevision(snapshot) : 'No canon pinned. Import a reviewed snapshot to use history independently of the journal.';
+  $('canon-search-form').hidden = !snapshot;
+  $('canon-query').value = '';
+  $('canon-results').replaceChildren();
+  $('canon-result-status').textContent = '';
+  $('canon-pick').disabled = Boolean(ChronicleTurns.active(host));
+  $('canon-checkpoint-save').disabled = $('canon-pick').disabled;
+  $('canon-scene').value = host?.canonCheckpoint?.scene ?? '';
+  $('canon-threads').value = host?.canonCheckpoint?.threads ?? '';
+  $('canon-checkpoint-status').textContent = $('canon-pick').disabled ? 'Resolve or abort this turn before editing the checkpoint.' :
+    host?.canonCheckpoint && host.canonCheckpoint.commit !== (snapshot?.commit ?? null)
+      ? 'Checkpoint from a different revision. Review and save again before the AI can use it.' :
+      host?.canonCheckpoint ? 'Saved for this revision.' : 'No checkpoint saved.';
+  $('canon-feedback').textContent = $('canon-pick').disabled ? 'Resolve or abort this turn before changing its canon.' : '';
+  $('canon-review').hidden = true;
+  $('canon-review-sources').replaceChildren();
+  canonCandidate = null;
+}
+function canonLink(packet, row) {
+  const anchor = element('a', row.path + ':' + row.start + (row.end === row.start ? '' : '-' + row.end));
+  anchor.href = ChronicleCanon.link(packet,row);
+  anchor.target = '_blank';
+  anchor.rel = 'noopener noreferrer';
+  return anchor;
+}
+$('canon-tool').onclick = () => {
+  if (!host || sessionMode !== 'local' || host.rules !== 'v20@1') return;
+  $('table-more').hidePopover?.();
+  canonPanel();
+  $('canon-dialog').showModal();
+};
+$('canon-checkpoint-save').onclick = () => {
+  if (!host || ChronicleTurns.active(host)) return;
+  try {
+    const canonCheckpoint = ChronicleCanon.checkpoint({commit:host.canon?.commit ?? null,
+      scene:$('canon-scene').value.trim(), threads:$('canon-threads').value.trim()});
+    setHost({...host,canonCheckpoint});
+    $('canon-checkpoint-status').textContent = 'Saved for this revision.';
+  } catch (error) { $('canon-checkpoint-status').textContent = error.message; }
+};
+$('canon-close').onclick = () => $('canon-dialog').close();
+$('canon-dialog').addEventListener('close', () => {
+  canonCandidate = null;
+  $('canon-review-sources').replaceChildren();
+  $('canon-results').replaceChildren();
+});
+$('canon-pick').onclick = () => $('canon-file').click();
+$('canon-search-form').onsubmit = event => {
+  event.preventDefault();
+  const list = $('canon-results');
+  list.replaceChildren();
+  if (!host?.canon) return;
+  const query = $('canon-query').value.trim();
+  if (!query) { $('canon-result-status').textContent = 'Enter a keyword or name.'; return; }
+  const packet = ChronicleCanon.lookup(host.canon, query);
+  $('canon-result-status').textContent = packet.queryMatched
+    ? 'Matching source excerpts, not an AI answer. Check conflicting accounts against their sources.'
+    : 'Unknown: no matching evidence in this snapshot. Try another name or spelling.';
+  for (const row of packet.passages) {
+    const item = element('li');
+    item.append(canonLink(packet,row), element('span', ' (' + row.role + ')', 'hint'), element('pre',row.text));
+    list.append(item);
+  }
+};
+$('canon-file').onchange = async () => {
+  const input = $('canon-file');
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file || !host || ChronicleTurns.active(host)) return;
+  const table = host;
+  canonPanel();
+  try {
+    if (file.size > ChronicleCanon.maxBytes) throw Error('The canon snapshot is too large.');
+    const candidate = ChronicleCanon.parse(await file.text());
+    if (host !== table || !$('canon-dialog').open) return;
+    if (table.canon && table.canon.repository.toLowerCase() !== candidate.repository.toLowerCase()) {
+      throw Error('This chronicle is pinned to a different repository. Use a separate chronicle for this snapshot.');
+    }
+    const previous = new Map((table.canon?.sources ?? []).map(row => [row.path,row]));
+    if (table.canon?.commit === candidate.commit && candidate.sources.some(row => previous.has(row.path) && previous.get(row.path).text !== row.text)) {
+      throw Error('A source changed without a new commit. Export it again from Git.');
+    }
+    const paths = new Set(candidate.sources.map(row => row.path));
+    const removed = [...previous.keys()].filter(path => !paths.has(path));
+    $('canon-review-summary').textContent = 'Review ' + canonRevision(candidate) + (removed.length ? '. Removing: ' + removed.join(', ') : '.');
+    for (const row of candidate.sources) {
+      const was = previous.get(row.path);
+      const change = !was ? 'added' : was.text !== row.text || was.role !== row.role ? 'changed' : 'unchanged';
+      const detail = element('details');
+      detail.append(element('summary',row.role + ' / ' + row.path + ' (' + change + ')'), element('pre',row.text));
+      $('canon-review-sources').append(detail);
+    }
+    canonCandidate = {table, candidate};
+    $('canon-review').hidden = false;
+  } catch (error) {
+    if (host === table && $('canon-dialog').open) $('canon-feedback').textContent = error.message;
+  }
+};
+$('canon-approve').onclick = () => {
+  if (!canonCandidate || host !== canonCandidate.table || ChronicleTurns.active(host)) return;
+  try {
+    setHost({...host,canon:canonCandidate.candidate});
+    canonPanel();
+    $('canon-feedback').textContent = 'Snapshot saved. New turns use this exact revision.';
+  } catch (error) { $('canon-feedback').textContent = error.message; }
+};
+
 try { aiSettings = read('storyteller-local') ?? {}; } catch { /* Optional configuration. */ }
 let aiRun = null, aiDraft = null, modelListRun = null;
 const defaultStorytellerEndpoint = () => ChronicleStoryteller.DEFAULT_ENDPOINT;
@@ -3061,8 +3174,16 @@ function renderStoryteller(turn, receipt) {
   $('turn-roll').hidden ||= Boolean(aiRun);
   $('storyteller-stop').hidden = !aiRun;
   $('storyteller-proposal').hidden = !aiDraft || aiDraft.turnId !== turn?.id;
+  $('storyteller-sources').replaceChildren();
+  $('storyteller-sources').hidden = true;
   if ($('storyteller-proposal').hidden) return;
   const proposed = aiDraft.proposal;
+  for (const row of aiDraft.canon?.passages ?? []) if (proposed.sourceIds?.includes(row.id)) {
+    const item = element('li');
+    item.append(canonLink(aiDraft.canon,row));
+    $('storyteller-sources').append(item);
+    $('storyteller-sources').hidden = false;
+  }
   $('storyteller-draft').textContent = proposed.kind === 'roll' ? 'Proposed check: ' + proposed.attribute + (proposed.ability ? ' + ' + proposed.ability : '') + ', difficulty ' + proposed.difficulty + (proposed.stakes ? '. ' + proposed.stakes : '.') : proposed.text;
   $('storyteller-apply').textContent = proposed.kind === 'roll' ? 'Approve & roll' : 'Review consequence';
 }
@@ -3174,7 +3295,10 @@ async function runStoryteller() {
   const timeout = setTimeout(() => run.abort(), 180000);
   const isCurrent = () => aiRun === run && !run.signal.aborted && ChronicleTurns.active(host)?.id === turn.id;
   try {
-    const propose = () => ChronicleStoryteller.requestProposal({ endpoint:aiSettings.endpoint, model:aiSettings.model, action: action.text, character,
+    const canon = host.canon ? ChronicleCanon.lookup(ChronicleCanon.validate(host.canon),action.text,{forModel:true}) : null;
+    const savedCheckpoint = host.canonCheckpoint && ChronicleCanon.checkpoint(host.canonCheckpoint);
+    const checkpoint = savedCheckpoint?.commit === (canon?.commit ?? null) ? savedCheckpoint : null;
+    const propose = () => ChronicleStoryteller.requestProposal({ endpoint:aiSettings.endpoint, model:aiSettings.model, action: action.text, character, canon, checkpoint,
       profile:aiSettings.profiles?.[modelProfileKey(aiSettings.endpoint ?? defaultStorytellerEndpoint(),aiSettings.model)], systemPrompt:aiSettings.prompts?.[host.id],
       entries: ChronicleTurns.visible(host).filter(entry => entry.turnId !== turn.id && ChronicleTurns.shared(entry)), receipt, signal: run.signal,
       onRetry: reason => {
@@ -3194,7 +3318,7 @@ async function runStoryteller() {
         if (!isCurrent()) return;
       }
     }
-    aiDraft = { turnId: turn.id, proposal };
+    aiDraft = { turnId: turn.id, proposal, canon };
     $('storyteller-status').textContent = proposal.kind === 'roll' ? 'The Storyteller wants a check. Review the stakes and roll when ready.' :
       receipt ? 'Consequence drafted from the saved roll. No resources were changed.' : 'Consequence drafted. No check needed.';
   } catch (error) {
@@ -3631,6 +3755,7 @@ function leaveTable() {
   rollRequests.clear();
   if ($('turn-dialog').open) $('turn-dialog').close();
   if ($('storyteller-dialog').open) $('storyteller-dialog').close();
+  if ($('canon-dialog').open) $('canon-dialog').close();
   cancelStoryteller();
   document.body.classList.remove('at-table');
   delete document.body.dataset.writingRole;

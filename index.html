@@ -116,6 +116,7 @@
         <p id="storyteller-status" class="hint" role="status"></p>
         <div id="storyteller-proposal" hidden>
           <p id="storyteller-draft"></p>
+          <ul id="storyteller-sources" class="canon-links hint" hidden></ul>
           <div class="button-row">
             <button type="button" id="storyteller-apply" class="primary small">Review proposal</button>
             <button type="button" id="storyteller-discard" class="ghost small">Discard</button>
@@ -186,6 +187,7 @@
   </section>
   <section id="table-more" role="dialog" aria-label="More table tools" popover>
     <button id="tool-rules" type="button" aria-haspopup="dialog" aria-controls="rules-dialog" hidden>V20 rules</button>
+    <button id="canon-tool" type="button" aria-haspopup="dialog" aria-controls="canon-dialog" hidden>Chronicle canon</button>
     <button id="storyteller-settings" type="button" aria-haspopup="dialog" hidden>AI settings</button>
   </section>
   <section id="entry-menu" role="dialog" aria-label="Message actions" popover></section>
@@ -478,9 +480,46 @@
       <div class="button-row"><button type="button" id="turn-cancel" class="ghost">Cancel</button><button class="primary">Save consequence</button></div>
     </form>
   </dialog>
+
+  <dialog id="canon-dialog" class="table-dialog" aria-labelledby="canon-title">
+    <h2 id="canon-title">Chronicle canon</h2>
+    <p id="canon-current" class="hint"></p>
+    <p class="hint">A reviewed snapshot stays fixed until you replace it. Selected excerpts go to your local AI. Snapshots are private to this save and included in full backups, not shared at a table.</p>
+    <form id="canon-search-form">
+      <label for="canon-query">Look up established history</label>
+      <div class="button-row canon-search">
+        <input id="canon-query" type="search" maxlength="160" placeholder="e.g. Negatives, a name, or a place">
+        <button type="submit">Search</button>
+      </div>
+    </form>
+    <p id="canon-result-status" class="hint" role="status"></p>
+    <ol id="canon-results" class="canon-sources"></ol>
+    <div class="section-divider">
+      <input id="canon-file" type="file" accept=".json,application/json" hidden>
+      <button id="canon-pick" type="button">Import snapshot JSON</button>
+      <p id="canon-feedback" class="hint" role="status"></p>
+      <section id="canon-review" hidden aria-label="Review snapshot">
+        <p id="canon-review-summary"></p>
+        <p class="hint">Review for spoilers and private information before approving. Import never reads from or writes to GitHub.</p>
+        <div id="canon-review-sources" class="canon-sources"></div>
+        <button id="canon-approve" type="button" class="primary">Use this pinned snapshot</button>
+      </section>
+    </div>
+    <details class="section-divider">
+      <summary>Resume checkpoint</summary>
+      <p class="hint">A short, manually reviewed note for your next session. This is local play, not a change to Git canon.</p>
+      <label for="canon-scene">Where play left off</label>
+      <textarea id="canon-scene" rows="3" maxlength="800"></textarea>
+      <label for="canon-threads">Open threads or promises</label>
+      <textarea id="canon-threads" rows="3" maxlength="800"></textarea>
+      <p id="canon-checkpoint-status" class="hint" role="status"></p>
+      <button id="canon-checkpoint-save" type="button">Save checkpoint for this revision</button>
+    </details>
+    <div class="button-row"><button id="canon-close" type="button" class="ghost">Close</button></div>
+  </dialog>
   <dialog id="storyteller-dialog" aria-labelledby="storyteller-title">
     <h2 id="storyteller-title">AI Storyteller / Lemonade</h2>
-    <p class="hint">Only downloaded chat models on this computer are used. Asking AI sends the action, character traits, and recent non-private journal entries to your local Lemonade server.</p>
+    <p class="hint">Only downloaded chat models on this computer are used. Asking AI sends the action, character traits, recent non-private journal entries, any current resume checkpoint, and selected canon excerpts to your local Lemonade server.</p>
     <label for="storyteller-endpoint">Local endpoint</label>
     <input id="storyteller-endpoint" type="url" required autocomplete="off">
     <div class="button-row"><button type="button" id="storyteller-refresh">Load models</button></div>
@@ -510,6 +549,7 @@
 <script src="./src/v20-dice.js?v=0.1.6" defer></script>
 <script src="./src/v20-sheets.js?v=0.1.6" defer></script>
 <script src="./src/chronicle-turns.js?v=0.1.6" defer></script>
+<script src="./src/chronicle-canon.js?v=0.1.6" defer></script>
 <script src="./src/chronicle-backup.js?v=0.1.6" defer></script>
 <script src="./src/storyteller-provider.js?v=0.1.6" defer></script>
 <script src="./src/v20-reference.js?v=0.1.6" defer></script>

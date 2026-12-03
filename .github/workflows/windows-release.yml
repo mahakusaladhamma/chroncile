@@ -17,7 +17,7 @@ jobs:
           node-version: '24'
       - name: Test Web app
         shell: pwsh
-        run: node --test dice.test.cjs pairing.test.cjs sheets.test.cjs backup.test.cjs storyteller.test.cjs
+        run: node --test dice.test.cjs pairing.test.cjs sheets.test.cjs backup.test.cjs storyteller.test.cjs canon.test.cjs
       - name: Build portable Windows app
         shell: pwsh
         run: dotnet publish desktop/ChronicleDesk.csproj -c Release -o artifacts/desktop

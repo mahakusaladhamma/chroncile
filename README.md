@@ -78,3 +78,25 @@ Download the portable Windows x64 executable from [GitHub Releases](https://gith
 The app uses http://127.0.0.1:4173/ so saves made at that address in the same browser profile are preserved. Export from the web edition and import locally to move a GitHub Pages save. The tray app does not open your browser saves directly or stop Lemonade.
 
 Build on Windows with .NET 10: dotnet publish desktop/ChronicleDesk.csproj -c Release -o artifacts/desktop. Test the result with desktop/Smoke-Test.ps1 -Executable artifacts/desktop/ChronicleDesk.exe. Tags matching desktop-v* run the Windows release workflow. The first release is portable and unsigned.
+
+## Solo continuity: pin and resume
+
+In a local V20 chronicle, open **More → Chronicle canon**. Import and review a snapshot, then select **Use this pinned snapshot**. The revision is shown with its full commit. To change it, review another snapshot from the same repository between turns. There is no background fetch, repository write, or automatic rebase.
+
+To create a snapshot from a local GitHub checkout, create a selection JSON outside the application repository. List the precise committed Markdown, text or JSON files that are appropriate for the chronicle and local model. Include each of the five roles: `policy`, `ledger`, `character`, `world`, and `pending`. For example:
+
+```json
+[
+  {"role":"policy","path":"POLICY.md"},
+  {"role":"ledger","path":"history/events.md"},
+  {"role":"character","path":"characters/player.md"},
+  {"role":"world","path":"world/current.md"},
+  {"role":"pending","path":"history/pending.md"}
+]
+```
+
+From the app directory: `node canon-pack.mjs "C:\path\to\campaign" main selection.json canon-snapshot.json`. This reads the **local** branch tip and only selected blobs at that commit, never dirty files. Use your normal Git workflow separately if you need to bring that checkout up to date. The exporter never overwrites an existing output. Select concise sources: up to 32 files, 15,000 characters per file, 170,000 total. A large long-running ledger should use small committed chapter or current-state files. Import is a local review, not external authentication of a hand-crafted snapshot.
+
+**Look up established history** is a keyword search independent of the model and the journal. Results are source excerpts linked to their commit and line range, not a judgment about which account is right. No match shows **Unknown**. Model drafts may cite only the excerpt IDs sent in that request; a valid citation is not proof that the generated prose is correct. The selected files can contain spoilers: do not include material that you do not want sent to the local model.
+
+Save the current scene and open threads under **Resume checkpoint**. It survives reopening and full JSON backup/restore. It is local practice context, not a canon change. After a canon revision changes, the old checkpoint is still available for review but is held out of AI requests until you save it for the new revision. Snapshots and checkpoints are included in private full backups, not in public transcripts or co-op messages.

@@ -22,7 +22,8 @@ Verified with the Node regression suite, a three-browser WebRTC smoke run, and t
 ## Next: Storyteller and operations
 
 - [ ] Compare the Godot provider profiles with the browser path: streaming, TTFT/TPS, context budgeting and durable summaries; no silent state edits.
-- [ ] Add pinned campaign import and revision review without touching the live Git campaign. Add explicit publish/merge only as a separate task.
+- [x] Add reviewed, commit-pinned local campaign import, source lookup, and a revision-bound manual resume checkpoint.
+- [ ] Validate an end-to-end migration with a reviewed campaign selection and real local models. Add source authority/knowledge handling and safe checkpoint promotion separately.
 - [ ] Persistent host recovery after reload and real WAN/Metered soak test. Keep claims about background hosting and session resumption separate.
 - [ ] Structured scenes, recap/scene checkpoints, reusable NPC profiles and relationship notes.
 - [ ] Complete a cross-device playtest (mobile + desktop), old-save backup round trip and Windows packaging before the next release.
