@@ -768,6 +768,7 @@ function showTable(title, caption, asHost) {
   $('side-heading').hidden = local;
   $('host-controls').hidden = !asHost || local;
   $('local-controls').hidden = !local;
+  $('connection-details').hidden = local;
   $('solo-action').hidden = !local;
   $('tool-private').hidden = local;
   $('character-panel').hidden = !asHost || host?.rules !== 'v20@1';
@@ -989,6 +990,7 @@ function ruleField({ name, label, groups, none, min, max, initial }) {
     wrapper.append(input, label);
     return wrapper;
   } else Object.assign(input, { type: 'number', min, max, value: initial, required: true });
+  if (name === 'attributeDots' || name === 'abilityDots') wrapper.className = 'trait-rating';
   wrapper.append(label, input);
   return wrapper;
 }
@@ -1034,6 +1036,7 @@ $('enable-coop').onclick = () => {
   if (!host || sessionMode !== 'local') return;
   sessionMode = 'coop';
   $('local-controls').hidden = true;
+  $('connection-details').hidden = false;
   $('solo-action').hidden = true;
   $('tool-private').hidden = false;
   $('side-heading').hidden = false;
@@ -1116,7 +1119,7 @@ function updateRoll() {
     try {
       const pool = derivePool(sheet, values.attribute, values.ability, values.difficulty);
       $('roll-button').textContent = 'Roll ' + rules.pool(pool) + 'd10';
-      $('roll-hint').textContent = pool.adjustment ? 'Untrained Skill: effective difficulty ' + pool.difficulty + '.' : 'Pool from ' + sheet.name + '. Specialties are manual until sheet specialties are supported.';
+      $('roll-hint').textContent = rules.title(pool) + (pool.adjustment ? ' / Untrained Skill: difficulty ' + pool.difficulty : '') + '. Specialties can be rolled in manual mode.';
     } catch (error) {
       $('roll-button').textContent = 'Roll';
       $('roll-button').disabled = true;

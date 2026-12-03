@@ -252,3 +252,5 @@
 .character-card p { margin: .25rem 0; }
 .journal-panel .tool.solo-action { font-weight: 700; font-size: .73rem; }
 #character-shortcut { color: var(--ink); border-color: var(--field-line); }
+
+#rule-fields .trait-rating:has(input:disabled) { display: none; }
