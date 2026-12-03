@@ -55,11 +55,24 @@
         <ul id="shelf-list" class="shelf-list"></ul>
       </section>
     </div>
-    <form id="join-relay" class="panel" aria-label="Join the Storyteller" hidden>
-      <label for="relay-name">Your display name</label>
-      <input id="relay-name" maxlength="48" required autocomplete="nickname">
-      <button class="primary">Request to join</button>
-    </form>
+    <section id="join-landing" class="join-landing" aria-labelledby="join-landing-title" hidden>
+      <a class="join-back" href="./"><span aria-hidden="true">&larr;</span> Back to library</a>
+      <div class="invite-card">
+        <header class="invite-intro">
+          <div class="invite-seal" aria-hidden="true"><svg viewBox="0 0 64 64" fill="none"><circle cx="32" cy="32" r="27"/><circle cx="32" cy="32" r="22"/><path d="M32 13v38M13 32h38M32 20l12 12-12 12-12-12z"/><circle cx="32" cy="32" r="3" fill="currentColor"/></svg></div>
+          <p class="invite-kicker">ChronicleDesk &middot; Table invitation</p>
+          <h1 id="join-landing-title">Join a chronicle</h1>
+          <p>Take a seat at your Storyteller&rsquo;s table. Your display name is all you need to get started.</p>
+        </header>
+        <form id="join-relay" class="invite-form" aria-labelledby="join-form-title" hidden>
+          <h2 id="join-form-title">Request a seat</h2>
+          <label for="relay-name">Your display name</label>
+          <input id="relay-name" maxlength="48" required autocomplete="nickname" placeholder="e.g. Alex">
+          <button type="submit" class="primary">Request to join <span aria-hidden="true">&rarr;</span></button>
+          <p class="invite-help">Your Storyteller approves your seat. If character sheets are available, you can choose one after joining.</p>
+        </form>
+      </div>
+    </section>
   </section>
   <section id="table" class="grid table-grid" aria-label="Chronicle table" hidden>
     <div class="panel journal-panel">

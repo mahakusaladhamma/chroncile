@@ -2603,6 +2603,8 @@ if (globalThis.location?.protocol === 'http:' || globalThis.location?.protocol =
   }
   if (meteredInvite || relayInvite) {
     $('library-view').hidden = true;
+    $('join-landing').hidden = false;
+    document.body.classList.add('invite-lobby');
     $('new-chronicle').hidden = true;
     $('nav-join').hidden = true;
     $('nav-settings').hidden = !meteredInvite;
