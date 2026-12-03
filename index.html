@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ChronicleDesk</title>
-<link rel="stylesheet" href="./src/desk.css?v=0.1.6">
+<link rel="stylesheet" href="./src/desk.css?v=0.1.7">
 </head>
 <body>
 <header class="masthead">
@@ -270,7 +270,10 @@
       </div>
       </div>
       <footer class="roll-footer">
-        <p id="roll-selection" aria-live="polite"></p>
+        <div id="roll-selection" aria-live="polite" aria-atomic="true">
+          <p id="roll-context"></p>
+          <p id="roll-summary"></p>
+        </div>
         <div class="button-row">
           <button id="cancel-roll" type="button" class="ghost">Cancel</button>
           <button id="request-roll" type="button" hidden>Request roll</button>
@@ -576,13 +579,13 @@
     <div class="button-row"><button type="button" class="ghost" id="storyteller-cancel">Close</button><button type="button" class="primary" id="storyteller-save">Use model</button></div>
   </dialog>
 </main>
-<script src="./src/v20-dice.js?v=0.1.6" defer></script>
-<script src="./src/v20-sheets.js?v=0.1.6" defer></script>
-<script src="./src/chronicle-turns.js?v=0.1.6" defer></script>
-<script src="./src/chronicle-canon.js?v=0.1.6" defer></script>
-<script src="./src/chronicle-backup.js?v=0.1.6" defer></script>
-<script src="./src/storyteller-provider.js?v=0.1.6" defer></script>
-<script src="./src/v20-reference.js?v=0.1.6" defer></script>
-<script src="./src/desk.js?v=0.1.6" defer></script>
+<script src="./src/v20-dice.js?v=0.1.7" defer></script>
+<script src="./src/v20-sheets.js?v=0.1.7" defer></script>
+<script src="./src/chronicle-turns.js?v=0.1.7" defer></script>
+<script src="./src/chronicle-canon.js?v=0.1.7" defer></script>
+<script src="./src/chronicle-backup.js?v=0.1.7" defer></script>
+<script src="./src/storyteller-provider.js?v=0.1.7" defer></script>
+<script src="./src/v20-reference.js?v=0.1.7" defer></script>
+<script src="./src/desk.js?v=0.1.7" defer></script>
 </body>
 </html>

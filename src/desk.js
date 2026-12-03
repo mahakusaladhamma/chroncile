@@ -1820,11 +1820,18 @@ function rollValues() {
   }));
 }
 
+function renderRollSummary(context, traits, pool, difficulty) {
+  const setText = (key, value) => { if ($(key).textContent !== value) $(key).textContent = value; };
+  setText('roll-context', context);
+  setText('roll-summary', [traits, pool, difficulty == null ? '' : 'Difficulty ' + difficulty].filter(Boolean).join(' \u00b7 '));
+}
+
 function updateRoll() {
   if (!host) return;
   const rules = rulesets[host.rules];
   const values = rollValues();
-  $('roll-selection').textContent = host.rules === 'v20@1' ? [values.attribute, values.ability].filter(Boolean).join(' + ') : '';
+  const v20 = host.rules === 'v20@1';
+  const traits = v20 ? checkLabel(values) : '';
   const target = host.seats.find(item => item.id === $('roll-target').value);
   $('roll-sheet-row').hidden = host.rules !== 'v20@1' || Boolean(target);
   $('request-roll').hidden = !target;
@@ -1836,18 +1843,21 @@ function updateRoll() {
     $('use-manual-pool').hidden = true;
     for (const field of ['attributeDots','abilityDots','specialty']) $('roll').elements.namedItem(field).disabled = true;
     $('request-roll').textContent = request ? 'Cancel request' : 'Request roll';
-    const privateSeat = $('audience').value;
+    const privateSeat = request ? request.audience : $('audience').value;
+    const context = (request ? 'Waiting for ' : 'Request from ') + target.character;
     $('roll-audience').textContent = 'Only ' + target.character + ' gets the request. ' + (privateSeat === target.id ? 'The result stays private.' : 'The result goes in the table journal.');
     if (request) {
       $('roll-hint').textContent = checkLabel(request) + ' is waiting for the player.';
+      renderRollSummary(context, checkLabel(request), request.pool + 'd10', request.effectiveDifficulty);
     } else try {
       if (privateSeat && privateSeat !== target.id) throw Error('Clear the private audience or select the same player.');
       const pool = derivePool(seatSheet(target), values.attribute, values.ability, values.difficulty);
       $('roll-hint').textContent = rules.pool(pool) + 'd10 / Difficulty ' + pool.difficulty;
-      $('roll-selection').textContent += ' / ' + rules.pool(pool) + 'd10 / Difficulty ' + pool.difficulty;
+      renderRollSummary(context, traits, rules.pool(pool) + 'd10', pool.difficulty);
     } catch (error) {
       $('roll-hint').textContent = error.message;
       $('request-roll').disabled = true;
+      renderRollSummary(context, traits, 'No valid pool', null);
     }
     return;
   }
@@ -1866,7 +1876,7 @@ function updateRoll() {
     try {
       const pool = derivePool(sheet, values.attribute, values.ability, values.difficulty);
       $('roll-button').textContent = 'Roll ' + rules.pool(pool) + 'd10';
-      $('roll-selection').textContent += ' / Difficulty ' + pool.difficulty;
+      renderRollSummary('Roll from ' + sheet.name, traits, rules.pool(pool) + 'd10', pool.difficulty);
       $('roll-hint').textContent = rules.title(pool) + (pool.adjustment ? ' / Untrained Skill: difficulty ' + pool.difficulty : '');
       if (active) {
         const specialty = $('roll').elements.namedItem('specialty');
@@ -1884,13 +1894,15 @@ function updateRoll() {
       $('roll-button').disabled = true;
       $('roll-hint').textContent = error.message;
       $('use-manual-pool').hidden = Boolean(active);
+      renderRollSummary('Roll from ' + sheet.name, traits, 'No valid pool', null);
     }
     return;
   }
   const pool = rules.pool?.(values);
   $('roll-button').textContent = rules.pool ? (pool >= 1 ? `Roll ${pool}d10` : 'Roll') : `Roll d${values.sides || ''}`;
   $('roll-hint').textContent = rules.hint?.(values) ?? '';
-  if (host.rules === 'v20@1') $('roll-selection').textContent += ' / Difficulty ' + (values.difficulty || '?');
+  const manualDice = rules.pool ? (pool >= 1 ? pool + 'd10' : 'No valid pool') : (values.sides ? 'd' + values.sides : '');
+  renderRollSummary(v20 ? 'Manual pool' : 'Manual roll', traits, manualDice, v20 ? (values.difficulty || '?') : null);
 }
 
 const modes = {
@@ -3736,6 +3748,7 @@ function answerCheck(peer, requestId, decline = false) {
     rollRequests.delete(peer.seat);
     sendCheck(peer);
     status(seat.character + ' declined ' + checkLabel(check) + '.');
+    if ($('mechanics').open) updateRoll();
     return;
   }
   const sheet = seatSheet(seat);
@@ -3747,6 +3760,7 @@ function answerCheck(peer, requestId, decline = false) {
   rollRequests.delete(peer.seat);
   sendCheck(peer);
   status(seat.character + ' rolled ' + checkLabel(check) + '.');
+  if ($('mechanics').open) updateRoll();
 }
 function setGuestCheckBusy(busy) {
   $('guest-check-roll').disabled = busy;

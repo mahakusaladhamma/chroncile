@@ -582,7 +582,8 @@ test('the roll form uses the selected character rather than the manual dot input
     $('roll').submit({ preventDefault() {} });
   `);
   assert.equal(run("$('roll-button').textContent"), 'Roll 5d10');
-  assert.equal(run("$('roll-selection').textContent"), 'Dexterity + Stealth / Difficulty 6');
+  assert.equal(run("$('roll-context').textContent"), 'Roll from Form fixture');
+  assert.equal(run("$('roll-summary').textContent"), 'Dexterity + Stealth \u00b7 5d10 \u00b7 Difficulty 6');
   assert.equal(run('fields.attributeDots.disabled'), true);
   await setImmediate();
   assert.equal(run('host.entries[0].receipt.result.dice.length'), 5);

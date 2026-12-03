@@ -368,8 +368,15 @@
   border-top: 1px solid var(--line); margin-top: .78rem; padding: .58rem 0 .12rem;
 }
 .roll-footer .button-row { margin: 0 0 0 auto; }
-#roll-selection { margin: 0; color: var(--text); font: 700 .86rem system-ui, sans-serif; }
-#roll-selection:empty { display: none; }
+#roll-selection { flex: 1 1 14rem; min-width: 0; color: var(--text); }
+#roll-selection p { margin: 0; overflow-wrap: anywhere; }
+#roll-context { color: var(--brass); font: 750 .8rem/1.26 system-ui, sans-serif; }
+#roll-summary { font: 650 .82rem/1.32 system-ui, sans-serif; }
+@media (max-width: 540px) {
+  #mechanics .roll-footer { gap: .3rem; }
+  #roll-selection { flex-basis: 100%; }
+  #mechanics .roll-footer button { min-height: 2.25rem; padding-block: .3rem; }
+}
 @media (min-width: 691px) {
   #rule-fields .trait-options { gap: .22rem; }
   #rule-fields .trait-chip { min-height: 1.78rem; }
