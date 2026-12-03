@@ -1403,12 +1403,10 @@ function renderCharacterRoster() {
   for (const sheet of tableSheets()) {
     const row = element('li', '', 'character-card');
     const actions = element('div', '', 'button-row');
-    actions.append(playerButton('Roll', () => {
+    actions.append(playerButton('Open sheet', () => openSheetEditor(sheet, true), 'small'), playerButton('Roll', () => {
       $('character-panel').close();
       showDice(true, '', sheet.id);
-    }, 'ghost small'), playerButton('Edit sheet', () => openSheetEditor(sheet), 'ghost small'),
-      playerButton('Resources', () => openResources(sheet.id), 'ghost small'),
-      playerButton('View', () => openSheetEditor(sheet, true), 'ghost small'));
+    }, 'ghost small'));
     const current = ['blood','willpower'].map(key => {
       const points = ChronicleTurns.balance(host,sheet.id,key);
       return points === null ? '' : key + ' ' + points;
@@ -1543,7 +1541,9 @@ function openSheetEditor(sheet, viewing = false) {
   $('sheet-save').hidden = readOnly;
   $('sheet-read').hidden = !readOnly;
   $('sheet-fields').hidden = readOnly;
-  $('sheet-to-resources').hidden = !(host && sheet);
+  $('sheet-to-resources').hidden = !(host && sheet && readOnly);
+  $('sheet-edit-from-view').hidden = !(host && sheet && readOnly);
+  $('sheet-edit-from-view').onclick = () => { if (host && sheet) openSheetEditor(sheet); };
   $('sheet-to-resources').onclick = () => { if (host && sheet) openResources(sheet.id); };
   $('cancel-sheet').textContent = readOnly ? 'Close' : 'Cancel';
   $('sheet-debug').hidden = Boolean(sheet);
@@ -1551,18 +1551,33 @@ function openSheetEditor(sheet, viewing = false) {
   $('sheet-name').readOnly = readOnly;
   if ($('sheet-dialog').open) $('sheet-dialog').close();
   editingSheet = sheet?.id ?? null;
-  $('sheet-title').textContent = readOnly ? sheet.name + ' / Character sheet' : sheet ? 'Edit character sheet' : 'New character sheet';
+  $('sheet-kicker').textContent = readOnly ? 'V20 / Character' : sheet ? 'V20 / Editing character' : 'V20 / New character';
+  $('sheet-title').textContent = sheet?.name || 'New character';
+  const subtitle = readOnly ? [sheet.pronouns, sheet.clan, sheet.generation ? 'Generation ' + sheet.generation : '', sheet.concept].filter(Boolean).join(' / ') : '';
+  $('sheet-subtitle').textContent = subtitle;
+  $('sheet-subtitle').hidden = !subtitle;
   $('sheet-feedback').textContent = '';
   if (readOnly) {
     renderSheetRead(sheet);
     $('sheet-dialog').showModal();
+    $('sheet-read').scrollTop = 0;
     return;
   }
-  $('sheet-detail-group').open = false;
   $('sheet-name').value = sheet?.name ?? '';
-  $('sheet-traits').replaceChildren();
+  const editor = $('sheet-details');
+  editor.replaceChildren();
+  const editGroup = (title, open = false) => {
+    const section = element('details', '', 'sheet-edit-section');
+    const body = element('div', '', 'sheet-edit-grid');
+    section.open = open;
+    section.append(element('summary', title), body);
+    editor.append(section);
+    return body;
+  };
   sheetInputs = [];
   for (const [kind, groups] of Object.entries({ attributes, abilities })) {
+    const ratings = editGroup(kind === 'attributes' ? 'Attributes' : 'Abilities', kind === 'attributes');
+    ratings.classList.add('sheet-edit-ratings');
     for (const [category, names] of Object.entries(groups)) {
       const group = document.createElement('fieldset');
       group.append(element('legend',category));
@@ -1575,20 +1590,18 @@ function openSheetEditor(sheet, viewing = false) {
         group.append(field);
         sheetInputs.push({ kind, name, input });
       }
-      $('sheet-traits').append(group);
+      ratings.append(group);
     }
   }
-  $('sheet-details').replaceChildren();
   sheetDetails = [];
-  const groups = new Map();
+  const groups = new Map([
+    ['Identity', editGroup('Identity')],
+    ['Advantages', editGroup('Disciplines & advantages')],
+    ['State', editGroup('Health & progression')],
+    ['Resources', editGroup('Resource values')],
+    ['Details', editGroup('Merits, flaws & notes')]
+  ]);
   for (const field of sheetFields) {
-    if (readOnly && ['notes', 'player'].includes(field.key)) continue;
-    if (!groups.has(field.group)) {
-      const group = document.createElement('fieldset');
-      group.append(element('legend',field.group));
-      groups.set(field.group,group);
-      $('sheet-details').append(group);
-    }
     const [section, key] = field.key.split(".");
     const value = key ? sheet?.[section]?.[key] : sheet?.[section];
     const input = document.createElement(field.type === 'longtext' ? 'textarea' : 'input');
@@ -1615,46 +1628,124 @@ function openSheetEditor(sheet, viewing = false) {
       input.title = 'Starting value is locked while the ledger depends on it.';
     }
     const label = document.createElement('label');
+    if (field.type === 'longtext') label.className = 'sheet-wide';
     label.append(field.label,input);
     groups.get(field.group).append(label);
     sheetDetails.push({field,input});
   }
   $('sheet-dialog').showModal();
+  $('sheet-fields').scrollTop = 0;
 }
 function renderSheetRead(sheet) {
   const view = $('sheet-read');
   view.replaceChildren();
-  const subtitle = [sheet.pronouns, sheet.clan, sheet.generation ? 'Generation ' + sheet.generation : '', sheet.concept].filter(Boolean).join(' / ');
-  if (subtitle) view.append(element('p', subtitle, 'hint'));
-  view.append(element('p', resourceSummary(sheet, host), 'sheet-read-resources'));
-  for (const [kind, categories] of Object.entries({ attributes, abilities })) {
-    const group = element('section', '', 'sheet-read-traits');
-    group.append(element('h3', kind === 'attributes' ? 'Attributes' : 'Abilities'));
-    const list = element('dl', '', 'sheet-read-list');
-    for (const name of Object.values(categories).flat()) {
-      const points = sheet[kind]?.[name];
-      if (!Number.isInteger(points)) continue;
-      const value = element('dd', String(points));
-      const dots = element('span', ' ' + '\u25cf'.repeat(points), 'sheet-dots');
-      dots.setAttribute('aria-hidden', 'true');
-      value.append(dots);
-      list.append(element('dt', name), value);
+  const status = element('dl', '', 'sheet-status');
+  const metric = (label, value, capacity = null, style = '') => {
+    const stat = element('div', '', 'sheet-metric ' + style);
+    stat.append(element('dt', label), element('dd', value == null ? 'Unknown' : String(value), value == null ? 'sheet-unknown' : ''));
+    if (value != null && capacity != null) stat.lastChild.append(element('span', ' / ' + capacity, 'sheet-capacity'));
+    status.append(stat);
+  };
+  if (sheet.resources?.blood != null || sheet.resources?.bloodMax != null || sheet.clan) {
+    metric('Blood', host ? ChronicleTurns.balance(host, sheet.id, 'blood') : sheet.resources?.blood,
+      ChronicleTurns.resourceCapacity(sheet, 'blood'), 'sheet-blood');
+  }
+  metric('Willpower', host ? ChronicleTurns.balance(host, sheet.id, 'willpower') : sheet.resources?.willpower,
+    ChronicleTurns.resourceCapacity(sheet, 'willpower'));
+  metric(sheet.path || 'Humanity', sheet.humanity);
+  metric('Health', sheet.health, null, 'sheet-health');
+  view.append(status);
+
+  const traits = element('div', '', 'sheet-trait-page');
+  const toolbar = element('div', '', 'sheet-trait-toolbar');
+  const help = element('p', 'Only recorded ratings are shown.', 'hint');
+  const toggle = playerButton('Show all traits', () => {
+    const all = toggle.getAttribute('aria-pressed') !== 'true';
+    toggle.setAttribute('aria-pressed', String(all));
+    help.textContent = all ? 'A dash means unknown. Zero is a recorded rating.' : 'Only recorded ratings are shown.';
+    renderTraits(all);
+  }, 'ghost small');
+  toggle.setAttribute('aria-pressed', 'false');
+  toggle.setAttribute('aria-controls', 'sheet-rating-groups');
+  toolbar.append(help, toggle);
+  const ratingGroups = element('div');
+  ratingGroups.id = 'sheet-rating-groups';
+  traits.append(toolbar, ratingGroups);
+  function renderTraits(all) {
+    ratingGroups.replaceChildren();
+    for (const [kind, categories] of Object.entries({ attributes, abilities })) {
+      const group = element('section', '', 'sheet-read-traits');
+      group.append(element('h3', kind === 'attributes' ? 'Attributes' : 'Abilities'));
+      const columns = element('div', '', 'sheet-columns');
+      for (const [category, names] of Object.entries(categories)) {
+        if (!all && !names.some(name => Number.isInteger(sheet[kind]?.[name]))) continue;
+        const card = element('section', '', 'sheet-trait-card');
+        card.append(element('h4', category));
+        const list = element('dl', '', 'sheet-read-list');
+        for (const name of names) {
+          const points = sheet[kind]?.[name];
+          const known = Number.isInteger(points);
+          if (!known && !all) continue;
+          const value = element('dd', '', known ? '' : 'sheet-unknown');
+          if (known) {
+            const dots = element('span', '', 'sheet-dots');
+            dots.setAttribute('aria-hidden', 'true');
+            for (let n = 0; n < Math.max(5, points); n++) dots.append(element('i', '', n < points ? 'filled' : ''));
+            value.append(dots, element('span', String(points), 'sheet-dot-number'));
+          } else {
+            const dash = element('span', '\u2014');
+            dash.setAttribute('aria-hidden', 'true');
+            value.append(dash, element('span', 'Unknown', 'sheet-visually-hidden'));
+          }
+          list.append(element('dt', name), value);
+        }
+        card.append(list);
+        columns.append(card);
+      }
+      group.append(columns.children.length ? columns : element('p', 'No ratings recorded.', 'hint'));
+      ratingGroups.append(group);
     }
-    if (!list.children.length) group.append(element('p', 'No ratings recorded.', 'hint'));
-    else group.append(list);
-    view.append(group);
   }
-  const details = element('details', '', 'sheet-read-details');
-  details.append(element('summary', 'More character details'));
+  renderTraits(false);
+
+  const profile = element('div', '', 'sheet-profile');
+  const groups = new Map();
   for (const field of sheetFields) {
-    if (['pronouns','player','clan','generation','concept'].includes(field.key) || field.key.startsWith('resources.') || (!host && field.key === 'notes')) continue;
-    const content = sheet[field.key];
-    if (content == null || content === '') continue;
-    const section = element('section', '', 'sheet-read-detail');
-    section.append(element('strong', field.label), element('p', String(content)));
-    details.append(section);
+    if (['pronouns','clan','generation','concept','path','humanity','health'].includes(field.key) ||
+      field.key.startsWith('resources.') || (!host && ['notes','player'].includes(field.key))) continue;
+    const value = sheet[field.key];
+    if (value == null || value === '') continue;
+    if (!groups.has(field.group)) {
+      const group = element('section', '', 'sheet-profile-group');
+      const list = element('dl', '', 'sheet-profile-list');
+      group.append(element('h3', field.group === 'State' ? 'Progression' : field.group), list);
+      groups.set(field.group, list);
+      profile.append(group);
+    }
+    const row = element('div', '', field.type === 'longtext' ? 'sheet-wide' : '');
+    row.append(element('dt', field.label), element('dd', String(value)));
+    groups.get(field.group).append(row);
   }
-  if (details.children.length > 1) view.append(details);
+  if (!groups.size) profile.append(element('p', 'No additional character details recorded.', 'hint'));
+  const sections = element('div', '', 'sheet-view-switch');
+  sections.setAttribute('role','group');
+  sections.setAttribute('aria-label','Character sheet sections');
+  const pages = [[traits, 'Traits'], [profile, 'Profile']];
+  const buttons = pages.map(([page, label], index) => {
+    page.id = 'sheet-page-' + index;
+    const button = playerButton(label, () => {
+      buttons.forEach((tab, i) => {
+        tab.setAttribute('aria-pressed', String(i === index));
+        pages[i][0].hidden = i !== index;
+      });
+    }, 'ghost small');
+    button.setAttribute('aria-controls',page.id);
+    button.setAttribute('aria-pressed',String(index === 0));
+    page.hidden = index !== 0;
+    return button;
+  });
+  sections.append(...buttons);
+  view.append(sections, traits, profile);
 }
 const sheetBalanceLocked = (sheetId, key) => Boolean(host && sheetId && (host.turns?.some(turn => turn.actorId === sheetId &&
   ((turn.status === 'closed' && turn.resource?.key === key) || (['open','closed'].includes(turn.status) && turn.rollSpend?.key === key))) ||
@@ -1697,6 +1788,10 @@ $('new-sheet').onclick = () => openSheetEditor(null);
 $('edit-sheet').onclick = () => { const sheet = selectedSheet(); if (sheet) openSheetEditor(sheet); };
 $('sheet-close-top').onclick = $('cancel-sheet').onclick = () => $('sheet-dialog').close();
 $('roll-sheet').onchange = () => { if (selectedSheet()) $('roll').elements.namedItem('specialty').checked = false; updateRoll(); };
+$('sheet-form').addEventListener('invalid', event => {
+  const section = event.target.closest('details');
+  if (section) section.open = true;
+}, true);
 $('sheet-form').addEventListener('submit', event => {
   event.preventDefault();
   try {

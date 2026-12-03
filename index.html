@@ -439,22 +439,29 @@
   </dialog>
   <dialog id="sheet-dialog" class="table-dialog" aria-labelledby="sheet-title">
     <form id="sheet-form">
-      <header class="dialog-header"><h2 id="sheet-title">Character sheet</h2><button id="sheet-close-top" type="button" class="dialog-close" aria-label="Close character sheet">&times;</button></header>
+      <header class="dialog-header sheet-heading">
+        <div>
+          <p id="sheet-kicker" class="dialog-kicker">V20 / Character</p>
+          <h2 id="sheet-title">Character sheet</h2>
+          <p id="sheet-subtitle" hidden></p>
+        </div>
+        <button id="sheet-close-top" type="button" class="dialog-close" aria-label="Close character sheet">&times;</button>
+      </header>
       <div id="sheet-read" hidden></div>
       <div id="sheet-fields">
-      <p class="hint">Only enter established ratings. Leave unknown traits blank. A zero is an explicit rating.</p>
-      <label for="sheet-name">Character name</label>
-      <input id="sheet-name" required maxlength="48">
-      <div id="sheet-host-tools" class="sheet-host-tools">
-        <label class="check"><input id="sheet-joinable" type="checkbox"> Offer this sheet to joining players (notes stay private)</label>
-        <button type="button" class="ghost small" id="sheet-debug">Debug Generate</button>
-      </div>
-      <details id="sheet-detail-group"><summary>Identity, advantages, resources and notes</summary><div id="sheet-details"></div></details>
-      <details open><summary>Attributes and abilities</summary><div id="sheet-traits"></div></details>
+        <p class="hint">Only enter established ratings. Leave unknown traits blank. A zero is an explicit rating.</p>
+        <label for="sheet-name">Character name</label>
+        <input id="sheet-name" required maxlength="48">
+        <div id="sheet-host-tools" class="sheet-host-tools">
+          <label class="check"><input id="sheet-joinable" type="checkbox"> Offer this sheet to joining players (notes stay private)</label>
+          <button type="button" class="ghost small" id="sheet-debug">Debug Generate</button>
+        </div>
+        <div id="sheet-details"></div>
       </div>
       <footer id="sheet-footer" class="button-row">
         <p id="sheet-feedback" class="hint" role="status"></p>
-        <button type="button" id="sheet-to-resources" class="ghost" hidden>Resources</button>
+        <button type="button" id="sheet-edit-from-view" class="ghost" hidden>Edit sheet</button>
+        <button type="button" id="sheet-to-resources" class="ghost" hidden>Book resources</button>
         <button type="button" id="cancel-sheet" class="ghost">Cancel</button>
         <button id="sheet-save" class="primary">Save sheet</button>
       </footer>
