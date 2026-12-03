@@ -1,0 +1,202 @@
+// A portable save is data, never a browser configuration or a co-op session.
+const ChronicleBackup = (() => {
+  const format = 'chronicledesk-chronicle';
+  const version = 1;
+  const maxChars = 2_000_000;
+  const idPattern = /^[a-f0-9-]{36}$/;
+  const entryIdPattern = /^[a-f0-9-]{36}(?::[a-f0-9-]{36})?$/;
+  const isId = value => typeof value === 'string' && idPattern.test(value);
+  const number = (value, min, max) => Number.isSafeInteger(value) && value >= min && value <= max;
+  const obj = value => value !== null && typeof value === 'object' && !Array.isArray(value) &&
+    (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null);
+  const string = (value, max, empty = false) => typeof value === 'string' && value.length <= max &&
+    (empty || Boolean(value.trim()));
+  const timestamp = value => number(value, 0, 8_640_000_000_000_000);
+  const protectedKeys = new Set([
+    'prototype', 'constructor', 'proto', 'token', 'seattoken', 'hosttoken', 'authtoken', 'accesstoken',
+    'refreshtoken', 'apikey', 'providerapikey', 'publishablekey', 'meteredkey', 'key', 'authorization',
+    'password', 'credential', 'credentials', 'secret', 'clientsecret', 'privatekey', 'accesskey',
+    'turnpassword', 'networksettings', 'providersettings', 'settings', 'iceservers', 'relayhostkey',
+    'connection', 'transport', 'endpoint'
+  ]);
+  const isProtected = key => protectedKeys.has(key.toLowerCase().replace(/[-_]/g, ''));
+  const check = (condition, message) => { if (!condition) throw Error(message); };
+
+  function boundedData(input, scrub) {
+    let count = 0;
+    let units = 0;
+    const add = length => { units += length; check(units <= maxChars, 'The chronicle backup is too large.'); };
+    function copy(value, depth, resource = false) {
+      check(++count <= 250_000 && depth <= 16, 'The chronicle backup is too complex.');
+      if (value === null || typeof value === 'boolean') { add(1); return value; }
+      if (typeof value === 'number') { check(Number.isFinite(value), 'Invalid numeric backup data.'); add(8); return value; }
+      if (typeof value === 'string') {
+        check(value.length <= 16_000, 'A backup text field is too long.');
+        add(value.length);
+        return value;
+      }
+      if (Array.isArray(value)) {
+        check(value.length <= 20_000, 'A backup list is too long.');
+        return Array.from(value, item => copy(item, depth + 1));
+      }
+      check(obj(value), 'Backup contains unsupported data.');
+      const keys = Object.keys(value);
+      check(keys.length <= 128, 'A backup record has too many fields.');
+      const entries = [];
+      for (const key of keys) {
+        check(key.length <= 128, 'Invalid backup field name.');
+        if (isProtected(key) && !(resource && key === 'key' && ['blood','willpower'].includes(value[key]))) {
+          check(scrub, 'Backup contains a forbidden credential or unsafe field.');
+          continue;
+        }
+        // Optional undefined fields in runtime records are absent in the file.
+        if (scrub && value[key] === undefined) continue;
+        add(key.length);
+        entries.push([key, copy(value[key], depth + 1, depth === 2 && key === 'resource')]);
+      }
+      return Object.fromEntries(entries);
+    }
+    return copy(input, 0);
+  }
+
+  function records(value, max, label, defaultEmpty = false) {
+    if (value === undefined && defaultEmpty) return [];
+    check(Array.isArray(value) && value.length <= max, 'Invalid ' + label + ' list.');
+    return value;
+  }
+
+  function unique(rows, getId, label) {
+    const ids = new Set();
+    for (const row of rows) {
+      const id = getId(row);
+      check(!ids.has(id), 'Duplicate ' + label + ' ID in backup.');
+      ids.add(id);
+    }
+    return ids;
+  }
+
+  function seatRecord(row) {
+    check(obj(row) && isId(row.id) && string(row.name, 48) && string(row.character, 48) &&
+      (row.banned === undefined || typeof row.banned === 'boolean'), 'Invalid archived seat.');
+    return { id: row.id, name: row.name, character: row.character, banned: Boolean(row.banned) };
+  }
+
+  function verifyReceipt(receipt, entry) {
+    check(obj(receipt) && string(receipt.type, 64), 'Invalid journal receipt.');
+    if (!['manual-v20@1','sheet-v20@1','turn-roll@1'].includes(receipt.type)) return;
+    if (receipt.type === 'turn-roll@1') check(isId(receipt.actorId) && number(receipt.revision,1,Number.MAX_SAFE_INTEGER), 'Invalid turn roll character.');
+    const result = receipt.result;
+    check(receipt.requestId === entry.id && obj(receipt.request) && obj(result) &&
+      Array.isArray(result.dice) && result.dice.length >= 1 && result.dice.length <= 20 &&
+      result.dice.every(die => number(die, 1, 10)) && number(result.difficulty, 2, 10) &&
+      typeof result.specialty === 'boolean' && number(result.willpower_success, 0, 1),
+      'Invalid V20 roll receipt.');
+    const hits = result.dice.filter(die => die >= result.difficulty).length;
+    const ones = result.dice.filter(die => die === 1).length;
+    const gross = hits + (result.specialty ? result.dice.filter(die => die === 10).length : 0);
+    const successes = Math.max(0, gross - ones) + result.willpower_success;
+    const outcome = successes ? 'success' : hits === 0 && ones ? 'botch' : 'failure';
+    check(result.successes === successes && result.gross_successes === gross && result.ones === ones &&
+      result.canceled === Math.min(gross, ones) && result.outcome === outcome,
+      'The V20 roll receipt does not match its saved dice.');
+  }
+
+  function prepare(table) {
+    check(obj(table) && isId(table.id) && string(table.title, 80) && ['v20@1', 'freeform@1'].includes(table.rules),
+      'Invalid chronicle identity or ruleset.');
+    const entries = records(table.entries, 20_000, 'journal');
+    for (const entry of entries) {
+      check(obj(entry) && typeof entry.id === 'string' && entryIdPattern.test(entry.id) &&
+        string(entry.author, 48) && string(entry.text, 2_000) &&
+        ['action', 'narration', 'roll', 'consequence', 'resource', 'system'].includes(entry.kind) &&
+        (!Object.hasOwn(entry, 'audience') || entry.audience === '' || isId(entry.audience)) &&
+        (!Object.hasOwn(entry, 'request') || isId(entry.request)) &&
+        (!Object.hasOwn(entry, 'turnId') || isId(entry.turnId)) &&
+        (!Object.hasOwn(entry, 'at') || timestamp(entry.at)), 'Invalid journal entry.');
+      if (entry.receipt !== undefined) verifyReceipt(entry.receipt, entry);
+    }
+    unique(entries, entry => entry.id, 'journal entry');
+    const entryById = new Map(entries.map(entry => [entry.id, entry]));
+    const sheets = records(table.sheets, 500, 'character sheet', true);
+    for (const sheet of sheets) {
+      check(obj(sheet) && isId(sheet.id) && string(sheet.name, 48) && number(sheet.revision, 1, Number.MAX_SAFE_INTEGER),
+        'Invalid character sheet.');
+      for (const group of ['attributes', 'abilities']) {
+        check(obj(sheet[group]) && Object.values(sheet[group]).every(value => value === null || number(value, 0, 10)),
+          'Invalid character ratings.');
+      }
+    }
+    const sheetIds = unique(sheets, sheet => sheet.id, 'character sheet');
+    const turns = records(table.turns, 10_000, 'turn', true);
+    let openTurns = 0;
+    for (const turn of turns) {
+      check(obj(turn) && isId(turn.id) && (turn.actorId === null || isId(turn.actorId)) &&
+        ['open', 'closed', 'aborted', 'undone'].includes(turn.status) &&
+        typeof turn.actionId === 'string' && entryIdPattern.test(turn.actionId) && isId(turn.rollId) &&
+        (turn.consequenceId == null || isId(turn.consequenceId)) &&
+        [turn.actionId, turn.rollId, turn.consequenceId].filter(Boolean).length ===
+          new Set([turn.actionId, turn.rollId, turn.consequenceId].filter(Boolean)).size &&
+        timestamp(turn.at), 'Invalid turn record.');
+      const active = turn.status === 'open' || turn.status === 'closed';
+      if (turn.status === 'open') openTurns++;
+      if (active && turn.actorId !== null) check(sheetIds.has(turn.actorId), 'A turn refers to a missing character sheet.');
+      if (turn.resource != null) {
+        const { key, before, after, amount } = turn.resource;
+        check(obj(turn.resource) && turn.actorId !== null && ['blood', 'willpower'].includes(key) &&
+          number(before, 0, 500) && number(after, 0, 500) && number(amount, 1, 500) &&
+          before - after === amount, 'Invalid turn resource receipt.');
+      }
+      const action = entryById.get(turn.actionId);
+      const roll = entryById.get(turn.rollId);
+      const consequence = entryById.get(turn.consequenceId);
+      check((!active || action) && (!action || (action.kind === 'action' && action.turnId === turn.id)) &&
+        (!roll || (roll.kind === 'roll' && roll.turnId === turn.id &&
+          (roll.receipt?.type !== 'turn-roll@1' || roll.receipt.actorId === turn.actorId))) &&
+        (!active || !turn.consequenceId || consequence) && (!consequence ||
+          (['narration','consequence','resource','system'].includes(consequence.kind) && consequence.turnId === turn.id)),
+        'A turn does not match its journal entries.');
+    }
+    check(openTurns <= 1, 'A chronicle cannot have more than one open turn.');
+    const turnIds = unique(turns, turn => turn.id, 'turn');
+    check(entries.every(entry => !entry.turnId || turnIds.has(entry.turnId)), 'A journal entry refers to a missing turn.');
+    const archivedSeats = [
+      ...records(table.archivedSeats, 500, 'archived seat', true),
+      ...records(table.seats, 7, 'active seat', true)
+    ].map(seatRecord);
+    check(archivedSeats.length <= 500, 'Too many archived seats in backup.');
+    unique(archivedSeats, seat => seat.id, 'archived seat');
+    return { id: table.id, title: table.title, rules: table.rules, entries, sheets, turns, archivedSeats };
+  }
+
+  function serialize(table) {
+    // Whitelist the top-level save fields; transport, provider settings and seat
+    // credentials must never leave the browser as part of this document.
+    const normalized = prepare({
+      id: table?.id, title: table?.title, rules: table?.rules, entries: table?.entries,
+      sheets: table?.sheets, turns: table?.turns, seats: table?.seats, archivedSeats: table?.archivedSeats
+    });
+    const text = JSON.stringify({ format, version, chronicle: boundedData(normalized, true) }, null, 2);
+    check(text.length <= maxChars, 'The chronicle backup is too large.');
+    return text;
+  }
+
+  function restore(text, newId) {
+    check(isId(newId), 'Invalid ID for restored chronicle.');
+    check(typeof text === 'string' && text.length <= maxChars, 'The chronicle backup is too large.');
+    let envelope;
+    try { envelope = JSON.parse(text); }
+    catch { throw Error('This is not a valid JSON backup.'); }
+    check(obj(envelope) && envelope.format === format, 'This file is not a full ChronicleDesk backup.');
+    check(envelope.version === version, 'This ChronicleDesk backup version is not supported.');
+    check(Object.keys(envelope).every(key => ['format','version','chronicle'].includes(key)), 'Unexpected fields in backup envelope.');
+    const source = boundedData(envelope.chronicle, false);
+    check(obj(source) && Object.keys(source).every(key => ['id','title','rules','entries','sheets','turns','archivedSeats'].includes(key)),
+      'Unexpected data in the chronicle backup.');
+    const parsed = prepare(source);
+    check(parsed.id !== newId, 'Restore must create a separate chronicle.');
+    return { ...parsed, id: newId, seats: [], playtest: false };
+  }
+
+  return Object.freeze({ format, version, maxChars, serialize, restore });
+})();
+if (typeof module !== 'undefined' && module.exports) module.exports = ChronicleBackup;

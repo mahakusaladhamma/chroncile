@@ -254,3 +254,15 @@
 #character-shortcut { color: var(--ink); border-color: var(--field-line); }
 
 #rule-fields .trait-rating:has(input:disabled) { display: none; }
+
+#turn-panel { border-block: 1px solid var(--line); padding: .8rem 1rem; }
+#turn-panel h3 { margin: 0; }
+#turn-dialog form, #sheet-details label { display: grid; gap: .35rem; }
+#sheet-details { display: grid; grid-template-columns: repeat(auto-fit,minmax(210px,1fr)); gap: .6rem; }
+#sheet-details fieldset { min-width: 0; border: 1px solid var(--line); }
+#sheet-details label { margin-block: .4rem; }
+
+.ai-controls { margin-top: .5rem; }
+#storyteller-proposal { margin-top: .5rem; padding: .65rem; border: 1px solid var(--field-line); border-radius: .4rem; }
+#storyteller-draft { white-space: pre-wrap; overflow-wrap: anywhere; }
+#storyteller-dialog > label, #storyteller-dialog > input, #storyteller-dialog > select { display: block; width: 100%; margin-top: .45rem; }

@@ -9,7 +9,7 @@ const html = readFileSync(join(__dirname, 'index.html'), 'utf8');
 const assets = [...html.matchAll(/<script src="([^"]+)" defer><\/script>/g)].map(match => match[1]);
 const script = assets.map(asset => readFileSync(join(__dirname, asset), 'utf8')).join('\n\n');
 test('GitHub Pages root loads only relative source assets from a project subpath', () => {
-  assert.deepEqual(assets, ['./src/v20-dice.js','./src/v20-sheets.js','./src/desk.js']);
+  assert.deepEqual(assets, ['./src/v20-dice.js','./src/v20-sheets.js','./src/chronicle-turns.js','./src/chronicle-backup.js','./src/storyteller-provider.js','./src/desk.js']);
   const css = html.match(/<link rel="stylesheet" href="([^"]+)">/)[1];
   assert.equal(css, './src/desk.css');
   for (const asset of [...assets, css]) {
@@ -54,10 +54,11 @@ function browser({ page, WebSocket, saved } = {}) {
     close() { this.open = false; this.onclose?.(); }
   });
   const context = vm.createContext({
-    sdp, crypto, btoa, atob, URL, URLSearchParams, AbortSignal, File, Option: class {},
+    sdp, crypto, btoa, atob, URL, URLSearchParams, AbortSignal, AbortController, TextDecoder, File, Option: class {},
     navigator: { locks: { request: async (_name, _opts, action) => action({}) } },
     setTimeout: (_, delay) => ({ delay }), clearTimeout: () => {},
     localStorage: storage,
+    sessionStorage: { getItem: () => null, setItem() {} },
     window: element(),
     location: page ? new URL(page) : undefined,
     WebSocket,
@@ -534,13 +535,58 @@ test('quick playtest opens a saved local chronicle without signaling and shows a
   await setImmediate();
   assert.equal(run('host.entries[1].kind'),'action');
   assert.equal(run('host.entries[1].author'),'Rowan Vale');
-  assert.equal(run("executeSheetV20Roll(id(), host.sheets[0].id, {attribute:'Dexterity',ability:'Stealth',difficulty:6}).result.dice.length"),5);
+  assert.equal(run("localTurnRoll({attribute:'Dexterity',ability:'Stealth',difficulty:6}).result.dice.length"),5);
   run('leaveTable()');
   await run('$("quick-playtest").onclick()');
   assert.equal(run('host.entries.length'),3);
   assert.equal(run('$("host-controls").hidden'),true);
+  run("setHost(ChronicleTurns.finish(host,'Rowan made it.', {key:'blood',amount:1}, id(), Date.now())); refreshLocalJournal();");
+  assert.equal(run("ChronicleTurns.balance(host,host.sheets[0].id,'blood')"),5);
+  run('$("turn-undo").onclick();');
+  assert.equal(run("ChronicleTurns.balance(host,host.sheets[0].id,'blood')"),6);
+  assert.equal(run('ChronicleTurns.visible(host).length'),1);
+  assert.equal(run('host.entries.length'),4);
   run('$("enable-coop").onclick()');
   assert.equal(run('sessionMode'),'coop');
   assert.equal(run('$("host-controls").hidden'),false);
   assert.equal(run('peers.size'),0);
+});
+
+test('approved AI proposals share the V20 turn engine and use the exact saved roll for follow-up', async () => {
+  const api = browser({page:'http://127.0.0.1:4173/'});
+  const requests = [];
+  api.set('fetch', async (url, opts) => {
+    if (url.endsWith('/models?downloaded=true')) return Response.json({data:[{id:'local-fixture',downloaded:true,recipe:'llamacpp'}]});
+    const context = JSON.parse(JSON.parse(opts.body).messages[1].content);
+    requests.push(context);
+    const proposal = context.verifiedRoll ? {kind:'narrate',text:'Rowan gets past the guard.'} : {kind:'roll',attribute:'Dexterity',ability:'Stealth',difficulty:6,stakes:'Avoid the guard'};
+    return Response.json({choices:[{message:{content:JSON.stringify(proposal)},finish_reason:'stop'}]});
+  });
+  await api.run('$("quick-playtest").onclick()');
+  api.run("aiSettings = {endpoint:'http://127.0.0.1:13305/v1',model:'local-fixture'}; $('entry').value='Rowan hides.'; $('composer').submit({preventDefault(){}});");
+  await setImmediate();
+  await api.run('$("storyteller-ask").onclick()');
+  assert.equal(api.run('host.entries.length'),2);
+  assert.equal(api.run('aiDraft.proposal.kind'),'roll');
+  api.run('$("storyteller-apply").onclick()');
+  assert.equal(api.run('host.entries[2].receipt.result.dice.length'),5);
+  await api.run('$("storyteller-ask").onclick()');
+  assert.deepEqual(requests[1].verifiedRoll.dice,JSON.parse(api.run('JSON.stringify(host.entries[2].receipt.result.dice)')));
+  api.run('$("storyteller-apply").onclick()');
+  assert.equal(api.run('$("turn-consequence").value'),'Rowan gets past the guard.');
+  assert.equal(api.run('host.entries.length'),3);
+  api.run('$("turn-form").submit({preventDefault(){}})');
+  assert.equal(api.run('host.entries[3].kind'),'narration');
+  assert.equal(api.run('host.turns[0].status'),'closed');
+});
+
+test('importing a complete backup from the library opens a separate local copy', async () => {
+  const {run} = browser();
+  await run('$("quick-playtest").onclick()');
+  run('const sourceId = host.id; const fileText = ChronicleBackup.serialize(host); leaveTable();');
+  await run('$("chronicle-file").files = [{size:fileText.length,text:async()=>fileText}]; $("chronicle-file").onchange();');
+  assert.equal(run('host.id !== sourceId'),true);
+  assert.equal(run('Boolean(readTable(sourceId))'),true);
+  assert.equal(run('tableSheets()[0].name'),'Rowan Vale');
+  assert.equal(run('sessionMode'),'local');
 });

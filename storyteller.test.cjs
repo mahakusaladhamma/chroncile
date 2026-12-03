@@ -1,0 +1,101 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { DEFAULT_ENDPOINT, normalizeEndpoint, listModels, requestProposal } = require('./src/storyteller-provider.js');
+
+const model = { id: 'my-local-model', downloaded: true, recipe: 'llamacpp', labels: ['chat'] };
+const models = { data: [model, model, { ...model, id: 'cloud', cloud_provider: 'external' },
+  { ...model, id: 'router', recipe: 'collection.router' }, { ...model, id: 'not-installed', downloaded: false },
+  { ...model, id: 'vision-only', labels: ['image'] }, { id: 'unknown' }] };
+const req = { endpoint: DEFAULT_ENDPOINT, model: model.id, action: 'I hide by the door.',
+  character: { name: 'Rowan', attributes: { Dexterity: 2, Stamina: null }, abilities: { Stealth: 3 } } };
+const roll = { kind: 'roll', attribute: 'Dexterity', ability: 'Stealth', difficulty: 6, stakes: 'Remain hidden.' };
+const narrate = { kind: 'narrate', text: 'The guard moves past the doorway.' };
+function fake(proposal, validate = () => {}) {
+  return async (url, options) => {
+    validate(url, options);
+    if (url.endsWith('/models?downloaded=true')) return Response.json(models);
+    return Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(proposal) } }] });
+  };
+}
+
+test('allow only explicit loopback URLs and recognized API paths', () => {
+  assert.equal(normalizeEndpoint(), DEFAULT_ENDPOINT);
+  assert.equal(normalizeEndpoint('http://localhost:13305/'), 'http://localhost:13305/v1');
+  assert.equal(normalizeEndpoint('http://[::1]:13305/api/v1/'), 'http://[::1]:13305/api/v1');
+  for (const url of ['https://localhost.evil.net/v1', 'http://127.1/v1', 'http://localhost:99999/v1', 'http://localhost/a',
+    'http://localhost@evil.net/v1', 'http://localhost/v1?x=1', 'http://localhost/v1#x', 'ftp://localhost/v1', 'http://%6cocalhost/v1']) {
+    assert.throws(() => normalizeEndpoint(url), /local Lemonade|loopback/);
+  }
+});
+
+test('model picker returns only downloaded, explicitly local chat models', async () => {
+  const list = await listModels({ fetchImpl: fake(narrate, (url, options) => {
+    assert.equal(url, DEFAULT_ENDPOINT + '/models?downloaded=true');
+    assert.equal(options.credentials, 'omit');
+    assert.equal(options.redirect, 'error');
+    assert.equal(options.referrerPolicy, 'no-referrer');
+  }) });
+  assert.deepEqual(list, [model.id]);
+  let requests = 0;
+  await assert.rejects(() => requestProposal({ ...req, model: 'cloud', fetchImpl: fake(narrate, () => requests++) }), /verified downloaded/);
+  assert.equal(requests, 1);
+});
+
+test('roll proposal contains no dice or resource mutations; prompt excludes private data', async () => {
+  let context;
+  const result = await requestProposal({ ...req, entries: [
+    { kind: 'narration', author: 'ST', text: 'The light went out.', audience: '' },
+    { kind: 'narration', text: 'PRIVATE SEAT', audience: 'seat-one' },
+    { kind: 'action', text: 'PRIVATE FLAG', private: true },
+    { kind: 'roll', text: 'CANCELLED', undone: true }
+  ], fetchImpl: fake(roll, (url, opts) => {
+    if (opts.method !== 'POST') return;
+    assert.equal(url, DEFAULT_ENDPOINT + '/chat/completions');
+    const body = JSON.parse(opts.body);
+    assert.deepEqual(body.messages.map(m => m.role), ['system', 'user']);
+    assert.equal(body.stream, false);
+    assert.ok(!body.tools);
+    context = JSON.parse(body.messages[1].content);
+  }) });
+  assert.deepEqual(result, roll);
+  assert.ok(Object.isFrozen(result));
+  assert.deepEqual(context.worldJournal.map(e => e.text), ['The light went out.']);
+  assert.deepEqual(context.character.attributes, { Dexterity: 2 });
+  assert.equal(context.verifiedRoll, null);
+  await assert.rejects(() => requestProposal({ ...req, fetchImpl: fake({ ...roll, dice: [10] }) }), /unsupported mechanics/);
+  await assert.rejects(() => requestProposal({ ...req, fetchImpl: fake({ ...roll, difficulty: 1 }) }), /unsupported mechanics/);
+  await assert.rejects(() => requestProposal({ ...req, fetchImpl: fake({ ...roll, ability: 'Firearms' }) }), /unknown traits/);
+});
+
+test('a follow-up carries only saved dice and cannot request another roll', async () => {
+  const saved = { result: { dice: [6, 8, 2, 3, 5], difficulty: 6, successes: 2, outcome: 'success' }, token: 'not shared' };
+  const expected = await requestProposal({ ...req, receipt: saved, fetchImpl: fake(narrate, (_, opts) => {
+    if (opts.method !== 'POST') return;
+    assert.deepEqual(JSON.parse(JSON.parse(opts.body).messages[1].content).verifiedRoll, saved.result);
+    assert.ok(!opts.body.includes('not shared'));
+  }) });
+  assert.deepEqual(expected, narrate);
+  await assert.rejects(() => requestProposal({ ...req, receipt: saved, fetchImpl: fake(roll) }), /unsupported mechanics/);
+});
+
+test('truncated responses, redirects, and aborted actions never return a proposal', async () => {
+  const truncated = async url => url.includes('/models') ? Response.json(models) : Response.json({
+    choices: [{ finish_reason: 'length', message: { content: JSON.stringify(narrate) } }]
+  });
+  await assert.rejects(() => requestProposal({ ...req, fetchImpl: truncated }), /truncated/);
+  await assert.rejects(() => listModels({ fetchImpl: async () => ({ redirected: true }) }), /redirect/);
+  const controller = new AbortController();
+  await assert.rejects(() => requestProposal({ ...req, signal: controller.signal, fetchImpl: fake(narrate, (_, opts) => {
+    assert.equal(opts.signal, controller.signal);
+    if (opts.method === 'POST') controller.abort();
+  }) }), { name: 'AbortError' });
+});
+
+test('only one JSON object is accepted; a single JSON code fence is tolerated', async () => {
+  const wrap = content => async url => url.includes('/models') ? Response.json(models) : Response.json({
+    choices: [{ message: { content } }]
+  });
+  const fence = String.fromCharCode(96).repeat(3);
+  assert.deepEqual(await requestProposal({ ...req, fetchImpl: wrap(fence + 'json\n' + JSON.stringify(narrate) + '\n' + fence) }), narrate);
+  await assert.rejects(() => requestProposal({ ...req, fetchImpl: wrap('I suggest ' + JSON.stringify(narrate)) }), /one JSON proposal/);
+});

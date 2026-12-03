@@ -45,6 +45,8 @@
       </article>
       <div class="playtest-row">
         <button id="quick-playtest" type="button" class="ghost">Quick V20 playtest</button>
+        <button id="import-chronicle" type="button" class="ghost">Import chronicle</button>
+        <input id="chronicle-file" type="file" accept=".json,application/json" hidden>
         <span class="hint">A separate sample chronicle with a character ready to roll.</span>
       </div>
       <section id="shelf" class="shelf" aria-labelledby="shelf-heading" hidden>
@@ -66,6 +68,29 @@
       </div>
       <p id="empty" class="muted">Nothing is written yet.</p>
       <ol id="journal" aria-label="Journal entries" aria-live="polite" tabindex="0"></ol>
+      <section id="turn-panel" aria-labelledby="turn-heading" hidden>
+        <h3 id="turn-heading">Current turn</h3>
+        <p id="turn-summary" class="hint" role="status"></p>
+        <div class="button-row">
+          <button id="turn-roll" type="button" class="ghost small">Roll for action</button>
+          <button id="turn-finish" type="button" class="primary small">Resolve turn</button>
+          <button id="turn-abort" type="button" class="ghost small">Abort turn</button>
+          <button id="turn-undo" type="button" class="ghost small">Undo last turn</button>
+        </div>
+        <div class="button-row ai-controls">
+          <button id="storyteller-ask" type="button" class="ghost small">Ask AI Storyteller</button>
+          <button id="storyteller-stop" type="button" class="ghost small" hidden>Stop AI</button>
+          <button id="storyteller-settings" type="button" class="ghost small">AI settings</button>
+        </div>
+        <p id="storyteller-status" class="hint" role="status"></p>
+        <div id="storyteller-proposal" hidden>
+          <p id="storyteller-draft"></p>
+          <div class="button-row">
+            <button type="button" id="storyteller-apply" class="primary small">Review proposal</button>
+            <button type="button" id="storyteller-discard" class="ghost small">Discard</button>
+          </div>
+        </div>
+      </section>
       <div id="mechanics" hidden>
         <form id="roll" aria-label="Roll dice">
           <div id="roll-sheet-row" class="button-row" hidden>
@@ -116,7 +141,7 @@
         <h2 id="local-heading">Local play</h2>
         <p class="hint">Only this browser is playing. No connection or key is needed.</p>
         <div class="button-row">
-          <button id="local-backup" type="button" class="ghost small">Export journal</button>
+          <button id="local-backup" type="button" class="ghost small">Export chronicle</button>
           <button id="enable-coop" type="button" class="ghost small">Open co-op controls</button>
         </div>
       </section>
@@ -138,7 +163,7 @@
         </section>
         <p id="players-empty" class="hint">No player seats yet.</p>
         <ul id="seats" class="player-list" aria-label="Player seats"></ul>
-        <button id="backup" class="ghost small" title="The export includes private entries">Export journal</button>
+        <button id="backup" class="ghost small" title="The backup includes private journal entries and sheets">Export chronicle</button>
       </div>
       <div id="outgoing" class="section-divider" hidden>
         <p id="code-label">Pairing code</p>
@@ -266,6 +291,7 @@
       <label for="sheet-name">Character name</label>
       <input id="sheet-name" required maxlength="48">
       <div id="sheet-traits"></div>
+      <div id="sheet-details"></div>
       <p id="sheet-feedback" class="hint" role="status"></p>
       <div class="button-row">
         <button type="button" id="cancel-sheet" class="ghost">Cancel</button>
@@ -273,9 +299,37 @@
       </div>
     </form>
   </dialog>
+  <dialog id="turn-dialog" aria-labelledby="turn-dialog-title">
+    <h2 id="turn-dialog-title">Resolve turn</h2>
+    <form id="turn-form">
+      <label for="turn-consequence">What happened?</label>
+      <textarea id="turn-consequence" rows="4" maxlength="1850" required></textarea>
+      <label for="turn-resource">Resource spend (optional)</label>
+      <select id="turn-resource"><option value="">None</option><option value="blood">Blood</option><option value="willpower">Willpower</option></select>
+      <label for="turn-amount">Points</label>
+      <input id="turn-amount" type="number" value="1" min="1" max="10" step="1" disabled>
+      <p class="hint">A spend is recorded separately. It does not change the result of a roll that already happened.</p>
+      <p id="turn-feedback" class="hint" role="status"></p>
+      <div class="button-row"><button type="button" id="turn-cancel" class="ghost">Cancel</button><button class="primary">Save consequence</button></div>
+    </form>
+  </dialog>
+  <dialog id="storyteller-dialog" aria-labelledby="storyteller-title">
+    <h2 id="storyteller-title">AI Storyteller / Lemonade</h2>
+    <p class="hint">Only downloaded chat models on this computer are used. Asking AI sends the action, character traits, and recent non-private journal entries to your local Lemonade server.</p>
+    <label for="storyteller-endpoint">Local endpoint</label>
+    <input id="storyteller-endpoint" type="url" required autocomplete="off">
+    <div class="button-row"><button type="button" id="storyteller-refresh">Load models</button></div>
+    <label for="storyteller-model">Installed chat model</label>
+    <select id="storyteller-model"></select>
+    <p id="storyteller-settings-feedback" class="hint" role="status"></p>
+    <div class="button-row"><button type="button" class="ghost" id="storyteller-cancel">Close</button><button type="button" class="primary" id="storyteller-save">Use model</button></div>
+  </dialog>
 </main>
 <script src="./src/v20-dice.js" defer></script>
 <script src="./src/v20-sheets.js" defer></script>
+<script src="./src/chronicle-turns.js" defer></script>
+<script src="./src/chronicle-backup.js" defer></script>
+<script src="./src/storyteller-provider.js" defer></script>
 <script src="./src/desk.js" defer></script>
 </body>
 </html>

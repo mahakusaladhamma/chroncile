@@ -35,7 +35,7 @@ const clean = (value, max) => typeof value === 'string' && value.length <= max ?
 
 const { drawDie, rollV20, formatOutcome } = ChronicleDice;
 
-const { attributes, abilities, normalizeSheet, derivePool } = ChronicleSheets;
+const { attributes, abilities, normalizeSheet, derivePool, sheetFields } = ChronicleSheets;
 
 const rulesets = {
   'v20@1': {
@@ -837,7 +837,7 @@ function appendEntry(entry) {
   if (item.dataset.style) margin.append(element('small', entry.style === 'scene' ? 'Scene' : 'Says'));
   if (entry.audience) {
     item.dataset.private = '';
-    const seat = host?.seats.find(candidate => candidate.id === entry.audience);
+    const seat = host?.seats.find(candidate => candidate.id === entry.audience) ?? host?.archivedSeats?.find(candidate => candidate.id === entry.audience);
     margin.append(element('small', seat && entry.kind !== 'action' ? `Private: ${seat.character}` : 'Private', 'private-mark'));
   }
   if (Number.isFinite(entry.at) && !Number.isNaN(new Date(entry.at).getTime())) {
@@ -957,7 +957,8 @@ async function openHost(table, create = false, playMode = 'local') {
           rules.fields.forEach(field => $('rule-fields').append(ruleField(field)));
           refreshRollSheets();
           updateRoll();
-          host.entries.forEach(appendEntry);
+          ChronicleTurns.visible(host).forEach(appendEntry);
+          refreshTurnUI();
           $('journal').scrollTop = $('journal').scrollHeight;
           if (sessionMode === 'coop') renderSeats();
           else renderLocalAudience();
@@ -999,6 +1000,7 @@ const tableSheets = () => Array.isArray(host?.sheets) ? host.sheets : [];
 const selectedSheet = () => tableSheets().find(sheet => sheet.id === $('roll-sheet').value);
 let editingSheet = null;
 let sheetInputs = [];
+let sheetDetails = [];
 function refreshRollSheets(selection = "") {
   const picker = $('roll-sheet');
   picker.replaceChildren();
@@ -1025,8 +1027,13 @@ function renderCharacterRoster() {
       showDice(true);
       $('roll-sheet').focus();
     }, 'ghost small'), playerButton('Edit sheet', () => openSheetEditor(sheet), 'ghost small'));
+    const current = ['blood','willpower'].map(key => {
+      const points = ChronicleTurns.balance(host,sheet.id,key);
+      return points === null ? '' : key + ' ' + points;
+    }).filter(Boolean).join(' / ');
+    const traits = [sheet.clan, sheet.generation ? 'Generation ' + sheet.generation : '', current].filter(Boolean).join(' / ');
     row.append(element('strong', sheet.name),
-      element('p', Object.keys(sheet.attributes).length + ' attributes / ' + Object.keys(sheet.abilities).length + ' abilities recorded', 'hint'), actions);
+      element('p', traits || Object.keys(sheet.attributes).length + ' attributes / ' + Object.keys(sheet.abilities).length + ' abilities recorded', 'hint'), actions);
     list.append(row);
   }
 }
@@ -1034,9 +1041,11 @@ $('roster-add').onclick = () => openSheetEditor(null);
 $('character-shortcut').onclick = () => $('characters-heading').focus();
 $('enable-coop').onclick = () => {
   if (!host || sessionMode !== 'local') return;
+  if (ChronicleTurns.active(host)) return status('Resolve or abort this local turn before opening co-op.');
   sessionMode = 'coop';
   $('local-controls').hidden = true;
   $('connection-details').hidden = false;
+  refreshTurnUI();
   $('solo-action').hidden = true;
   $('tool-private').hidden = false;
   $('side-heading').hidden = false;
@@ -1071,13 +1080,41 @@ function openSheetEditor(sheet) {
       $('sheet-traits').append(group);
     }
   }
+  $('sheet-details').replaceChildren();
+  sheetDetails = [];
+  const groups = new Map();
+  for (const field of sheetFields) {
+    if (!groups.has(field.group)) {
+      const group = document.createElement('fieldset');
+      group.append(element('legend',field.group));
+      groups.set(field.group,group);
+      $('sheet-details').append(group);
+    }
+    const [section, key] = field.key.split(".");
+    const value = key ? sheet?.[section]?.[key] : sheet?.[section];
+    const input = document.createElement(field.type === 'longtext' ? 'textarea' : 'input');
+    if (field.type === 'integer') Object.assign(input,{type:'number',step:1,min:field.min,max:field.max});
+    if (field.type === 'longtext') input.rows = 2;
+    if (field.maxLength) input.maxLength = field.maxLength;
+    input.value = value ?? '';
+    if (key && ['blood','willpower'].includes(key) && sheetBalanceLocked(sheet?.id,key)) {
+      input.disabled = true;
+      input.title = 'Starting value is locked while completed turns use it.';
+    }
+    const label = document.createElement('label');
+    label.append(field.label,input);
+    groups.get(field.group).append(label);
+    sheetDetails.push({field,input});
+  }
   $('sheet-dialog').showModal();
 }
+const sheetBalanceLocked = (sheetId, key) => Boolean(host?.turns?.some(turn => turn.actorId === sheetId && turn.status === 'closed' && turn.resource?.key === key));
 function saveHostSheet(sheetId, draft) {
   if (host?.rules !== 'v20@1') throw Error('Open a V20 table as Storyteller first.');
   const previous = sheetId && tableSheets().find(sheet => sheet.id === sheetId);
   if (sheetId && !previous) throw Error('That character sheet no longer exists.');
   const sheet = { ...normalizeSheet(draft), id: previous?.id ?? id(), revision: (previous?.revision ?? 0) + 1 };
+  for (const key of ['blood','willpower']) if (sheetBalanceLocked(sheet.id,key) && sheet.resources?.[key] !== previous?.resources?.[key]) throw Error('Undo the dependent turns before changing the starting ' + key + '.');
   setHost({ ...host, sheets: previous ? tableSheets().map(old => old.id === sheet.id ? sheet : old) : [...tableSheets(),sheet] });
   return sheet;
 }
@@ -1090,6 +1127,13 @@ $('sheet-form').addEventListener('submit', event => {
   try {
     const draft = { name: $('sheet-name').value, attributes: {}, abilities: {} };
     for (const {kind,name,input} of sheetInputs) if (input.value !== '') draft[kind][name] = input.valueAsNumber;
+    for (const {field,input} of sheetDetails) {
+      if (input.value === '') continue;
+      const [section,key] = field.key.split('.');
+      const value = field.type === 'integer' ? input.valueAsNumber : input.value;
+      if (key) (draft[section] ??= {})[key] = value;
+      else draft[section] = value;
+    }
     const sheet = saveHostSheet(editingSheet, draft);
     $('sheet-dialog').close();
     refreshRollSheets(sheet.id);
@@ -1109,8 +1153,11 @@ function updateRoll() {
   if (!host) return;
   const rules = rulesets[host.rules];
   const values = rollValues();
+  const active = sessionMode === 'local' ? ChronicleTurns.active(host) : null;
+  if (active?.actorId) $('roll-sheet').value = active.actorId;
   const sheet = host.rules === 'v20@1' ? selectedSheet() : null;
   if (host.rules === 'v20@1') {
+    $('roll-sheet').disabled = Boolean(active);
     $('edit-sheet').disabled = !sheet;
     for (const field of ['attributeDots','abilityDots','specialty']) $('roll').elements.namedItem(field).disabled = Boolean(sheet);
   }
@@ -1356,7 +1403,7 @@ function admit(peer, seat) {
   if (peer.metered?.link) peer.metered.link.seatToken = seat.token;
   send(peer, { type: 'welcome', title: host.title, rules: rulesets[host.rules].label, character: seat.character });
   // shortcut: replay visible history on reconnect, switch to cursors when journals grow large.
-  for (const entry of host.entries) {
+  for (const entry of ChronicleTurns.visible(host)) {
     if (!entry.audience || entry.audience === seat.id) send(peer, { type: 'entry', entry });
   }
   renderSeats();
@@ -1589,11 +1636,11 @@ $('quick-playtest').onclick = async () => {
     const existing = read('v20-playtest');
     const saved = validId(existing) && readTable(existing);
     if (saved?.playtest === true) return await openHost(saved, false, 'local');
-    const sheet = { ...normalizeSheet({ name: "Rowan Vale", attributes: { Dexterity: 2, Wits: 3 }, abilities: { Stealth: 3, Awareness: 2 } }), id: id(), revision: 1 };
+    const sheet = { ...normalizeSheet({ name: "Rowan Vale", generation: 10, resources: { blood: 6, bloodMax: 13, willpower: 4, willpowerMax: 4 }, attributes: { Dexterity: 2, Wits: 3 }, abilities: { Stealth: 3, Awareness: 2 } }), id: id(), revision: 1 };
     const table = {
       id: id(), title: 'The Ashglass Archive', rules: 'v20@1', playtest: true, sheets: [sheet], seats: [],
       entries: [{ id: id(), kind: 'narration', style: 'scene', author: 'Storyteller', audience: '', at: Date.now(),
-        text: 'A light moves behind the archive door. A guard is approaching from the far end of the hall. Write what Rowan does, or use Characters > Roll to test Dexterity + Stealth (5d10).' }]
+        text: 'A light moves behind the archive door. A guard is approaching from the far end of the hall. Write what Rowan does, or use Roll for action to test Dexterity + Stealth (5d10).' }]
     };
     await openHost(table, true, 'local');
     if (host?.id === table.id) write('v20-playtest', table.id);
@@ -1792,9 +1839,18 @@ submit($('composer'), () => {
   if (!text) throw Error('Enter an action or narration.');
   const style = mode === 'narration' ? '' : mode;
   const author = (mode === 'speech' && clean($('speaker').value, 48)) || 'Storyteller';
-  if (host && sessionMode === 'local' && mode === 'action') {
+  if (host?.rules === 'v20@1' && sessionMode === 'local' && mode === 'action') {
+    const actor = selectedSheet() || (tableSheets().length === 1 ? tableSheets()[0] : null);
+    if (!actor && tableSheets().length > 1) throw Error('Select your character using Roll on its card before sending an action.');
+    setHost(ChronicleTurns.start(host,actor?.id,text,{turn:id(),action:id(),roll:id()},Date.now()));
+    showDice(false);
+    refreshLocalJournal();
+  } else if (host && sessionMode === 'local' && mode === 'action') {
     commit({ id: id(), kind: 'action', author: selectedSheet()?.name || (tableSheets().length === 1 ? tableSheets()[0].name : 'Player'), text, audience: '' });
-  } else if (host) commit({ id: id(), kind: 'narration', style, author, text, audience: $('audience').value });
+  } else if (host) {
+    if (sessionMode === 'local' && ChronicleTurns.active(host)) throw Error('Use Resolve turn to attach narration to the open action.');
+    commit({ id: id(), kind: 'narration', style, author, text, audience: $('audience').value });
+  }
   else {
     if (guest.pending || guest.peer.closed || !guest.admitted) return;
     const packet = { type: 'action', id: id(), text, style, private: Boolean($('audience').value) };
@@ -1846,6 +1902,181 @@ function executeSheetV20Roll(requestId, sheetId, values, stakes = '', audience =
   return storeV20Roll('sheet-v20@1', requestId, request, { ...resolved, specialty: false }, { name: sheet.name, revision: sheet.revision });
 }
 
+function refreshTurnUI() {
+  const localV20 = sessionMode === 'local' && host?.rules === 'v20@1';
+  $('turn-panel').hidden = !localV20;
+  if (!localV20) return;
+  const turn = ChronicleTurns.active(host);
+  const receipt = turn && host.entries.find(entry => entry.id === turn.rollId)?.receipt;
+  $('turn-summary').textContent = turn ? (receipt ? 'Roll recorded. Resolve the consequence or abort.' : 'Action recorded. Roll if needed, or resolve without a check.') : 'Write a player action to begin a turn.';
+  $('turn-roll').hidden = !turn?.actorId || Boolean(receipt);
+  $('turn-finish').hidden = !turn;
+  $('turn-abort').hidden = !turn;
+  $('turn-undo').hidden = Boolean(turn) || !ChronicleTurns.latest(host);
+  renderStoryteller(turn,receipt);
+}
+function refreshLocalJournal() {
+  $('journal').replaceChildren();
+  $('empty').hidden = false;
+  ChronicleTurns.visible(host).forEach(appendEntry);
+  $('journal').scrollTop = $('journal').scrollHeight;
+  refreshTurnUI();
+  renderCharacterRoster();
+}
+function localTurnRoll(request) {
+  if (sessionMode !== 'local') throw Error('This turn flow is local only.');
+  const next = ChronicleTurns.roll(host,request,{ derivePool, roll:rollV20, format:formatOutcome },Date.now());
+  if (next.table !== host) setHost(next.table);
+  cancelStoryteller();
+  showDice(false);
+  refreshLocalJournal();
+  return next.entry.receipt;
+}
+$('turn-roll').onclick = () => {
+  const turn = ChronicleTurns.active(host);
+  if (!turn?.actorId) return;
+  refreshRollSheets(turn.actorId);
+  showDice(true);
+  $('roll-sheet').focus();
+};
+function openResolveDialog(prefill = '') {
+  if (!ChronicleTurns.active(host)) return;
+  $('turn-feedback').textContent = '';
+  $('turn-consequence').value = prefill;
+  $('turn-resource').value = '';
+  $('turn-amount').value = '1';
+  $('turn-amount').disabled = true;
+  $('turn-dialog').showModal();
+}
+$('turn-finish').onclick = () => openResolveDialog();
+$('turn-cancel').onclick = () => $('turn-dialog').close();
+$('turn-resource').onchange = () => { $('turn-amount').disabled = !$('turn-resource').value; };
+$('turn-form').addEventListener('submit', event => {
+  event.preventDefault();
+  try {
+    const key = $('turn-resource').value;
+    const spend = key ? { key, amount: $('turn-amount').valueAsNumber } : null;
+    setHost(ChronicleTurns.finish(host,$('turn-consequence').value,spend,id(),Date.now()));
+    $('turn-dialog').close();
+    cancelStoryteller();
+    showDice(false);
+    refreshLocalJournal();
+  } catch (error) { $('turn-feedback').textContent = error.message; }
+});
+for (const [button,abort] of [['turn-abort',true],['turn-undo',false]]) $(button).onclick = () => {
+  try {
+    setHost(ChronicleTurns.rollback(host,abort));
+    cancelStoryteller();
+    showDice(false);
+    refreshLocalJournal();
+    status(abort ? 'Turn aborted. Its entries were archived.' : 'Turn undone. Its entries were archived and any spend was restored.');
+  } catch (error) { status(error.message); }
+};
+
+let aiSettings = {};
+try { aiSettings = read('storyteller-local') ?? {}; } catch { /* Optional configuration. */ }
+let aiRun = null, aiDraft = null, modelListRun = null;
+const defaultStorytellerEndpoint = () => ChronicleStoryteller.DEFAULT_ENDPOINT;
+function cancelStoryteller() {
+  aiRun?.abort();
+  aiRun = null;
+  aiDraft = null;
+  $('storyteller-status').textContent = '';
+}
+function renderStoryteller(turn, receipt) {
+  $('storyteller-ask').hidden = !turn;
+  $('storyteller-ask').disabled = Boolean(aiRun);
+  $('storyteller-ask').textContent = receipt ? 'Ask AI for consequence' : 'Ask AI Storyteller';
+  $('storyteller-stop').hidden = !aiRun;
+  $('storyteller-proposal').hidden = !aiDraft || aiDraft.turnId !== turn?.id;
+  if ($('storyteller-proposal').hidden) return;
+  const proposed = aiDraft.proposal;
+  $('storyteller-draft').textContent = proposed.kind === 'roll' ? 'Proposed check: ' + proposed.attribute + (proposed.ability ? ' + ' + proposed.ability : '') + ', difficulty ' + proposed.difficulty + (proposed.stakes ? '. ' + proposed.stakes : '.') : proposed.text;
+  $('storyteller-apply').textContent = proposed.kind === 'roll' ? 'Approve & roll' : 'Review consequence';
+}
+function updateStorytellerModelPicker(models) {
+  const picker = $('storyteller-model');
+  picker.replaceChildren();
+  option(picker,'','Choose a model');
+  for (const model of models) option(picker,model,model);
+  picker.value = models.includes(aiSettings.model) ? aiSettings.model : '';
+}
+$('storyteller-settings').onclick = () => {
+  $('storyteller-endpoint').value = aiSettings.endpoint ?? defaultStorytellerEndpoint();
+  updateStorytellerModelPicker(aiSettings.model ? [aiSettings.model] : []);
+  $('storyteller-settings-feedback').textContent = '';
+  $('storyteller-dialog').showModal();
+};
+$('storyteller-cancel').onclick = () => $('storyteller-dialog').close();
+$('storyteller-dialog').addEventListener('close', () => { modelListRun?.abort(); modelListRun = null; $('storyteller-refresh').disabled = false; });
+$('storyteller-refresh').onclick = async () => {
+  if (modelListRun) return;
+  const run = new AbortController();
+  modelListRun = run;
+  $('storyteller-refresh').disabled = true;
+  $('storyteller-settings-feedback').textContent = 'Looking for installed local chat models...';
+  const timeout = setTimeout(() => run.abort(), 15000);
+  try {
+    const models = await ChronicleStoryteller.listModels({endpoint:$('storyteller-endpoint').value,signal:run.signal});
+    if (modelListRun !== run) return;
+    updateStorytellerModelPicker(models);
+    $('storyteller-settings-feedback').textContent = models.length ? models.length + ' local models available.' : 'No downloaded local chat model found in Lemonade.';
+  } catch (error) { if (modelListRun === run) $('storyteller-settings-feedback').textContent = run.signal.aborted ? 'Model lookup timed out.' : error.message; }
+  finally { clearTimeout(timeout); if (modelListRun === run) { modelListRun = null; $('storyteller-refresh').disabled = false; } }
+};
+$('storyteller-save').onclick = () => {
+  try {
+    const endpoint = ChronicleStoryteller.normalizeEndpoint($('storyteller-endpoint').value);
+    const model = $('storyteller-model').value;
+    if (!model) throw Error('Load models and select a downloaded local model first.');
+    const next = { endpoint, model };
+    write('storyteller-local',next);
+    aiSettings = next;
+    cancelStoryteller();
+    $('storyteller-dialog').close();
+    refreshTurnUI();
+  } catch (error) { $('storyteller-settings-feedback').textContent = error.message; }
+};
+$('storyteller-ask').onclick = async () => {
+  const turn = ChronicleTurns.active(host);
+  if (sessionMode !== 'local' || !turn || aiRun) return;
+  if (!aiSettings.model) return $('storyteller-settings').onclick();
+  const action = host.entries.find(entry => entry.id === turn.actionId);
+  const receipt = host.entries.find(entry => entry.id === turn.rollId)?.receipt;
+  const character = tableSheets().find(sheet => sheet.id === turn.actorId);
+  const run = new AbortController();
+  aiRun = run;
+  aiDraft = null;
+  $('storyteller-status').textContent = 'Waiting for ' + aiSettings.model + '...';
+  refreshTurnUI();
+  const timeout = setTimeout(() => run.abort(), 120000);
+  try {
+    const proposal = await ChronicleStoryteller.requestProposal({ ...aiSettings, action: action.text, character,
+      entries: ChronicleTurns.visible(host).filter(entry => entry.turnId !== turn.id), receipt, signal: run.signal });
+    if (aiRun !== run || ChronicleTurns.active(host)?.id !== turn.id) return;
+    if (proposal.kind === 'roll') derivePool(character,proposal.attribute,proposal.ability,proposal.difficulty);
+    aiDraft = { turnId: turn.id, proposal };
+    $('storyteller-status').textContent = 'Draft ready. Nothing has changed yet.';
+  } catch (error) {
+    if (aiRun === run) $('storyteller-status').textContent = run.signal.aborted ? 'AI request timed out. The turn is unchanged.' : error.message;
+  } finally {
+    clearTimeout(timeout);
+    if (aiRun === run) { aiRun = null; refreshTurnUI(); }
+  }
+};
+$('storyteller-stop').onclick = () => { cancelStoryteller(); $('storyteller-status').textContent = 'AI stopped. The turn is unchanged.'; refreshTurnUI(); };
+$('storyteller-discard').onclick = () => { cancelStoryteller(); refreshTurnUI(); };
+$('storyteller-apply').onclick = () => {
+  const draft = aiDraft;
+  if (!draft || draft.turnId !== ChronicleTurns.active(host)?.id) return;
+  try {
+    if (draft.proposal.kind === 'roll') {
+      localTurnRoll(draft.proposal);
+      $('storyteller-status').textContent = 'Roll saved. Ask AI for the consequence or resolve it yourself.';
+    } else openResolveDialog(draft.proposal.text);
+  } catch (error) { $('storyteller-status').textContent = error.message; }
+};
+
 function storeV20Roll(type, requestId, request, normalized, character) {
   const { audience } = request;
   const { difficulty, specialty } = normalized;
@@ -1868,7 +2099,8 @@ submit($('roll'), () => {
   if (host.rules === 'v20@1') {
     const sheet = selectedSheet();
     const args = [values, clean($('stakes').value, 80), $('audience').value];
-    if (sheet) executeSheetV20Roll(id(), sheet.id, ...args);
+    if (sessionMode === 'local' && ChronicleTurns.active(host)) void localTurnRoll({...values, stakes:args[1]});
+    else if (sheet) executeSheetV20Roll(id(), sheet.id, ...args);
     else executeManualV20Roll(id(), ...args);
     $('stakes').value = '';
     return;
@@ -1936,9 +2168,28 @@ acceptPairingFile('answer', () => host && !activeInvite?.applying ? activeInvite
   currentAnswer, 'Answer loaded. Select Connect player.');
 
 $('local-backup').onclick = $('backup').onclick = () => {
-  const { id, title, rules, entries } = host;
-  const file = new Blob([JSON.stringify({ id, title, rules, entries }, null, 2)], { type: 'application/json' });
-  downloadFile(file, 'ChronicleDesk-journal-' + id + '.json');
+  try {
+    if (!host) return;
+    const file = new Blob([ChronicleBackup.serialize(host)], { type: 'application/json' });
+    downloadFile(file, 'ChronicleDesk-backup-' + host.id + '.json');
+  } catch (error) { status(error.message); }
+};
+
+$('import-chronicle').onclick = () => $('chronicle-file').click();
+$('chronicle-file').onchange = async () => {
+  if (host || guest || openingHost) return;
+  const input = $('chronicle-file');
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+  try {
+    if (file.size > ChronicleBackup.maxChars * 3) throw Error('The chronicle backup is too large.');
+    const raw = await file.text();
+    if (host || guest || openingHost) return;
+    const table = ChronicleBackup.restore(raw,id());
+    await openHost(table,true,'local');
+    if (host?.id === table.id) status('Imported as a separate chronicle. Existing saves were not changed.');
+  } catch (error) { status(error.message); }
 };
 
 const hasPlayers = () => Boolean(host) && [...peers].some(peer => peer.seat && !peer.closed && !peer.closing);
@@ -1960,6 +2211,9 @@ $('entry').addEventListener('keydown', event => {
 function leaveTable() {
   screen++;
   if ($('sheet-dialog').open) $('sheet-dialog').close();
+  if ($('turn-dialog').open) $('turn-dialog').close();
+  if ($('storyteller-dialog').open) $('storyteller-dialog').close();
+  cancelStoryteller();
   document.body.classList.remove('at-table');
   dismissJoinNotice();
   closeJoinReview();

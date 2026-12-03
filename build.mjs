@@ -4,7 +4,7 @@ const page = read('./index.html');
 const cssLink = /<link rel="stylesheet" href="(\.\/src\/[a-z.-]+)">/g;
 const jsLinks = /<script src="(\.\/src\/[a-z0-9.-]+\.js)" defer><\/script>/g;
 const scripts = [...page.matchAll(jsLinks)];
-if ([...page.matchAll(cssLink)].length !== 1 || scripts.length !== 3) throw Error('Unexpected root asset layout.');
+if ([...page.matchAll(cssLink)].length !== 1 || scripts.length < 4) throw Error('Unexpected root asset layout.');
 const js = scripts.map(([,src]) => read(src)).join("\n\n");
 const css = read([...page.matchAll(cssLink)][0][1]);
 if (/<\/script\b/i.test(js) || /<\/style\b/i.test(css)) throw Error('Unsafe inline asset delimiter.');
