@@ -1512,6 +1512,7 @@ $('character-shortcut').onclick = () => {
 $('close-characters').onclick = () => $('character-panel').close();
 $('enable-coop').onclick = () => {
   if (!host || host.scenarioId || sessionMode !== 'local') return;
+  cloudChoice = null;
   if (ChronicleTurns.active(host)) return status('Resolve or abort this local turn before opening co-op.');
   saveComposerDraft();
   sessionMode = 'coop';
@@ -3131,7 +3132,7 @@ submit($('composer'), () => {
   const style = mode === 'speech' ? 'speech' : '';
   if (handleNpcCommand($('entry'))) return;
   if (host?.rules === 'v20@1' && sessionMode === 'local' && mode === 'action') {
-    if (aiSettings.model && aiSettings.automatic !== false && ChronicleTurns.actionScope(text).blocked) {
+    if (currentAI()?.model && currentAI().automatic !== false && ChronicleTurns.actionScope(text).blocked) {
       $('send-state').textContent = 'The Storyteller cannot run combat yet. No roll was made. Declare a separate objective or switch to Storyteller for a manual ruling.';
       return;
     }
@@ -3140,7 +3141,7 @@ submit($('composer'), () => {
     setHost(ChronicleTurns.start(host,actor?.id,text,{turn:id(),action:id(),roll:id()},Date.now()));
     showDice(false);
     refreshLocalJournal();
-    if (aiSettings.model && aiSettings.automatic !== false) void runStoryteller();
+    if (currentAI()?.model && currentAI().automatic !== false) void runStoryteller();
   } else if (host && sessionMode === 'local' && mode === 'action') {
     commit({ id: id(), kind: 'action', author: activeCharacter()?.name || 'Player', text, audience: '' });
   } else if (host) {
@@ -3204,7 +3205,7 @@ function executeSheetV20Roll(requestId, sheetId, values, stakes = '', audience =
 function refreshTurnUI() {
   const localV20 = sessionMode === 'local' && host?.rules === 'v20@1';
   $('turn-panel').hidden = !localV20;
-  if (!localV20) return;
+  if (!localV20) { $('storyteller-cloud-active').hidden = true; return; }
   refreshActiveCharacter();
   const turn = ChronicleTurns.active(host);
   const receipt = turn && host.entries.find(entry => entry.id === turn.rollId)?.receipt;
@@ -3279,7 +3280,8 @@ for (const [button,abort] of [['turn-abort',true],['turn-undo',false]]) $(button
   } catch (error) { status(error.message); }
 };
 
-let aiSettings = {};
+let aiSettings = {}, cloudChoice = null;
+const currentAI = () => sessionMode === 'local' && cloudChoice?.tableId === host?.id ? cloudChoice : aiSettings;
 
 let canonCandidate = null;
 let canonAnswerRun = null;
@@ -3290,7 +3292,7 @@ function canonPanel() {
   $('canon-current').textContent = snapshot ? 'Pinned locally: ' + canonRevision(snapshot) : 'No canon pinned. Import a reviewed snapshot to use history independently of the journal.';
   $('canon-search-form').hidden = !snapshot;
   $('canon-ask').disabled = !aiSettings.model;
-  $('canon-ask').title = aiSettings.model ? 'Answer from the snapshot without playing a turn' : 'Set up a downloaded model in AI settings first';
+  $('canon-ask').title = aiSettings.model ? 'Answer from the snapshot without playing a turn' : 'This read-only canon tool uses Lemonade. Set up a local model in AI settings.';
   $('canon-query').value = '';
   $('canon-results').replaceChildren();
   $('canon-result-status').textContent = '';
@@ -3467,6 +3469,9 @@ function cancelStoryteller() {
   $('storyteller-status').textContent = '';
 }
 function renderStoryteller(turn, receipt) {
+  const cloud = currentAI()?.provider;
+  $('storyteller-cloud-active').hidden = !cloud;
+  $('storyteller-cloud-active').textContent = cloud ? 'Cloud Storyteller: ' + cloudProviderName[cloud] + ' · Scene context sent to provider' : '';
   $('storyteller-ask').hidden = !turn || Boolean(aiRun) || aiDraft?.proposal.kind === 'roll';
   $('storyteller-ask').disabled = Boolean(aiRun);
   $('storyteller-ask').textContent = receipt ? 'Ask AI for consequence' : 'Ask AI Storyteller';
@@ -3478,12 +3483,12 @@ function renderStoryteller(turn, receipt) {
   $('storyteller-draft').textContent = proposed.kind === 'roll' ? 'Proposed check: ' + proposed.attribute + (proposed.ability ? ' + ' + proposed.ability : '') + ', difficulty ' + proposed.difficulty + (proposed.stakes ? '. ' + proposed.stakes : '.') : proposed.text;
   $('storyteller-apply').textContent = 'Roll check';
 }
-function updateStorytellerModelPicker(models) {
+function updateStorytellerModelPicker(models, selected = currentAI()?.model) {
   const picker = $('storyteller-model');
   picker.replaceChildren();
   option(picker,'','Choose a model');
   for (const model of models) option(picker,model,model);
-  picker.value = models.includes(aiSettings.model) ? aiSettings.model : '';
+  picker.value = models.includes(selected) ? selected : '';
 }
 const modelProfileKey = (endpoint,model) => JSON.stringify([endpoint,model]);
 const profileValues = new Map();
@@ -3524,42 +3529,87 @@ $('storyteller-model').onchange = loadProfileSelection;
 $('storyteller-endpoint').onchange = loadProfileSelection;
 presetPicker.onchange = () => { if (presetPicker.value) showProfile(ChronicleStoryteller.presets[presetPicker.value]); };
 profileGroup.addEventListener('input', () => { presetPicker.value = ''; });
+const cloudProviderName = {openai:'OpenAI',anthropic:'Claude'};
+let bridgeStatus = null, bridgeProbe = null;
+const selectedProvider = () => $('storyteller-provider').value || 'local';
+function showProviderChoice({ reset = false } = {}) {
+  const provider = selectedProvider(), cloud = provider !== 'local';
+  $('storyteller-provider-control').hidden = !bridgeStatus;
+  $('storyteller-endpoint-row').hidden = cloud;
+  $('storyteller-profile-detail').hidden = cloud;
+  $('storyteller-cloud-consent-row').hidden = !cloud;
+  $('storyteller-refresh').disabled = Boolean(modelListRun) || (cloud && !bridgeStatus?.[provider]);
+  $('storyteller-save').disabled = cloud && !bridgeStatus?.[provider];
+  $('storyteller-provider-note').textContent = cloud
+    ? 'Cloud: ' + cloudProviderName[provider] + ' receives the action, traits, recent public journal, selected canon, resume checkpoint and Storyteller instructions. API usage is billed separately. ' +
+      (bridgeStatus?.[provider] ? 'The key is configured in the Windows tray.' : 'Add a key with API keys in the Windows tray, then reopen settings.')
+    : 'Lemonade runs on this computer. Your scene context is sent only to the local model server.';
+  if (reset) {
+    $('storyteller-cloud-consent').checked = false;
+    const remembered = cloud ? (cloudChoice?.provider === provider && cloudChoice.tableId === host?.id ? cloudChoice.model : '') : aiSettings.model;
+    updateStorytellerModelPicker(remembered ? [remembered] : [], remembered);
+    loadProfileSelection();
+  }
+}
+$('storyteller-provider').onchange = () => {
+  modelListRun?.abort();
+  modelListRun = null;
+  $('storyteller-settings-feedback').textContent = '';
+  showProviderChoice({reset:true});
+};
 $('storyteller-settings').onclick = () => {
   $('table-more').hidePopover?.();
   $('storyteller-endpoint').value = aiSettings.endpoint ?? defaultStorytellerEndpoint();
-  updateStorytellerModelPicker(aiSettings.model ? [aiSettings.model] : []);
-  $('storyteller-auto').checked = aiSettings.automatic !== false;
-  $('storyteller-roll-mode').value = aiSettings.rollMode === 'ask' ? 'ask' : 'auto';
-  $('storyteller-prompt').value = aiSettings.prompts?.[host?.id] ?? '';
+  const config = currentAI() || aiSettings;
+  $('storyteller-provider').value = config.provider || 'local';
+  updateStorytellerModelPicker(config.model ? [config.model] : [], config.model);
+  $('storyteller-cloud-consent').checked = Boolean(config.provider);
+  $('storyteller-auto').checked = config.automatic !== false;
+  $('storyteller-roll-mode').value = config.rollMode === 'ask' ? 'ask' : 'auto';
+  $('storyteller-prompt').value = config.prompts?.[host?.id] ?? '';
   $('storyteller-oneshot-help').hidden = !host?.scenarioId;
   $('storyteller-core-prompt').textContent = ChronicleStoryteller.SYSTEM_PROMPT;
   loadProfileSelection();
   $('storyteller-settings-feedback').textContent = '';
+  showProviderChoice();
   $('storyteller-dialog').showModal();
+  bridgeProbe?.abort();
+  const probe = new AbortController();
+  bridgeProbe = probe;
+  const probeTimer = setTimeout(() => probe.abort(),3000);
+  void ChronicleStoryteller.cloudStatus({signal:probe.signal}).then(status => {
+    if (bridgeProbe === probe && $('storyteller-dialog').open) { bridgeStatus = status; showProviderChoice(); }
+  }).catch(() => {
+    if (bridgeProbe === probe && $('storyteller-dialog').open) { bridgeStatus = null; showProviderChoice(); }
+  }).finally(() => clearTimeout(probeTimer));
 };
 $('storyteller-cancel').onclick = () => $('storyteller-dialog').close();
-$('storyteller-dialog').addEventListener('close', () => { modelListRun?.abort(); modelListRun = null; $('storyteller-refresh').disabled = false; });
+$('storyteller-dialog').addEventListener('close', () => { modelListRun?.abort(); bridgeProbe?.abort(); bridgeProbe = null; modelListRun = null; });
 $('storyteller-refresh').onclick = async () => {
-  if (modelListRun) return;
+  const provider = selectedProvider();
+  if (modelListRun || provider !== 'local' && !bridgeStatus?.[provider]) return;
   const run = new AbortController();
   modelListRun = run;
   $('storyteller-refresh').disabled = true;
-  $('storyteller-settings-feedback').textContent = 'Looking for installed local chat models...';
+  $('storyteller-settings-feedback').textContent = provider === 'local' ? 'Looking for installed local chat models...' : 'Loading models from ' + cloudProviderName[provider] + '...';
   const timeout = setTimeout(() => run.abort(), 15000);
   try {
-    const models = await ChronicleStoryteller.listModels({endpoint:$('storyteller-endpoint').value,signal:run.signal});
+    const models = await ChronicleStoryteller.listModels({endpoint:$('storyteller-endpoint').value,provider,signal:run.signal});
     if (modelListRun !== run) return;
-    updateStorytellerModelPicker(models);
+    updateStorytellerModelPicker(models, provider === 'local' ? aiSettings.model : (currentAI()?.provider === provider ? currentAI().model : ''));
     loadProfileSelection();
-    $('storyteller-settings-feedback').textContent = models.length ? models.length + ' local models available.' : 'No downloaded local chat model found in Lemonade.';
+    $('storyteller-settings-feedback').textContent = models.length ? models.length + ' chat models available.' : 'No supported chat models available for this provider.';
   } catch (error) { if (modelListRun === run) $('storyteller-settings-feedback').textContent = run.signal.aborted ? 'Model lookup timed out.' : error.message; }
   finally { clearTimeout(timeout); if (modelListRun === run) { modelListRun = null; $('storyteller-refresh').disabled = false; } }
 };
 $('storyteller-save').onclick = async () => {
   try {
-    const endpoint = ChronicleStoryteller.normalizeEndpoint($('storyteller-endpoint').value);
+    const provider = selectedProvider();
+    const cloud = provider !== 'local';
+    const endpoint = cloud ? undefined : ChronicleStoryteller.normalizeEndpoint($('storyteller-endpoint').value);
     const model = $('storyteller-model').value;
-    if (!model) throw Error('Load models and select a downloaded local model first.');
+    if (!model) throw Error('Load models and select a chat model first.');
+    if (cloud && (!bridgeStatus?.[provider] || !$('storyteller-cloud-consent').checked)) throw Error('Confirm cloud use for this solo game first.');
     const prompt = $('storyteller-prompt').value.trim();
     if (prompt.length > 8000) throw Error('Custom system prompt exceeds 8000 characters.');
     const table = host;
@@ -3567,11 +3617,12 @@ $('storyteller-save').onclick = async () => {
       assembleStorytellerPrompt(await scenarioGuide(table), prompt);
       if (host?.id !== table.id || !$('storyteller-dialog').open) return;
     }
+    if (!table || sessionMode !== 'local' || selectedProvider() !== provider) return;
     const next = { endpoint, model, automatic: $('storyteller-auto').checked, rollMode: $('storyteller-roll-mode').value === 'ask' ? 'ask' : 'auto',
-      profiles: { ...(aiSettings.profiles ?? {}), [modelProfileKey(endpoint,model)]:readProfile() },
+      profiles: cloud ? {} : { ...(aiSettings.profiles ?? {}), [modelProfileKey(endpoint,model)]:readProfile() },
       prompts: { ...(aiSettings.prompts ?? {}), ...(host ? {[host.id]:prompt} : {}) } };
-    write('storyteller-local',next);
-    aiSettings = next;
+    if (cloud) cloudChoice = {...next,provider,tableId:table.id};
+    else { write('storyteller-local',next); aiSettings = next; cloudChoice = null; }
     cancelStoryteller();
     $('storyteller-dialog').close();
     refreshTurnUI();
@@ -3580,7 +3631,8 @@ $('storyteller-save').onclick = async () => {
 async function runStoryteller() {
   const turn = ChronicleTurns.active(host);
   if (sessionMode !== 'local' || !turn || aiRun) return;
-  if (!aiSettings.model) return $('storyteller-settings').onclick();
+  const config = currentAI();
+  if (!config?.model) return $('storyteller-settings').onclick();
   const action = host.entries.find(entry => entry.id === turn.actionId);
   let receipt = host.entries.find(entry => entry.id === turn.rollId)?.receipt;
   const character = tableSheets().find(sheet => sheet.id === turn.actorId);
@@ -3592,7 +3644,7 @@ async function runStoryteller() {
   const run = new AbortController();
   aiRun = run;
   aiDraft = null;
-  $('storyteller-status').textContent = 'Waiting for ' + aiSettings.model + '...';
+  $('storyteller-status').textContent = 'Waiting for ' + config.model + '...';
   refreshTurnUI();
   const timeout = setTimeout(() => run.abort(), 180000);
   const isCurrent = () => aiRun === run && !run.signal.aborted && ChronicleTurns.active(host)?.id === turn.id;
@@ -3617,8 +3669,8 @@ async function runStoryteller() {
       return true;
     };
     if (concludePlanned()) return;
-    const propose = () => ChronicleStoryteller.requestProposal({ endpoint:aiSettings.endpoint, model:aiSettings.model, action: action.text, character, canon, checkpoint, graded:true,
-      profile:aiSettings.profiles?.[modelProfileKey(aiSettings.endpoint ?? defaultStorytellerEndpoint(),aiSettings.model)], systemPrompt:assembleStorytellerPrompt(guide, aiSettings.prompts?.[table.id]),
+    const propose = () => ChronicleStoryteller.requestProposal({ endpoint:config.endpoint, provider:config.provider, model:config.model, action: action.text, character, canon, checkpoint, graded:true,
+      profile:config.profiles?.[modelProfileKey(config.endpoint ?? defaultStorytellerEndpoint(),config.model)], systemPrompt:assembleStorytellerPrompt(guide, config.prompts?.[table.id]),
       ...(guide ? { historyLimit: 36 } : {}),
       entries: ChronicleTurns.visible(host).filter(entry => entry.turnId !== turn.id && ChronicleTurns.shared(entry)), receipt, signal: run.signal,
       onRetry: reason => {
@@ -3631,7 +3683,7 @@ async function runStoryteller() {
     if (!isCurrent()) return;
     if (proposal.kind === 'roll') {
       derivePool(character,proposal.attribute,proposal.ability,proposal.difficulty);
-      if (!receipt && aiSettings.rollMode !== 'ask') {
+      if (!receipt && config.rollMode !== 'ask') {
         receipt = localTurnRoll(proposal,true);
         if (concludePlanned()) return;
         $('storyteller-status').textContent = 'Storyteller check rolled. Waiting for the consequence...';
@@ -3682,7 +3734,7 @@ function openGmFlag(entryId) {
   gmReview = {tableId:host.id,entryId};
   $('gm-flag-category').value = turn.gmFlag?.category ?? 'rules';
   $('gm-flag-note').value = turn.gmFlag?.note ?? '';
-  const revise = Boolean(aiSettings.model && !aiRun && ChronicleTurns.canCorrect(host,entryId));
+  const revise = Boolean(currentAI()?.model && !aiRun && ChronicleTurns.canCorrect(host,entryId));
   $('gm-flag-submit').disabled = false;
   $('gm-flag-submit').textContent = revise ? 'Flag & ask GM to correct' : 'Save flag';
   $('gm-flag-help').textContent = revise
@@ -3712,7 +3764,8 @@ $('gm-flag-form').addEventListener('submit',async event => {
     const turn = ChronicleTurns.gmTurn(table,entryId);
     const prior = table.entries.find(row => row.id === entryId);
     replaceJournalEntry(prior);
-    if (!aiSettings.model || aiRun || !ChronicleTurns.canCorrect(table,entryId)) {
+    const config = currentAI();
+    if (!config?.model || aiRun || !ChronicleTurns.canCorrect(table,entryId)) {
       feedback.textContent = 'Flag saved. The journal and rolls were not changed.';
       return;
     }
@@ -3728,11 +3781,11 @@ $('gm-flag-form').addEventListener('submit',async event => {
     const query = [action.text,turn.gmFlag.note,prior.text].filter(Boolean).join(' ');
     const canon = table.canon ? ChronicleCanon.lookup(ChronicleCanon.validate(table.canon),query,{forModel:true}) : null;
     const checkpoint = table.canonCheckpoint?.commit === (canon?.commit ?? null) ? table.canonCheckpoint : null;
-    const proposal = await ChronicleStoryteller.requestProposal({endpoint:aiSettings.endpoint,model:aiSettings.model,action:action.text,
+    const proposal = await ChronicleStoryteller.requestProposal({endpoint:config.endpoint,provider:config.provider,model:config.model,action:action.text,
       character:tableSheets().find(sheet => sheet.id === turn.actorId),canon,checkpoint,receipt,signal:run.signal,
       correction:{category:turn.gmFlag.category,note:turn.gmFlag.note,previous:prior.text},
-      profile:aiSettings.profiles?.[modelProfileKey(aiSettings.endpoint ?? defaultStorytellerEndpoint(),aiSettings.model)],
-      systemPrompt:assembleStorytellerPrompt(guide, aiSettings.prompts?.[table.id]),
+      profile:config.profiles?.[modelProfileKey(config.endpoint ?? defaultStorytellerEndpoint(),config.model)],
+      systemPrompt:assembleStorytellerPrompt(guide, config.prompts?.[table.id]),
       ...(guide ? { historyLimit: 36 } : {}),
       entries:ChronicleTurns.visible(table).filter(row => row.turnId !== turn.id && ChronicleTurns.shared(row))});
     if (gmRun !== run || gmReview !== review || !$('gm-flag-dialog').open) return;
@@ -4165,6 +4218,7 @@ function leaveTable() {
   if ($('storyteller-dialog').open) $('storyteller-dialog').close();
   if ($('canon-dialog').open) $('canon-dialog').close();
   cancelStoryteller();
+  cloudChoice = null;
   cancelGmFlag();
   document.body.classList.remove('at-table');
   delete document.body.dataset.writingRole;

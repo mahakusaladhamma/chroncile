@@ -14,7 +14,9 @@ internal static class Program
     internal const int Port = 4173;
     internal const string Url = "http://127.0.0.1:4173/";
     internal const string HealthPath = "/__chronicle_health";
-    internal const string Identity = "ChronicleDesk/1";
+    internal const string Identity = "ChronicleDesk/2";
+    internal static readonly ProviderCredentials ApiKeys = new();
+    private static readonly StorytellerBridge Bridge = new(ApiKeys);
     internal static readonly HttpClient Loopback = new(new HttpClientHandler
     {
         AllowAutoRedirect = false, UseProxy = false, UseCookies = false
@@ -23,6 +25,7 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args is ["--bridge-self-test"]) return BridgeSelfTest.Run().GetAwaiter().GetResult();
         if (args is ["--serve-only", var raw] && int.TryParse(raw, out var port) && port is >= 1024 and <= 65535)
         {
             using var testHost = CreateHost(port);
@@ -105,6 +108,11 @@ internal static class Program
                     response.StatusCode = 403;
                     return;
                 }
+                if (context.Request.Path.Value?.StartsWith(StorytellerBridge.Prefix, StringComparison.Ordinal) == true)
+                {
+                    await Bridge.HandleAsync(context, port);
+                    return;
+                }
                 var head = HttpMethods.IsHead(context.Request.Method);
                 if (!head && !HttpMethods.IsGet(context.Request.Method))
                 {
@@ -115,6 +123,7 @@ internal static class Program
                 response.Headers.CacheControl = "no-store";
                 response.Headers["X-Content-Type-Options"] = "nosniff";
                 response.Headers["Cross-Origin-Resource-Policy"] = "same-origin";
+                response.Headers["X-Frame-Options"] = "DENY";
                 if (context.Request.Path == HealthPath)
                 {
                     response.ContentType = "text/plain; charset=utf-8";
@@ -146,16 +155,8 @@ internal static class Program
         try
         {
             using var result = Loopback.GetAsync(Url.TrimEnd('/') + HealthPath).GetAwaiter().GetResult();
-            if (result.IsSuccessStatusCode &&
-                result.Content.ReadAsStringAsync().GetAwaiter().GetResult() == Identity) return true;
-            if (result.StatusCode != HttpStatusCode.NotFound) return false;
-            // Keep an already running developer copy intact. Serve no second site on a new origin.
-            using var page = Loopback.GetAsync(Url).GetAwaiter().GetResult();
-            if (!page.IsSuccessStatusCode) return false;
-            var html = page.Content.ReadAsStringAsync().GetAwaiter().GetResult();
-            return html.Contains("<title>ChronicleDesk</title>", StringComparison.Ordinal)
-                && html.Contains("./src/storyteller-provider.js", StringComparison.Ordinal)
-                && html.Contains("quick-playtest", StringComparison.Ordinal);
+            return result.IsSuccessStatusCode &&
+                result.Content.ReadAsStringAsync().GetAwaiter().GetResult() == Identity;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { return false; }
     }
@@ -190,6 +191,7 @@ internal sealed class ChronicleTray : ApplicationContext
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(status);
         menu.Items.Add("Open Lemonade", null, (_, _) => Program.Open(LemonadeUrl));
+        menu.Items.Add(ApiKeyMenu());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Quit ChronicleDesk", null, (_, _) => ExitThread());
         icon = new NotifyIcon { Text = "ChronicleDesk", Icon = artwork, ContextMenuStrip = menu, Visible = true };
@@ -204,6 +206,77 @@ internal sealed class ChronicleTray : ApplicationContext
         };
         startup.Start();
         monitor.Start();
+    }
+
+    private static ToolStripMenuItem ApiKeyMenu()
+    {
+        var keys = new ToolStripMenuItem("API keys");
+        foreach (var (provider, label) in new[] { ("openai", "OpenAI"), ("anthropic", "Anthropic") })
+        {
+            var submenu = new ToolStripMenuItem(label);
+            var set = new ToolStripMenuItem("Set or replace key...");
+            var remove = new ToolStripMenuItem("Remove key...");
+            set.Click += (_, _) => ShowKeyDialog(provider, label);
+            remove.Click += (_, _) =>
+            {
+                if (MessageBox.Show("Remove the stored " + label + " API key from Windows Credential Manager?", "ChronicleDesk",
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+                try { Program.ApiKeys.Remove(provider); }
+                catch (System.ComponentModel.Win32Exception)
+                { MessageBox.Show("Windows could not remove this key.", "ChronicleDesk", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+            };
+            submenu.DropDownOpening += (_, _) =>
+            {
+                try { remove.Enabled = !string.IsNullOrEmpty(Program.ApiKeys.Get(provider)); }
+                catch (System.ComponentModel.Win32Exception) { remove.Enabled = false; }
+            };
+            submenu.DropDownItems.Add(set);
+            submenu.DropDownItems.Add(remove);
+            keys.DropDownItems.Add(submenu);
+        }
+        return keys;
+    }
+
+    private static void ShowKeyDialog(string provider, string label)
+    {
+        using var form = new Form
+        {
+            Text = label + " API key", StartPosition = FormStartPosition.CenterScreen, FormBorderStyle = FormBorderStyle.FixedDialog,
+            ClientSize = new Size(420, 136), MinimizeBox = false, MaximizeBox = false, TopMost = true, ShowInTaskbar = true
+        };
+        var description = new Label {
+            Text = "Paste the API key. It is stored in this Windows account and is never sent to the browser.",
+            Location = new Point(14, 12), Size = new Size(390, 38)
+        };
+        var key = new TextBox { UseSystemPasswordChar = true, MaxLength = 1024, Location = new Point(14, 57), Width = 390 };
+        var save = new Button { Text = "Save", Location = new Point(242, 95), Width = 76 };
+        var cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, Location = new Point(328, 95), Width = 76 };
+        save.Click += (_, _) =>
+        {
+            var value = key.Text.Trim();
+            if (!ProviderCredentials.IsValidKey(value))
+            {
+                MessageBox.Show(form, "The key format is not recognized. Paste only the API key.", "ChronicleDesk",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                key.Focus();
+                return;
+            }
+            try { Program.ApiKeys.Set(provider, value); }
+            catch (Exception error) when (error is ArgumentException or System.ComponentModel.Win32Exception)
+            {
+                MessageBox.Show(form, "Windows could not store this API key.", "ChronicleDesk", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            key.Clear();
+            form.DialogResult = DialogResult.OK;
+            form.Close();
+        };
+        form.CancelButton = cancel;
+        form.AcceptButton = save;
+        form.Controls.AddRange([description, key, save, cancel]);
+        form.Shown += (_, _) => key.Focus();
+        try { form.ShowDialog(); }
+        finally { key.Clear(); }
     }
 
     private async Task RefreshLemonade()

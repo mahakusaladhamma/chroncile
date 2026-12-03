@@ -107,6 +107,7 @@
       </section>
       <p id="empty" class="muted">The journal is empty. Write the first entry below.</p>
       <ol id="journal" aria-label="Journal entries" aria-live="polite" tabindex="0"></ol>
+      <p id="storyteller-cloud-active" class="hint" hidden></p>
       <section id="turn-panel" aria-labelledby="turn-heading" hidden>
         <h3 id="turn-heading">Current turn</h3>
         <p id="turn-summary" class="hint" role="status"></p>
@@ -559,12 +560,23 @@
     </form>
   </dialog>
   <dialog id="storyteller-dialog" aria-labelledby="storyteller-title">
-    <h2 id="storyteller-title">AI Storyteller / Lemonade</h2>
-    <p class="hint">Only downloaded chat models on this computer are used. Asking AI sends the action, character traits, recent non-private journal entries, any current resume checkpoint, and selected canon excerpts to your local Lemonade server.</p>
-    <label for="storyteller-endpoint">Local endpoint</label>
-    <input id="storyteller-endpoint" type="url" required autocomplete="off">
+    <h2 id="storyteller-title">AI Storyteller</h2>
+    <div id="storyteller-provider-control" hidden>
+      <label for="storyteller-provider">Provider</label>
+      <select id="storyteller-provider">
+        <option value="local">Lemonade (local)</option>
+        <option value="openai">OpenAI (cloud)</option>
+        <option value="anthropic">Claude (cloud)</option>
+      </select>
+    </div>
+    <p id="storyteller-provider-note" class="hint">Lemonade runs on this computer. Your scene context is sent only to the local model server.</p>
+    <label id="storyteller-cloud-consent-row" class="check" hidden><input id="storyteller-cloud-consent" type="checkbox"> Use this cloud provider for this solo game until I leave the table or reload.</label>
+    <div id="storyteller-endpoint-row">
+      <label for="storyteller-endpoint">Local endpoint</label>
+      <input id="storyteller-endpoint" type="url" required autocomplete="off">
+    </div>
     <div class="button-row"><button type="button" id="storyteller-refresh">Load models</button></div>
-    <label for="storyteller-model">Installed chat model</label>
+    <label for="storyteller-model">Chat model</label>
     <select id="storyteller-model"></select>
     <label class="check ai-auto"><input id="storyteller-auto" type="checkbox" checked> AI responds after each player action</label>
     <label for="storyteller-roll-mode">Ordinary checks requested by the Storyteller</label>
@@ -577,8 +589,8 @@
       <p class="hint">The core turn rules and validated dice always apply.</p>
       <details><summary>View core Storyteller prompt</summary><pre id="storyteller-core-prompt"></pre></details>
     </details>
-    <details class="section-divider">
-      <summary>Model profile</summary>
+    <details id="storyteller-profile-detail" class="section-divider">
+      <summary>Local model profile</summary>
       <label for="storyteller-preset">Load preset</label>
       <select id="storyteller-preset"></select>
       <div id="storyteller-profile"></div>

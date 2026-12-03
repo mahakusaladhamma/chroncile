@@ -61,6 +61,12 @@ Open **Characters > Resources** for a V20 character in solo or as co-op Storytel
 - **Willpower recovery** records an explicitly approved amount or restores the pool at the end of a story. A night, scene or ordinary session ending does not automatically grant recovery.
 - **Undo booking** reverses the most recent active booking for that character. Undo any dependent spend or booking first. The assigned guest sees their own updated balance, not the Storyteller note or receipt. Full backups keep the receipt; public transcripts do not.
 
+## Optional cloud models (Windows tray only)
+
+Lemonade is the default and does not require an API key. Optionally enter your own key in the Windows tray menu **API keys**, then open a solo V20 game and choose **AI settings > Provider > OpenAI (cloud)** or **Claude (cloud)**. Load models, select one, and confirm the warning before **Use model**. Cloud permission is cleared when you leave the table or reload. GitHub Pages and the standalone HTML do not offer cloud access. Keys stay in Windows Credential Manager rather than the browser, repository, or saves; remove them from the tray menu.
+
+Selecting a cloud model sends the action, character traits, recent public journal, selected canon excerpts, current resume checkpoint and Storyteller instructions to the chosen provider. It does not upload the entire save. Usage is separately metered by the provider. There is no automatic cloud fallback. The game state, dice, and validation are still local. The read-only canon tool remains Lemonade-only. Without a configured key you can keep playing locally.
+
 ## AI and chronicle backups
 
 AI settings supports downloaded local Lemonade chat models. Load models and choose one. By default, the Storyteller responds to each new action and decides whether a check is warranted. Valid ordinary checks roll through the same engine as manual play, followed by a consequence draft. Select Ask before rolling or turn off automatic replies in AI settings if preferred. Review all prose before saving. No AI reply can alter resources. Stop AI cancels the request without altering the current turn.

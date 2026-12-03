@@ -16,7 +16,7 @@ try {
     try { $identity = $http.GetStringAsync("$base/__chronicle_health").GetAwaiter().GetResult(); break } catch {}
     Start-Sleep -Milliseconds 250
   }
-  if ($identity -ne 'ChronicleDesk/1') { throw 'The packaged app did not start its HTTP server.' }
+  if ($identity -ne 'ChronicleDesk/2') { throw 'The packaged app did not start its HTTP server.' }
   $html = $http.GetStringAsync("$base/").GetAwaiter().GetResult()
   if ($html -notmatch 'Quick V20 playtest' -or $html -notmatch 'storyteller-provider.js') { throw 'Incorrect embedded entry page.' }
   foreach ($route in @('desk.css','desk.js','chronicle-turns.js','chronicle-canon.js','chronicle-backup.js','storyteller-provider.js','v20-dice.js','v20-sheets.js','v20-reference.js')) {
@@ -34,7 +34,11 @@ try {
   if ([int]$http.SendAsync($badHost).GetAwaiter().GetResult().StatusCode -ne 403) { throw 'Unapproved Host accepted.' }
   $post = [Net.Http.HttpRequestMessage]::new([Net.Http.HttpMethod]::Post, "$base/")
   if ([int]$http.SendAsync($post).GetAwaiter().GetResult().StatusCode -ne 405) { throw 'Write request accepted.' }
-  Write-Host 'PASS: portable executable, loopback server, embedded application, and host/method restrictions.'
+  $blockedBridge = $http.GetAsync("$base/api/storyteller/status").GetAwaiter().GetResult()
+  if ([int]$blockedBridge.StatusCode -ne 403) { throw 'Bridge accepted a client without same-origin metadata.' }
+  $bridge = Start-Process -FilePath $tool -ArgumentList @('--bridge-self-test') -WindowStyle Hidden -Wait -PassThru
+  if ($bridge.ExitCode -ne 0) { throw 'Mock provider bridge self-test failed.' }
+  Write-Host 'PASS: portable executable, loopback server, embedded application, route restrictions, and mock provider bridge.'
 } finally {
   $http.Dispose()
   if (!$process.HasExited) { Stop-Process -Id $process.Id; $process.WaitForExit() }
