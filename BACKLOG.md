@@ -23,6 +23,7 @@ Verified with the Node regression suite, a three-browser WebRTC smoke run, and t
 
 - [ ] Compare the Godot provider profiles with the browser path: streaming, TTFT/TPS, context budgeting and durable summaries; no silent state edits.
 - [x] Add reviewed, commit-pinned local campaign import, source lookup, and a revision-bound manual resume checkpoint.
+- [x] Add read-only canon questions, reject out-of-packet citations, and distinguish cited from uncited drafts.
 - [ ] Validate an end-to-end migration with a reviewed campaign selection and real local models. Add source authority/knowledge handling and safe checkpoint promotion separately.
 - [ ] Persistent host recovery after reload and real WAN/Metered soak test. Keep claims about background hosting and session resumption separate.
 - [ ] Structured scenes, recap/scene checkpoints, reusable NPC profiles and relationship notes.

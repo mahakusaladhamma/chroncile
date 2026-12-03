@@ -3048,11 +3048,15 @@ for (const [button,abort] of [['turn-abort',true],['turn-undo',false]]) $(button
 let aiSettings = {};
 
 let canonCandidate = null;
+let canonAnswerRun = null;
 const canonRevision = value => value.repository + ' / ' + value.branch + ' @ ' + value.commit;
 function canonPanel() {
+  clearCanonAnswer();
   const snapshot = host?.canon;
   $('canon-current').textContent = snapshot ? 'Pinned locally: ' + canonRevision(snapshot) : 'No canon pinned. Import a reviewed snapshot to use history independently of the journal.';
   $('canon-search-form').hidden = !snapshot;
+  $('canon-ask').disabled = !aiSettings.model;
+  $('canon-ask').title = aiSettings.model ? 'Answer from the snapshot without playing a turn' : 'Set up a downloaded model in AI settings first';
   $('canon-query').value = '';
   $('canon-results').replaceChildren();
   $('canon-result-status').textContent = '';
@@ -3094,12 +3098,14 @@ $('canon-checkpoint-save').onclick = () => {
 $('canon-close').onclick = () => $('canon-dialog').close();
 $('canon-dialog').addEventListener('close', () => {
   canonCandidate = null;
+  clearCanonAnswer();
   $('canon-review-sources').replaceChildren();
   $('canon-results').replaceChildren();
 });
 $('canon-pick').onclick = () => $('canon-file').click();
 $('canon-search-form').onsubmit = event => {
   event.preventDefault();
+  clearCanonAnswer();
   const list = $('canon-results');
   list.replaceChildren();
   if (!host?.canon) return;
@@ -3113,6 +3119,65 @@ $('canon-search-form').onsubmit = event => {
     const item = element('li');
     item.append(canonLink(packet,row), element('span', ' (' + row.role + ')', 'hint'), element('pre',row.text));
     list.append(item);
+  }
+};
+function clearCanonAnswer() {
+  canonAnswerRun?.abort();
+  canonAnswerRun = null;
+  $('canon-ai-result').hidden = true;
+  $('canon-ai-answer').textContent = '';
+  $('canon-ai-stop').hidden = true;
+  $('canon-ai-sources').replaceChildren();
+  $('canon-ai-sources').hidden = true;
+  $('canon-ai-source-status').hidden = true;
+}
+function showSourceStatus(statusId, listId, proposal, packet) {
+  const status = $(statusId), list = $(listId);
+  list.replaceChildren();
+  for (const row of packet?.passages ?? []) if (proposal.sourceIds?.includes(row.id)) {
+    const item = element('li');
+    const link = canonLink(packet,row);
+    link.prepend(row.id + ': ');
+    item.append(link);
+    list.append(item);
+  }
+  list.hidden = !list.childElementCount;
+  status.hidden = !packet || proposal.kind !== 'narrate';
+  status.textContent = list.hidden ? 'No canon source cited. Do not treat this draft as confirmed history.' :
+    'Cited passages from the pinned revision. Check the claims against the sources.';
+}
+$('canon-query').addEventListener('input',clearCanonAnswer);
+$('canon-ai-stop').onclick = clearCanonAnswer;
+$('canon-ask').onclick = async () => {
+  if (sessionMode !== 'local' || !host?.canon || !aiSettings.model || !$('canon-dialog').open) return;
+  clearCanonAnswer();
+  $('canon-results').replaceChildren();
+  $('canon-result-status').textContent = '';
+  const query = $('canon-query').value.trim();
+  const table = host;
+  $('canon-ai-result').hidden = false;
+  const message = $('canon-ai-status');
+  if (!query) { message.textContent = 'Enter a question about established history.'; return; }
+  const run = new AbortController();
+  canonAnswerRun = run;
+  const timeout = setTimeout(() => run.abort(),180000);
+  try {
+    const packet = ChronicleCanon.lookup(ChronicleCanon.validate(table.canon),query,{forModel:true});
+    if (!packet.queryMatched) { message.textContent = 'Unknown: no matching evidence in this snapshot. No question was sent to the model.'; return; }
+    $('canon-ai-stop').hidden = false;
+    message.textContent = 'Reading the snapshot with the local model...';
+    const proposal = await ChronicleStoryteller.requestProposal({endpoint:aiSettings.endpoint,model:aiSettings.model,
+      action:query,canon:packet,reference:true,signal:run.signal,
+      profile:aiSettings.profiles?.[modelProfileKey(aiSettings.endpoint ?? defaultStorytellerEndpoint(),aiSettings.model)]});
+    if (canonAnswerRun !== run || host !== table || !$('canon-dialog').open) return;
+    $('canon-ai-answer').textContent = proposal.text;
+    showSourceStatus('canon-ai-source-status','canon-ai-sources',proposal,packet);
+    message.textContent = 'Read-only answer. Nothing was added to the journal.';
+  } catch (error) {
+    if (canonAnswerRun === run && host === table) message.textContent = run.signal.aborted ? 'The canon answer timed out.' : error.message;
+  } finally {
+    clearTimeout(timeout);
+    if (canonAnswerRun === run) { canonAnswerRun = null; $('canon-ai-stop').hidden = true; }
   }
 };
 $('canon-file').onchange = async () => {
@@ -3176,14 +3241,10 @@ function renderStoryteller(turn, receipt) {
   $('storyteller-proposal').hidden = !aiDraft || aiDraft.turnId !== turn?.id;
   $('storyteller-sources').replaceChildren();
   $('storyteller-sources').hidden = true;
+  $('storyteller-source-status').hidden = true;
   if ($('storyteller-proposal').hidden) return;
   const proposed = aiDraft.proposal;
-  for (const row of aiDraft.canon?.passages ?? []) if (proposed.sourceIds?.includes(row.id)) {
-    const item = element('li');
-    item.append(canonLink(aiDraft.canon,row));
-    $('storyteller-sources').append(item);
-    $('storyteller-sources').hidden = false;
-  }
+  showSourceStatus('storyteller-source-status','storyteller-sources',proposed,aiDraft.canon);
   $('storyteller-draft').textContent = proposed.kind === 'roll' ? 'Proposed check: ' + proposed.attribute + (proposed.ability ? ' + ' + proposed.ability : '') + ', difficulty ' + proposed.difficulty + (proposed.stakes ? '. ' + proposed.stakes : '.') : proposed.text;
   $('storyteller-apply').textContent = proposed.kind === 'roll' ? 'Approve & roll' : 'Review consequence';
 }

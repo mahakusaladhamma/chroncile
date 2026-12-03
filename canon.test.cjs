@@ -85,3 +85,56 @@ test('packer pins a synthetic Git commit and excludes dirty contents', async () 
     assert.equal(git('status','--porcelain'),before);
   } finally { fs.rmSync(cwd,{recursive:true,force:true}); }
 });
+
+function replyViaLocalModel(body, check = () => {}) {
+  return async (url, opts) => {
+    if (url.includes('/models')) return Response.json({data:[{id:'local',downloaded:true,recipe:'llamacpp'}]});
+    check(JSON.parse(opts.body));
+    return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(body)}}]});
+  };
+}
+test('recover Gemma-style inline IDs, including groups and duplicates, but reject unknown IDs anywhere', async () => {
+  const action = 'Negatives';
+  const packet = canon.lookup(snapshot,action,{forModel:true});
+  const args = {model:'local',action,canon:packet};
+  const text = 'Locker 12 (Sources: [C1], [C2, C1]).';
+  const restored = await requestProposal({...args,fetchImpl:replyViaLocalModel({kind:'narrate',text,sources:['C2']})});
+  assert.deepEqual(restored.sourceIds,['C2','C1']);
+  const inlineOnly = await requestProposal({...args,fetchImpl:replyViaLocalModel({kind:'narrate',text})});
+  assert.deepEqual(inlineOnly.sourceIds,['C1','C2']);
+  for (const body of [
+    {kind:'narrate',text:'Fake source [C99].'},
+    {kind:'narrate',text:'Fake mixed source [C1, C99].',sources:['C1']},
+    {kind:'narrate',text:'Fake structured source.',sources:['C99']},
+    {kind:'narrate',text:'Wrong type.',sources:[1]}
+  ]) await assert.rejects(requestProposal({...args,fetchImpl:replyViaLocalModel(body)}),/not supplied/);
+});
+test('read-only question omits game-state context and cannot accept a check, even on retry', async () => {
+  const action = 'Negatives';
+  const packet = canon.lookup(snapshot,action,{forModel:true});
+  let completions = 0;
+  const args = {model:'local',action,canon:packet,reference:true,
+    entries:[{kind:'narration',text:'Do not include this local speculation.'}],
+    character:{name:'Rowan',attributes:{Dexterity:3},abilities:{Stealth:2}}};
+  const valid = {kind:'narrate',text:'Mara wants the envelope returned.',sources:['C1']};
+  const omitGameContext = ({messages}) => {
+    const context = JSON.parse(messages[1].content);
+    assert.equal(context.readOnlyCanonQuestion,true);
+    assert.deepEqual(context.worldJournal,[]);
+    assert.equal(context.character,null);
+    assert.equal(context.verifiedRoll,null);
+    assert.match(messages[0].content,/READ-ONLY CANON QUESTION/);
+  };
+  assert.deepEqual((await requestProposal({...args,fetchImpl:replyViaLocalModel(valid,omitGameContext)})).sourceIds,['C1']);
+  await assert.rejects(requestProposal({...args,fetchImpl:replyViaLocalModel({
+    kind:'roll',attribute:'Dexterity',ability:'Stealth',difficulty:6,stakes:'Automatic roll'
+  },(body)=>{++completions;omitGameContext(body);})}),/cannot roll dice/);
+  assert.equal(completions,2);
+});
+test('read-only no-match stops before any model traffic', async () => {
+  const packet = canon.lookup(snapshot,'Zeraphilo',{forModel:true});
+  let attempts = 0;
+  await assert.rejects(requestProposal({model:'local',action:'Zeraphilo',canon:packet,reference:true,
+    fetchImpl:async()=>{++attempts;throw Error('Network should not be reached.');}}),/No matching canon/);
+  assert.equal(attempts,0);
+});

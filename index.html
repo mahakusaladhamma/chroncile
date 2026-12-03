@@ -116,6 +116,7 @@
         <p id="storyteller-status" class="hint" role="status"></p>
         <div id="storyteller-proposal" hidden>
           <p id="storyteller-draft"></p>
+          <p id="storyteller-source-status" class="hint" hidden></p>
           <ul id="storyteller-sources" class="canon-links hint" hidden></ul>
           <div class="button-row">
             <button type="button" id="storyteller-apply" class="primary small">Review proposal</button>
@@ -490,8 +491,16 @@
       <div class="button-row canon-search">
         <input id="canon-query" type="search" maxlength="160" placeholder="e.g. Negatives, a name, or a place">
         <button type="submit">Search</button>
+        <button id="canon-ask" type="button" class="ghost">Ask local AI</button>
       </div>
     </form>
+    <section id="canon-ai-result" hidden aria-label="Read-only canon answer">
+      <p id="canon-ai-status" class="hint" role="status"></p>
+      <p id="canon-ai-answer"></p>
+      <p id="canon-ai-source-status" class="hint" hidden></p>
+      <ul id="canon-ai-sources" class="canon-links hint" hidden></ul>
+      <button id="canon-ai-stop" type="button" class="ghost small" hidden>Stop AI</button>
+    </section>
     <p id="canon-result-status" class="hint" role="status"></p>
     <ol id="canon-results" class="canon-sources"></ol>
     <div class="section-divider">
