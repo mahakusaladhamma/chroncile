@@ -114,3 +114,53 @@ test("deletion keeps the replay ID but not the original text, and stays hidden a
   table.entries.at(-1).text = "Unexpected retained message";
   assert.throws(() => serialize(table), /Invalid journal entry/);
 });
+
+test('Willpower is reserved with the dice, survives restore, never spends twice, and returns on rollback', () => {
+  const turns = require('./src/chronicle-turns.js');
+  const dice = require('./src/v20-dice.js');
+  const sheet = fixture().sheets[0];
+  sheet.attributes.Dexterity = 4;
+  sheet.resources.willpower = 2;
+  const table = { ...fixture(), sheets: [sheet], turns: [], entries: [] };
+  let draws = 0;
+  const mechanics = { derivePool: require('./src/v20-sheets.js').derivePool, resolve: dice.resolve, format: dice.formatOutcome,
+    roll: (count, difficulty, specialty) => { draws++; return dice.resolve([10,1,1,...Array(count-3).fill(2)], difficulty, specialty); } };
+  const open = turns.start(table, id(2), 'Sneak in.', { turn: id(10), action: id(11), roll: id(12) }, 100);
+  const request = { attribute: 'Dexterity', ability: 'Stealth', difficulty: 6, specialty: true, willpower: true };
+  const rolled = turns.roll(open, request, mechanics, 200);
+  assert.equal(rolled.entry.receipt.result.gross_successes, 2);
+  assert.equal(rolled.entry.receipt.result.successes, 1);
+  assert.equal(rolled.entry.receipt.result.willpower_success, 1);
+  assert.equal(turns.balance(rolled.table, id(2), 'willpower'), 1);
+  const copy = restore(serialize(rolled.table), id(99));
+  assert.deepEqual(turns.roll(copy, request, mechanics, 300).entry, rolled.entry);
+  assert.equal(draws, 1);
+  assert.throws(() => turns.finish(copy, 'Done.', { key: 'willpower', amount: 1 }, id(13), 400), /already spent/);
+  const finished = turns.finish(copy, 'Done.', { key: 'blood', amount: 1 }, id(13), 400);
+  assert.equal(turns.balance(finished, id(2), 'willpower'), 1);
+  assert.equal(turns.balance(turns.rollback(finished, false), id(2), 'willpower'), 2);
+  assert.equal(turns.balance(turns.rollback(copy, true), id(2), 'willpower'), 2);
+  const tampered = JSON.parse(serialize(rolled.table));
+  delete tampered.chronicle.turns[0].rollSpend;
+  assert.throws(() => restore(JSON.stringify(tampered), id(99)), /no recorded spend/);
+  sheet.attributes.Dexterity = 2;
+  assert.throws(() => turns.roll(open, request, mechanics, 200), /rated 4/);
+  assert.equal(draws, 1);
+});
+
+test('public text transcript never contains private posts, hidden turns or character metadata', () => {
+  const turns = require('./src/chronicle-turns.js');
+  const table = fixture();
+  table.turns[0].status = 'undone';
+  table.entries.push({ id: id(30), kind: 'narration', author: 'Storyteller', text: 'Vanessa: The door is open.' });
+  table.entries.push({ id: id(31), kind: 'action', author: 'Guest', audience: id(3), text: 'Secret whisper' });
+  assert.match(turns.publicTranscript(table), /Vanessa: The door is open/);
+  assert.doesNotMatch(turns.publicTranscript(table), /Secret whisper|You made it|guest-credential|sheet-credential/);
+});
+
+test('offline reference finds V20 terms without guessing on unknown queries', () => {
+  const { search } = require('./src/v20-reference.js');
+  assert.ok(search('Willpower wp').some(card => card[1] === 'Willpower'));
+  assert.ok(search('forgetful mind')[0][3].includes('Wits + Subterfuge'));
+  assert.equal(search('not-a-v20-rule').length, 0);
+});

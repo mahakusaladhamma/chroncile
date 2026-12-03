@@ -1,5 +1,7 @@
 # ChronicleDesk
 
+See [BACKLOG.md](BACKLOG.md) for implemented and planned work.
+
 ## Web build
 
 For GitHub Pages, choose **Settings > Pages > Deploy from a branch > main > / (root)**. The root index.html loads the stylesheet and scripts from src/ directly. No build step is required.
@@ -38,11 +40,15 @@ Use a Metered publishable key with **Send**, **Publish**, and **Subscribe** (cha
 
 Choose **New chronicle > Create & play locally** or **Quick V20 playtest** to try a separate sample chronicle with a ready-made character. The Characters panel has New sheet, Edit sheet, and Roll. In local play, Act records player actions and the narration tools record the Storyteller side manually. The browser does not open a network session until you choose co-op and create an invite. Local V20 actions start a durable turn. Roll for action, resolve with a manual consequence and optional explicit blood or Willpower spend, abort, or undo. Undo archives the entries and restores the current resource balance.
 
+The **V20 rules** toolbar opens a short offline reference with PDF page numbers. On a manually adjudicated solo check, the Storyteller can opt into an applicable 4+ specialty and explicitly spend one current Willpower before rolling. The receipt includes the automatic success and abort/undo restores the point. The AI cannot choose these options for the player.
+
 ## AI and chronicle backups
 
 AI settings supports downloaded local Lemonade chat models. Load models and choose one. By default, the Storyteller responds to each new action and decides whether a check is warranted. Valid ordinary checks roll through the same engine as manual play, followed by a consequence draft. Select Ask before rolling or turn off automatic replies in AI settings if preferred. Review all prose before saving. No AI reply can alter resources. Stop AI cancels the request without altering the current turn.
 
-Export chronicle writes a versioned JSON backup of the journal, sheets, and turn history, including archived turns and private journal entries. Keep it private. Import chronicle restores a separate local copy; it does not overwrite your saves. Provider settings and invitation credentials are excluded. Co-op seats must be invited again.
+**Public transcript** downloads a plain-text copy of visible public messages, without whispers, rolled-back turns, character sheets or settings. Review public prose for anything sensitive before sharing.
+
+**Export chronicle** writes a versioned JSON backup of the journal, sheets, and turn history, including archived turns and private journal entries. Keep it private. Import chronicle restores a separate local copy; it does not overwrite your saves. Provider settings and invitation credentials are excluded. Co-op seats must be invited again.
 
 ### Local model setup
 

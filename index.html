@@ -69,6 +69,7 @@
           <button type="button" id="tool-dice" class="table-tool" aria-haspopup="dialog" aria-controls="mechanics" aria-label="Roll dice" title="Roll dice"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 8.5h.01M15.5 15.5h.01M12 12h.01M15.5 8.5h.01M8.5 15.5h.01"/></svg><span>Roll dice</span></button>
           <button id="character-shortcut" type="button" class="table-tool" aria-haspopup="dialog" aria-controls="character-panel guest-character-dialog sheet-dialog" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 19v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m1-14a3 3 0 0 1 0 6m5 8v-2a4 4 0 0 0-3-4"/></svg><span>Characters</span></button>
           <button id="invite-toggle" type="button" class="table-tool" popovertarget="invite-popover" aria-haspopup="dialog" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 19v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m4-12v8m-4-4h8"/></svg><span>Invite</span></button>
+          <button id="tool-rules" type="button" class="table-tool" aria-haspopup="dialog" aria-controls="rules-dialog" hidden><span>V20 rules</span></button>
           <button id="sidebar-toggle" type="button" class="table-tool" aria-controls="table-sidebar" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M15 5v14"/></svg><span id="sidebar-label">Table</span></button>
         </div>
       </div>
@@ -137,6 +138,7 @@
         <h2 id="local-heading">Local play</h2>
         <p class="hint">Only this browser is playing. No connection or key is needed.</p>
         <div class="button-row">
+          <button id="local-transcript" type="button" class="ghost small">Public transcript</button>
           <button id="local-backup" type="button" class="ghost small">Export chronicle</button>
           <button id="enable-coop" type="button" class="ghost small">Open co-op controls</button>
         </div>
@@ -149,6 +151,7 @@
         </section>
         <p id="players-empty" class="hint">No player seats yet.</p>
         <ul id="seats" class="player-list" aria-label="Player seats"></ul>
+        <button id="table-transcript" type="button" class="ghost small">Public transcript</button>
         <button id="backup" class="ghost small" title="The backup includes private journal entries and sheets">Export chronicle</button>
       </div>
       <div id="guest-pairing"></div>
@@ -205,6 +208,12 @@
     </div>
     <p id="invite-status" class="hint" role="status"></p>
   </section>
+  <dialog id="rules-dialog" class="table-dialog" aria-labelledby="rules-title">
+    <header class="dialog-header"><h2 id="rules-title">V20 rules</h2><button id="close-rules" type="button" class="dialog-close" aria-label="Close V20 rules">&times;</button></header>
+    <p class="hint">Offline quick reference. Page numbers count the PDF cover as page 1; printed numbers are different. These cards explain rules; they do not execute them or change the journal.</p>
+    <label for="rules-query">Find a rule</label><input id="rules-query" type="search" placeholder="e.g. Willpower or botch" autofocus>
+    <p id="rules-count" class="hint" role="status"></p><div id="rules-results"></div>
+  </dialog>
   <dialog id="mechanics" class="table-dialog" aria-labelledby="roll-heading">
     <header class="dialog-header">
       <div><p class="dialog-kicker">Journal tools</p><h2 id="roll-heading">Roll dice</h2></div>
@@ -226,6 +235,7 @@
         <label for="stakes">What is the roll for? <span class="muted">(optional)</span></label>
         <input id="stakes" maxlength="80" placeholder="e.g. Slip past the doorman">
       </div>
+      <div id="roll-willpower-row" hidden><label class="check"><input id="roll-willpower" type="checkbox"> Spend 1 Willpower for one automatic success</label><p class="hint" id="roll-willpower-hint"></p></div>
       <div id="roll-feedback">
         <p id="roll-hint" class="hint" aria-live="polite"></p>
         <button id="use-manual-pool" type="button" class="ghost" hidden>Use manual pool</button>
@@ -441,6 +451,7 @@
 <script src="./src/chronicle-turns.js" defer></script>
 <script src="./src/chronicle-backup.js" defer></script>
 <script src="./src/storyteller-provider.js" defer></script>
+<script src="./src/v20-reference.js" defer></script>
 <script src="./src/desk.js" defer></script>
 </body>
 </html>

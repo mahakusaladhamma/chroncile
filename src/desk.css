@@ -442,3 +442,7 @@
 #invite-popover .section-divider { margin-top: .75rem; padding-top: .75rem; }
 #invite-popover #invite-status { margin-bottom: 0; }
 #invite-status:empty { display: none; }
+
+#rules-results { display: grid; gap: .55rem; }
+.rule-reference { padding: .67rem .8rem; border-inline-start: 2px solid var(--brass); border-radius: .2rem; background: var(--raised); }
+.rule-reference p { margin: .4rem 0; }

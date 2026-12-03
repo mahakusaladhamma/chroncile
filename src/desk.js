@@ -34,7 +34,7 @@ function status(message) {
 const option = (element, value, label) => element.add(new Option(label, value));
 const clean = (value, max) => typeof value === 'string' && value.length <= max ? value.trim() : '';
 
-const { drawDie, rollV20, formatOutcome } = ChronicleDice;
+const { drawDie, rollV20, resolve: resolveV20, formatOutcome } = ChronicleDice;
 
 const { attributes, abilities, normalizeSheet, derivePool, sheetFields } = ChronicleSheets;
 
@@ -961,6 +961,7 @@ function showTable(title, caption, asHost) {
   $('guest-connection').textContent = 'Pairing in progress.';
   updateInviteControls();
   $('tool-dice').hidden = !asHost;
+  $('tool-rules').hidden = !asHost || host.rules !== 'v20@1';
   document.querySelector('[data-mode="speech"]').hidden = asHost;
   $('audience-field').hidden = true;
   $('composer').hidden = !asHost;
@@ -1403,7 +1404,8 @@ function openSheetEditor(sheet) {
   }
   $('sheet-dialog').showModal();
 }
-const sheetBalanceLocked = (sheetId, key) => Boolean(host?.turns?.some(turn => turn.actorId === sheetId && turn.status === 'closed' && turn.resource?.key === key));
+const sheetBalanceLocked = (sheetId, key) => Boolean(host?.turns?.some(turn => turn.actorId === sheetId &&
+  ((turn.status === 'closed' && turn.resource?.key === key) || (['open','closed'].includes(turn.status) && turn.rollSpend?.key === key))));
 function saveHostSheet(sheetId, draft) {
   if (host?.rules !== 'v20@1') throw Error('Open a V20 table as Storyteller first.');
   const previous = sheetId && tableSheets().find(sheet => sheet.id === sheetId);
@@ -1471,6 +1473,7 @@ function updateRoll() {
   $('request-roll').hidden = !target;
   $('roll-button').hidden = Boolean(target);
   $('request-roll').disabled = false;
+  $('roll-willpower-row').hidden = true;
   if (target) {
     const request = rollRequests.get(target.id);
     $('use-manual-pool').hidden = true;
@@ -1505,7 +1508,18 @@ function updateRoll() {
     try {
       const pool = derivePool(sheet, values.attribute, values.ability, values.difficulty);
       $('roll-button').textContent = 'Roll ' + rules.pool(pool) + 'd10';
-      $('roll-hint').textContent = rules.title(pool) + (pool.adjustment ? ' / Untrained Skill: difficulty ' + pool.difficulty : '') + '. Specialties can be rolled in manual mode.';
+      $('roll-hint').textContent = rules.title(pool) + (pool.adjustment ? ' / Untrained Skill: difficulty ' + pool.difficulty : '');
+      if (active) {
+        const specialty = $('roll').elements.namedItem('specialty');
+        specialty.disabled = Math.max(pool.attributeDots, pool.abilityDots) < 4;
+        if (specialty.disabled) specialty.checked = false;
+        $('roll-willpower-row').hidden = false;
+        const current = ChronicleTurns.balance(host, sheet.id, 'willpower');
+        $('roll-willpower').disabled = !(current > 0) || Boolean(active.rollSpend);
+        if ($('roll-willpower').disabled) $('roll-willpower').checked = false;
+        $('roll-willpower-hint').textContent = current === null ? 'Set current Willpower on the sheet first.' : current + ' Willpower available. Confirm that this check permits the spend.';
+        if (!specialty.disabled) $('roll-hint').textContent += ' / Only select Specialty if it applies.';
+      }
     } catch (error) {
       $('roll-button').textContent = 'Roll';
       $('roll-button').disabled = true;
@@ -1577,6 +1591,8 @@ function showDice(open, target = '') {
   if (!host || dialog.open) return;
   $('roll-error').textContent = '';
   refreshRollTargets(target);
+  $('roll-willpower').checked = false;
+  if (sessionMode === 'local' && ChronicleTurns.active(host)) $('roll').elements.namedItem('specialty').checked = false;
   updateRoll();
   dialog.showModal();
   const first = target ? $('roll-target') : $('roll-sheet-row').hidden || $('roll-sheet').disabled ?
@@ -2111,6 +2127,7 @@ function receiveGuest(peer, packet) {
     }
     guest.character = packet.character;
     guest.rulesLabel = packet.rules;
+    $('tool-rules').hidden = packet.rules !== rulesets['v20@1'].label;
     $('heading').textContent = packet.title;
     $('subtitle').textContent = `${packet.character} · ${packet.rules}`;
     $('outgoing').hidden = true;
@@ -2645,7 +2662,7 @@ function refreshLocalJournal() {
 }
 function localTurnRoll(request, keepAI = false) {
   if (sessionMode !== 'local') throw Error('This turn flow is local only.');
-  const next = ChronicleTurns.roll(host,request,{ derivePool, roll:rollV20, format:formatOutcome },Date.now());
+  const next = ChronicleTurns.roll(host,request,{ derivePool, roll:rollV20, resolve:resolveV20, format:formatOutcome },Date.now());
   if (next.table !== host) setHost(next.table);
   if (!keepAI) cancelStoryteller();
   showDice(false);
@@ -2896,7 +2913,9 @@ $('roll').addEventListener('submit', event => {
     if (host.rules === 'v20@1') {
       const sheet = selectedSheet();
       const args = [values, clean($('stakes').value, 80), $('audience').value];
-      if (sessionMode === 'local' && ChronicleTurns.active(host)) localTurnRoll({...values, stakes:args[1]});
+      if (sessionMode === 'local' && ChronicleTurns.active(host)) localTurnRoll({...values, stakes:args[1],
+        specialty: !$('roll').elements.namedItem('specialty').disabled && values.specialty === true,
+        willpower: !$('roll-willpower').disabled && $('roll-willpower').checked === true });
       else if (sheet) executeSheetV20Roll(id(), sheet.id, ...args);
       else executeManualV20Roll(id(), ...args);
     } else {
@@ -3042,6 +3061,30 @@ acceptPairingFile('offer', () => host || guest || openingHost ? null : screen,
 acceptPairingFile('answer', () => host && !activeInvite?.applying ? activeInvite ?? null : null,
   currentAnswer, 'Answer loaded. Select Connect player.');
 
+function renderRules() {
+  const arena = $('rules-results');
+  const matches = ChronicleReference.search($('rules-query').value);
+  arena.replaceChildren();
+  $('rules-count').textContent = matches.length ? matches.length + (matches.length === 1 ? ' rule' : ' rules') : 'No matches. Try a trait or mechanic name.';
+  for (const [category, title, pages, body] of matches) {
+    const card = element('article', '', 'rule-reference');
+    card.append(element('h3', title), element('p', body), element('small', category + ' / V20 PDF p. ' + pages));
+    arena.append(card);
+  }
+}
+$('tool-rules').onclick = () => {
+  $('rules-query').value = '';
+  renderRules();
+  $('rules-dialog').showModal();
+};
+$('rules-query').oninput = renderRules;
+$('close-rules').onclick = () => $('rules-dialog').close();
+$('local-transcript').onclick = $('table-transcript').onclick = () => {
+  if (!host) return;
+  const transcript = new Blob([ChronicleTurns.publicTranscript(host)], { type: 'text/plain;charset=utf-8' });
+  downloadFile(transcript, 'ChronicleDesk-transcript-' + host.id + '.txt');
+  status('Public transcript downloaded. Private entries are not included.');
+};
 $('local-backup').onclick = $('backup').onclick = () => {
   try {
     if (!host) return;
@@ -3240,6 +3283,7 @@ function leaveTable() {
   hideNpcSuggestions($('entry'));
   hideNpcSuggestions($('turn-consequence'));
   if ($('mechanics').open) $('mechanics').close();
+  if ($('rules-dialog').open) $('rules-dialog').close();
   if ($('character-panel').open) $('character-panel').close();
   if ($('sheet-dialog').open) $('sheet-dialog').close();
   if ($('guest-character-dialog').open) $('guest-character-dialog').close();

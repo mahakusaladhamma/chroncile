@@ -52,7 +52,7 @@ const ChronicleBackup = (() => {
         // Optional undefined fields in runtime records are absent in the file.
         if (scrub && value[key] === undefined) continue;
         add(key.length);
-        entries.push([key, copy(value[key], depth + 1, depth === 2 && key === 'resource')]);
+        entries.push([key, copy(value[key], depth + 1, depth === 2 && (key === 'resource' || key === 'rollSpend'))]);
       }
       return Object.fromEntries(entries);
     }
@@ -151,6 +151,14 @@ const ChronicleBackup = (() => {
       const action = entryById.get(turn.actionId);
       const roll = entryById.get(turn.rollId);
       const consequence = entryById.get(turn.consequenceId);
+      if (turn.rollSpend != null) {
+        const spend = turn.rollSpend;
+        check(obj(spend) && spend.key === 'willpower' && spend.amount === 1 && number(spend.before, 1, 10) &&
+          spend.after === spend.before - 1 && turn.resource?.key !== 'willpower' && roll?.receipt?.type === 'turn-roll@1' &&
+          roll.receipt.request.willpower === true && roll.receipt.result.willpower_success === 1, 'Invalid Willpower roll spend.');
+      } else {
+        check(roll?.receipt?.type !== 'turn-roll@1' || !roll.receipt.result.willpower_success, 'Willpower success has no recorded spend.');
+      }
       check((!active || action) && (!action || (action.kind === 'action' && action.turnId === turn.id)) &&
         (!roll || (roll.kind === 'roll' && roll.turnId === turn.id &&
           (roll.receipt?.type !== 'turn-roll@1' || roll.receipt.actorId === turn.actorId))) &&

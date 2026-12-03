@@ -9,7 +9,7 @@ const html = readFileSync(join(__dirname, 'index.html'), 'utf8');
 const assets = [...html.matchAll(/<script src="([^"]+)" defer><\/script>/g)].map(match => match[1]);
 const script = assets.map(asset => readFileSync(join(__dirname, asset), 'utf8')).join('\n\n');
 test('GitHub Pages root loads only relative source assets from a project subpath', () => {
-  assert.deepEqual(assets, ['./src/v20-dice.js','./src/v20-sheets.js','./src/chronicle-turns.js','./src/chronicle-backup.js','./src/storyteller-provider.js','./src/desk.js']);
+  assert.deepEqual(assets, ['./src/v20-dice.js','./src/v20-sheets.js','./src/chronicle-turns.js','./src/chronicle-backup.js','./src/storyteller-provider.js','./src/v20-reference.js','./src/desk.js']);
   const css = html.match(/<link rel="stylesheet" href="([^"]+)">/)[1];
   assert.equal(css, './src/desk.css');
   for (const asset of [...assets, css]) {

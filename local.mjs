@@ -7,7 +7,7 @@ const assets = new Map([
   ['/', ['index.html','text/html']],
   ['/index.html', ['index.html','text/html']],
   ['/src/desk.css', ['src/desk.css','text/css']],
-  ...['desk','v20-dice','v20-sheets','chronicle-turns','chronicle-backup','storyteller-provider'].map(name =>
+  ...['desk','v20-dice','v20-sheets','chronicle-turns','chronicle-backup','storyteller-provider','v20-reference'].map(name =>
     ['/src/' + name + '.js', ['src/' + name + '.js','text/javascript']])
 ]);
 const server = createServer(async (req,res) => {

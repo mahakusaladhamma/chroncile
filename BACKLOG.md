@@ -1,0 +1,34 @@
+# ChronicleDesk backlog
+
+The web/Windows app is the implementation target. The original Godot build is the comparison point, not the campaign authority. Changes stay local until publication is explicitly requested.
+
+## Current batch: useful at the table
+
+- [x] Offline V20 Rules lookup: searchable reference cards with printed page references and clear separation between rules guidance and automation.
+- [x] Shareable journal transcript: plain-text download, public messages only, excluding hidden/rolled-back entries, character sheets and credentials.
+- [x] Solo V20 check options: opt-in 4+ specialty and one verified Willpower spend, atomic with roll receipt, no repeat spend and rollback-safe.
+
+Verified with the Node regression suite, a three-browser WebRTC smoke run, and the portable Windows smoke test.
+
+## Next: V20 play
+
+- [ ] Verified resource controls: nightly upkeep, confirmed feeding and recovery, generational spending caps, physical boosts and expiration.
+- [ ] Structured health/damage, wound penalties, soak and healing before full attacks.
+- [ ] Ordinary opposed checks, extended tasks and optional co-op turn order; keep genuine receipts for every participant.
+- [ ] Structured Disciplines, advantages, advancement and a reviewed XP ledger; active powers get explicit prerequisites, costs and targets.
+- [ ] Humanity/Path checks, frenzy and Red Fear as separate tested procedures.
+
+## Next: Storyteller and operations
+
+- [ ] Compare the Godot provider profiles with the browser path: streaming, TTFT/TPS, context budgeting and durable summaries; no silent state edits.
+- [ ] Add pinned campaign import and revision review without touching the live Git campaign. Add explicit publish/merge only as a separate task.
+- [ ] Persistent host recovery after reload and real WAN/Metered soak test. Keep claims about background hosting and session resumption separate.
+- [ ] Structured scenes, recap/scene checkpoints, reusable NPC profiles and relationship notes.
+- [ ] Complete a cross-device playtest (mobile + desktop), old-save backup round trip and Windows packaging before the next release.
+
+## Verified foundations
+
+- [x] Local solo/co-op, character sheets and debug generator, grounded dice receipts and turn undo.
+- [x] Metered invitation popover, in-session reconnect, character selection/release and host moderation.
+- [x] Mixed Storyteller narration, scene NPC autocomplete, targeted roll requests and message editing/deletion.
+- [x] Private JSON export/import and downloadable tray app; local Lemonade Storyteller for ordinary tests.
