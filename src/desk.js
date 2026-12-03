@@ -1099,6 +1099,29 @@ function makeEntry(entry) {
     (entry.kind === 'roll' && rollView(entry.text)) || element('p', entry.text));
   if (Number.isFinite(entry.editedAt)) margin.append(element("small", "Edited", "entry-edited"));
   item.append(margin, body);
+  const aiTurn = sessionMode === 'local' && ChronicleTurns.gmTurn(host,entry.id);
+  if (aiTurn) {
+    const flag = playerButton('\u2691', () => openGmFlag(entry.id), 'ghost gm-flag');
+    flag.setAttribute('aria-label', aiTurn.gmFlag ? 'View Storyteller mistake flag' : 'Flag a Storyteller mistake');
+    flag.setAttribute('aria-haspopup','dialog');
+    flag.title = aiTurn.gmFlag?.correctedAt ? 'Storyteller corrected this reply' : 'Flag a rules or continuity mistake';
+    flag.toggleAttribute('data-flagged',Boolean(aiTurn.gmFlag));
+    margin.append(flag);
+    try {
+      if (aiTurn.aiEvidence) {
+        const evidence = ChronicleCanon.validateEvidence(aiTurn.aiEvidence);
+        const details = element('details','','gm-evidence');
+        details.append(element('summary', evidence.passages.length ? 'Cited canon passages' : 'No canon source cited'));
+        for (const row of evidence.passages) {
+          const anchor = canonLink(evidence,row);
+          anchor.prepend(row.id + ': ');
+          details.append(anchor);
+        }
+        if (!evidence.passages.length) details.append(element('small','This narration is not a confirmed canon reference.'));
+        body.append(details);
+      }
+    } catch { /* Invalid imported metadata never becomes a link. */ }
+  }
   if (canDeleteEntry(entry)) {
     const button = playerButton('\u22ef', () => showEntryTools(entry, button), 'ghost entry-tools-toggle');
     button.setAttribute('aria-label', 'Message actions for ' + entry.author);
@@ -1122,7 +1145,7 @@ function replaceJournalEntry(entry) {
   const focused = row.contains(document.activeElement);
   const updated = makeEntry(entry);
   row.replaceWith(updated);
-  if (focused) (updated.querySelector('.entry-tools-toggle') ?? $('journal')).focus();
+  if (focused) (updated.querySelector('.gm-flag,.entry-tools-toggle') ?? $('journal')).focus();
 }
 
 function refreshSaved() {
@@ -1571,6 +1594,19 @@ function openSheetEditor(sheet, viewing = false) {
     const input = document.createElement(field.type === 'longtext' ? 'textarea' : 'input');
     if (field.type === 'integer') Object.assign(input,{type:'number',step:1,min:field.min,max:field.max});
     if (field.type === 'longtext') input.rows = 2;
+    if (field.key === 'pronouns' && !readOnly) {
+      input.id = 'sheet-pronouns';
+      input.placeholder = 'Optional; choose or type your own';
+      input.setAttribute('list','sheet-pronouns-options');
+      const list = document.createElement('datalist');
+      list.id = 'sheet-pronouns-options';
+      for (const pronouns of ['she/her','he/him','they/them','she/they','he/they','any pronouns']) {
+        const item = document.createElement('option');
+        item.value = pronouns;
+        list.append(item);
+      }
+      groups.get(field.group).append(list);
+    }
     if (field.maxLength) input.maxLength = field.maxLength;
     input.value = value ?? '';
     input.readOnly = readOnly;
@@ -1588,7 +1624,7 @@ function openSheetEditor(sheet, viewing = false) {
 function renderSheetRead(sheet) {
   const view = $('sheet-read');
   view.replaceChildren();
-  const subtitle = [sheet.clan, sheet.generation ? 'Generation ' + sheet.generation : '', sheet.concept].filter(Boolean).join(' / ');
+  const subtitle = [sheet.pronouns, sheet.clan, sheet.generation ? 'Generation ' + sheet.generation : '', sheet.concept].filter(Boolean).join(' / ');
   if (subtitle) view.append(element('p', subtitle, 'hint'));
   view.append(element('p', resourceSummary(sheet, host), 'sheet-read-resources'));
   for (const [kind, categories] of Object.entries({ attributes, abilities })) {
@@ -1611,7 +1647,7 @@ function renderSheetRead(sheet) {
   const details = element('details', '', 'sheet-read-details');
   details.append(element('summary', 'More character details'));
   for (const field of sheetFields) {
-    if (['player','clan','generation','concept'].includes(field.key) || field.key.startsWith('resources.') || (!host && field.key === 'notes')) continue;
+    if (['pronouns','player','clan','generation','concept'].includes(field.key) || field.key.startsWith('resources.') || (!host && field.key === 'notes')) continue;
     const content = sheet[field.key];
     if (content == null || content === '') continue;
     const section = element('section', '', 'sheet-read-detail');
@@ -1784,11 +1820,12 @@ function setMode(next) {
   first.hidden = asHost && sessionMode !== 'local';
   const composeScene = isStoryteller;
   $('storyteller-composer-help').hidden = !composeScene;
-  $('scene-npcs-tool').hidden = !asHost;
+  $('scene-npcs-tool').hidden = !asHost || (sessionMode === 'local' && !composeScene);
   updateNpcTool();
   hideNpcSuggestions($('entry'));
   if (composeScene) $('entry').setAttribute('aria-describedby', 'storyteller-composer-help');
   else $('entry').removeAttribute('aria-describedby');
+  if (sessionMode === 'local' && host?.rules === 'v20@1') refreshTurnUI();
 }
 
 function setTableSidebar(open) {
@@ -2979,11 +3016,14 @@ function refreshTurnUI() {
   const receipt = turn && host.entries.find(entry => entry.id === turn.rollId)?.receipt;
   $('turn-panel').toggleAttribute('data-idle', !turn);
   $('turn-heading').hidden = !turn;
-  $('turn-summary').textContent = turn ? (receipt ? 'Roll recorded. Resolve the consequence or abort.' : 'Action recorded. Roll if needed, or resolve without a check.') : 'Write a player action to begin a turn.';
-  $('turn-roll').hidden = !turn?.actorId || Boolean(receipt);
-  $('turn-finish').hidden = !turn;
+  const manual = mode === 'narration';
+  $('turn-heading').textContent = manual ? 'Current turn' : 'Your action';
+  $('turn-summary').textContent = turn ? (manual ? 'Manual Storyteller controls.' : receipt ? 'Check recorded. The Storyteller handles the outcome.' : 'Action sent to the Storyteller.') : 'Write a player action to begin a turn.';
+  $('turn-roll').hidden = !manual || !turn?.actorId || Boolean(receipt);
+  $('turn-finish').hidden = !manual || !turn;
+  $('turn-abort').textContent = manual ? 'Abort turn' : 'Cancel action';
   $('turn-abort').hidden = !turn;
-  $('turn-undo').hidden = Boolean(turn) || !ChronicleTurns.latest(host);
+  $('turn-undo').hidden = !manual || Boolean(turn) || !ChronicleTurns.latest(host);
   renderStoryteller(turn,receipt);
 }
 function refreshLocalJournal() {
@@ -3010,7 +3050,7 @@ $('turn-roll').onclick = () => {
   showDice(true);
 };
 function openResolveDialog(prefill = '') {
-  if (!ChronicleTurns.active(host)) return;
+  if (mode !== 'narration' || !ChronicleTurns.active(host)) return;
   $('turn-feedback').textContent = '';
   $('turn-consequence').value = prefill;
   hideNpcSuggestions($('turn-consequence'));
@@ -3233,20 +3273,16 @@ function cancelStoryteller() {
   $('storyteller-status').textContent = '';
 }
 function renderStoryteller(turn, receipt) {
-  $('storyteller-ask').hidden = !turn;
+  $('storyteller-ask').hidden = !turn || Boolean(aiRun) || aiDraft?.proposal.kind === 'roll';
   $('storyteller-ask').disabled = Boolean(aiRun);
   $('storyteller-ask').textContent = receipt ? 'Ask AI for consequence' : 'Ask AI Storyteller';
   $('turn-roll').hidden ||= Boolean(aiRun);
   $('storyteller-stop').hidden = !aiRun;
   $('storyteller-proposal').hidden = !aiDraft || aiDraft.turnId !== turn?.id;
-  $('storyteller-sources').replaceChildren();
-  $('storyteller-sources').hidden = true;
-  $('storyteller-source-status').hidden = true;
   if ($('storyteller-proposal').hidden) return;
   const proposed = aiDraft.proposal;
-  showSourceStatus('storyteller-source-status','storyteller-sources',proposed,aiDraft.canon);
   $('storyteller-draft').textContent = proposed.kind === 'roll' ? 'Proposed check: ' + proposed.attribute + (proposed.ability ? ' + ' + proposed.ability : '') + ', difficulty ' + proposed.difficulty + (proposed.stakes ? '. ' + proposed.stakes : '.') : proposed.text;
-  $('storyteller-apply').textContent = proposed.kind === 'roll' ? 'Approve & roll' : 'Review consequence';
+  $('storyteller-apply').textContent = 'Roll check';
 }
 function updateStorytellerModelPicker(models) {
   const picker = $('storyteller-model');
@@ -3379,9 +3415,16 @@ async function runStoryteller() {
         if (!isCurrent()) return;
       }
     }
-    aiDraft = { turnId: turn.id, proposal, canon };
-    $('storyteller-status').textContent = proposal.kind === 'roll' ? 'The Storyteller wants a check. Review the stakes and roll when ready.' :
-      receipt ? 'Consequence drafted from the saved roll. No resources were changed.' : 'Consequence drafted. No check needed.';
+    if (proposal.kind === 'narrate') {
+      setHost(ChronicleTurns.finish(host,proposal.text,null,id(),Date.now(),'script',true,ChronicleCanon.evidence(canon,proposal.sourceIds)));
+      aiDraft = null;
+      showDice(false);
+      refreshLocalJournal();
+      $('storyteller-status').textContent = '';
+      return;
+    }
+    aiDraft = { turnId: turn.id, proposal };
+    $('storyteller-status').textContent = 'The Storyteller wants a check. Roll when ready.';
   } catch (error) {
     if (aiRun === run) $('storyteller-status').textContent = run.signal.aborted ? 'AI request timed out. Any recorded roll stays in the journal.' :
       receipt ? 'The roll is saved. ' + error.message.replace(/ No dice or resources were changed\.$/, '') : error.message;
@@ -3401,9 +3444,83 @@ $('storyteller-apply').onclick = () => {
       localTurnRoll(draft.proposal);
       $('storyteller-status').textContent = 'Roll saved. Waiting for the consequence...';
       void runStoryteller();
-    } else openResolveDialog(draft.proposal.text);
+    }
   } catch (error) { $('storyteller-status').textContent = error.message; }
 };
+
+
+let gmReview = null;
+let gmRun = null;
+function openGmFlag(entryId) {
+  const turn = ChronicleTurns.gmTurn(host,entryId);
+  if (!turn || sessionMode !== 'local' || $('gm-flag-dialog').open) return;
+  gmReview = {tableId:host.id,entryId};
+  $('gm-flag-category').value = turn.gmFlag?.category ?? 'rules';
+  $('gm-flag-note').value = turn.gmFlag?.note ?? '';
+  const revise = Boolean(aiSettings.model && !aiRun && ChronicleTurns.canCorrect(host,entryId));
+  $('gm-flag-submit').disabled = false;
+  $('gm-flag-submit').textContent = revise ? 'Flag & ask GM to correct' : 'Save flag';
+  $('gm-flag-help').textContent = revise
+    ? 'The GM can revise this reply using the same recorded roll. No new roll or resource change.'
+    : 'This flag is saved locally. Earlier replies are not rewritten after play moves on.';
+  $('gm-flag-status').textContent = turn.gmFlag?.correctedAt ? 'A correction was already saved.' : '';
+  $('gm-flag-dialog').showModal();
+}
+function cancelGmFlag() {
+  gmRun?.abort();
+  gmRun = null;
+  gmReview = null;
+  if ($('gm-flag-dialog').open) $('gm-flag-dialog').close();
+}
+$('gm-flag-close').onclick = cancelGmFlag;
+$('gm-flag-dialog').addEventListener('close', () => { if (!$('gm-flag-dialog').open) cancelGmFlag(); });
+$('gm-flag-form').addEventListener('submit',async event => {
+  event.preventDefault();
+  const review = gmReview;
+  if (gmRun || !review || host?.id !== review.tableId) return;
+  const feedback = $('gm-flag-status');
+  const {entryId} = review;
+  let run, timeout;
+  try {
+    setHost(ChronicleTurns.flagGm(host,entryId,$('gm-flag-category').value,$('gm-flag-note').value,Date.now()));
+    const table = host;
+    const turn = ChronicleTurns.gmTurn(table,entryId);
+    const prior = table.entries.find(row => row.id === entryId);
+    replaceJournalEntry(prior);
+    if (!aiSettings.model || aiRun || !ChronicleTurns.canCorrect(table,entryId)) {
+      feedback.textContent = 'Flag saved. The journal and rolls were not changed.';
+      return;
+    }
+    run = new AbortController();
+    gmRun = run;
+    timeout = setTimeout(() => run.abort(),180000);
+    $('gm-flag-submit').disabled = true;
+    feedback.textContent = 'Flag saved. The Storyteller is revisiting the reply...';
+    const action = table.entries.find(row => row.id === turn.actionId);
+    const receipt = table.entries.find(row => row.id === turn.rollId)?.receipt;
+    const query = [action.text,turn.gmFlag.note,prior.text].filter(Boolean).join(' ');
+    const canon = table.canon ? ChronicleCanon.lookup(ChronicleCanon.validate(table.canon),query,{forModel:true}) : null;
+    const checkpoint = table.canonCheckpoint?.commit === (canon?.commit ?? null) ? table.canonCheckpoint : null;
+    const proposal = await ChronicleStoryteller.requestProposal({endpoint:aiSettings.endpoint,model:aiSettings.model,action:action.text,
+      character:tableSheets().find(sheet => sheet.id === turn.actorId),canon,checkpoint,receipt,signal:run.signal,
+      correction:{category:turn.gmFlag.category,note:turn.gmFlag.note,previous:prior.text},
+      profile:aiSettings.profiles?.[modelProfileKey(aiSettings.endpoint ?? defaultStorytellerEndpoint(),aiSettings.model)],
+      systemPrompt:aiSettings.prompts?.[table.id],
+      entries:ChronicleTurns.visible(table).filter(row => row.turnId !== turn.id && ChronicleTurns.shared(row))});
+    if (gmRun !== run || gmReview !== review || !$('gm-flag-dialog').open) return;
+    if (host !== table) throw Error('The table changed while the GM was reviewing. The original reply was kept.');
+    const next = ChronicleTurns.correctGm(table,entryId,proposal.text,Date.now(),ChronicleCanon.evidence(canon,proposal.sourceIds));
+    setHost(next.table);
+    replaceJournalEntry(next.entry);
+    feedback.textContent = 'Reply corrected. Recorded rolls and resources are unchanged.';
+  } catch (error) {
+    if (gmReview === review) feedback.textContent = run?.signal.aborted ? 'Review stopped. The flag is saved; the original reply stayed.' : error.message;
+  } finally {
+    clearTimeout(timeout);
+    if (gmRun === run) gmRun = null;
+    if (gmReview === review) $('gm-flag-submit').disabled = false;
+  }
+});
 
 function storeV20Roll(type, requestId, request, normalized, character) {
   const { audience } = request;
@@ -3818,6 +3935,7 @@ function leaveTable() {
   if ($('storyteller-dialog').open) $('storyteller-dialog').close();
   if ($('canon-dialog').open) $('canon-dialog').close();
   cancelStoryteller();
+  cancelGmFlag();
   document.body.classList.remove('at-table');
   delete document.body.dataset.writingRole;
   dismissJoinNotice();

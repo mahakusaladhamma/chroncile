@@ -116,10 +116,8 @@
         <p id="storyteller-status" class="hint" role="status"></p>
         <div id="storyteller-proposal" hidden>
           <p id="storyteller-draft"></p>
-          <p id="storyteller-source-status" class="hint" hidden></p>
-          <ul id="storyteller-sources" class="canon-links hint" hidden></ul>
           <div class="button-row">
-            <button type="button" id="storyteller-apply" class="primary small">Review proposal</button>
+            <button type="button" id="storyteller-apply" class="primary small">Roll check</button>
             <button type="button" id="storyteller-discard" class="ghost small">Discard</button>
           </div>
         </div>
@@ -525,6 +523,22 @@
       <button id="canon-checkpoint-save" type="button">Save checkpoint for this revision</button>
     </details>
     <div class="button-row"><button id="canon-close" type="button" class="ghost">Close</button></div>
+  </dialog>
+
+  <dialog id="gm-flag-dialog" class="table-dialog" aria-labelledby="gm-flag-title">
+    <h2 id="gm-flag-title">Flag a Storyteller mistake</h2>
+    <p id="gm-flag-help" class="hint"></p>
+    <form id="gm-flag-form">
+      <label for="gm-flag-category">What went wrong?</label>
+      <select id="gm-flag-category"><option value="rules">Rules mistake</option><option value="continuity">Continuity mistake</option></select>
+      <label for="gm-flag-note">Optional note for the Storyteller</label>
+      <textarea id="gm-flag-note" rows="3" maxlength="500" placeholder="The Stealth roll was for approaching, not knocking the guard out."></textarea>
+      <p id="gm-flag-status" class="hint" role="status"></p>
+      <div class="button-row">
+        <button id="gm-flag-submit" type="submit" class="primary">Flag</button>
+        <button id="gm-flag-close" type="button" class="ghost">Close</button>
+      </div>
+    </form>
   </dialog>
   <dialog id="storyteller-dialog" aria-labelledby="storyteller-title">
     <h2 id="storyteller-title">AI Storyteller / Lemonade</h2>

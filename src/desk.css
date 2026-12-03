@@ -596,3 +596,10 @@
 #canon-ai-result { margin-block: .75rem; padding: .5rem .7rem; border-inline-start: 2px solid var(--brass); }
 #canon-ai-answer { white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 430px) { .canon-search { flex-wrap: wrap; } .canon-search input { flex-basis: 100%; } }
+
+.gm-flag { margin-inline-start: auto; opacity: .46; min-inline-size: 2rem; min-block-size: 1.8rem; padding: 0 .35rem; }
+.gm-flag:hover, .gm-flag:focus-visible, .gm-flag[data-flagged] { opacity: 1; }
+.gm-evidence { margin-top: .35rem; font-size: .75rem; overflow-wrap: anywhere; }
+.gm-evidence a { display: block; }
+
+.at-table[data-writing-role="player"] #turn-panel[data-idle] { display: none; }

@@ -166,3 +166,21 @@ test('a malformed or repeat-roll consequence is repaired once using the same rec
   assert.deepEqual(bodies[0].response_format,{type:'json_object'});
   assert.match(bodies[0].messages[0].content,/check has already happened/);
 });
+
+test('GM correction reuses the exact existing check and may not ask for a new roll', async () => {
+  const request = {attribute:'Dexterity',ability:'Stealth',difficulty:6,stakes:'Close the distance unseen'};
+  const receipt = {request,result:{dice:[9,7],difficulty:6,successes:2,outcome:'success'}};
+  const args = {...req,receipt,character:{...req.character,pronouns:'they/them'},
+    correction:{category:'rules',note:'Stealth does not resolve a knockout.',previous:'Rowan knocks the guard out.'}};
+  const corrected = await requestProposal({...args,fetchImpl:fake({kind:'narrate',text:'Rowan is behind the guard.'},(url,opts)=>{
+    if (url.includes('/models')) return;
+    const {messages}=JSON.parse(opts.body);
+    assert.match(messages[0].content,/Revise only the flagged/);
+    const context=JSON.parse(messages[1].content);
+    assert.deepEqual(context.verifiedRoll.check,{attribute:request.attribute,ability:request.ability,stakes:request.stakes});
+    assert.equal(context.character.pronouns,'they/them');
+    assert.equal(context.correction.category,'rules');
+  })});
+  assert.equal(corrected.text,'Rowan is behind the guard.');
+  await assert.rejects(requestProposal({...args,receipt:null,fetchImpl:fake(roll)}),/cannot make a new roll/);
+});

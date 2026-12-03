@@ -18,6 +18,7 @@ const abilities = {
   const stringField = (key, label, group, type = 'text', maxLength = 100) => ({ key, label, group, type, maxLength });
   const integerField = (key, label, group, min, max) => ({ key, label, group, type: 'integer', min, max });
   const sheetFields = Object.freeze([
+    stringField('pronouns', 'Pronouns', 'Identity', 'text', 48),
     stringField('player', 'Player', 'Identity'),
     stringField('chronicle', 'Chronicle', 'Identity'),
     stringField('concept', 'Concept', 'Identity'),

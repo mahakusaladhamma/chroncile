@@ -215,3 +215,27 @@ test('resource journal refuses unknowable changes and protects turn dependencies
   assert.equal(turns.balance(restore(serialize(undoAwake), id(98)), actor, 'blood'),3);
   assert.equal(turns.postResource(undoAwake, actor, { kind:'awaken', night:'night 1' }, id(68), 7).entry.receipt.after, 2);
 });
+
+test('AI reply flags keep the receipt, original prose and private note, and never rewrite later play', () => {
+  const turns = require('./src/chronicle-turns.js');
+  const table = fixture();
+  table.sheets[0].pronouns = 'they/them';
+  delete table.turns[0].resource;
+  table.turns[0].ai = true;
+  const entryId = table.entries.at(-1).id;
+  const flagged = turns.flagGm(table,entryId,'rules','Stealth did not include the hit.',10);
+  assert.throws(() => turns.flagGm(table,entryId,'invalid','',10),/valid/);
+  const fixed = turns.correctGm(flagged,entryId,'You made it behind the guard, unseen.',11).table;
+  assert.equal(fixed.entries.at(-1).id,entryId);
+  assert.equal(fixed.entries.at(-1).text,'You made it behind the guard, unseen.');
+  assert.strictEqual(fixed.entries[1],table.entries[1]);
+  assert.equal(turns.balance(fixed,table.sheets[0].id,'blood'),3);
+  assert.equal(fixed.turns[0].gmFlag.original,'You made it.');
+  assert.doesNotMatch(turns.publicTranscript(fixed),/Stealth did not include/);
+  assert.deepEqual(restore(serialize(fixed),id(99)).turns,fixed.turns);
+  assert.equal(restore(serialize(fixed),id(99)).sheets[0].pronouns,'they/them');
+  const later = turns.start(fixed,table.sheets[0].id,'I move on.',{turn:id(10),action:id(11),roll:id(12)},12);
+  assert.equal(turns.canCorrect(later,entryId),false);
+  assert.throws(()=>turns.correctGm(later,entryId,'Rewrite history.',13),/Later play/);
+  assert.throws(()=>turns.finish(later,'Invent a cost.',{key:'blood',amount:1},id(13),13,'script',true),/cannot spend/);
+});

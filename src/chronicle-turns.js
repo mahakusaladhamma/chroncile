@@ -132,9 +132,10 @@ const ChronicleTurns = (() => {
       text: [actor.name + ': ' + title + (stakes ? ': ' + stakes : ''), '[' + result.dice.join(', ') + '] \u00b7 Difficulty ' + pool.difficulty + (specialty ? ' \u00b7 Specialty' : ''), mechanics.format(result) + (willpower ? ' (+1 Willpower success)' : '')].join('\n') };
     return { table: change(table, rollSpend ? { ...turn, rollSpend } : turn, entry), entry };
   }
-  function finish(table, text, spend, id, at, style) {
+  function finish(table, text, spend, id, at, style, ai = false, aiEvidence = null) {
     const turn = active(table);
     if (!turn) throw Error('There is no open turn.');
+    if (ai && spend) throw Error('AI narration cannot spend resources.');
     let resource;
     if (spend) {
       const { key, amount } = spend;
@@ -154,7 +155,31 @@ const ChronicleTurns = (() => {
     const entry = { id, turnId: turn.id, kind: 'narration', author: 'Storyteller', audience: '', at,
       ...(style === 'script' ? { style } : {}),
       text: consequence + (resource ? '\nSpent ' + resource.amount + ' ' + resource.key + ' (' + resource.before + ' to ' + resource.after + ').' : '') };
-    return change(table, { ...turn, status: 'closed', consequenceId: id, ...(resource ? { resource } : {}) }, entry);
+    return change(table, { ...turn, status: 'closed', consequenceId: id, ...(ai ? {ai:true,...(aiEvidence ? {aiEvidence} : {})} : {}), ...(resource ? { resource } : {}) }, entry);
+  }
+  function gmTurn(table, entryId) {
+    return turns(table).find(turn => turn.status === 'closed' && turn.ai === true && turn.consequenceId === entryId);
+  }
+  function canCorrect(table, entryId) {
+    return Boolean(gmTurn(table,entryId) && !active(table) && visible(table).at(-1)?.id === entryId);
+  }
+  function flagGm(table, entryId, category, note, at) {
+    const turn = gmTurn(table,entryId);
+    if (!turn || !['rules','continuity'].includes(category)) throw Error('Choose a valid Storyteller report.');
+    if (typeof note !== 'string' || note.length > 500) throw Error('The report note is too long.');
+    return change(table,{...turn,gmFlag:{category,note:note.trim(),at,...(turn.gmFlag?.original ? {original:turn.gmFlag.original,...(turn.gmFlag.correctedAt ? {correctedAt:turn.gmFlag.correctedAt} : {})} : {})}});
+  }
+  function correctGm(table, entryId, replacement, at, aiEvidence = null) {
+    const turn = gmTurn(table,entryId);
+    if (!turn?.gmFlag || !canCorrect(table,entryId)) throw Error('Later play already depends on this turn. The report is saved, but narration was not changed.');
+    const prior = table.entries.find(row => row.id === entryId);
+    const text = clean(replacement,1800);
+    if (text === prior.text) throw Error('The Storyteller returned the same narration. The report is saved.');
+    const update = {...prior,text,editedAt:at};
+    const base = {...turn};
+    delete base.aiEvidence;
+    const next = change(table,{...base,...(aiEvidence ? {aiEvidence} : {}),gmFlag:{...turn.gmFlag,correctedAt:at,original:turn.gmFlag.original ?? prior.text}});
+    return {table:{...next,entries:next.entries.map(row => row === prior ? update : row)},entry:update};
   }
   function rollback(table, abort) {
     const open = active(table);
@@ -174,6 +199,6 @@ const ChronicleTurns = (() => {
     const paragraphs = visible(table).filter(entry => !entry.audience && shared(entry)).map(entry => "[" + entry.author + "]\n" + entry.text);
     return [...headings, ...paragraphs].join("\n\n") + "\n";
   }
-  return { publicTranscript, shared, resourceRules, resourceEntries, latestResource, resourceCapacity, previewResource, postResource, undoResource, active, latest, balance, visible, start, roll, finish, rollback };
+  return { publicTranscript, shared, resourceRules, resourceEntries, latestResource, resourceCapacity, previewResource, postResource, undoResource, active, latest, balance, visible, start, roll, finish, gmTurn, canCorrect, flagGm, correctGm, rollback };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ChronicleTurns;

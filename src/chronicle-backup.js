@@ -136,6 +136,7 @@ const ChronicleBackup = (() => {
     for (const sheet of sheets) {
       check(obj(sheet) && isId(sheet.id) && string(sheet.name, 48) && number(sheet.revision, 1, Number.MAX_SAFE_INTEGER),
         'Invalid character sheet.');
+      check(sheet.pronouns === undefined || string(sheet.pronouns,48) && !/[\r\n]/.test(sheet.pronouns), 'Invalid character pronouns.');
       for (const group of ['attributes', 'abilities']) {
         check(obj(sheet[group]) && Object.values(sheet[group]).every(value => value === null || number(value, 0, 10)),
           'Invalid character ratings.');
@@ -163,6 +164,18 @@ const ChronicleBackup = (() => {
         [turn.actionId, turn.rollId, turn.consequenceId].filter(Boolean).length ===
           new Set([turn.actionId, turn.rollId, turn.consequenceId].filter(Boolean)).size &&
         timestamp(turn.at), 'Invalid turn record.');
+      check(turn.ai === undefined || turn.ai === true && ['closed','undone'].includes(turn.status) && turn.consequenceId && !turn.resource, 'Invalid AI narration record.');
+      if (turn.aiEvidence !== undefined) {
+        check(turn.ai === true,'AI evidence must belong to AI narration.');
+        canonAPI().validateEvidence(turn.aiEvidence);
+      }
+      if (turn.gmFlag !== undefined) {
+        const flag = turn.gmFlag;
+        check(turn.ai === true && obj(flag) && Object.keys(flag).every(key => ['category','note','at','correctedAt','original'].includes(key)) &&
+          ['rules','continuity'].includes(flag.category) && string(flag.note,500,true) && timestamp(flag.at) &&
+          (flag.correctedAt === undefined || timestamp(flag.correctedAt) && string(flag.original,1800)) &&
+          (flag.original === undefined || string(flag.original,1800)), 'Invalid Storyteller report.');
+      }
       const active = turn.status === 'open' || turn.status === 'closed';
       if (turn.status === 'open') openTurns++;
       if (active && turn.actorId !== null) check(sheetIds.has(turn.actorId), 'A turn refers to a missing character sheet.');

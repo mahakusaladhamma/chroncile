@@ -654,10 +654,9 @@ test('approved AI proposals share the V20 turn engine and use the exact saved ro
   assert.equal(api.run('host.entries[2].receipt.result.dice.length'),5);
   await setImmediate();
   assert.deepEqual(requests[1].verifiedRoll.dice,JSON.parse(api.run('JSON.stringify(host.entries[2].receipt.result.dice)')));
-  api.run('$("storyteller-apply").onclick()');
-  assert.equal(api.run('$("turn-consequence").value'),'Rowan gets past the guard.');
-  assert.equal(api.run('host.entries.length'),3);
-  api.run('$("turn-form").submit({preventDefault(){}})');
+  assert.equal(api.run('host.entries.at(-1).text'),'Rowan gets past the guard.');
+  assert.equal(api.run('host.entries.length'),4);
+  assert.equal(api.run('host.turns[0].ai'),true);
   assert.equal(api.run('host.entries[3].kind'),'narration');
   assert.equal(api.run('host.turns[0].status'),'closed');
 });
@@ -689,8 +688,9 @@ test('sending an action lets the Storyteller auto-roll and request the consequen
   assert.equal(requests.length,2);
   assert.equal(api.run('host.entries.filter(e=>e.kind === "roll").length'),1);
   assert.equal(requests[1].verifiedRoll.dice.length,5);
-  assert.equal(api.run('aiDraft.proposal.kind'),'narrate');
-  api.run("$('storyteller-apply').onclick(); $('turn-form').submit({preventDefault(){}}); $('entry').value='I wait quietly.'; $('composer').submit({preventDefault(){}});");
+  assert.equal(api.run('host.turns[0].status'),'closed');
+  assert.equal(api.run('host.entries.at(-1).text'),'The corridor is quiet.');
+  api.run("$('entry').value='I wait quietly.'; $('composer').submit({preventDefault(){}});");
   await setImmediate();
   assert.equal(requests.length,3);
   assert.equal(api.run('host.entries.filter(e=>e.kind === "roll").length'),1);

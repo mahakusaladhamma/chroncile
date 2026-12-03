@@ -95,10 +95,30 @@ const ChronicleCanon = (() => {
         id:'C' + (index + 1),path,role,start,end,text
       })) };
   }
+  function validateEvidence(value) {
+    check(exact(value,'repository,commit,passages') && typeof value.repository === 'string' &&
+      /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/.test(value.repository) &&
+      value.repository.split('/').every(part => !['.','..'].includes(part)) &&
+      typeof value.commit === 'string' && /^[a-f0-9]{40}$/.test(value.commit) && Array.isArray(value.passages) &&
+      value.passages.length <= 6, 'Invalid saved AI evidence.');
+    const ids = new Set();
+    for (const row of value.passages) {
+      check(exact(row,'id,path,start,end') && /^C[1-6]$/.test(row.id) && !ids.has(row.id) && sourcePath(row.path) &&
+        Number.isSafeInteger(row.start) && Number.isSafeInteger(row.end) && row.start > 0 && row.end >= row.start &&
+        row.end <= maxDoc && row.end - row.start < 10, 'Invalid saved AI passage.');
+      ids.add(row.id);
+    }
+    return value;
+  }
+  function evidence(packet, ids = []) {
+    if (!packet) return null;
+    return validateEvidence({repository:packet.repository,commit:packet.commit,
+      passages:packet.passages.filter(row => ids.includes(row.id)).map(({id,path,start,end})=>({id,path,start,end}))});
+  }
   function link(snapshot, row) {
     return 'https://github.com/' + snapshot.repository + '/blob/' + snapshot.commit + '/' +
       row.path.split('/').map(encodeURIComponent).join('/') + '#L' + row.start + '-L' + row.end;
   }
-  return Object.freeze({ format, maxBytes, maxDoc, roles:Object.freeze(roles), sourcePath, parse, validate, lookup, link, checkpoint });
+  return Object.freeze({ format, maxBytes, maxDoc, roles:Object.freeze(roles), sourcePath, parse, validate, lookup, link, checkpoint, evidence, validateEvidence });
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ChronicleCanon;
