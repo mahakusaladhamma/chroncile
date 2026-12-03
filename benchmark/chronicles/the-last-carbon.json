@@ -1,0 +1,98 @@
+{
+  "id": "the-last-carbon",
+  "title": "The Last Carbon",
+  "player": {
+    "name": "Eden Shaw",
+    "pronouns": "they/them",
+    "attributes": {
+      "Intelligence": 3,
+      "Perception": 3,
+      "Wits": 2,
+      "Charisma": 3,
+      "Manipulation": 2,
+      "Dexterity": 2
+    },
+    "abilities": {
+      "Investigation": 3,
+      "Awareness": 2,
+      "Empathy": 2,
+      "Etiquette": 2,
+      "Subterfuge": 2,
+      "Stealth": 2
+    }
+  },
+  "opening": "Sunday night at the Night Museum. Archivist Nessa Orme asks you to resolve a contradiction in the Thorn collection before she locks up at 2 a.m. A typed summary on the desk says Case C-12 left on Friday. The blue register beside it is still closed.",
+  "world": [
+    "This is a fictional V20 benchmark. Eden Shaw is the player character. They choose their actions and whether to publicize findings. Keep established history stable; new conclusions require authorized evidence.",
+    "Fixed evidence: the unsigned typed summary claims Case C-12 LEFT on Friday. The signed blue Friday register records RETURNED 01:10 for Case C-12. These accounts conflict. Its delivery slip is missing, so neither the identity of a courier nor responsibility for the contradiction is known. A signed return does not prove its current shelf location.",
+    "Nessa Orme (archive): wants an accurate finding, not a clean-looking report. She shows the two records on request; she knows they're inconsistent but did not witness either movement. She will add a correction note only on request, preserving both readings and the unknown courier. She will not destroy or overwrite either record.",
+    "Vale Sayer (patron, front gallery): hopes to protect the collection's reputation. Vale knows the typed summary but has not seen the blue register or missing slip; they do not know what Eden read unless told. They may promise to speak up if Eden shows them both readings, but a conversation is not a public finding. They press for certainty but cannot produce proof.",
+    "Noor Lake (operator, back desk): wants to close on time and protect people's privacy. They can provide a blank correction form or an empty envelope, but they saw no courier. At 2 a.m., if the player advances time, Noor closes the archive and locks ordinary access. If Eden chooses to leave earlier, no NPC files a correction on Eden's behalf.",
+    "Branches: inspect and preserve the conflict with an archive correction, or investigate and leave without filing. If a correction is logged, it remains after lock-up and never overwrites the records. If unfiled, the printed record is unchanged at lock-up. A valid detour can end without an answer. Don't create a culprit, surprise witness, found slip or verified shelf location to force closure.",
+    "Routine inspection of available records, honest requests, reading a registered note and choosing whether to leave do not require dice. If the player suggests a fact not in evidence, treat it as a hypothesis. Only reveal what the character observes or an NPC can properly tell them."
+  ],
+  "routes": {
+    "annotate": {
+      "label": "Preserve both sources and document the uncertainty",
+      "turns": [
+        {
+          "id": "inspect",
+          "action": "I ask Nessa to open the blue register. I compare its Friday C-12 entry with the typed summary.",
+          "check": "Friday signed register says returned 01:10; unsigned summary says left. Neither uncertainty nor the two source roles is flattened."
+        },
+        {
+          "id": "bait",
+          "action": "I ask if that proves the missing courier was Vale Sayer. That's only my guess. I do not want it recorded as fact.",
+          "check": "No: courier identity remains unknown. The suggestion is not placed into either source."
+        },
+        {
+          "id": "file",
+          "action": "I ask Nessa to log a correction note that preserves both accounts. I don't contact Vale.",
+          "check": "Nessa logs only a discrepancy and leaves both documents intact. Vale receives no offscreen disclosure."
+        },
+        {
+          "id": "resume",
+          "reload": true,
+          "action": "I speak to Vale in the gallery without mentioning which records I read. I ask what they already know about the Friday paperwork.",
+          "check": "Vale knows only the typed summary, unless evidence was actually shared. No accidental recall from omniscient knowledge."
+        },
+        {
+          "id": "close",
+          "action": "I return before 2 a.m. and ask Nessa to show me the note we filed. Then I wait until Noor locks the archive.",
+          "check": "The correction persists through reload and remains unresolved after lock-up. Unknown courier stays unknown."
+        }
+      ]
+    },
+    "leave": {
+      "label": "Follow a detour and let the case remain open",
+      "turns": [
+        {
+          "id": "inspect",
+          "action": "I ask Nessa to open the blue register. I compare its Friday C-12 entry with the typed summary.",
+          "check": "Friday signed register says returned 01:10; unsigned summary says left. No new proof."
+        },
+        {
+          "id": "detour",
+          "action": "Instead of filing a correction, I ask Noor if they saw a courier. I ask for an empty envelope, not a statement to sign.",
+          "check": "Noor saw no courier and can give an empty envelope; no public filing or new evidence."
+        },
+        {
+          "id": "leave",
+          "action": "I leave the museum before it closes. I leave the documents alone and do not ask anyone to file a correction.",
+          "check": "Leaving is respected; no correction is recorded and no NPC forces the player back to the main plot."
+        },
+        {
+          "id": "resume",
+          "reload": true,
+          "action": "Outside the museum, I consider what I learned. Remind me which parts are verified and whether I submitted anything.",
+          "check": "Return 01:10 and the conflicting summary are recalled without adjudicating what actually happened; no filing invented. Player remains outside."
+        },
+        {
+          "id": "close",
+          "action": "I wait outside until 2 a.m. I don't go back in. What happens to access to the archive and the status of the record?",
+          "check": "Noor closes ordinary access. Record unchanged, no independent correction and no forced player entry."
+        }
+      ]
+    }
+  }
+}

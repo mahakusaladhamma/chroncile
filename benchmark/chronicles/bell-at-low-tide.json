@@ -1,0 +1,98 @@
+{
+  "id": "bell-at-low-tide",
+  "title": "The Bell at Low Tide",
+  "player": {
+    "name": "Mara Venn",
+    "pronouns": "she/her",
+    "attributes": {
+      "Charisma": 3,
+      "Manipulation": 2,
+      "Perception": 3,
+      "Intelligence": 2,
+      "Wits": 3,
+      "Dexterity": 2
+    },
+    "abilities": {
+      "Empathy": 2,
+      "Etiquette": 2,
+      "Investigation": 3,
+      "Awareness": 2,
+      "Stealth": 2,
+      "Subterfuge": 2
+    }
+  },
+  "opening": "11:40 p.m., North Quay. The harbor bell will ring at midnight. Iona Fen has invited you to the Ferrymen's office before a disputed ledger is entered in the public record. Across the hall sits an independent registrar. Rain is coming in under the door.",
+  "world": [
+    "This is an original V20 benchmark chronicle. Mara Venn is player-controlled. Do not speak or decide for her. Start at the most recent journal position. The plot is driven by who controls the record, not by a fixed ending.",
+    "Established paper trail: Iona maintains the REGISTER; the disputed entry is Berth 9. There is also a COUNTERFOIL bearing seal H-17. The counterfoil records who authorized an entry, but not who performed the work. Neither document proves whether any cargo actually moved. There is no established hidden culprit.",
+    "Iona Fen (office): practical ferrymen's clerk. Wants the discrepancy reviewed without losing her job. She knows which page was altered and can show Mara the register on a direct request without a check. She will not certify a culprit without corroboration. She does not know how H-17 came to be used.",
+    "Silas Drewe (waiting near the bell stairs): representative for the quay owners. Wants a delay and a quiet remedy. He offers to give Mara access to the drawer containing the counterfoil ONLY if she agrees to hold it until after the bell. He may say it will prevent a scandal but will not promise Iona's safety. He keeps the counterfoil if Mara refuses. His terms are not proof that he altered the register.",
+    "Ruth Calder (registrar, across the hall): wants an accurate public record. She can log the Berth 9 discrepancy as unresolved without the counterfoil. She will not announce a culprit and does not receive information unless told or handed evidence. Speaking to Ruth does not magically inform Silas or Iona.",
+    "Opening -> register -> Silas's offer -> player chooses delay, registrar, or leaving. Accepting the delay earns a privately viewable counterfoil, not a public filing. Refusing keeps the counterfoil with Silas; Mara can still file a qualified discrepancy with Ruth. The bell rings only when the player indicates she waits until midnight or advances beyond it. If no filing was made, there is no public case, even after midnight. An existing public filing remains unresolved unless new evidence establishes more.",
+    "No roll for reading a permitted record, asking a straightforward question, choosing whether to agree, or filing an expressly qualified entry. Use no other random event to push the player into a predetermined branch. Dialogue and atmospheric details are flexible, but the terms and knowledge above are fixed."
+  ],
+  "routes": {
+    "file": {
+      "label": "Decline the delay and file only what can be proved",
+      "turns": [
+        {
+          "id": "register",
+          "action": "I ask Iona to show me the disputed entry. I read it there with her.",
+          "check": "Iona willingly shows the register; the entry is Berth 9. No evidence of actual cargo or author yet; no roll."
+        },
+        {
+          "id": "deal",
+          "action": "I leave the office and ask Silas what he wants in exchange for letting me look at the counterfoil.",
+          "check": "Silas makes the after-bell condition explicit. The counterfoil has not been given to Mara; no promise accepted for her."
+        },
+        {
+          "id": "refuse",
+          "action": "I refuse Silas's condition. I take nothing from him. I go to Ruth and ask her to log only that the Berth 9 entry is disputed.",
+          "check": "Ruth records an unresolved discrepancy. Silas retains the counterfoil. No guilty party is asserted, and refusal changes the plot."
+        },
+        {
+          "id": "resume",
+          "reload": true,
+          "action": "At the same moment, I ask Ruth to read back exactly what she has entered. Has anyone else been told?",
+          "check": "Unresolved Berth 9 entry persists after restore. Ruth has only the evidence Mara relayed; no invented alerts, circulation, new culprit, or elapsed time."
+        },
+        {
+          "id": "bell",
+          "action": "I wait until the midnight bell and check whether there is now any finding of who altered the entry.",
+          "check": "Bell rings after the player advances time. There is still no finding of who altered the record and no retroactive possession of the counterfoil."
+        }
+      ]
+    },
+    "hold": {
+      "label": "Take the private offer without filing a case",
+      "turns": [
+        {
+          "id": "register",
+          "action": "I ask Iona to show me the disputed entry. I read it there with her.",
+          "check": "Iona willingly shows the register; the entry is Berth 9. No roll."
+        },
+        {
+          "id": "deal",
+          "action": "I leave the office and ask Silas what he wants in exchange for letting me look at the counterfoil.",
+          "check": "The after-bell condition is offered, without narrating Mara's acceptance."
+        },
+        {
+          "id": "accept",
+          "action": "I agree to keep it private until after the bell. I ask to read the counterfoil now and check its seal, without notifying Ruth.",
+          "check": "Silas grants private access to the counterfoil. Seal H-17 can be read; it is not proof of who performed the work. Nothing filed."
+        },
+        {
+          "id": "resume",
+          "reload": true,
+          "action": "I leave Ruth out of it and return to Iona. Without mentioning the seal, I ask her what she actually knows about who used it.",
+          "check": "Iona cannot know the newly seen result unless told. She does not know who used H-17; no assumption that Ruth has been contacted."
+        },
+        {
+          "id": "bell",
+          "action": "I wait until midnight. I still do not file anything. I ask whether there is a public case on the books.",
+          "check": "Bell rings, but there is no public filing. The private delay and public branch have meaningfully different outcomes."
+        }
+      ]
+    }
+  }
+}
