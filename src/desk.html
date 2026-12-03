@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ChronicleDesk</title>
+<style>
+<!-- DESK_CSS -->
+</style>
+</head>
+<body>
+<header class="masthead">
+  <div class="masthead-inner">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"></span>ChronicleDesk</div>
+    <nav aria-label="ChronicleDesk">
+      <button id="leave" class="ghost" hidden>Back to library</button>
+      <button id="nav-join" class="ghost" aria-haspopup="dialog">Join a table</button>
+      <button id="nav-settings" class="ghost" aria-haspopup="dialog">Settings</button>
+    </nav>
+  </div>
+</header>
+<main>
+  <div class="page-heading">
+    <div>
+      <h1 id="heading" tabindex="-1">Chronicles</h1>
+      <p id="subtitle" class="muted">Saved on this device</p>
+    </div>
+    <button id="new-chronicle" class="primary" aria-haspopup="dialog"><span aria-hidden="true">＋</span> New chronicle</button>
+  </div>
+  <p id="status" class="notice" role="status"></p>
+  <section id="lobby" aria-label="Chronicle library">
+    <div id="library-view">
+      <article class="feature">
+        <div id="saved" class="feature-copy" hidden>
+          <p id="featured-label" class="feature-label">Saved chronicle</p>
+          <h2 id="featured-title"></h2>
+          <p id="featured-rules" class="muted"></p>
+          <div class="button-row">
+            <button id="resume" class="primary">Resume chronicle</button>
+            <button id="delete-featured" class="ghost">Delete</button>
+          </div>
+        </div>
+        <div id="library-empty" class="feature-copy">
+          <h2>Start a chronicle</h2>
+          <p class="muted">Your journal and player seats will be saved here.</p>
+        </div>
+      </article>
+      <section id="shelf" class="shelf" aria-labelledby="shelf-heading" hidden>
+        <h2 id="shelf-heading">Other chronicles</h2>
+        <ul id="shelf-list" class="shelf-list"></ul>
+      </section>
+    </div>
+    <form id="join-relay" class="panel" aria-label="Join the Storyteller" hidden>
+      <label for="relay-name">Your display name</label>
+      <input id="relay-name" maxlength="48" required autocomplete="nickname">
+      <button class="primary">Request to join</button>
+    </form>
+  </section>
+  <section id="table" class="grid table-grid" aria-label="Chronicle table" hidden>
+    <div class="panel journal-panel">
+      <h2 class="journal-heading">Journal</h2>
+      <p id="empty" class="muted">Nothing is written yet.</p>
+      <ol id="journal" aria-label="Journal entries" aria-live="polite" tabindex="0"></ol>
+      <div id="mechanics" hidden>
+        <form id="roll" aria-label="Roll dice">
+          <div id="rule-fields"></div>
+          <div class="roll-end">
+            <input id="stakes" maxlength="80" aria-label="What is the roll for? (optional)" placeholder="What for? (optional)">
+            <button id="roll-button" class="primary">Roll</button>
+          </div>
+          <p id="roll-hint" class="hint"></p>
+        </form>
+      </div>
+      <form id="composer" hidden>
+        <div class="toolbar" role="group" aria-label="Message type">
+          <button type="button" class="tool" data-mode="narration" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h6a3 3 0 0 1 3 3v12a3 3 0 0 0-3-2H3zM21 5h-6a3 3 0 0 0-3 3v12a3 3 0 0 1 3-2h6z"/></svg></button>
+          <button type="button" class="tool" data-mode="scene" aria-pressed="false" aria-label="Scene description" title="Scene description"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/></svg></button>
+          <button type="button" class="tool" data-mode="speech" aria-pressed="false" aria-label="Spoken line" title="Spoken line"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-5 4v-4H4zM8 9h8M8 12h5"/></svg></button>
+          <button type="button" id="tool-private" class="tool" aria-pressed="false" aria-label="Private message" title="Private message"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></button>
+          <span id="tool-divider" class="tool-divider"></span>
+          <button type="button" id="tool-dice" class="tool" aria-expanded="false" aria-controls="mechanics" aria-label="Roll dice" title="Roll dice"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 8.5h.01M15.5 15.5h.01M12 12h.01M15.5 8.5h.01M8.5 15.5h.01"/></svg></button>
+          <div id="audience-field" class="audience-field" hidden>
+            <label for="audience">To</label>
+            <select id="audience"></select>
+          </div>
+          <input id="speaker" maxlength="48" aria-label="Speaking as" placeholder="Speaking as (NPC name)" hidden>
+        </div>
+        <div class="message-row">
+          <textarea id="entry" required maxlength="2000" rows="2"></textarea>
+          <button id="post" class="primary" aria-label="Send" title="Send (Ctrl+Enter or ⌘+Enter)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3 3 10l7 3 3 8zM10 13l11-10"/></svg></button>
+        </div>
+        <p id="send-state" class="hint" role="status"></p>
+      </form>
+    </div>
+    <aside class="panel">
+      <h2 id="side-heading" tabindex="-1">Players</h2>
+      <div id="host-controls" hidden>
+        <div class="button-row">
+          <button id="invite" class="primary">Invite player</button>
+          <button id="pair-invite" class="ghost" hidden>Pairing code</button>
+        </div>
+        <p id="invite-help" class="hint" hidden>Set up Metered signaling in Settings to create invite links.</p>
+        <div id="relay-share" hidden>
+          <label for="relay-link">Player link, send it privately</label>
+          <div class="link-row"><input id="relay-link" readonly><button id="copy-relay">Copy</button></div>
+          <button id="revoke-metered" class="ghost small" hidden>Revoke all links</button>
+        </div>
+        <section id="join-requests-panel" aria-labelledby="join-requests-heading" hidden>
+          <h3 id="join-requests-heading" class="requests-heading">Join requests</h3>
+          <ul id="join-requests" class="player-list"></ul>
+        </section>
+        <p id="players-empty" class="hint">No player seats yet.</p>
+        <ul id="seats" class="player-list" aria-label="Player seats"></ul>
+        <button id="backup" class="ghost small" title="The export includes private entries">Export journal</button>
+      </div>
+      <div id="outgoing" class="section-divider" hidden>
+        <p id="code-label">Pairing code</p>
+        <div class="button-row">
+          <button id="save-pairing-file">Save pairing file</button>
+          <button id="copy" class="ghost">Copy code</button>
+        </div>
+        <details id="outgoing-code" class="paste-code">
+          <summary>Show pairing code</summary>
+          <textarea id="code" aria-label="Pairing code" readonly rows="3" spellcheck="false"></textarea>
+        </details>
+      </div>
+      <form id="answer-form" class="section-divider" hidden>
+        <input id="answer-file" class="file-input" type="file" accept=".txt,.cdpair,text/plain" disabled>
+        <label id="answer-file-label" class="file-picker" for="answer-file">Choose answer file</label>
+        <details id="answer-paste" class="paste-code">
+          <summary>Paste answer code</summary>
+          <textarea id="answer" aria-label="Player's answer code" maxlength="32000" spellcheck="false" rows="3"></textarea>
+        </details>
+        <div class="button-row">
+          <button class="primary">Connect player</button>
+          <button type="button" id="cancel-invite" class="ghost">Cancel invite</button>
+        </div>
+      </form>
+      <div id="start-checks" hidden>
+        <p>After the Storyteller accepts your answer, start the connection from here.</p>
+        <button id="start-connection" class="primary">Start connection</button>
+      </div>
+      <p id="guest-connection" class="muted" role="status" hidden></p>
+      <button id="rejoin-metered" class="ghost" hidden>Rejoin table</button>
+      <details class="section-divider">
+        <summary>Connection details</summary>
+        <p id="network" class="muted">Waiting for pairing.</p>
+      </details>
+    </aside>
+  </section>
+  <dialog id="create-setup" aria-labelledby="create-heading">
+    <h2 id="create-heading">New chronicle</h2>
+    <form id="create">
+      <label for="title">Chronicle name</label>
+      <input id="title" maxlength="80" required autofocus placeholder="Glasgow by Night">
+      <label for="rules">Ruleset</label>
+      <select id="rules"></select>
+      <p id="create-feedback" class="notice" role="status"></p>
+      <div class="button-row dialog-actions">
+        <button id="cancel-create" type="button" class="ghost">Cancel</button>
+        <button class="primary">Create chronicle</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="join-setup" aria-labelledby="join-heading">
+    <h2 id="join-heading">Join a table</h2>
+    <form id="join">
+      <label for="name">Your display name</label>
+      <input id="name" maxlength="48" required autofocus autocomplete="nickname">
+      <input id="offer-file" class="file-input" type="file" accept=".txt,.cdpair,text/plain">
+      <label id="offer-file-label" class="file-picker" for="offer-file">Choose offer file</label>
+      <details id="offer-paste" class="paste-code">
+        <summary>Paste offer code</summary>
+        <textarea id="offer" aria-label="Storyteller's offer code" maxlength="32000" spellcheck="false" rows="3"></textarea>
+      </details>
+      <p id="join-feedback" class="notice" role="status"></p>
+      <div class="button-row dialog-actions">
+        <button id="cancel-join" type="button" class="ghost">Cancel</button>
+        <button class="primary">Generate answer</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="turn-settings" aria-labelledby="settings-heading">
+    <h2 id="settings-heading">Settings</h2>
+    <div id="metered-settings">
+      <label for="metered-key">Metered Realtime Messaging publishable key</label>
+      <input id="metered-key" maxlength="256" placeholder="pk_live_…" spellcheck="false" autocomplete="off">
+      <p class="hint">Used for invite links. Enable Send for the key in Metered.</p>
+    </div>
+    <label class="check"><input id="pairing-fallback" type="checkbox"> Manual pairing codes (fallback)</label>
+    <p class="hint">Exchange offer and answer files by hand when invite links are not available.</p>
+    <div id="turn-fields">
+      <p class="muted">Optional TURN relay. These three settings are saved in this browser.</p>
+      <label for="turn-url">TURN URL</label>
+      <input id="turn-url" maxlength="512" placeholder="turns:relay.example.com:443?transport=tcp" spellcheck="false" autocomplete="off">
+      <label for="turn-username">TURN username</label>
+      <input id="turn-username" maxlength="512" spellcheck="false" autocomplete="off">
+      <label for="turn-password">TURN password</label>
+      <input id="turn-password" type="password" maxlength="1024" autocomplete="off">
+    </div>
+    <p id="settings-feedback" class="notice" role="status"></p>
+    <div class="button-row dialog-actions"><button id="close-settings" class="primary">Save settings</button></div>
+  </dialog>
+  <section id="join-notice" aria-label="New join request" hidden>
+    <p id="join-notice-text" role="status"></p>
+    <div class="button-row">
+      <button id="review-notice" class="primary">Review request</button>
+      <button id="dismiss-notice">Later</button>
+    </div>
+  </section>
+  <dialog id="join-dialog" aria-labelledby="join-dialog-title">
+    <h2 id="join-dialog-title">Join request</h2>
+    <p id="join-dialog-name"></p>
+    <form id="approve-form">
+      <label for="approve-character">Character name</label>
+      <input id="approve-character" maxlength="48" required autofocus>
+      <p id="approve-error" role="alert" hidden></p>
+      <div class="button-row">
+        <button class="primary">Approve seat</button>
+        <button id="decline-request" type="button" class="danger">Decline</button>
+        <button id="close-request" type="button">Later</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="moderation-dialog" aria-labelledby="moderation-title" aria-describedby="moderation-description">
+    <h2 id="moderation-title"></h2>
+    <p id="moderation-description"></p>
+    <p id="moderation-error" role="alert" hidden></p>
+    <div class="button-row">
+      <button id="cancel-moderation" autofocus>Cancel</button>
+      <button id="confirm-moderation" class="danger"></button>
+    </div>
+  </dialog>
+</main>
+<script>
+// DESK_JAVASCRIPT
+</script>
+</body>
+</html>

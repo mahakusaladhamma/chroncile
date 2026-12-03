@@ -1,473 +1,3 @@
-<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ChronicleDesk</title>
-<style>
-  :root {
-    color-scheme: dark;
-    font: 16px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif;
-    --desk: #13211e; --surface: #1b2d29; --raised: #233a35; --line: #355049;
-    --text: #edf0e9; --muted: #a8bcb5;
-    --paper: #e7e8e1; --ink: #1c2321;
-    --oxblood: #7e1f30; --brass: #d6af66; --danger: #ffb0aa; --ok: #a5d9ac;
-    --field: #11201d; --field-line: #4a665e;
-    --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'TeX Gyre Pagella', 'Book Antiqua', Georgia, serif;
-    background: var(--desk); color: var(--text);
-  }
-  * { box-sizing: border-box; }
-  [hidden] { display: none !important; }
-  body { margin: 0; min-height: 100vh; }
-  .masthead { border-bottom: 1px solid var(--line); }
-  .masthead-inner, main { width: min(74rem, 100% - 3rem); margin-inline: auto; }
-  .masthead-inner { min-height: 4rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .5rem 1rem; padding-block: .5rem; }
-  .brand { display: flex; align-items: center; gap: .65rem; font: 700 1.25rem/1 var(--serif); }
-  .brand-mark { width: 1.7rem; height: 1.7rem; border-radius: 50%; background: var(--oxblood); box-shadow: inset 0 0 0 3px var(--oxblood), inset 0 0 0 4px var(--brass); }
-  nav, .button-row { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
-  main { padding-block: clamp(1.75rem, 4vw, 3.25rem) 4rem; }
-  .page-heading { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 1rem 1.5rem; margin-bottom: 1.5rem; }
-  h1, h2, h3 { font-family: var(--serif); line-height: 1.12; margin: 0; overflow-wrap: anywhere; }
-  h1 { font-size: clamp(2.2rem, 4.5vw, 3.2rem); font-weight: 700; letter-spacing: -.015em; }
-  h2 { font-size: 1.45rem; }
-  h3 { font-size: 1.05rem; }
-  p { margin: .6rem 0 1rem; }
-  #subtitle { margin: .35rem 0 0; }
-  .at-table main { padding-top: 1.25rem; }
-  .at-table .page-heading { margin-bottom: 1rem; }
-  .at-table h1 { font-size: clamp(1.6rem, 3vw, 2.1rem); }
-  .muted, small { color: var(--muted); }
-
-  button, input, select, textarea { font: inherit; }
-  input, select, textarea { margin: .3rem 0 .9rem; width: 100%; min-width: 0; padding: .6rem .7rem; border: 1px solid var(--field-line); border-radius: .35rem; color: inherit; background: var(--field); }
-  input[type="checkbox"] { width: 1.15rem; height: 1.15rem; margin: 0; padding: 0; accent-color: var(--oxblood); }
-  label { font-size: .875rem; font-weight: 600; }
-  textarea { resize: vertical; }
-  button { min-height: 2.6rem; cursor: pointer; border: 1px solid var(--field-line); border-radius: .35rem; padding: .45rem .95rem; color: inherit; background: var(--raised); font-size: .9rem; font-weight: 550; }
-  button:hover:not(:disabled) { filter: brightness(1.15); }
-  button.primary { background: var(--brass); color: #22190a; border-color: var(--brass); font-weight: 700; }
-  button.ghost { border-color: transparent; background: transparent; color: var(--muted); }
-  button.ghost:hover:not(:disabled) { color: var(--text); background: var(--raised); }
-  button.danger, .danger { color: var(--danger); }
-  button:disabled { cursor: default; opacity: .45; }
-  :focus-visible, .file-input:focus-visible + .file-picker { outline: 2px solid var(--brass); outline-offset: 2px; }
-  .notice { margin: 0 0 1rem; padding: .65rem .9rem; border-left: 3px solid var(--brass); background: var(--surface); overflow-wrap: anywhere; }
-  .notice:empty { margin: 0; padding: 0; border: 0; }
-
-  /* Library: the last chronicle lies on the desk as a bound volume */
-  .feature { position: relative; display: grid; align-items: center; min-height: 19rem; padding: clamp(1.5rem, 4vw, 3rem) clamp(1.5rem, 5vw, 4rem) clamp(1.5rem, 4vw, 3rem) clamp(3rem, 7vw, 6rem); border-radius: .25rem .8rem .8rem .25rem; color: #f6ece4; background: linear-gradient(90deg, #4d111d 0 1.6rem, #3a0c15 1.6rem 1.85rem, #93283b 1.85rem 2rem, var(--oxblood) 2rem); box-shadow: 0 .35rem 0 #c9cbc2, 0 .55rem 0 #4d111d, 0 1.6rem 2.5rem #0007; }
-  .feature::before { content: ''; position: absolute; inset: .9rem .9rem .9rem 2.75rem; border: 1px solid #d6af6680; border-radius: .35rem; box-shadow: inset 0 0 0 3px var(--oxblood), inset 0 0 0 4px #d6af6640; pointer-events: none; }
-  .feature::after { content: ''; position: absolute; top: 0; right: clamp(2rem, 9vw, 7rem); width: 2.1rem; height: 62%; background: var(--brass); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 90%, 0 100%); opacity: .9; }
-  .feature-copy { position: relative; z-index: 1; max-width: min(40rem, 80%); }
-  .feature h2 { font-size: clamp(2rem, 5vw, 3.5rem); }
-  .feature .muted { color: #efd5d3; margin: .7rem 0 1.5rem; }
-  .feature-label { margin: 0 0 .6rem; color: #f0d29a; font: italic 1rem var(--serif); }
-  .feature .ghost { color: #f2d9d6; }
-  .feature .ghost:hover:not(:disabled) { background: #ffffff18; }
-  .shelf { margin-top: 3rem; }
-  .shelf-list { list-style: none; padding: 0; margin: .9rem 0 0; display: grid; gap: .5rem; }
-  .shelf-list li { display: flex; gap: .5rem; align-items: stretch; }
-  .shelf-link { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .2rem 1rem; text-align: left; padding: .8rem 1rem; background: var(--surface); border-color: var(--line); border-left: .55rem solid #9c3a4d; }
-  .shelf-link span { font: 1.15rem var(--serif); overflow-wrap: anywhere; }
-
-  /* Table: a paper journal beside the Storyteller's controls */
-  .grid { display: grid; gap: 1.25rem; }
-  .table-grid { grid-template-columns: minmax(0, 2.4fr) minmax(17rem, 1fr); align-items: start; }
-  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: .6rem; padding: clamp(1rem, 2vw, 1.4rem); min-width: 0; }
-  .panel > h2 { margin-bottom: 1rem; }
-  .journal-panel { color-scheme: light; --muted: #52605b; --field: #f8f8f4; --field-line: #9aa59f; --raised: #d8dbd2; --line: #c2c7bd; --danger: #8f1d24; padding: 0; overflow: hidden; color: var(--ink); background: var(--paper); border: 0; border-radius: .25rem .7rem .7rem .25rem; box-shadow: 0 1.2rem 2.5rem #0006; }
-  .journal-panel :focus-visible { outline-color: var(--oxblood); }
-  .journal-panel button.primary { background: var(--oxblood); border-color: var(--oxblood); color: #fff6f2; }
-  .journal-panel > .journal-heading { margin: 0; padding: 1rem 1.5rem .8rem; border-bottom: 3px double var(--line); }
-  .journal-panel #empty { padding: 2.5rem 1.5rem; margin: 0; text-align: center; font: italic 1.1rem var(--serif); }
-  #journal { list-style: none; margin: 0; padding: 0; min-height: 8rem; max-height: 46vh; overflow-y: auto; }
-  #journal:empty { display: none; }
-  #journal li { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
-  .entry-margin { padding: 1rem .8rem 1rem 1rem; border-right: 1px solid #b4606c80; text-align: right; }
-  .entry-margin strong { display: block; font: 700 .95rem/1.35 var(--serif); }
-  .entry-margin small { display: block; font-size: .75rem; }
-  .entry-body { padding: .9rem 1.5rem 1rem 1.1rem; min-width: 0; }
-  .entry-body p { white-space: pre-wrap; font: 1.1rem/1.65 var(--serif); margin: 0; max-width: 68ch; }
-  #journal li[data-kind="action"] .entry-margin strong { color: var(--oxblood); }
-  #journal li[data-private] { background: #7e1f3014; }
-  .private-mark { color: var(--oxblood); font-weight: 700; }
-  .dice { display: flex; flex-wrap: wrap; gap: .35rem; margin: .6rem 0; padding: 0; list-style: none; }
-  #journal .dice li { display: grid; grid-template-columns: 1fr; text-align: center; place-items: center; width: 2.3rem; height: 2.5rem; border: 0; padding-bottom: .15rem; clip-path: polygon(50% 0, 100% 38%, 100% 66%, 50% 100%, 0 66%, 0 38%); background: #c6cac1; font: 700 1rem var(--serif); }
-  #journal .dice li.hit { background: var(--ink); color: var(--paper); }
-  #journal .dice li.one { background: var(--oxblood); color: #fff; }
-  #journal .dice li.double { background: var(--brass); color: var(--ink); }
-  #journal .dice li.plain { width: 3.4rem; height: 3.7rem; font-size: 1.4rem; background: var(--ink); color: var(--paper); }
-  .entry-body .outcome { font-weight: 700; }
-  .entry-body .roll-meta { font: .8rem system-ui, sans-serif; color: var(--muted); }
-  #composer { border-top: 3px double var(--line); padding: 1rem 1.5rem; }
-  #composer textarea { font: 1.1rem/1.55 var(--serif); }
-  #composer[data-private] { background: #7e1f301c; box-shadow: inset .35rem 0 var(--oxblood); }
-  .composer-footer { display: flex; align-items: center; justify-content: space-between; gap: .6rem 1rem; flex-wrap: wrap; }
-  .audience-field { display: flex; align-items: center; gap: .6rem; flex: 1 1 14rem; max-width: 24rem; }
-  .audience-field select { margin: 0; }
-  .hint { margin: .55rem 0 0; font-size: .8rem; color: var(--muted); }
-  .hint:empty { display: none; }
-  #mechanics { margin: 0; border-top: 1px solid var(--line); background: #dcdfd6; }
-  #mechanics summary { padding: .85rem 1.5rem; font-weight: 700; color: var(--ink); }
-  #roll { padding: 0 1.5rem 1.2rem; }
-  #rule-fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0 1rem; }
-  #rule-fields label { flex: 0 1 8rem; }
-  #rule-fields label.check { flex: 0 1 auto; display: flex; align-items: center; gap: .5rem; min-height: 2.6rem; margin-bottom: .9rem; }
-
-  .player-list { margin: .65rem 0 1rem; padding: 0; list-style: none; }
-  .player-list li { border-top: 1px solid var(--line); padding: .8rem 0; overflow-wrap: anywhere; }
-  .player-row { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: .35rem .7rem; }
-  .player-row strong { display: block; font: 700 1.08rem var(--serif); }
-  .player-row small { display: block; }
-  .player-state { display: flex; align-items: center; gap: .35rem; font-size: .8rem; color: var(--muted); white-space: nowrap; }
-  .player-state::before { content: ''; width: .55rem; height: .55rem; border-radius: 50%; border: 1px solid currentColor; }
-  .player-state[data-state="connected"] { color: var(--ok); }
-  .player-state[data-state="connected"]::before { background: currentColor; }
-  .player-state[data-state="banned"] { color: var(--danger); }
-  .player-list .button-row button { min-height: 2.1rem; font-size: .82rem; padding-block: .2rem; }
-  .button-row { margin-top: .55rem; }
-  nav.button-row, nav { margin: 0; }
-  .requests-heading { margin-top: 1.15rem; color: var(--brass); }
-  .section-divider { border-top: 1px solid var(--line); margin-top: 1.15rem; padding-top: 1rem; }
-  .section-divider > label { display: block; }
-  .file-input { position: absolute; width: 1px; height: 1px; padding: 0; margin: 0; opacity: 0; }
-  .file-picker { display: block; margin-top: .4rem; padding: .9rem; border: 1px dashed var(--brass); border-radius: .4rem; color: var(--brass); text-align: center; cursor: pointer; overflow-wrap: anywhere; }
-  .file-picker:hover { background: var(--raised); }
-  .file-input:disabled + .file-picker { cursor: default; opacity: .45; }
-  .paste-code { font-size: .86rem; }
-  .paste-code textarea { margin-bottom: 0; }
-  #join-notice, dialog { color: var(--text); background: var(--surface); border: 1px solid var(--field-line); border-top: 4px solid var(--brass); border-radius: .5rem; }
-  #join-notice { position: fixed; z-index: 2; inset: auto 1rem 1rem auto; width: min(22rem, calc(100% - 2rem)); box-shadow: 0 .55rem 2rem #0008; padding: 1rem; }
-  #join-notice p { margin: 0; overflow-wrap: anywhere; }
-  dialog { width: min(30rem, calc(100% - 2rem)); box-shadow: 0 1rem 5rem #000a; padding: 1.6rem; }
-  dialog h2 { margin-bottom: 1.1rem; }
-  dialog::backdrop { background: #07100ecc; }
-  dialog p { overflow-wrap: anywhere; }
-  .dialog-actions { justify-content: flex-end; margin-top: 1.15rem; }
-  details { margin-top: .85rem; }
-  summary { color: var(--muted); cursor: pointer; }
-  #join-relay { max-width: 29rem; }
-  @media (max-width: 760px) {
-    .masthead-inner, main { width: calc(100% - 2rem); }
-    .table-grid { grid-template-columns: minmax(0, 1fr); }
-    .feature { padding-right: 1.5rem; }
-    .feature::after { right: 1.8rem; height: 3.5rem; width: 1.4rem; }
-    .feature-copy { max-width: 100%; padding-top: 1.5rem; }
-    #journal { max-height: 50vh; }
-    #journal li { grid-template-columns: minmax(0, 1fr); }
-    .entry-margin { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .6rem; text-align: left; border: 0; padding: .8rem 1rem 0; }
-    .entry-body { padding: .25rem 1rem .9rem; }
-    .journal-heading, #composer, #roll, #mechanics summary { padding-inline: 1rem; }
-  }
-  @media (max-width: 410px) {
-    .brand { font-size: 1.05rem; }
-    nav { gap: .1rem; }
-    nav button { padding-inline: .45rem; }
-  }
-  @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
-
-  .table-grid { grid-template-columns: minmax(0, 1fr) 16.5rem; gap: 1rem; }
-  aside.panel { padding: .85rem; font-size: .9rem; }
-  aside.panel > h2 { font-size: 1.15rem; margin: 0; }
-  aside .button-row { margin-top: .5rem; }
-  aside button { min-height: 2.1rem; font-size: .82rem; padding: .25rem .7rem; }
-  aside .section-divider { margin-top: .7rem; padding-top: .7rem; }
-  aside .section-divider > p { margin: 0; }
-  aside details { margin-top: .5rem; }
-  aside .file-picker { padding: .45rem; }
-  .link-row { display: flex; gap: .4rem; align-items: center; margin-top: .3rem; }
-  .link-row input { margin: 0; padding: .35rem .5rem; }
-  #relay-share { margin-top: .6rem; }
-  #players-empty { margin: .6rem 0; }
-  .player-list { margin: .5rem 0; }
-  .player-list li { padding: .45rem 0; }
-  .seat { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .55rem; }
-  .seat strong { display: block; font: 700 1rem/1.25 var(--serif); }
-  .seat small { display: block; font-size: .75rem; }
-  .dot { width: .6rem; height: .6rem; border-radius: 50%; border: 1px solid var(--muted); }
-  .dot[data-state="connected"] { border-color: var(--ok); background: var(--ok); }
-  .dot[data-state="reconnecting"] { border-color: var(--brass); background: var(--brass); }
-  .dot[data-state="banned"] { border-color: var(--danger); background: var(--danger); }
-  .seat-menu { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .35rem; }
-  aside .seat-toggle { min-width: 2.1rem; padding: 0; }
-  button.small { margin-top: .2rem; padding-inline: 0; }
-
-  .journal-panel { --tool-line: #4a665e; }
-  #composer, #mechanics { color-scheme: dark; --muted: #a8bcb5; --field: #11201d; --field-line: #4a665e; --raised: #233a35; color: var(--text); background: var(--desk); }
-  #composer { border: 0; padding: .7rem; }
-  #composer[data-private] { background: #2d1720; box-shadow: inset .3rem 0 #c4566a; }
-  .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-bottom: .5rem; }
-  .journal-panel .tool { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; min-height: 0; padding: 0; border-radius: .5rem; background: var(--surface); color: var(--text); }
-  .journal-panel .tool[aria-pressed="true"], .journal-panel .tool[aria-expanded="true"] { background: var(--oxblood); border-color: #c4566a; }
-  .tool svg, #post svg { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-  .tool-divider { width: 1px; height: 2rem; background: var(--field-line); margin-inline: .2rem; }
-  .toolbar .audience-field, #speaker { flex: 1 1 12rem; max-width: 20rem; margin: 0 0 0 auto; }
-  .toolbar select, #speaker { padding-block: .4rem; }
-  .audience-field label { white-space: nowrap; }
-  .message-row { display: flex; gap: .5rem; align-items: flex-end; }
-  #composer textarea { margin: 0; flex: 1; min-height: 4.2rem; font: 1rem/1.5 system-ui, sans-serif; }
-  .journal-panel #post { display: grid; place-items: center; width: 2.9rem; height: 2.7rem; padding: 0; background: var(--oxblood); border-color: #c4566a; }
-  #mechanics { padding: .7rem .7rem 0; border: 0; }
-  #roll { padding: .7rem; border: 1px solid var(--field-line); border-radius: .5rem; background: var(--surface); }
-  #roll input, #roll select { margin: .15rem 0 0; padding: .4rem .5rem; }
-  #rule-fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .6rem; }
-  #rule-fields label { flex: 0 0 5.2rem; }
-  #rule-fields label.trait { flex: 1 1 9rem; }
-  #rule-fields label.check { flex: 0 0 auto; min-height: 2.3rem; margin: 0; }
-  #rule-fields input[type="checkbox"] { margin: 0; padding: 0; }
-  .roll-end { display: flex; gap: .5rem; margin-top: .6rem; align-items: center; }
-  .roll-end input { flex: 1; }
-  .journal-panel #roll-button { background: var(--brass); border-color: var(--brass); color: #22190a; white-space: nowrap; }
-  #roll .hint { margin: .45rem 0 0; }
-  #journal li[data-style="speech"] .entry-body p { font-style: italic; }
-  #journal li[data-style="scene"] .entry-body { border-left: 3px solid var(--brass); }
-  dialog label.check { display: flex; align-items: center; gap: .6rem; }
-  dialog label.check input { margin: 0; }
-  @media (max-width: 760px) {
-    .table-grid { grid-template-columns: minmax(0, 1fr); }
-    #composer { padding: .6rem; }
-    .toolbar { gap: .3rem; }
-    .journal-panel .tool { width: 2.45rem; }
-    .toolbar .audience-field, #speaker { max-width: none; flex-basis: 100%; }
-  }
-  .at-table main { padding-block: .75rem 1rem; }
-  .at-table .page-heading { margin-bottom: .6rem; }
-  .at-table .page-heading > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .9rem; }
-  .at-table #subtitle { margin: 0; font-size: .9rem; }
-  .at-table .notice:not(:empty) { margin-bottom: .6rem; padding-block: .35rem; font-size: .9rem; }
-  .journal-panel > .journal-heading { padding-block: .6rem .5rem; font-size: 1.15rem; }
-  @media (min-width: 761px) {
-    .at-table .journal-panel { display: flex; flex-direction: column; height: max(30rem, calc(100vh - 11.5rem)); }
-    .at-table .journal-panel > * { flex-shrink: 0; }
-    .at-table .journal-panel > #journal, .at-table .journal-panel > #empty { flex: 1 1 0; min-height: 6rem; max-height: none; }
-  }
-</style>
-</head>
-<body>
-<header class="masthead">
-  <div class="masthead-inner">
-    <div class="brand"><span class="brand-mark" aria-hidden="true"></span>ChronicleDesk</div>
-    <nav aria-label="ChronicleDesk">
-      <button id="leave" class="ghost" hidden>Back to library</button>
-      <button id="nav-join" class="ghost" aria-haspopup="dialog">Join a table</button>
-      <button id="nav-settings" class="ghost" aria-haspopup="dialog">Settings</button>
-    </nav>
-  </div>
-</header>
-<main>
-  <div class="page-heading">
-    <div>
-      <h1 id="heading" tabindex="-1">Chronicles</h1>
-      <p id="subtitle" class="muted">Saved on this device</p>
-    </div>
-    <button id="new-chronicle" class="primary" aria-haspopup="dialog"><span aria-hidden="true">＋</span> New chronicle</button>
-  </div>
-  <p id="status" class="notice" role="status"></p>
-  <section id="lobby" aria-label="Chronicle library">
-    <div id="library-view">
-      <article class="feature">
-        <div id="saved" class="feature-copy" hidden>
-          <p id="featured-label" class="feature-label">Saved chronicle</p>
-          <h2 id="featured-title"></h2>
-          <p id="featured-rules" class="muted"></p>
-          <div class="button-row">
-            <button id="resume" class="primary">Resume chronicle</button>
-            <button id="delete-featured" class="ghost">Delete</button>
-          </div>
-        </div>
-        <div id="library-empty" class="feature-copy">
-          <h2>Start a chronicle</h2>
-          <p class="muted">Your journal and player seats will be saved here.</p>
-        </div>
-      </article>
-      <section id="shelf" class="shelf" aria-labelledby="shelf-heading" hidden>
-        <h2 id="shelf-heading">Other chronicles</h2>
-        <ul id="shelf-list" class="shelf-list"></ul>
-      </section>
-    </div>
-    <form id="join-relay" class="panel" aria-label="Join the Storyteller" hidden>
-      <label for="relay-name">Your display name</label>
-      <input id="relay-name" maxlength="48" required autocomplete="nickname">
-      <button class="primary">Request to join</button>
-    </form>
-  </section>
-  <section id="table" class="grid table-grid" aria-label="Chronicle table" hidden>
-    <div class="panel journal-panel">
-      <h2 class="journal-heading">Journal</h2>
-      <p id="empty" class="muted">Nothing is written yet.</p>
-      <ol id="journal" aria-label="Journal entries" aria-live="polite" tabindex="0"></ol>
-      <div id="mechanics" hidden>
-        <form id="roll" aria-label="Roll dice">
-          <div id="rule-fields"></div>
-          <div class="roll-end">
-            <input id="stakes" maxlength="80" aria-label="What is the roll for? (optional)" placeholder="What for? (optional)">
-            <button id="roll-button" class="primary">Roll</button>
-          </div>
-          <p id="roll-hint" class="hint"></p>
-        </form>
-      </div>
-      <form id="composer" hidden>
-        <div class="toolbar" role="group" aria-label="Message type">
-          <button type="button" class="tool" data-mode="narration" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h6a3 3 0 0 1 3 3v12a3 3 0 0 0-3-2H3zM21 5h-6a3 3 0 0 0-3 3v12a3 3 0 0 1 3-2h6z"/></svg></button>
-          <button type="button" class="tool" data-mode="scene" aria-pressed="false" aria-label="Scene description" title="Scene description"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/></svg></button>
-          <button type="button" class="tool" data-mode="speech" aria-pressed="false" aria-label="Spoken line" title="Spoken line"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-5 4v-4H4zM8 9h8M8 12h5"/></svg></button>
-          <button type="button" id="tool-private" class="tool" aria-pressed="false" aria-label="Private message" title="Private message"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></button>
-          <span id="tool-divider" class="tool-divider"></span>
-          <button type="button" id="tool-dice" class="tool" aria-expanded="false" aria-controls="mechanics" aria-label="Roll dice" title="Roll dice"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 8.5h.01M15.5 15.5h.01M12 12h.01M15.5 8.5h.01M8.5 15.5h.01"/></svg></button>
-          <div id="audience-field" class="audience-field" hidden>
-            <label for="audience">To</label>
-            <select id="audience"></select>
-          </div>
-          <input id="speaker" maxlength="48" aria-label="Speaking as" placeholder="Speaking as (NPC name)" hidden>
-        </div>
-        <div class="message-row">
-          <textarea id="entry" required maxlength="2000" rows="2"></textarea>
-          <button id="post" class="primary" aria-label="Send" title="Send (Ctrl+Enter or ⌘+Enter)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3 3 10l7 3 3 8zM10 13l11-10"/></svg></button>
-        </div>
-        <p id="send-state" class="hint" role="status"></p>
-      </form>
-    </div>
-    <aside class="panel">
-      <h2 id="side-heading" tabindex="-1">Players</h2>
-      <div id="host-controls" hidden>
-        <div class="button-row">
-          <button id="invite" class="primary">Invite player</button>
-          <button id="pair-invite" class="ghost" hidden>Pairing code</button>
-        </div>
-        <p id="invite-help" class="hint" hidden>Set up Metered signaling in Settings to create invite links.</p>
-        <div id="relay-share" hidden>
-          <label for="relay-link">Player link, send it privately</label>
-          <div class="link-row"><input id="relay-link" readonly><button id="copy-relay">Copy</button></div>
-          <button id="revoke-metered" class="ghost small" hidden>Revoke all links</button>
-        </div>
-        <section id="join-requests-panel" aria-labelledby="join-requests-heading" hidden>
-          <h3 id="join-requests-heading" class="requests-heading">Join requests</h3>
-          <ul id="join-requests" class="player-list"></ul>
-        </section>
-        <p id="players-empty" class="hint">No player seats yet.</p>
-        <ul id="seats" class="player-list" aria-label="Player seats"></ul>
-        <button id="backup" class="ghost small" title="The export includes private entries">Export journal</button>
-      </div>
-      <div id="outgoing" class="section-divider" hidden>
-        <p id="code-label">Pairing code</p>
-        <div class="button-row">
-          <button id="save-pairing-file">Save pairing file</button>
-          <button id="copy" class="ghost">Copy code</button>
-        </div>
-        <details id="outgoing-code" class="paste-code">
-          <summary>Show pairing code</summary>
-          <textarea id="code" aria-label="Pairing code" readonly rows="3" spellcheck="false"></textarea>
-        </details>
-      </div>
-      <form id="answer-form" class="section-divider" hidden>
-        <input id="answer-file" class="file-input" type="file" accept=".txt,.cdpair,text/plain" disabled>
-        <label id="answer-file-label" class="file-picker" for="answer-file">Choose answer file</label>
-        <details id="answer-paste" class="paste-code">
-          <summary>Paste answer code</summary>
-          <textarea id="answer" aria-label="Player's answer code" maxlength="32000" spellcheck="false" rows="3"></textarea>
-        </details>
-        <div class="button-row">
-          <button class="primary">Connect player</button>
-          <button type="button" id="cancel-invite" class="ghost">Cancel invite</button>
-        </div>
-      </form>
-      <div id="start-checks" hidden>
-        <p>After the Storyteller accepts your answer, start the connection from here.</p>
-        <button id="start-connection" class="primary">Start connection</button>
-      </div>
-      <p id="guest-connection" class="muted" role="status" hidden></p>
-      <button id="rejoin-metered" class="ghost" hidden>Rejoin table</button>
-      <details class="section-divider">
-        <summary>Connection details</summary>
-        <p id="network" class="muted">Waiting for pairing.</p>
-      </details>
-    </aside>
-  </section>
-  <dialog id="create-setup" aria-labelledby="create-heading">
-    <h2 id="create-heading">New chronicle</h2>
-    <form id="create">
-      <label for="title">Chronicle name</label>
-      <input id="title" maxlength="80" required autofocus placeholder="Glasgow by Night">
-      <label for="rules">Ruleset</label>
-      <select id="rules"></select>
-      <p id="create-feedback" class="notice" role="status"></p>
-      <div class="button-row dialog-actions">
-        <button id="cancel-create" type="button" class="ghost">Cancel</button>
-        <button class="primary">Create chronicle</button>
-      </div>
-    </form>
-  </dialog>
-  <dialog id="join-setup" aria-labelledby="join-heading">
-    <h2 id="join-heading">Join a table</h2>
-    <form id="join">
-      <label for="name">Your display name</label>
-      <input id="name" maxlength="48" required autofocus autocomplete="nickname">
-      <input id="offer-file" class="file-input" type="file" accept=".txt,.cdpair,text/plain">
-      <label id="offer-file-label" class="file-picker" for="offer-file">Choose offer file</label>
-      <details id="offer-paste" class="paste-code">
-        <summary>Paste offer code</summary>
-        <textarea id="offer" aria-label="Storyteller's offer code" maxlength="32000" spellcheck="false" rows="3"></textarea>
-      </details>
-      <p id="join-feedback" class="notice" role="status"></p>
-      <div class="button-row dialog-actions">
-        <button id="cancel-join" type="button" class="ghost">Cancel</button>
-        <button class="primary">Generate answer</button>
-      </div>
-    </form>
-  </dialog>
-  <dialog id="turn-settings" aria-labelledby="settings-heading">
-    <h2 id="settings-heading">Settings</h2>
-    <div id="metered-settings">
-      <label for="metered-key">Metered Realtime Messaging publishable key</label>
-      <input id="metered-key" maxlength="256" placeholder="pk_live_…" spellcheck="false" autocomplete="off">
-      <p class="hint">Used for invite links. Enable Send for the key in Metered.</p>
-    </div>
-    <label class="check"><input id="pairing-fallback" type="checkbox"> Manual pairing codes (fallback)</label>
-    <p class="hint">Exchange offer and answer files by hand when invite links are not available.</p>
-    <div id="turn-fields">
-      <p class="muted">Optional TURN relay. These three settings are saved in this browser.</p>
-      <label for="turn-url">TURN URL</label>
-      <input id="turn-url" maxlength="512" placeholder="turns:relay.example.com:443?transport=tcp" spellcheck="false" autocomplete="off">
-      <label for="turn-username">TURN username</label>
-      <input id="turn-username" maxlength="512" spellcheck="false" autocomplete="off">
-      <label for="turn-password">TURN password</label>
-      <input id="turn-password" type="password" maxlength="1024" autocomplete="off">
-    </div>
-    <p id="settings-feedback" class="notice" role="status"></p>
-    <div class="button-row dialog-actions"><button id="close-settings" class="primary">Save settings</button></div>
-  </dialog>
-  <section id="join-notice" aria-label="New join request" hidden>
-    <p id="join-notice-text" role="status"></p>
-    <div class="button-row">
-      <button id="review-notice" class="primary">Review request</button>
-      <button id="dismiss-notice">Later</button>
-    </div>
-  </section>
-  <dialog id="join-dialog" aria-labelledby="join-dialog-title">
-    <h2 id="join-dialog-title">Join request</h2>
-    <p id="join-dialog-name"></p>
-    <form id="approve-form">
-      <label for="approve-character">Character name</label>
-      <input id="approve-character" maxlength="48" required autofocus>
-      <p id="approve-error" role="alert" hidden></p>
-      <div class="button-row">
-        <button class="primary">Approve seat</button>
-        <button id="decline-request" type="button" class="danger">Decline</button>
-        <button id="close-request" type="button">Later</button>
-      </div>
-    </form>
-  </dialog>
-  <dialog id="moderation-dialog" aria-labelledby="moderation-title" aria-describedby="moderation-description">
-    <h2 id="moderation-title"></h2>
-    <p id="moderation-description"></p>
-    <p id="moderation-error" role="alert" hidden></p>
-    <div class="button-row">
-      <button id="cancel-moderation" autofocus>Cancel</button>
-      <button id="confirm-moderation" class="danger"></button>
-    </div>
-  </dialog>
-</main>
-<script>
 "use strict";
 
 const $ = id => document.getElementById(id);
@@ -503,20 +33,7 @@ function status(message) {
 const option = (element, value, label) => element.add(new Option(label, value));
 const clean = (value, max) => typeof value === 'string' && value.length <= max ? value.trim() : '';
 
-function drawDie(sides) {
-  const word = new Uint32Array(1);
-  const ceiling = Math.floor(2 ** 32 / sides) * sides;
-  do { crypto.getRandomValues(word); } while (word[0] >= ceiling);
-  return word[0] % sides + 1;
-}
-
-function v20Result(dice, difficulty, specialty) {
-  const hits = dice.filter(die => die >= difficulty).length;
-  const ones = dice.filter(die => die === 1).length;
-  const tens = specialty ? dice.filter(die => die === 10).length : 0;
-  const successes = Math.max(0, hits + tens - ones);
-  return successes ? `${successes} success${successes === 1 ? '' : 'es'}` : !hits && ones ? 'Botch' : 'Failure';
-}
+const { drawDie, rollV20, formatOutcome } = ChronicleDice;
 
 const attributes = {
   Physical: ['Strength', 'Dexterity', 'Stamina'],
@@ -547,13 +64,6 @@ const rulesets = {
       if (abilities.Skills.includes(ability)) return 'Untrained Skill: V20 raises the difficulty by 1. Adjust it above.';
       if (abilities.Knowledges.includes(ability)) return 'V20 does not allow a Knowledge roll with 0 dots without Storyteller permission.';
       return '';
-    },
-    roll(values) {
-      const { difficulty, specialty } = values;
-      const pool = this.pool(values);
-      if (!(pool >= 1)) throw Error('The dice pool is empty. Add at least one dot.');
-      const dice = Array.from({ length: pool }, () => drawDie(10));
-      return `[${dice.join(', ')}] · Difficulty ${difficulty}${specialty ? ' · Specialty' : ''}\n${v20Result(dice, difficulty, specialty)}`;
     }
   },
   'freeform@1': {
@@ -1293,7 +803,7 @@ function element(tag, text, className = '') {
   return node;
 }
 
-// Rolls travel as plain text; draw dice only when the text matches a known receipt.
+// Keep rendering the textual roll projection for journals and older guests.
 function rollView(text) {
   const pool = /^([\s\S]*)\n\[([\d, ]+)\] · Difficulty (\d+)( · Specialty)?\n(.+)$/.exec(text);
   const single = /^([\s\S]*)\nd(\d+) → (\d+)$/.exec(text);
@@ -1726,10 +1236,14 @@ function admit(peer, seat) {
   status(`${seat.name} joined as ${seat.character}.`);
 }
 
-function commit(entry) {
-  if (entry.audience && !host.seats.some(seat => seat.id === entry.audience && !seat.banned)) {
+function checkAudience(audience) {
+  if (audience && !host.seats.some(seat => seat.id === audience && !seat.banned)) {
     throw Error('This private audience is unavailable. Choose a different audience.');
   }
+}
+
+function commit(entry) {
+  checkAudience(entry.audience);
   entry = { ...entry, at: Date.now() };
   setHost({ ...host, entries: [...host.entries, entry] });
   appendEntry(entry);
@@ -2147,12 +1661,50 @@ submit($('composer'), () => {
   $('entry').value = '';
 });
 
+// Host-side manual roll command. Do not expose this to tools before verified sheet
+// pools and approvals are available. The entry and receipt share one storage write.
+function executeManualV20Roll(requestId, values, stakes = "", audience = "") {
+  if (!host || host.rules !== 'v20@1') throw Error('Open a V20 table as Storyteller to roll.');
+  if (!validId(requestId)) throw Error('Invalid roll request ID.');
+  const { attribute, attributeDots, ability, abilityDots, difficulty, specialty } = values;
+  if (!Object.values(attributes).flat().includes(attribute) ||
+      (ability !== '' && !Object.values(abilities).flat().includes(ability)) ||
+      ![attributeDots, abilityDots].every(dots => Number.isInteger(dots) && dots >= 0 && dots <= 10)) {
+    throw Error('Invalid V20 trait or dot rating.');
+  }
+  if (typeof stakes !== 'string' || stakes.length > 80 || typeof audience !== 'string') throw Error('Invalid roll context.');
+  const normalized = { attribute, attributeDots, ability, abilityDots: ability ? abilityDots : 0, difficulty, specialty };
+  const request = { ...normalized, stakes: stakes.trim(), audience };
+  const existing = host.entries.find(entry => entry.id === requestId);
+  if (existing) {
+    if (existing.receipt?.type !== 'manual-v20@1' || JSON.stringify(existing.receipt.request) !== JSON.stringify(request)) {
+      throw Error('Roll request ID is already in use for a different action.');
+    }
+    return existing.receipt;
+  }
+  checkAudience(audience);
+  const rules = rulesets['v20@1'];
+  const pool = rules.pool(normalized);
+  if (!pool) throw Error('The dice pool is empty. Add at least one dot.');
+  const result = rollV20(pool, difficulty, specialty);
+  const receipt = Object.freeze({ type: 'manual-v20@1', requestId, rng: 'Web Crypto getRandomValues', request: Object.freeze(request), result });
+  const heading = [rules.title(normalized), request.stakes].filter(Boolean).join(': ');
+  const text = heading + '\n[' + result.dice.join(', ') + '] \u00b7 Difficulty ' + difficulty + (specialty ? ' \u00b7 Specialty' : '') + '\n' + formatOutcome(result);
+  commit({ id: requestId, kind: 'roll', author: 'Storyteller', text, audience, receipt });
+  return receipt;
+}
+
 submit($('roll'), () => {
   if (!host) return;
   const rules = rulesets[host.rules];
   const values = rollValues();
+  if (host.rules === 'v20@1') {
+    executeManualV20Roll(id(), values, clean($('stakes').value, 80), $('audience').value);
+    $('stakes').value = '';
+    return;
+  }
   const outcome = rules.roll(values);
-  const heading = [rules.title?.(values), clean($('stakes').value, 80)].filter(Boolean).join(': ') || 'Dice roll';
+  const heading = clean($('stakes').value, 80) || 'Dice roll';
   commit({ id: id(), kind: 'roll', author: 'Storyteller', text: `${heading}\n${outcome}`, audience: $('audience').value });
   $('stakes').value = '';
 });
@@ -2269,6 +1821,3 @@ function leaveTable() {
   status('');
   refreshSaved();
 };
-</script>
-</body>
-</html>
