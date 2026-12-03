@@ -1,8 +1,8 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 const read = name => readFileSync(new URL(name, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const page = read('./index.html');
-const cssLink = /<link rel="stylesheet" href="(\.\/src\/[a-z.-]+)">/g;
-const jsLinks = /<script src="(\.\/src\/[a-z0-9.-]+\.js)" defer><\/script>/g;
+const cssLink = /<link rel="stylesheet" href="(\.\/src\/[a-z.-]+)(?:\?v=[0-9.]+)?">/g;
+const jsLinks = /<script src="(\.\/src\/[a-z0-9.-]+\.js)(?:\?v=[0-9.]+)?" defer><\/script>/g;
 const scripts = [...page.matchAll(jsLinks)];
 if ([...page.matchAll(cssLink)].length !== 1 || scripts.length < 4) throw Error('Unexpected root asset layout.');
 const js = scripts.map(([,src]) => read(src)).join("\n\n");

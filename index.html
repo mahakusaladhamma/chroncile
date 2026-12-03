@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ChronicleDesk</title>
-<link rel="stylesheet" href="./src/desk.css">
+<link rel="stylesheet" href="./src/desk.css?v=0.1.6">
 </head>
 <body>
 <header class="masthead">
@@ -69,8 +69,8 @@
           <button type="button" id="tool-dice" class="table-tool" aria-haspopup="dialog" aria-controls="mechanics" aria-label="Roll dice" title="Roll dice"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 8.5h.01M15.5 15.5h.01M12 12h.01M15.5 8.5h.01M8.5 15.5h.01"/></svg><span>Roll dice</span></button>
           <button id="character-shortcut" type="button" class="table-tool" aria-haspopup="dialog" aria-controls="character-panel guest-character-dialog sheet-dialog" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 19v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m1-14a3 3 0 0 1 0 6m5 8v-2a4 4 0 0 0-3-4"/></svg><span>Characters</span></button>
           <button id="invite-toggle" type="button" class="table-tool" popovertarget="invite-popover" aria-haspopup="dialog" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 19v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m4-12v8m-4-4h8"/></svg><span>Invite</span></button>
-          <button id="tool-rules" type="button" class="table-tool" aria-haspopup="dialog" aria-controls="rules-dialog" hidden><span>V20 rules</span></button>
-          <button id="sidebar-toggle" type="button" class="table-tool" aria-controls="table-sidebar" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M15 5v14"/></svg><span id="sidebar-label">Table</span></button>
+          <button id="table-more-toggle" type="button" class="table-tool" popovertarget="table-more" aria-haspopup="dialog" hidden>More</button>
+          <button id="sidebar-toggle" type="button" class="table-tool" aria-label="Toggle table sidebar" aria-controls="table-sidebar" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M15 5v14"/></svg><span id="sidebar-label">Table</span></button>
         </div>
       </div>
       <div id="guest-connection-bar" hidden>
@@ -98,7 +98,7 @@
         <div class="button-row ai-controls">
           <button id="storyteller-ask" type="button" class="ghost small">Ask AI Storyteller</button>
           <button id="storyteller-stop" type="button" class="ghost small" hidden>Stop AI</button>
-          <button id="storyteller-settings" type="button" class="ghost small">AI settings</button>
+
         </div>
         <p id="storyteller-status" class="hint" role="status"></p>
         <div id="storyteller-proposal" hidden>
@@ -121,6 +121,11 @@
           </div>
           <button type="button" class="npc-roster-tool" id="scene-npcs-tool" aria-haspopup="dialog" aria-controls="scene-npcs-dialog" hidden>Scene NPCs</button>
           <span id="storyteller-composer-help" class="composer-help" hidden>Write <code>Name: dialogue</code> on a new line. For scene NPCs, type a name and press Tab.</span>
+        </div>
+        <div id="composer-context" class="composer-context">
+          <label id="actor-field" hidden><span>Playing as</span><select id="active-character" aria-label="Active solo character"></select></label>
+          <button type="button" class="ghost small" id="actor-resources" hidden></button>
+          <span id="composer-audience" aria-live="polite"></span>
         </div>
         <div class="message-row">
           <div class="npc-editor">
@@ -165,6 +170,11 @@
       </details>
     </aside>
   </section>
+  <section id="table-more" role="dialog" aria-label="More table tools" popover>
+    <button id="tool-rules" type="button" aria-haspopup="dialog" aria-controls="rules-dialog" hidden>V20 rules</button>
+    <button id="storyteller-settings" type="button" aria-haspopup="dialog" hidden>AI settings</button>
+  </section>
+  <section id="entry-menu" role="dialog" aria-label="Message actions" popover></section>
   <section id="invite-popover" popover aria-labelledby="invite-title" role="dialog">
     <header class="dialog-header">
       <h2 id="invite-title">Invite a player</h2>
@@ -219,8 +229,9 @@
       <div><p class="dialog-kicker">Journal tools</p><h2 id="roll-heading">Roll dice</h2></div>
       <button type="button" id="close-roll" class="dialog-close" aria-label="Close roll dialog" title="Close (Esc)">&times;</button>
     </header>
-    <p id="roll-audience" class="roll-audience"></p>
     <form id="roll" aria-label="Roll dice">
+      <div id="roll-body">
+      <p id="roll-audience" class="roll-audience"></p>
       <div id="roll-sheet-row" hidden>
         <label for="roll-sheet">Roll from</label>
         <select id="roll-sheet"></select>
@@ -230,16 +241,18 @@
         </div>
       </div>
       <label id="roll-target-row" for="roll-target" hidden>Request a roll from<select id="roll-target"></select></label>
+      <div id="roll-difficulty"></div>
       <div id="rule-fields"></div>
-      <div class="roll-description">
-        <label for="stakes">What is the roll for? <span class="muted">(optional)</span></label>
+      <details class="roll-description"><summary>Roll notes (optional)</summary>
+        <label for="stakes">What is the roll for?</label>
         <input id="stakes" maxlength="80" placeholder="e.g. Slip past the doorman">
-      </div>
+      </details>
       <div id="roll-willpower-row" hidden><label class="check"><input id="roll-willpower" type="checkbox"> Spend 1 Willpower for one automatic success</label><p class="hint" id="roll-willpower-hint"></p></div>
       <div id="roll-feedback">
         <p id="roll-hint" class="hint" aria-live="polite"></p>
         <button id="use-manual-pool" type="button" class="ghost" hidden>Use manual pool</button>
         <p id="roll-error" class="notice" role="alert"></p>
+      </div>
       </div>
       <footer class="roll-footer">
         <p id="roll-selection" aria-live="polite"></p>
@@ -356,6 +369,7 @@
   <dialog id="entry-edit-dialog" class="table-dialog" aria-labelledby="entry-edit-title">
     <h2 id="entry-edit-title">Edit message</h2>
     <form id="entry-edit-form">
+      <p class="hint" id="entry-edit-audience"></p>
       <label for="entry-edit-text">Message</label>
       <textarea id="entry-edit-text" rows="5" maxlength="2000" required autofocus></textarea>
       <p id="entry-edit-feedback" class="hint" role="status"></p>
@@ -396,9 +410,11 @@
     <h3>Recent bookings (Storyteller only)</h3>
     <ol id="resource-history"></ol>
   </dialog>
-  <dialog id="sheet-dialog" aria-labelledby="sheet-title">
+  <dialog id="sheet-dialog" class="table-dialog" aria-labelledby="sheet-title">
     <form id="sheet-form">
-      <h2 id="sheet-title">Character sheet</h2>
+      <header class="dialog-header"><h2 id="sheet-title">Character sheet</h2><button id="sheet-close-top" type="button" class="dialog-close" aria-label="Close character sheet">&times;</button></header>
+      <div id="sheet-read" hidden></div>
+      <div id="sheet-fields">
       <p class="hint">Only enter established ratings. Leave unknown traits blank. A zero is an explicit rating.</p>
       <label for="sheet-name">Character name</label>
       <input id="sheet-name" required maxlength="48">
@@ -406,13 +422,15 @@
         <label class="check"><input id="sheet-joinable" type="checkbox"> Offer this sheet to joining players (notes stay private)</label>
         <button type="button" class="ghost small" id="sheet-debug">Debug Generate</button>
       </div>
-      <div id="sheet-traits"></div>
-      <div id="sheet-details"></div>
-      <p id="sheet-feedback" class="hint" role="status"></p>
-      <div class="button-row">
+      <details id="sheet-detail-group"><summary>Identity, advantages, resources and notes</summary><div id="sheet-details"></div></details>
+      <details open><summary>Attributes and abilities</summary><div id="sheet-traits"></div></details>
+      </div>
+      <footer id="sheet-footer" class="button-row">
+        <p id="sheet-feedback" class="hint" role="status"></p>
+        <button type="button" id="sheet-to-resources" class="ghost" hidden>Resources</button>
         <button type="button" id="cancel-sheet" class="ghost">Cancel</button>
         <button id="sheet-save" class="primary">Save sheet</button>
-      </div>
+      </footer>
     </form>
   </dialog>
   <dialog id="turn-dialog" aria-labelledby="turn-dialog-title">
@@ -462,12 +480,12 @@
     <div class="button-row"><button type="button" class="ghost" id="storyteller-cancel">Close</button><button type="button" class="primary" id="storyteller-save">Use model</button></div>
   </dialog>
 </main>
-<script src="./src/v20-dice.js" defer></script>
-<script src="./src/v20-sheets.js" defer></script>
-<script src="./src/chronicle-turns.js" defer></script>
-<script src="./src/chronicle-backup.js" defer></script>
-<script src="./src/storyteller-provider.js" defer></script>
-<script src="./src/v20-reference.js" defer></script>
-<script src="./src/desk.js" defer></script>
+<script src="./src/v20-dice.js?v=0.1.6" defer></script>
+<script src="./src/v20-sheets.js?v=0.1.6" defer></script>
+<script src="./src/chronicle-turns.js?v=0.1.6" defer></script>
+<script src="./src/chronicle-backup.js?v=0.1.6" defer></script>
+<script src="./src/storyteller-provider.js?v=0.1.6" defer></script>
+<script src="./src/v20-reference.js?v=0.1.6" defer></script>
+<script src="./src/desk.js?v=0.1.6" defer></script>
 </body>
 </html>

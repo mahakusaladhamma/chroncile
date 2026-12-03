@@ -4,7 +4,7 @@ See [BACKLOG.md](BACKLOG.md) for implemented and planned work.
 
 ## Web build
 
-For GitHub Pages, choose **Settings > Pages > Deploy from a branch > main > / (root)**. The root index.html loads the stylesheet and scripts from src/ directly. No build step is required.
+For GitHub Pages, choose **Settings > Pages > Deploy from a branch > main > / (root)**. The root index.html loads the stylesheet and scripts from src/ directly. The version in the asset URLs keeps a new release from mixing with cached copies. No build step is required.
 
 Run node --test *.test.cjs before releasing. If you want one self-contained file to open locally, run node build.mjs to generate ChronicleDesk-Standalone.html. That file is not needed for GitHub Pages.
 
@@ -15,6 +15,8 @@ In co-op, **Invite** in the journal toolbar opens a popover for creating and cop
 For co-op, check **Offer this sheet to joining players** on a player sheet. After approval, a guest can pick one of the available characters and lands directly on its read-only sheet. The sheet is reserved for that seat, and the Notes field stays with the Storyteller. In **Players > Manage > Release character**, the Storyteller can free the sheet without disconnecting the guest or changing past journal entries. **Debug Generate** in a new sheet fills a test character; nothing is added until you save.
 
 In **Roll dice**, select a connected player with a character, then choose the Attribute, Ability and difficulty and press **Request roll**. Only that player sees the request, and they can roll or decline. The Storyteller host rolls against the saved sheet when the player presses **Roll**, then posts the receipt to the chosen audience. Authors can edit or delete their own messages; the Storyteller can also delete other table messages. Rolls and adjudicated solo turns are not deleted individually. Use the same app version on all clients to sync deletions.
+
+The composer restores unsent text locally, with its message type and recipient. A private draft with an unavailable recipient cannot be sent until you explicitly pick a recipient. Drafts are not included in exported chronicle files.
 
 ## Storyteller posts
 
@@ -38,7 +40,7 @@ Use a Metered publishable key with **Send**, **Publish**, and **Subscribe** (cha
 
 ## Local play
 
-Choose **New chronicle > Create & play locally** or **Quick V20 playtest** to try a separate sample chronicle with a ready-made character. The Characters panel has New sheet, Edit sheet, and Roll. In local play, Act records player actions and the narration tools record the Storyteller side manually. The browser does not open a network session until you choose co-op and create an invite. Local V20 actions start a durable turn. Roll for action, resolve with a manual consequence and optional explicit blood or Willpower spend, abort, or undo. Undo archives the entries and restores the current resource balance.
+Choose **New chronicle > Create & play locally** or **Quick V20 playtest** to try a separate sample chronicle with a ready-made character. The Characters panel has New sheet, Edit sheet, and Roll. In local play, choose the active character next to the composer. Rolling for someone else or saving a sheet does not change it. Act records player actions and the narration tools record the Storyteller side manually. The browser does not open a network session until you choose co-op and create an invite. Local V20 actions start a durable turn. Roll for action, resolve with a manual consequence and optional explicit blood or Willpower spend, abort, or undo. Undo archives the entries and restores the current resource balance.
 
 The **V20 rules** toolbar opens a short offline reference with PDF page numbers. On a manually adjudicated solo check, the Storyteller can opt into an applicable 4+ specialty and explicitly spend one current Willpower before rolling. The receipt includes the automatic success and abort/undo restores the point. The AI cannot choose these options for the player.
 

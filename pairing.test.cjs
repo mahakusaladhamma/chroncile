@@ -6,11 +6,11 @@ const { setImmediate } = require('node:timers/promises');
 const vm = require('node:vm');
 
 const html = readFileSync(join(__dirname, 'index.html'), 'utf8');
-const assets = [...html.matchAll(/<script src="([^"]+)" defer><\/script>/g)].map(match => match[1]);
+const assets = [...html.matchAll(/<script src="([^"]+)" defer><\/script>/g)].map(match => match[1].split('?')[0]);
 const script = assets.map(asset => readFileSync(join(__dirname, asset), 'utf8')).join('\n\n');
 test('GitHub Pages root loads only relative source assets from a project subpath', () => {
   assert.deepEqual(assets, ['./src/v20-dice.js','./src/v20-sheets.js','./src/chronicle-turns.js','./src/chronicle-backup.js','./src/storyteller-provider.js','./src/v20-reference.js','./src/desk.js']);
-  const css = html.match(/<link rel="stylesheet" href="([^"]+)">/)[1];
+  const css = html.match(/<link rel="stylesheet" href="([^"]+)">/)[1].split('?')[0];
   assert.equal(css, './src/desk.css');
   for (const asset of [...assets, css]) {
     assert.match(new URL(asset, 'https://example.github.io/chroncile/').pathname, /^\/chroncile\/src\//);
@@ -582,7 +582,7 @@ test('the roll form uses the selected character rather than the manual dot input
     $('roll').submit({ preventDefault() {} });
   `);
   assert.equal(run("$('roll-button').textContent"), 'Roll 5d10');
-  assert.equal(run("$('roll-selection').textContent"), 'Dexterity + Stealth');
+  assert.equal(run("$('roll-selection').textContent"), 'Dexterity + Stealth / Difficulty 6');
   assert.equal(run('fields.attributeDots.disabled'), true);
   await setImmediate();
   assert.equal(run('host.entries[0].receipt.result.dice.length'), 5);
@@ -799,4 +799,56 @@ test('releasing a character preserves the seat and cancels its pending roll', ()
   assert.equal(run('host.entries[0].author'),'Nyx');
   assert.equal(run('outbox.some(row=>row.packet.type===\"character-reset\")'),true);
   assert.equal(run('outbox.some(row=>row.packet.choices?.[0]?.id===sheetId)'),true);
+});
+
+test('creating and rolling for a second sheet does not silently change the solo actor', async () => {
+  const { run } = browser();
+  run(`
+    host = { id:id(), title:'Actor test', rules:'v20@1', seats:[], entries:[], sheets:[
+      { id:id(), revision:1, name:'Rowan', attributes:{Dexterity:2}, abilities:{Stealth:3} }
+    ] };
+    sessionMode = 'local'; refreshActiveCharacter();
+    const other = saveHostSheet(null, { name:'NPC', attributes:{Dexterity:4}, abilities:{Stealth:4} });
+    refreshRollSheets(other.id);
+    $('entry').value = 'Check the corridor.'; mode = 'action'; $('composer').submit({ preventDefault() {} });
+  `);
+  await setImmediate();
+  assert.equal(run('host.entries[0].author'), 'Rowan');
+  assert.equal(run('ChronicleTurns.active(host).actorId'), run('host.sheets[0].id'));
+});
+
+test('a guest draft keeps its private mode and acknowledgement never clears newer work', () => {
+  const { run } = browser();
+  run(`
+    guest = { table:id(), admitted:true };
+    mode = 'speech'; $('entry').value = 'Whisper to the host.'; $('audience').value = 'private';
+    saveComposerDraft();
+    $('entry').value = ''; $('audience').value = ''; restoreComposerDraft();
+  `);
+  assert.equal(run("$('entry').value"), 'Whisper to the host.');
+  assert.equal(run("$('composer-audience').textContent"), 'To: Storyteller only');
+  assert.equal(run('mode'), 'speech');
+  run(`
+    const first = id(); guest.pending = { id:first };
+    saveComposerDraft(first);
+    $('entry').value = 'A newer draft.'; saveComposerDraft();
+    acknowledgeAction(first);
+  `);
+  assert.equal(run('read(composerDraftKey()).text'), 'A newer draft.');
+  assert.equal(run('read(composerDraftKey()).audience'), 'private');
+});
+
+test('an unavailable recipient in a saved host draft cannot turn into a public post', async () => {
+  const { run } = browser();
+  run(`
+    host = { id:id(), title:'Private test', rules:'v20@1', seats:[], entries:[] };
+    sessionMode = 'coop'; const missing = id();
+    write(composerDraftKey(), { text:'This remains private.', mode:'narration', audience:missing });
+    restoreComposerDraft();
+    $('composer').submit({ preventDefault() {} });
+  `);
+  await setImmediate();
+  assert.equal(run('host.entries.length'), 0);
+  assert.equal(run("$('entry').value"), 'This remains private.');
+  assert.equal(run("$('composer-audience').textContent"), 'Private recipient unavailable');
 });

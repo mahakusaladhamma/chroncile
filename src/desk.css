@@ -451,3 +451,80 @@
 #resource-history { list-style: none; padding: 0; display: grid; gap: .45rem; }
 .resource-history-item { border-inline-start: 2px solid var(--brass); padding: .5rem .75rem; background: var(--raised); border-radius: .2rem; }
 .resource-history-item p { margin: .2rem 0 .4rem; overflow-wrap: anywhere; }
+
+/* QoL: use fixed action rows and give remaining height to the journal. */
+.composer-context { display: flex; align-items: center; gap: .3rem .6rem; flex-wrap: wrap; margin-block: .2rem .4rem; color: var(--muted); font-size: .75rem; }
+#actor-field { display: flex; align-items: center; gap: .35rem; min-width: 0; font-size: inherit; }
+#active-character { width: auto; max-width: min(13rem, 55vw); min-width: 0; margin: 0; padding: .18rem .3rem; font-size: .82rem; }
+#actor-resources { min-height: 1.65rem; padding: .05rem .3rem; font-size: inherit; color: var(--brass); }
+#composer-audience { margin-inline-start: auto; }
+#composer[data-private] #composer-audience { color: #ffcfda; font-weight: 700; }
+#send-state:empty, #storyteller-status:empty, #sheet-feedback:empty { display: none; }
+#turn-panel[data-idle] { padding-block: .25rem; display: flex; align-items: center; gap: .5rem; }
+#turn-panel[data-idle] #turn-summary { margin: 0; font-size: .75rem; }
+#turn-panel[data-idle] > .ai-controls { display: none; }
+#turn-panel[data-idle] .button-row { margin: 0; }
+#turn-panel #turn-summary { margin: .25rem 0; }
+#turn-panel > .button-row { margin: .2rem 0; }
+.entry-tools-toggle { min-width: 2rem; min-height: 1.8rem; margin-inline-start: auto; padding: 0 .35rem; font-weight: 750; }
+#entry-menu, #table-more { position: fixed; inset: auto; margin: 0; width: 168px; padding: .35rem; border: 1px solid var(--line); border-radius: .45rem; color: var(--text); background: var(--surface); box-shadow: 0 .6rem 1.6rem #0008; }
+#entry-menu button, #table-more button { display: block; width: 100%; text-align: start; font-size: .86rem; padding: .4rem .55rem; }
+#sheet-dialog[open], #mechanics[open] { display: flex; flex-direction: column; overflow: hidden; }
+#sheet-form, #roll { min-height: 0; display: flex; flex-direction: column; }
+#sheet-fields, #sheet-read, #roll-body { overflow: auto; min-height: 0; padding-inline-end: .25rem; }
+#sheet-footer, #mechanics .roll-footer { position: static; flex-shrink: 0; margin: .5rem 0 0; padding: .5rem 0 0; border-top: 1px solid var(--line); }
+#sheet-feedback { flex-basis: 100%; margin: 0; }
+#sheet-read > p { margin: .25rem 0 .65rem; }
+.sheet-read-resources { color: var(--brass); font-weight: 700; }
+.sheet-read-traits { margin-block: .5rem; }
+.sheet-read-list { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .22rem .65rem; margin: .4rem 0 .65rem; font-size: .95rem; }
+.sheet-read-list dd { margin: 0; font-variant-numeric: tabular-nums; }
+.sheet-dots { color: var(--brass); font-size: .65rem; letter-spacing: .06em; }
+.sheet-read-detail p { white-space: pre-wrap; margin: .2rem 0 .7rem; }
+#sheet-host-tools { margin-top: .35rem; }
+#sheet-fields details { padding-block: .35rem; }
+#roll-difficulty { display: flex; justify-content: flex-start; margin: 0 0 .45rem; }
+#roll-difficulty label { display: flex; align-items: center; gap: .45rem; }
+#roll-difficulty input { width: 4.4rem; margin: 0; }
+.ability-switch { display: none; }
+@media (max-width: 760px) {
+  body.at-table { display: flex; flex-direction: column; min-height: 100dvh; }
+  .at-table .masthead-inner { min-height: 2.85rem; gap: .15rem; padding: .2rem 0; }
+  .at-table .masthead-inner .brand { font-size: 1rem; gap: .35rem; }
+  .at-table .masthead-inner .brand-mark { width: 1.2rem; height: 1.2rem; }
+  .at-table .masthead-inner nav { gap: .2rem; }
+  .at-table .masthead-inner nav button { min-height: 2rem; padding: .2rem .32rem; font-size: .75rem; }
+  .at-table main { display: flex; flex-direction: column; flex: 1; padding-block: .45rem .45rem; }
+  .at-table .page-heading { margin: 0 0 .35rem; }
+  .at-table #heading { font-size: 1.3rem; }
+  .at-table #subtitle { font-size: .75rem; margin: .12rem 0 0; }
+  .at-table #status:not(:empty) { font-size: .76rem; margin: .2rem 0; padding: .25rem .4rem; }
+  .at-table #table { flex: 1; display: flex; flex-direction: column; gap: .35rem; max-height: calc(100dvh - 7rem); }
+  .at-table .journal-panel { flex: 1; min-height: 0; height: auto; width: 100%; }
+  .journal-panel > #journal, .journal-panel > #empty { min-height: 3.8rem; }
+  .at-table #table-sidebar:not([hidden]) { max-height: 25dvh; }
+  .journal-panel > .table-journal-heading { flex-wrap: nowrap; padding: .28rem .4rem; }
+  .table-journal-heading h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .table-tools { width: 100%; flex-wrap: nowrap; gap: .12rem; }
+  .table-tools .table-tool { flex-shrink: 0; margin: 0; padding: .2rem .26rem; font-size: .7rem; min-height: 2.25rem; }
+  .table-tools #sidebar-toggle { margin-inline-start: auto; }
+  .table-tools #sidebar-label { display: none; }
+  #composer { padding: .35rem .5rem .42rem; }
+  #composer .composer-help { display: none; }
+  #composer textarea { min-height: 2.9rem; max-height: 6rem; }
+  #turn-panel { padding: .32rem .5rem; max-height: 24dvh; }
+  #turn-panel h3 { font-size: .98rem; }
+  #turn-panel button { padding: .18rem .34rem; min-height: 1.8rem; font-size: .73rem; }
+  #guest-connection-bar { padding: .2rem .45rem; }
+  #guest-connection { font-size: .72rem; }
+  .ability-switch { display: flex; gap: .2rem; margin-block: .35rem; }
+  .ability-switch button { flex: 1; padding: .25rem .2rem; min-height: 2.1rem; font-size: .72rem; }
+  .ability-switch button[aria-pressed="true"] { border-color: var(--brass); color: var(--brass); }
+  .trait-picker-ability[data-ability-group="Talents"] .trait-group:not([aria-label="Talents"]),
+  .trait-picker-ability[data-ability-group="Skills"] .trait-group:not([aria-label="Skills"]),
+  .trait-picker-ability[data-ability-group="Knowledges"] .trait-group:not([aria-label="Knowledges"]) { display: none; }
+  #sheet-traits { grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: .4rem; }
+  #sheet-traits fieldset { padding: .3rem; }
+  #sheet-traits input { width: 3rem; padding: .35rem; margin: .12rem 0; }
+  #sheet-traits label { font-size: .78rem; }
+}
