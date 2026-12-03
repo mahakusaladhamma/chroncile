@@ -1,0 +1,2274 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ChronicleDesk</title>
+<style>
+  :root {
+    color-scheme: dark;
+    font: 16px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --desk: #13211e; --surface: #1b2d29; --raised: #233a35; --line: #355049;
+    --text: #edf0e9; --muted: #a8bcb5;
+    --paper: #e7e8e1; --ink: #1c2321;
+    --oxblood: #7e1f30; --brass: #d6af66; --danger: #ffb0aa; --ok: #a5d9ac;
+    --field: #11201d; --field-line: #4a665e;
+    --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'TeX Gyre Pagella', 'Book Antiqua', Georgia, serif;
+    background: var(--desk); color: var(--text);
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; min-height: 100vh; }
+  .masthead { border-bottom: 1px solid var(--line); }
+  .masthead-inner, main { width: min(74rem, 100% - 3rem); margin-inline: auto; }
+  .masthead-inner { min-height: 4rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .5rem 1rem; padding-block: .5rem; }
+  .brand { display: flex; align-items: center; gap: .65rem; font: 700 1.25rem/1 var(--serif); }
+  .brand-mark { width: 1.7rem; height: 1.7rem; border-radius: 50%; background: var(--oxblood); box-shadow: inset 0 0 0 3px var(--oxblood), inset 0 0 0 4px var(--brass); }
+  nav, .button-row { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+  main { padding-block: clamp(1.75rem, 4vw, 3.25rem) 4rem; }
+  .page-heading { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 1rem 1.5rem; margin-bottom: 1.5rem; }
+  h1, h2, h3 { font-family: var(--serif); line-height: 1.12; margin: 0; overflow-wrap: anywhere; }
+  h1 { font-size: clamp(2.2rem, 4.5vw, 3.2rem); font-weight: 700; letter-spacing: -.015em; }
+  h2 { font-size: 1.45rem; }
+  h3 { font-size: 1.05rem; }
+  p { margin: .6rem 0 1rem; }
+  #subtitle { margin: .35rem 0 0; }
+  .at-table main { padding-top: 1.25rem; }
+  .at-table .page-heading { margin-bottom: 1rem; }
+  .at-table h1 { font-size: clamp(1.6rem, 3vw, 2.1rem); }
+  .muted, small { color: var(--muted); }
+
+  button, input, select, textarea { font: inherit; }
+  input, select, textarea { margin: .3rem 0 .9rem; width: 100%; min-width: 0; padding: .6rem .7rem; border: 1px solid var(--field-line); border-radius: .35rem; color: inherit; background: var(--field); }
+  input[type="checkbox"] { width: 1.15rem; height: 1.15rem; margin: 0; padding: 0; accent-color: var(--oxblood); }
+  label { font-size: .875rem; font-weight: 600; }
+  textarea { resize: vertical; }
+  button { min-height: 2.6rem; cursor: pointer; border: 1px solid var(--field-line); border-radius: .35rem; padding: .45rem .95rem; color: inherit; background: var(--raised); font-size: .9rem; font-weight: 550; }
+  button:hover:not(:disabled) { filter: brightness(1.15); }
+  button.primary { background: var(--brass); color: #22190a; border-color: var(--brass); font-weight: 700; }
+  button.ghost { border-color: transparent; background: transparent; color: var(--muted); }
+  button.ghost:hover:not(:disabled) { color: var(--text); background: var(--raised); }
+  button.danger, .danger { color: var(--danger); }
+  button:disabled { cursor: default; opacity: .45; }
+  :focus-visible, .file-input:focus-visible + .file-picker { outline: 2px solid var(--brass); outline-offset: 2px; }
+  .notice { margin: 0 0 1rem; padding: .65rem .9rem; border-left: 3px solid var(--brass); background: var(--surface); overflow-wrap: anywhere; }
+  .notice:empty { margin: 0; padding: 0; border: 0; }
+
+  /* Library: the last chronicle lies on the desk as a bound volume */
+  .feature { position: relative; display: grid; align-items: center; min-height: 19rem; padding: clamp(1.5rem, 4vw, 3rem) clamp(1.5rem, 5vw, 4rem) clamp(1.5rem, 4vw, 3rem) clamp(3rem, 7vw, 6rem); border-radius: .25rem .8rem .8rem .25rem; color: #f6ece4; background: linear-gradient(90deg, #4d111d 0 1.6rem, #3a0c15 1.6rem 1.85rem, #93283b 1.85rem 2rem, var(--oxblood) 2rem); box-shadow: 0 .35rem 0 #c9cbc2, 0 .55rem 0 #4d111d, 0 1.6rem 2.5rem #0007; }
+  .feature::before { content: ''; position: absolute; inset: .9rem .9rem .9rem 2.75rem; border: 1px solid #d6af6680; border-radius: .35rem; box-shadow: inset 0 0 0 3px var(--oxblood), inset 0 0 0 4px #d6af6640; pointer-events: none; }
+  .feature::after { content: ''; position: absolute; top: 0; right: clamp(2rem, 9vw, 7rem); width: 2.1rem; height: 62%; background: var(--brass); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 90%, 0 100%); opacity: .9; }
+  .feature-copy { position: relative; z-index: 1; max-width: min(40rem, 80%); }
+  .feature h2 { font-size: clamp(2rem, 5vw, 3.5rem); }
+  .feature .muted { color: #efd5d3; margin: .7rem 0 1.5rem; }
+  .feature-label { margin: 0 0 .6rem; color: #f0d29a; font: italic 1rem var(--serif); }
+  .feature .ghost { color: #f2d9d6; }
+  .feature .ghost:hover:not(:disabled) { background: #ffffff18; }
+  .shelf { margin-top: 3rem; }
+  .shelf-list { list-style: none; padding: 0; margin: .9rem 0 0; display: grid; gap: .5rem; }
+  .shelf-list li { display: flex; gap: .5rem; align-items: stretch; }
+  .shelf-link { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .2rem 1rem; text-align: left; padding: .8rem 1rem; background: var(--surface); border-color: var(--line); border-left: .55rem solid #9c3a4d; }
+  .shelf-link span { font: 1.15rem var(--serif); overflow-wrap: anywhere; }
+
+  /* Table: a paper journal beside the Storyteller's controls */
+  .grid { display: grid; gap: 1.25rem; }
+  .table-grid { grid-template-columns: minmax(0, 2.4fr) minmax(17rem, 1fr); align-items: start; }
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: .6rem; padding: clamp(1rem, 2vw, 1.4rem); min-width: 0; }
+  .panel > h2 { margin-bottom: 1rem; }
+  .journal-panel { color-scheme: light; --muted: #52605b; --field: #f8f8f4; --field-line: #9aa59f; --raised: #d8dbd2; --line: #c2c7bd; --danger: #8f1d24; padding: 0; overflow: hidden; color: var(--ink); background: var(--paper); border: 0; border-radius: .25rem .7rem .7rem .25rem; box-shadow: 0 1.2rem 2.5rem #0006; }
+  .journal-panel :focus-visible { outline-color: var(--oxblood); }
+  .journal-panel button.primary { background: var(--oxblood); border-color: var(--oxblood); color: #fff6f2; }
+  .journal-panel > .journal-heading { margin: 0; padding: 1rem 1.5rem .8rem; border-bottom: 3px double var(--line); }
+  .journal-panel #empty { padding: 2.5rem 1.5rem; margin: 0; text-align: center; font: italic 1.1rem var(--serif); }
+  #journal { list-style: none; margin: 0; padding: 0; min-height: 8rem; max-height: 46vh; overflow-y: auto; }
+  #journal:empty { display: none; }
+  #journal li { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+  .entry-margin { padding: 1rem .8rem 1rem 1rem; border-right: 1px solid #b4606c80; text-align: right; }
+  .entry-margin strong { display: block; font: 700 .95rem/1.35 var(--serif); }
+  .entry-margin small { display: block; font-size: .75rem; }
+  .entry-body { padding: .9rem 1.5rem 1rem 1.1rem; min-width: 0; }
+  .entry-body p { white-space: pre-wrap; font: 1.1rem/1.65 var(--serif); margin: 0; max-width: 68ch; }
+  #journal li[data-kind="action"] .entry-margin strong { color: var(--oxblood); }
+  #journal li[data-private] { background: #7e1f3014; }
+  .private-mark { color: var(--oxblood); font-weight: 700; }
+  .dice { display: flex; flex-wrap: wrap; gap: .35rem; margin: .6rem 0; padding: 0; list-style: none; }
+  #journal .dice li { display: grid; grid-template-columns: 1fr; text-align: center; place-items: center; width: 2.3rem; height: 2.5rem; border: 0; padding-bottom: .15rem; clip-path: polygon(50% 0, 100% 38%, 100% 66%, 50% 100%, 0 66%, 0 38%); background: #c6cac1; font: 700 1rem var(--serif); }
+  #journal .dice li.hit { background: var(--ink); color: var(--paper); }
+  #journal .dice li.one { background: var(--oxblood); color: #fff; }
+  #journal .dice li.double { background: var(--brass); color: var(--ink); }
+  #journal .dice li.plain { width: 3.4rem; height: 3.7rem; font-size: 1.4rem; background: var(--ink); color: var(--paper); }
+  .entry-body .outcome { font-weight: 700; }
+  .entry-body .roll-meta { font: .8rem system-ui, sans-serif; color: var(--muted); }
+  #composer { border-top: 3px double var(--line); padding: 1rem 1.5rem; }
+  #composer textarea { font: 1.1rem/1.55 var(--serif); }
+  #composer[data-private] { background: #7e1f301c; box-shadow: inset .35rem 0 var(--oxblood); }
+  .composer-footer { display: flex; align-items: center; justify-content: space-between; gap: .6rem 1rem; flex-wrap: wrap; }
+  .audience-field { display: flex; align-items: center; gap: .6rem; flex: 1 1 14rem; max-width: 24rem; }
+  .audience-field select { margin: 0; }
+  .hint { margin: .55rem 0 0; font-size: .8rem; color: var(--muted); }
+  .hint:empty { display: none; }
+  #mechanics { margin: 0; border-top: 1px solid var(--line); background: #dcdfd6; }
+  #mechanics summary { padding: .85rem 1.5rem; font-weight: 700; color: var(--ink); }
+  #roll { padding: 0 1.5rem 1.2rem; }
+  #rule-fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0 1rem; }
+  #rule-fields label { flex: 0 1 8rem; }
+  #rule-fields label.check { flex: 0 1 auto; display: flex; align-items: center; gap: .5rem; min-height: 2.6rem; margin-bottom: .9rem; }
+
+  .player-list { margin: .65rem 0 1rem; padding: 0; list-style: none; }
+  .player-list li { border-top: 1px solid var(--line); padding: .8rem 0; overflow-wrap: anywhere; }
+  .player-row { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: .35rem .7rem; }
+  .player-row strong { display: block; font: 700 1.08rem var(--serif); }
+  .player-row small { display: block; }
+  .player-state { display: flex; align-items: center; gap: .35rem; font-size: .8rem; color: var(--muted); white-space: nowrap; }
+  .player-state::before { content: ''; width: .55rem; height: .55rem; border-radius: 50%; border: 1px solid currentColor; }
+  .player-state[data-state="connected"] { color: var(--ok); }
+  .player-state[data-state="connected"]::before { background: currentColor; }
+  .player-state[data-state="banned"] { color: var(--danger); }
+  .player-list .button-row button { min-height: 2.1rem; font-size: .82rem; padding-block: .2rem; }
+  .button-row { margin-top: .55rem; }
+  nav.button-row, nav { margin: 0; }
+  .requests-heading { margin-top: 1.15rem; color: var(--brass); }
+  .section-divider { border-top: 1px solid var(--line); margin-top: 1.15rem; padding-top: 1rem; }
+  .section-divider > label { display: block; }
+  .file-input { position: absolute; width: 1px; height: 1px; padding: 0; margin: 0; opacity: 0; }
+  .file-picker { display: block; margin-top: .4rem; padding: .9rem; border: 1px dashed var(--brass); border-radius: .4rem; color: var(--brass); text-align: center; cursor: pointer; overflow-wrap: anywhere; }
+  .file-picker:hover { background: var(--raised); }
+  .file-input:disabled + .file-picker { cursor: default; opacity: .45; }
+  .paste-code { font-size: .86rem; }
+  .paste-code textarea { margin-bottom: 0; }
+  #join-notice, dialog { color: var(--text); background: var(--surface); border: 1px solid var(--field-line); border-top: 4px solid var(--brass); border-radius: .5rem; }
+  #join-notice { position: fixed; z-index: 2; inset: auto 1rem 1rem auto; width: min(22rem, calc(100% - 2rem)); box-shadow: 0 .55rem 2rem #0008; padding: 1rem; }
+  #join-notice p { margin: 0; overflow-wrap: anywhere; }
+  dialog { width: min(30rem, calc(100% - 2rem)); box-shadow: 0 1rem 5rem #000a; padding: 1.6rem; }
+  dialog h2 { margin-bottom: 1.1rem; }
+  dialog::backdrop { background: #07100ecc; }
+  dialog p { overflow-wrap: anywhere; }
+  .dialog-actions { justify-content: flex-end; margin-top: 1.15rem; }
+  details { margin-top: .85rem; }
+  summary { color: var(--muted); cursor: pointer; }
+  #join-relay { max-width: 29rem; }
+  @media (max-width: 760px) {
+    .masthead-inner, main { width: calc(100% - 2rem); }
+    .table-grid { grid-template-columns: minmax(0, 1fr); }
+    .feature { padding-right: 1.5rem; }
+    .feature::after { right: 1.8rem; height: 3.5rem; width: 1.4rem; }
+    .feature-copy { max-width: 100%; padding-top: 1.5rem; }
+    #journal { max-height: 50vh; }
+    #journal li { grid-template-columns: minmax(0, 1fr); }
+    .entry-margin { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .6rem; text-align: left; border: 0; padding: .8rem 1rem 0; }
+    .entry-body { padding: .25rem 1rem .9rem; }
+    .journal-heading, #composer, #roll, #mechanics summary { padding-inline: 1rem; }
+  }
+  @media (max-width: 410px) {
+    .brand { font-size: 1.05rem; }
+    nav { gap: .1rem; }
+    nav button { padding-inline: .45rem; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+
+  .table-grid { grid-template-columns: minmax(0, 1fr) 16.5rem; gap: 1rem; }
+  aside.panel { padding: .85rem; font-size: .9rem; }
+  aside.panel > h2 { font-size: 1.15rem; margin: 0; }
+  aside .button-row { margin-top: .5rem; }
+  aside button { min-height: 2.1rem; font-size: .82rem; padding: .25rem .7rem; }
+  aside .section-divider { margin-top: .7rem; padding-top: .7rem; }
+  aside .section-divider > p { margin: 0; }
+  aside details { margin-top: .5rem; }
+  aside .file-picker { padding: .45rem; }
+  .link-row { display: flex; gap: .4rem; align-items: center; margin-top: .3rem; }
+  .link-row input { margin: 0; padding: .35rem .5rem; }
+  #relay-share { margin-top: .6rem; }
+  #players-empty { margin: .6rem 0; }
+  .player-list { margin: .5rem 0; }
+  .player-list li { padding: .45rem 0; }
+  .seat { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .55rem; }
+  .seat strong { display: block; font: 700 1rem/1.25 var(--serif); }
+  .seat small { display: block; font-size: .75rem; }
+  .dot { width: .6rem; height: .6rem; border-radius: 50%; border: 1px solid var(--muted); }
+  .dot[data-state="connected"] { border-color: var(--ok); background: var(--ok); }
+  .dot[data-state="reconnecting"] { border-color: var(--brass); background: var(--brass); }
+  .dot[data-state="banned"] { border-color: var(--danger); background: var(--danger); }
+  .seat-menu { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .35rem; }
+  aside .seat-toggle { min-width: 2.1rem; padding: 0; }
+  button.small { margin-top: .2rem; padding-inline: 0; }
+
+  .journal-panel { --tool-line: #4a665e; }
+  #composer, #mechanics { color-scheme: dark; --muted: #a8bcb5; --field: #11201d; --field-line: #4a665e; --raised: #233a35; color: var(--text); background: var(--desk); }
+  #composer { border: 0; padding: .7rem; }
+  #composer[data-private] { background: #2d1720; box-shadow: inset .3rem 0 #c4566a; }
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-bottom: .5rem; }
+  .journal-panel .tool { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; min-height: 0; padding: 0; border-radius: .5rem; background: var(--surface); color: var(--text); }
+  .journal-panel .tool[aria-pressed="true"], .journal-panel .tool[aria-expanded="true"] { background: var(--oxblood); border-color: #c4566a; }
+  .tool svg, #post svg { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .tool-divider { width: 1px; height: 2rem; background: var(--field-line); margin-inline: .2rem; }
+  .toolbar .audience-field, #speaker { flex: 1 1 12rem; max-width: 20rem; margin: 0 0 0 auto; }
+  .toolbar select, #speaker { padding-block: .4rem; }
+  .audience-field label { white-space: nowrap; }
+  .message-row { display: flex; gap: .5rem; align-items: flex-end; }
+  #composer textarea { margin: 0; flex: 1; min-height: 4.2rem; font: 1rem/1.5 system-ui, sans-serif; }
+  .journal-panel #post { display: grid; place-items: center; width: 2.9rem; height: 2.7rem; padding: 0; background: var(--oxblood); border-color: #c4566a; }
+  #mechanics { padding: .7rem .7rem 0; border: 0; }
+  #roll { padding: .7rem; border: 1px solid var(--field-line); border-radius: .5rem; background: var(--surface); }
+  #roll input, #roll select { margin: .15rem 0 0; padding: .4rem .5rem; }
+  #rule-fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .6rem; }
+  #rule-fields label { flex: 0 0 5.2rem; }
+  #rule-fields label.trait { flex: 1 1 9rem; }
+  #rule-fields label.check { flex: 0 0 auto; min-height: 2.3rem; margin: 0; }
+  #rule-fields input[type="checkbox"] { margin: 0; padding: 0; }
+  .roll-end { display: flex; gap: .5rem; margin-top: .6rem; align-items: center; }
+  .roll-end input { flex: 1; }
+  .journal-panel #roll-button { background: var(--brass); border-color: var(--brass); color: #22190a; white-space: nowrap; }
+  #roll .hint { margin: .45rem 0 0; }
+  #journal li[data-style="speech"] .entry-body p { font-style: italic; }
+  #journal li[data-style="scene"] .entry-body { border-left: 3px solid var(--brass); }
+  dialog label.check { display: flex; align-items: center; gap: .6rem; }
+  dialog label.check input { margin: 0; }
+  @media (max-width: 760px) {
+    .table-grid { grid-template-columns: minmax(0, 1fr); }
+    #composer { padding: .6rem; }
+    .toolbar { gap: .3rem; }
+    .journal-panel .tool { width: 2.45rem; }
+    .toolbar .audience-field, #speaker { max-width: none; flex-basis: 100%; }
+  }
+  .at-table main { padding-block: .75rem 1rem; }
+  .at-table .page-heading { margin-bottom: .6rem; }
+  .at-table .page-heading > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .9rem; }
+  .at-table #subtitle { margin: 0; font-size: .9rem; }
+  .at-table .notice:not(:empty) { margin-bottom: .6rem; padding-block: .35rem; font-size: .9rem; }
+  .journal-panel > .journal-heading { padding-block: .6rem .5rem; font-size: 1.15rem; }
+  @media (min-width: 761px) {
+    .at-table .journal-panel { display: flex; flex-direction: column; height: max(30rem, calc(100vh - 11.5rem)); }
+    .at-table .journal-panel > * { flex-shrink: 0; }
+    .at-table .journal-panel > #journal, .at-table .journal-panel > #empty { flex: 1 1 0; min-height: 6rem; max-height: none; }
+  }
+</style>
+</head>
+<body>
+<header class="masthead">
+  <div class="masthead-inner">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"></span>ChronicleDesk</div>
+    <nav aria-label="ChronicleDesk">
+      <button id="leave" class="ghost" hidden>Back to library</button>
+      <button id="nav-join" class="ghost" aria-haspopup="dialog">Join a table</button>
+      <button id="nav-settings" class="ghost" aria-haspopup="dialog">Settings</button>
+    </nav>
+  </div>
+</header>
+<main>
+  <div class="page-heading">
+    <div>
+      <h1 id="heading" tabindex="-1">Chronicles</h1>
+      <p id="subtitle" class="muted">Saved on this device</p>
+    </div>
+    <button id="new-chronicle" class="primary" aria-haspopup="dialog"><span aria-hidden="true">＋</span> New chronicle</button>
+  </div>
+  <p id="status" class="notice" role="status"></p>
+  <section id="lobby" aria-label="Chronicle library">
+    <div id="library-view">
+      <article class="feature">
+        <div id="saved" class="feature-copy" hidden>
+          <p id="featured-label" class="feature-label">Saved chronicle</p>
+          <h2 id="featured-title"></h2>
+          <p id="featured-rules" class="muted"></p>
+          <div class="button-row">
+            <button id="resume" class="primary">Resume chronicle</button>
+            <button id="delete-featured" class="ghost">Delete</button>
+          </div>
+        </div>
+        <div id="library-empty" class="feature-copy">
+          <h2>Start a chronicle</h2>
+          <p class="muted">Your journal and player seats will be saved here.</p>
+        </div>
+      </article>
+      <section id="shelf" class="shelf" aria-labelledby="shelf-heading" hidden>
+        <h2 id="shelf-heading">Other chronicles</h2>
+        <ul id="shelf-list" class="shelf-list"></ul>
+      </section>
+    </div>
+    <form id="join-relay" class="panel" aria-label="Join the Storyteller" hidden>
+      <label for="relay-name">Your display name</label>
+      <input id="relay-name" maxlength="48" required autocomplete="nickname">
+      <button class="primary">Request to join</button>
+    </form>
+  </section>
+  <section id="table" class="grid table-grid" aria-label="Chronicle table" hidden>
+    <div class="panel journal-panel">
+      <h2 class="journal-heading">Journal</h2>
+      <p id="empty" class="muted">Nothing is written yet.</p>
+      <ol id="journal" aria-label="Journal entries" aria-live="polite" tabindex="0"></ol>
+      <div id="mechanics" hidden>
+        <form id="roll" aria-label="Roll dice">
+          <div id="rule-fields"></div>
+          <div class="roll-end">
+            <input id="stakes" maxlength="80" aria-label="What is the roll for? (optional)" placeholder="What for? (optional)">
+            <button id="roll-button" class="primary">Roll</button>
+          </div>
+          <p id="roll-hint" class="hint"></p>
+        </form>
+      </div>
+      <form id="composer" hidden>
+        <div class="toolbar" role="group" aria-label="Message type">
+          <button type="button" class="tool" data-mode="narration" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h6a3 3 0 0 1 3 3v12a3 3 0 0 0-3-2H3zM21 5h-6a3 3 0 0 0-3 3v12a3 3 0 0 1 3-2h6z"/></svg></button>
+          <button type="button" class="tool" data-mode="scene" aria-pressed="false" aria-label="Scene description" title="Scene description"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/></svg></button>
+          <button type="button" class="tool" data-mode="speech" aria-pressed="false" aria-label="Spoken line" title="Spoken line"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-5 4v-4H4zM8 9h8M8 12h5"/></svg></button>
+          <button type="button" id="tool-private" class="tool" aria-pressed="false" aria-label="Private message" title="Private message"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></button>
+          <span id="tool-divider" class="tool-divider"></span>
+          <button type="button" id="tool-dice" class="tool" aria-expanded="false" aria-controls="mechanics" aria-label="Roll dice" title="Roll dice"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 8.5h.01M15.5 15.5h.01M12 12h.01M15.5 8.5h.01M8.5 15.5h.01"/></svg></button>
+          <div id="audience-field" class="audience-field" hidden>
+            <label for="audience">To</label>
+            <select id="audience"></select>
+          </div>
+          <input id="speaker" maxlength="48" aria-label="Speaking as" placeholder="Speaking as (NPC name)" hidden>
+        </div>
+        <div class="message-row">
+          <textarea id="entry" required maxlength="2000" rows="2"></textarea>
+          <button id="post" class="primary" aria-label="Send" title="Send (Ctrl+Enter or ⌘+Enter)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3 3 10l7 3 3 8zM10 13l11-10"/></svg></button>
+        </div>
+        <p id="send-state" class="hint" role="status"></p>
+      </form>
+    </div>
+    <aside class="panel">
+      <h2 id="side-heading" tabindex="-1">Players</h2>
+      <div id="host-controls" hidden>
+        <div class="button-row">
+          <button id="invite" class="primary">Invite player</button>
+          <button id="pair-invite" class="ghost" hidden>Pairing code</button>
+        </div>
+        <p id="invite-help" class="hint" hidden>Set up Metered signaling in Settings to create invite links.</p>
+        <div id="relay-share" hidden>
+          <label for="relay-link">Player link, send it privately</label>
+          <div class="link-row"><input id="relay-link" readonly><button id="copy-relay">Copy</button></div>
+          <button id="revoke-metered" class="ghost small" hidden>Revoke all links</button>
+        </div>
+        <section id="join-requests-panel" aria-labelledby="join-requests-heading" hidden>
+          <h3 id="join-requests-heading" class="requests-heading">Join requests</h3>
+          <ul id="join-requests" class="player-list"></ul>
+        </section>
+        <p id="players-empty" class="hint">No player seats yet.</p>
+        <ul id="seats" class="player-list" aria-label="Player seats"></ul>
+        <button id="backup" class="ghost small" title="The export includes private entries">Export journal</button>
+      </div>
+      <div id="outgoing" class="section-divider" hidden>
+        <p id="code-label">Pairing code</p>
+        <div class="button-row">
+          <button id="save-pairing-file">Save pairing file</button>
+          <button id="copy" class="ghost">Copy code</button>
+        </div>
+        <details id="outgoing-code" class="paste-code">
+          <summary>Show pairing code</summary>
+          <textarea id="code" aria-label="Pairing code" readonly rows="3" spellcheck="false"></textarea>
+        </details>
+      </div>
+      <form id="answer-form" class="section-divider" hidden>
+        <input id="answer-file" class="file-input" type="file" accept=".txt,.cdpair,text/plain" disabled>
+        <label id="answer-file-label" class="file-picker" for="answer-file">Choose answer file</label>
+        <details id="answer-paste" class="paste-code">
+          <summary>Paste answer code</summary>
+          <textarea id="answer" aria-label="Player's answer code" maxlength="32000" spellcheck="false" rows="3"></textarea>
+        </details>
+        <div class="button-row">
+          <button class="primary">Connect player</button>
+          <button type="button" id="cancel-invite" class="ghost">Cancel invite</button>
+        </div>
+      </form>
+      <div id="start-checks" hidden>
+        <p>After the Storyteller accepts your answer, start the connection from here.</p>
+        <button id="start-connection" class="primary">Start connection</button>
+      </div>
+      <p id="guest-connection" class="muted" role="status" hidden></p>
+      <button id="rejoin-metered" class="ghost" hidden>Rejoin table</button>
+      <details class="section-divider">
+        <summary>Connection details</summary>
+        <p id="network" class="muted">Waiting for pairing.</p>
+      </details>
+    </aside>
+  </section>
+  <dialog id="create-setup" aria-labelledby="create-heading">
+    <h2 id="create-heading">New chronicle</h2>
+    <form id="create">
+      <label for="title">Chronicle name</label>
+      <input id="title" maxlength="80" required autofocus placeholder="Glasgow by Night">
+      <label for="rules">Ruleset</label>
+      <select id="rules"></select>
+      <p id="create-feedback" class="notice" role="status"></p>
+      <div class="button-row dialog-actions">
+        <button id="cancel-create" type="button" class="ghost">Cancel</button>
+        <button class="primary">Create chronicle</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="join-setup" aria-labelledby="join-heading">
+    <h2 id="join-heading">Join a table</h2>
+    <form id="join">
+      <label for="name">Your display name</label>
+      <input id="name" maxlength="48" required autofocus autocomplete="nickname">
+      <input id="offer-file" class="file-input" type="file" accept=".txt,.cdpair,text/plain">
+      <label id="offer-file-label" class="file-picker" for="offer-file">Choose offer file</label>
+      <details id="offer-paste" class="paste-code">
+        <summary>Paste offer code</summary>
+        <textarea id="offer" aria-label="Storyteller's offer code" maxlength="32000" spellcheck="false" rows="3"></textarea>
+      </details>
+      <p id="join-feedback" class="notice" role="status"></p>
+      <div class="button-row dialog-actions">
+        <button id="cancel-join" type="button" class="ghost">Cancel</button>
+        <button class="primary">Generate answer</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="turn-settings" aria-labelledby="settings-heading">
+    <h2 id="settings-heading">Settings</h2>
+    <div id="metered-settings">
+      <label for="metered-key">Metered Realtime Messaging publishable key</label>
+      <input id="metered-key" maxlength="256" placeholder="pk_live_…" spellcheck="false" autocomplete="off">
+      <p class="hint">Used for invite links. Enable Send for the key in Metered.</p>
+    </div>
+    <label class="check"><input id="pairing-fallback" type="checkbox"> Manual pairing codes (fallback)</label>
+    <p class="hint">Exchange offer and answer files by hand when invite links are not available.</p>
+    <div id="turn-fields">
+      <p class="muted">Optional TURN relay. These three settings are saved in this browser.</p>
+      <label for="turn-url">TURN URL</label>
+      <input id="turn-url" maxlength="512" placeholder="turns:relay.example.com:443?transport=tcp" spellcheck="false" autocomplete="off">
+      <label for="turn-username">TURN username</label>
+      <input id="turn-username" maxlength="512" spellcheck="false" autocomplete="off">
+      <label for="turn-password">TURN password</label>
+      <input id="turn-password" type="password" maxlength="1024" autocomplete="off">
+    </div>
+    <p id="settings-feedback" class="notice" role="status"></p>
+    <div class="button-row dialog-actions"><button id="close-settings" class="primary">Save settings</button></div>
+  </dialog>
+  <section id="join-notice" aria-label="New join request" hidden>
+    <p id="join-notice-text" role="status"></p>
+    <div class="button-row">
+      <button id="review-notice" class="primary">Review request</button>
+      <button id="dismiss-notice">Later</button>
+    </div>
+  </section>
+  <dialog id="join-dialog" aria-labelledby="join-dialog-title">
+    <h2 id="join-dialog-title">Join request</h2>
+    <p id="join-dialog-name"></p>
+    <form id="approve-form">
+      <label for="approve-character">Character name</label>
+      <input id="approve-character" maxlength="48" required autofocus>
+      <p id="approve-error" role="alert" hidden></p>
+      <div class="button-row">
+        <button class="primary">Approve seat</button>
+        <button id="decline-request" type="button" class="danger">Decline</button>
+        <button id="close-request" type="button">Later</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="moderation-dialog" aria-labelledby="moderation-title" aria-describedby="moderation-description">
+    <h2 id="moderation-title"></h2>
+    <p id="moderation-description"></p>
+    <p id="moderation-error" role="alert" hidden></p>
+    <div class="button-row">
+      <button id="cancel-moderation" autofocus>Cancel</button>
+      <button id="confirm-moderation" class="danger"></button>
+    </div>
+  </dialog>
+</main>
+<script>
+"use strict";
+
+const $ = id => document.getElementById(id);
+const key = 'chronicledesk-web-v1:';
+const limits = { code: 32000, packet: 12000, entry: 2000, seats: 7 };
+const connectionTimeout = 65000;
+const discoveryServer = { urls: 'stun:stun.cloudflare.com:3478' };
+const addressLabels = new Map([
+  ['host', 'local network'],
+  ['srflx', 'public address found by STUN'],
+  ['prflx', 'address found during connection checks'],
+  ['relay', 'relay address']
+]);
+const id = () => crypto.randomUUID();
+const validId = value => typeof value === 'string' && /^[a-f0-9-]{36}$/.test(value);
+const read = name => JSON.parse(localStorage.getItem(key + name) ?? 'null');
+const write = (name, value) => {
+  try { localStorage.setItem(key + name, JSON.stringify(value)); }
+  catch { throw Error('Could not save in this browser. Storage may be full or blocked. Export your journal, then free up space.'); }
+};
+const isTable = table => Boolean(table) && validId(table.id) && typeof table.title === 'string' &&
+  Object.hasOwn(rulesets, table.rules) && Array.isArray(table.seats) && Array.isArray(table.entries);
+function readTable(tableId) {
+  try {
+    const table = read('table:' + tableId);
+    return isTable(table) ? table : null;
+  } catch { return null; }
+}
+function status(message) {
+  const target = $('create-setup').open ? 'create-feedback' : $('join-setup').open ? 'join-feedback' : 'status';
+  $(target).textContent = message;
+}
+const option = (element, value, label) => element.add(new Option(label, value));
+const clean = (value, max) => typeof value === 'string' && value.length <= max ? value.trim() : '';
+
+function drawDie(sides) {
+  const word = new Uint32Array(1);
+  const ceiling = Math.floor(2 ** 32 / sides) * sides;
+  do { crypto.getRandomValues(word); } while (word[0] >= ceiling);
+  return word[0] % sides + 1;
+}
+
+function v20Result(dice, difficulty, specialty) {
+  const hits = dice.filter(die => die >= difficulty).length;
+  const ones = dice.filter(die => die === 1).length;
+  const tens = specialty ? dice.filter(die => die === 10).length : 0;
+  const successes = Math.max(0, hits + tens - ones);
+  return successes ? `${successes} success${successes === 1 ? '' : 'es'}` : !hits && ones ? 'Botch' : 'Failure';
+}
+
+const attributes = {
+  Physical: ['Strength', 'Dexterity', 'Stamina'],
+  Social: ['Charisma', 'Manipulation', 'Appearance'],
+  Mental: ['Perception', 'Intelligence', 'Wits']
+};
+const abilities = {
+  Talents: ['Alertness', 'Athletics', 'Awareness', 'Brawl', 'Empathy', 'Expression', 'Intimidation', 'Leadership', 'Streetwise', 'Subterfuge'],
+  Skills: ['Animal Ken', 'Crafts', 'Drive', 'Etiquette', 'Firearms', 'Larceny', 'Melee', 'Performance', 'Stealth', 'Survival'],
+  Knowledges: ['Academics', 'Computer', 'Finance', 'Investigation', 'Law', 'Medicine', 'Occult', 'Politics', 'Science', 'Technology']
+};
+
+const rulesets = {
+  'v20@1': {
+    label: 'Vampire V20',
+    fields: [
+      { name: 'attribute', label: 'Attribute', groups: attributes, initial: 'Dexterity' },
+      { name: 'attributeDots', label: 'Dots', min: 0, max: 10, initial: 2 },
+      { name: 'ability', label: 'Ability', groups: abilities, initial: 'Stealth', none: 'None' },
+      { name: 'abilityDots', label: 'Dots', min: 0, max: 10, initial: 1 },
+      { name: 'difficulty', label: 'Difficulty', min: 2, max: 10, initial: 6 },
+      { name: 'specialty', label: 'Specialty' }
+    ],
+    pool: ({ ability, attributeDots, abilityDots }) => attributeDots + (ability ? abilityDots : 0),
+    title: ({ attribute, ability, attributeDots, abilityDots }) => ability ? `${attribute} ${attributeDots} + ${ability} ${abilityDots}` : `${attribute} ${attributeDots}`,
+    hint: ({ ability, abilityDots }) => {
+      if (!ability || abilityDots !== 0) return '';
+      if (abilities.Skills.includes(ability)) return 'Untrained Skill: V20 raises the difficulty by 1. Adjust it above.';
+      if (abilities.Knowledges.includes(ability)) return 'V20 does not allow a Knowledge roll with 0 dots without Storyteller permission.';
+      return '';
+    },
+    roll(values) {
+      const { difficulty, specialty } = values;
+      const pool = this.pool(values);
+      if (!(pool >= 1)) throw Error('The dice pool is empty. Add at least one dot.');
+      const dice = Array.from({ length: pool }, () => drawDie(10));
+      return `[${dice.join(', ')}] · Difficulty ${difficulty}${specialty ? ' · Specialty' : ''}\n${v20Result(dice, difficulty, specialty)}`;
+    }
+  },
+  'freeform@1': {
+    label: 'Freeform',
+    fields: [{ name: 'sides', label: 'Die sides', min: 2, max: 100, initial: 20 }],
+    roll({ sides }) { return `d${sides} → ${drawDie(sides)}`; }
+  }
+};
+
+let host, guest, activeInvite, releaseHost, openingHost = false;
+const peers = new Set();
+const guestEntries = new Set();
+let relayConnection, relayHostKey, relayInvite, relayClaim;
+let meteredHost, meteredInvite, latestMeteredLink;
+let networkSettings = {};
+try { networkSettings = read('network-settings') || {}; } catch { /* Settings can be entered again. */ }
+let outgoingPairingType;
+let joinNoticePeer, reviewPeer, moderation, openSeat;
+let featuredChronicle;
+const seatCloseMessages = {
+  declined: 'The Storyteller declined your join request.',
+  kicked: 'The Storyteller disconnected you. Ask for a fresh invite to rejoin your seat.',
+  banned: 'The Storyteller has banned this seat from the chronicle.',
+  revoked: 'The Storyteller revoked this invite. Ask for a fresh link.'
+};
+let screen = 0;
+let mode = 'narration';
+const pairingSetting = key + 'pairing-fallback';
+let pairingEnabled = false;
+try { pairingEnabled = localStorage.getItem(pairingSetting) === 'on'; } catch { /* Stays off without storage. */ }
+
+
+
+function encode(type, invite, table, sdp, waitForPlayer = false) {
+  return 'CD1.' + btoa(JSON.stringify({ type, invite, table, sdp, waitForPlayer })).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+}
+
+function decode(raw, type) {
+  const code = raw.trim();
+  try {
+    if (code.length > limits.code || !/^CD1\.[A-Za-z0-9_-]+$/.test(code)) throw Error();
+    const data = JSON.parse(atob(code.slice(4).replaceAll('-', '+').replaceAll('_', '/')));
+    if (data.type !== type || !validId(data.invite) || !validId(data.table) || typeof data.sdp !== 'string' ||
+        !data.sdp.startsWith('v=0') || !/^a=candidate:/m.test(data.sdp)) throw Error();
+    return data;
+  } catch {
+    throw Error(`Paste a complete ChronicleDesk ${type} code.`);
+  }
+}
+
+function currentAnswer(raw, peer) {
+  const answer = decode(raw, 'answer');
+  if (answer.invite !== peer.invite || answer.table !== host.id) throw Error('This answer belongs to a different offer.');
+  return answer;
+}
+
+async function readPairingFile(file) {
+  if (file.size > limits.code + 5) throw Error('This file is too large to be a ChronicleDesk pairing file.');
+  return (await file.text()).trim();
+}
+
+function acceptPairingFile(type, getContext, validate, message) {
+  const input = $(type + '-file');
+  let latest = 0;
+  input.onchange = async () => {
+    const file = input.files[0];
+    const context = getContext();
+    const selection = ++latest;
+    input.value = '';
+    if (!file || context === null) return;
+    const stillCurrent = () => selection === latest && context === getContext();
+    try {
+      const code = await readPairingFile(file);
+      if (!stillCurrent()) return;
+      validate(code, context);
+      $(type).value = code;
+      $(type + '-file-label').textContent = file.name || 'Pairing file loaded';
+      $(type + '-paste').open = false;
+      status(message);
+    } catch (error) {
+      if (stillCurrent()) status(error.message);
+    }
+  };
+}
+
+function splitOffer(sdp) {
+  const candidates = [];
+  const description = [];
+  let sdpMLineIndex = -1;
+  for (const line of sdp.split(/\r?\n/)) {
+    if (line.startsWith('m=')) {
+      sdpMLineIndex++;
+      description.push(line.replace(/^(m=\S+\s+)[1-9]\d*(?=\s)/, (_, prefix) => prefix + '9'));
+    } else if (line.startsWith('c=IN ')) {
+      description.push('c=IN IP4 0.0.0.0');
+    } else if (line.startsWith('a=candidate:')) {
+      if (sdpMLineIndex < 0) throw Error('The offer has a candidate outside its media section.');
+      candidates.push({ candidate: line.slice(2), sdpMLineIndex });
+    } else if (line !== 'a=end-of-candidates') {
+      description.push(line);
+    }
+  }
+  return { sdp: description.join('\r\n'), candidates };
+}
+
+function candidateSummary(sdp) {
+  const groups = new Map();
+  for (const line of sdp.match(/^a=candidate:[^\r\n]+/gm) ?? []) {
+    const [, , protocol, , address, , , type] = line.trim().split(/\s+/);
+    if (!address || !addressLabels.has(type) || !/^(?:tcp|udp)$/i.test(protocol)) continue;
+    const family = address.includes(':') ? 'IPv6' : /^\d+(?:\.\d+){3}$/.test(address) ? 'IPv4' : 'hostname';
+    const category = `${family}/${protocol.toUpperCase()} ${type}`;
+    groups.set(category, (groups.get(category) ?? 0) + 1);
+  }
+  return [...groups].map(([category, count]) => `${category} ×${count}`).join(', ') || 'none';
+}
+
+function gather(pc) {
+  if (pc.iceGatheringState === 'complete') return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    function finish(error) {
+      clearTimeout(timer);
+      pc.removeEventListener('icegatheringstatechange', changed);
+      pc.removeEventListener('signalingstatechange', changed);
+      if (error) reject(Error(error)); else resolve();
+    }
+    function changed() {
+      if (pc.signalingState === 'closed') finish('Pairing closed.');
+      else if (pc.iceGatheringState === 'complete') finish();
+    }
+    const timer = setTimeout(() => finish('Gathering network addresses timed out. Try fresh codes.'), 20000);
+    pc.addEventListener('icegatheringstatechange', changed);
+    pc.addEventListener('signalingstatechange', changed);
+    changed();
+  });
+}
+
+function readTurnFields() {
+  const urls = $('turn-url').value.trim();
+  const username = $('turn-username').value.trim();
+  const credential = $('turn-password').value;
+  if (!urls && !username && !credential) return null;
+  if (!/^turns?:(?:[a-z0-9._-]+|\[[a-f0-9:.]+\])(?::\d{1,5})?(?:\?transport=(?:udp|tcp))?$/i.test(urls)) {
+    throw Error('Enter a TURN provider URL starting with turn: or turns:.');
+  }
+  if (!username || !credential) throw Error('Enter the TURN username and password, or clear all three relay fields to pair directly.');
+  return { urls, username, credential };
+}
+
+function newPeer(invite, managedIce = []) {
+  const iceServers = [discoveryServer, ...(networkSettings.turn ? [networkSettings.turn] : managedIce)];
+  const relayConfigured = iceServers.some(server => [server.urls].flat().some(url => /^turns?:/i.test(url)));
+  const peer = { invite, pc: new RTCPeerConnection({ iceServers }), queue: [], candidates: new Set(), relayConfigured, relayErrors: new Set() };
+  peers.add(peer);
+  peer.pc.onicecandidate = event => {
+    if (event.candidate?.type) peer.candidates.add(event.candidate.type);
+    showNetwork(peer);
+  };
+  peer.pc.onicecandidateerror = event => {
+    if (!/^turns?:/i.test(event.url) || !Number.isInteger(event.errorCode)) return;
+    peer.relayErrors.add(event.errorCode);
+    showNetwork(peer);
+  };
+  peer.pc.onicegatheringstatechange = () => showNetwork(peer);
+  peer.pc.oniceconnectionstatechange = () => showNetwork(peer);
+  peer.pc.onconnectionstatechange = () => {
+    showNetwork(peer);
+    if (peer.pc.connectionState === 'failed' && !peer.deferredCandidates) drop(peer, peer.closing ? null : pairingFailure(peer));
+    else if (host && peer.seat && !peer.closed && !peer.closing) renderSeats();
+    if (peer.pc.connectionState === 'connected') void describeRoute(peer);
+  };
+  return peer;
+}
+
+function showNetwork(peer) {
+  if (peer.closed) return;
+  const { pc } = peer;
+  const addresses = [...peer.candidates].map(type => addressLabels.get(type) ?? type);
+  $('network').textContent = `Connection: ${pc.connectionState} (ICE ${pc.iceConnectionState}). Address discovery: ${pc.iceGatheringState}. Addresses found: ${addresses.join(', ') || 'none yet'}.`;
+  if (!peer.relayConfigured) {
+    $('network').textContent += ' TURN is off in this browser.';
+  } else if (pc.iceGatheringState === 'complete' && !peer.candidates.has('relay')) {
+    $('network').textContent += ' TURN is configured, but this browser found no relay address.';
+    if (peer.relayErrors.size) {
+      $('network').textContent += ` TURN error codes: ${[...peer.relayErrors].join(', ')}.`;
+    }
+  }
+  if (pc.iceGatheringState === 'complete' && pc.localDescription) {
+    $('network').textContent += ` Local candidates: ${candidateSummary(pc.localDescription.sdp)}.`;
+  }
+  if (peer.remoteCandidates) {
+    $('network').textContent += ` Remote candidates: ${peer.remoteCandidates}.`;
+  }
+  if (peer.route) $('network').textContent += ` Selected route: ${peer.route}.`;
+}
+
+async function describeRoute(peer) {
+  try {
+    const stats = await peer.pc.getStats();
+    const transport = [...stats.values()].find(item => item.type === 'transport' && item.selectedCandidatePairId);
+    const pair = stats.get(transport?.selectedCandidatePairId);
+    if (!pair) return;
+    const types = [pair.localCandidateId, pair.remoteCandidateId].map(candidate => stats.get(candidate)?.candidateType);
+    peer.route = types.includes('relay') ? 'TURN relay' : 'direct';
+    showNetwork(peer);
+  } catch { /* ICE diagnostics are still available. */ }
+}
+
+function pairingFailure(peer) {
+  const retry = peer.metered ? 'Rejoin the table and check Connection details.' : 'Generate fresh codes and check Connection details.';
+  if (['connected', 'completed'].includes(peer.pc.iceConnectionState)) {
+    return 'ICE found a route, but the data channel did not open. ' + retry;
+  }
+  if (!peer.relayConfigured) return 'WebRTC could not connect. Try another network or configure a TURN relay. ' + retry;
+  if (!peer.candidates.has('relay')) return 'WebRTC could not connect. This browser found no relay address. Check the TURN URL and credentials. ' + retry;
+  return 'WebRTC could not connect even with a relay address available. Check Connection details on both browsers.';
+}
+
+function watchPairing(peer) {
+  clearTimeout(peer.timer);
+  if (peer.closed || peer.channel?.readyState === 'open') return;
+  peer.timer = setTimeout(() => {
+    if (peer.channel?.readyState !== 'open') drop(peer, pairingFailure(peer));
+  }, connectionTimeout);
+}
+
+function drop(peer, message, notifyRelay = true) {
+  if (!peer || peer.closed) return;
+  peer.closed = true;
+  clearTimeout(peer.timer);
+  peer.metered?.socket?.close();
+  peer.pc?.close();
+  if (peer.metered?.link?.peer === peer) peer.metered.link.peer = null;
+  if (peer.relay?.asHost) {
+    peer.relay.players.delete(peer.relayId);
+    if (notifyRelay && peer.relay.active) {
+      peer.relay.rejected.add(peer.relayId);
+      send(peer, { type: 'close' });
+    }
+  } else if (peer.relay) {
+    stopRelay(peer.relay);
+  }
+  peers.delete(peer);
+  if (peer === activeInvite) {
+    activeInvite = null;
+    $('answer-form').hidden = true;
+    $('outgoing').hidden = true;
+  }
+  if (host) renderSeats();
+  if (peer === guest?.peer) {
+    $('post').disabled = true;
+    $('send-state').textContent = guest.pending ? 'Your last action is unconfirmed. It will be resent when you rejoin.' : '';
+    $('outgoing').hidden = true;
+    $('start-checks').hidden = true;
+    $('guest-connection').textContent = message || 'Disconnected. Ask the Storyteller for a fresh invite.';
+    $('rejoin-metered').hidden = !peer.metered || Boolean(peer.closing);
+    status('');
+  } else if (message) status(message);
+}
+
+function flush(peer) {
+  const channel = peer.channel;
+  try {
+    while (channel.readyState === 'open' && channel.bufferedAmount < 65536 && peer.queue.length) {
+      channel.send(peer.queue.shift());
+    }
+  } catch { drop(peer, 'The connection stopped sending. Rejoin using a fresh offer.'); }
+}
+
+function send(peer, packet) {
+  if (peer.relay) {
+    if (peer.relay.active) peer.relay.outbox.push({ to: peer.relayId, packet });
+    return;
+  }
+  peer.queue.push(JSON.stringify(packet));
+  flush(peer);
+}
+
+function closePlayer(peer, reason) {
+  if (!peer || peer.closed || peer.closing) return;
+  peer.closing = true;
+  if (peer.metered?.link) revokeMeteredLink(peer.metered.link);
+  const packet = { type: 'close', reason };
+  if (peer.relay) {
+    peer.relay.rejected.add(peer.relayId);
+    send(peer, packet);
+    drop(peer, null, false);
+  } else {
+    clearTimeout(peer.timer);
+    peer.queue.length = 0;
+    send(peer, packet);
+    if (!peer.closed) peer.timer = setTimeout(() => drop(peer), 2000);
+    renderSeats();
+  }
+}
+
+const validMeteredKey = value => typeof value === 'string' && /^pk_live_[A-Za-z0-9_-]{1,248}$/.test(value);
+const validMeteredPeer = value => typeof value === 'string' && /^[A-Za-z0-9._:-]{1,128}$/.test(value);
+const validSignalSdp = value => typeof value === 'string' && value.length <= limits.code && /^v=0\r?\n/.test(value);
+const inviteLifetime = 30 * 60 * 1000;
+
+function canShareMeteredLink() {
+  return globalThis.location?.protocol === 'https:' ||
+    (globalThis.location?.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(location.hostname));
+}
+
+function openMetered(apiKey, onDirect, onLost) {
+  const endpoint = new URL('wss://rms.metered.ca/v1');
+  endpoint.searchParams.set('key', apiKey);
+  const socket = new WebSocket(endpoint);
+  const pending = new Map();
+  let closed = false;
+  let welcomed = false;
+  let rejectReady;
+  const connection = { close: () => finish('Metered signaling was closed.', false) };
+  const timeout = setTimeout(() => finish('Metered signaling timed out.'), 12000);
+
+  function finish(message, notify = true) {
+    if (closed) return;
+    closed = true;
+    clearTimeout(timeout);
+    for (const request of pending.values()) request.fail(Error(message));
+    socket.close();
+    if (!welcomed) rejectReady(Error(message));
+    else if (notify) onLost(message);
+  }
+
+  connection.send = (to, data) => new Promise((resolve, reject) => {
+    if (closed || !welcomed) return reject(Error('Metered signaling is disconnected.'));
+    const requestId = id();
+    const complete = (callback, result) => {
+      clearTimeout(timer);
+      pending.delete(requestId);
+      callback(result);
+    };
+    const fail = error => complete(reject, error);
+    const timer = setTimeout(() => fail(Error('Metered did not confirm delivery. Try again.')), 8000);
+    pending.set(requestId, { ok: () => complete(resolve), fail });
+    try { socket.send(JSON.stringify({ type: 'send', requestId, to, data: { app: 'chronicledesk/1', ...data } })); }
+    catch { fail(Error('Could not send the Metered signaling message.')); }
+  });
+
+  const ready = new Promise((resolve, reject) => {
+    rejectReady = reject;
+    socket.onclose = ({ code }) => {
+      finish(code === 4001 ? 'Metered rejected the publishable key. Check Settings.' : 'Metered signaling disconnected.');
+    };
+    socket.onmessage = ({ data: raw }) => {
+      if (closed || typeof raw !== 'string' || raw.length > 65536) return;
+      let frame;
+      try { frame = JSON.parse(raw); } catch { return; }
+      if (frame?.type === 'welcome' && !welcomed && validMeteredPeer(frame.peerId)) {
+        welcomed = true;
+        clearTimeout(timeout);
+        connection.peerId = frame.peerId;
+        const servers = frame.iceServers ?? frame.metadata?.iceServers;
+        connection.iceServers = Array.isArray(servers) ? servers : [];
+        resolve(connection);
+      } else if (frame?.type === 'ack') {
+        pending.get(frame.requestId)?.ok();
+      } else if (frame?.type === 'error') {
+        const message = {
+          peer_not_found: 'The other browser is no longer available. Ask the Storyteller for a fresh invite.',
+          send_not_authorized: 'Enable Send for the publishable key in Metered.',
+          channel_not_authorized: 'Check the Metered publishable key permissions, including Send.',
+          over_message_quota: 'Metered signaling has reached its message quota.'
+        }[frame.code] || 'Metered could not deliver a signaling message.';
+        pending.get(frame.requestId)?.fail(Error(message));
+      } else if (welcomed && frame?.type === 'direct' && frame.data?.app === 'chronicledesk/1' && validMeteredPeer(frame.from)) {
+        onDirect(frame.from, frame.data);
+      }
+    };
+  });
+  return { connection, ready };
+}
+
+function revokeMeteredLink(link) {
+  if (!link) return;
+  meteredHost?.links.delete(link.id);
+  if (link.peer && !link.peer.seat && !link.peer.closing) {
+    if (link.peer.channel?.readyState === 'open') closePlayer(link.peer, 'revoked');
+    else drop(link.peer);
+  }
+  if (link === latestMeteredLink) {
+    latestMeteredLink = null;
+    $('relay-share').hidden = true;
+    $('relay-link').value = '';
+    $('revoke-metered').hidden = true;
+  }
+}
+
+function stopMeteredHost() {
+  const session = meteredHost;
+  if (!session) return;
+  for (const link of session.links.values()) revokeMeteredLink(link);
+  meteredHost = null;
+  session.socket.close();
+}
+
+async function receiveMeteredHost(session, from, signal) {
+  if (session !== meteredHost || !host || !validId(signal.invite) || !validId(signal.attempt)) return;
+  const link = session.links.get(signal.invite);
+  if (signal.kind === 'knock') {
+    if (!link || link.expires <= Date.now()) {
+      await session.socket.send(from, { kind: 'unavailable', invite: signal.invite, attempt: signal.attempt }).catch(() => {});
+      return;
+    }
+    if (link.peer && !link.peer.seat) {
+      if (link.peer.metered.from === from && link.peer.metered.attempt === signal.attempt) return;
+      await session.socket.send(from, { kind: 'busy', invite: link.id, attempt: signal.attempt }).catch(() => {});
+      return;
+    }
+    let peer;
+    try {
+      peer = newPeer(link.id, session.socket.iceServers);
+      peer.metered = { link, from, attempt: signal.attempt };
+      link.peer = peer;
+      watchPairing(peer);
+      wire(peer, peer.pc.createDataChannel('chronicle'), receiveHost);
+      await peer.pc.setLocalDescription(await peer.pc.createOffer());
+      await gather(peer.pc);
+      if (!peer.closed) await session.socket.send(from, {
+        kind: 'offer', invite: link.id, attempt: signal.attempt, sdp: peer.pc.localDescription.sdp
+      });
+    } catch (error) {
+      if (peer && !peer.closed) drop(peer, error.message);
+    }
+  } else if (signal.kind === 'answer' && validSignalSdp(signal.sdp)) {
+    const peer = link?.peer;
+    if (!peer || peer.closed || peer.metered.from !== from || peer.metered.attempt !== signal.attempt ||
+        peer.pc.signalingState !== 'have-local-offer' || peer.metered.answered) return;
+    peer.metered.answered = true;
+    try {
+      peer.remoteCandidates = candidateSummary(signal.sdp);
+      await peer.pc.setRemoteDescription({ type: 'answer', sdp: signal.sdp });
+    } catch (error) { drop(peer, error.message); }
+  }
+}
+
+async function createMeteredInvite() {
+  if (!host || $('invite').disabled) return;
+  if (!networkSettings.meteredKey || !canShareMeteredLink()) return $('nav-settings').onclick();
+  $('invite').disabled = true;
+  const currentScreen = screen;
+  try {
+    if (!meteredHost) {
+      const session = { links: new Map() };
+      const { connection, ready } = openMetered(networkSettings.meteredKey,
+        (from, signal) => void receiveMeteredHost(session, from, signal), message => {
+          if (meteredHost !== session) return;
+          stopMeteredHost();
+          status(message + ' Create a new invite when ready.');
+        });
+      session.socket = connection;
+      meteredHost = session;
+      status('Connecting to Metered signaling…');
+      try { await ready; }
+      catch (error) {
+        if (meteredHost === session) stopMeteredHost();
+        throw error;
+      }
+    }
+    if (currentScreen !== screen || !meteredHost) return;
+    const now = Date.now();
+    for (const link of meteredHost.links.values()) {
+      if (link.expires <= now) revokeMeteredLink(link);
+    }
+    if (meteredHost.links.size >= limits.seats * 2) throw Error('Too many active links. Revoke a link or wait for links to expire.');
+    const link = { id: id(), expires: now + inviteLifetime };
+    meteredHost.links.set(link.id, link);
+    latestMeteredLink = link;
+    const url = new URL(location.href);
+    url.hash = new URLSearchParams({ table: host.id, metered: link.id, by: meteredHost.socket.peerId, key: networkSettings.meteredKey });
+    $('relay-link').value = url.href;
+    $('relay-share').hidden = false;
+    $('revoke-metered').hidden = false;
+    status('The invite link is ready for one player and expires in 30 minutes.');
+  } catch (error) {
+    if (currentScreen === screen) status(error.message);
+  } finally { $('invite').disabled = false; }
+}
+
+async function startMeteredGuest(name) {
+  const invite = meteredInvite;
+  const currentScreen = screen;
+  const attempt = id();
+  let peer;
+  let offered = false;
+  const token = read('seat:' + invite.table) || id();
+  write('seat:' + invite.table, token);
+  const pendingAction = read('pending:' + invite.table);
+  const { connection, ready } = openMetered(invite.key, (from, signal) => {
+    if (!peer || peer.closed || from !== invite.by || signal.invite !== invite.id || signal.attempt !== attempt) return;
+    if (signal.kind === 'unavailable' || signal.kind === 'busy') {
+      if (signal.kind === 'unavailable') peer.closing = true;
+      drop(peer, signal.kind === 'busy' ? 'Another join request is using this link. Wait or ask for a new one.'
+        : 'This invite has expired or been revoked. Ask the Storyteller for a fresh link.');
+      return;
+    }
+    if (offered || signal.kind !== 'offer' || !validSignalSdp(signal.sdp)) return;
+    offered = true;
+    void (async () => {
+      try {
+        peer.remoteCandidates = candidateSummary(signal.sdp);
+        await peer.pc.setRemoteDescription({ type: 'offer', sdp: signal.sdp });
+        await peer.pc.setLocalDescription(await peer.pc.createAnswer());
+        await gather(peer.pc);
+        if (!peer.closed && !peer.metered.opened) await connection.send(invite.by, {
+          kind: 'answer', invite: invite.id, attempt, sdp: peer.pc.localDescription.sdp
+        });
+      } catch (error) {
+        if (!peer.closed && !peer.metered.opened) drop(peer, error.message);
+      }
+    })();
+  }, message => { if (peer && !peer.metered.opened) drop(peer, message); });
+  try {
+    status('Connecting to Metered signaling…');
+    await ready;
+    if (currentScreen !== screen) return connection.close();
+    peer = newPeer(invite.id, connection.iceServers);
+    peer.metered = { socket: connection };
+    guest = { table: invite.table, peer, pending: pendingAction, admitted: false };
+    showTable('Join the table', 'Connecting to the Storyteller.', false);
+    option($('audience'), '', 'Everyone');
+    option($('audience'), 'private', 'Storyteller only');
+    markAudience();
+    guestEntries.clear();
+    $('guest-connection').textContent = 'Waiting for WebRTC negotiation.';
+    status('');
+    peer.pc.ondatachannel = ({ channel }) => {
+      if (channel.label !== 'chronicle' || peer.channel) return channel.close();
+      wire(peer, channel, receiveGuest, () => {
+        peer.metered.opened = true;
+        connection.close();
+        send(peer, { type: 'join', name, token });
+        $('guest-connection').textContent = 'Connected. Waiting for the Storyteller to approve your seat.';
+      });
+    };
+    watchPairing(peer);
+    await connection.send(invite.by, { kind: 'knock', invite: invite.id, attempt });
+  } catch (error) {
+    if (peer) {
+      if (!peer.metered.opened && !peer.closed) drop(peer, error.message);
+    } else {
+      connection.close();
+      if (currentScreen === screen) throw error;
+    }
+  }
+}
+
+async function relayRequest(body, token, keepalive = false) {
+  if (!['http:', 'https:'].includes(location.protocol)) {
+    throw Object.assign(Error('Open the Storyteller or player link in the browser to use the relay.'), { retry: false });
+  }
+  const endpoint = new URL('/relay', location.origin);
+  let response;
+  try {
+    response = await fetch(endpoint, {
+      method: 'POST',
+      mode: 'same-origin',
+      redirect: 'manual',
+      referrerPolicy: 'origin',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(6000),
+      keepalive
+    });
+  } catch (error) {
+    const reason = error.name === 'TimeoutError' ? 'timed out' : 'could not be reached';
+    throw Object.assign(Error(`The ChronicleDesk relay at ${endpoint.origin} ${reason}.`), { retry: true });
+  }
+  if (response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400)) {
+    throw Object.assign(Error('The relay redirected this request. Reopen the current Storyteller or player link.'), { retry: false });
+  }
+  const data = await response.json().catch(() => null);
+  if (response.ok && data) return data;
+  const message = data?.error ?? (response.ok
+    ? 'The relay returned a web page instead of ChronicleDesk data. Check the tunnel URL.'
+    : `The relay returned HTTP ${response.status}. Check the Node and Cloudflare terminal output.`);
+  throw Object.assign(Error(message), { retry: response.status >= 500 || response.status === 429 });
+}
+
+function stopRelay(connection) {
+  if (!connection?.active) return;
+  connection.active = false;
+  if (relayConnection === connection) relayConnection = null;
+  const { room, player, token } = connection;
+  void relayRequest({ op: 'leave', room, player }, token, true).catch(() => {});
+}
+
+function receiveRelay(connection, { from, packet }) {
+  if (connection.asHost) {
+    if (connection.rejected.has(from)) return;
+    let peer = connection.players.get(from);
+    if (!peer && packet.type === 'join') {
+      peer = { relay: connection, relayId: from };
+      peers.add(peer);
+      connection.players.set(from, peer);
+    }
+    if (!peer) return;
+    try { receiveHost(peer, packet); }
+    catch (error) { drop(peer, error.message); }
+  } else {
+    try { receiveGuest(connection.peer, packet); }
+    catch (error) { drop(connection.peer, error.message); }
+  }
+}
+
+async function runRelay(connection) {
+  const { room, player, token } = connection;
+  while (connection.active) {
+    const request = { op: 'exchange', room, player, sequence: connection.sequence, out: connection.outbox.slice(0, 8) };
+    let result;
+    while (connection.active) {
+      try { result = await relayRequest(request, token); break; }
+      catch (error) {
+        if (!connection.active) return;
+        if (error.retry === false) {
+          stopRelay(connection);
+          for (const peer of connection.players.values()) drop(peer, null, false);
+          if (connection.peer) drop(connection.peer, error.message);
+          else status(error.message);
+          $('relay-share').hidden = true;
+          return;
+        }
+        $('network').textContent = error.message + ' Retrying.';
+        await new Promise(resolve => setTimeout(resolve, 1000));
+      }
+    }
+    if (!connection.active) return;
+    connection.sequence++;
+    connection.outbox.splice(0, result.accepted);
+    $('network').textContent = 'Connected through the Storyteller’s Node relay.';
+    if (connection.asHost) {
+      for (const [id, peer] of connection.players) {
+        if (!result.players.includes(id)) drop(peer, null, false);
+      }
+      for (const id of connection.rejected) {
+        if (!result.players.includes(id)) connection.rejected.delete(id);
+      }
+    }
+    for (const packet of result.incoming) {
+      if (!connection.active) return;
+      receiveRelay(connection, packet);
+    }
+    await new Promise(resolve => setTimeout(resolve, result.accepted || result.incoming.length ? 0 : 450));
+  }
+}
+
+function startRelay(session, asHost, peer) {
+  const connection = { ...session, asHost, peer, outbox: [], players: new Map(), rejected: new Set(), sequence: 1, active: true };
+  relayConnection = connection;
+  if (peer) peer.relay = connection;
+  void runRelay(connection);
+  return connection;
+}
+
+function wire(peer, channel, receive, opened) {
+  peer.channel = channel;
+  channel.bufferedAmountLowThreshold = 16384;
+  channel.onbufferedamountlow = () => flush(peer);
+  channel.onopen = () => {
+    clearTimeout(peer.timer);
+    if (peer === guest?.peer) {
+      $('start-checks').hidden = true;
+      $('outgoing').hidden = true;
+    }
+    try { opened?.(); } catch (error) { drop(peer, error.message); }
+  };
+  channel.onclose = () => drop(peer, peer.closing ? null : peer.metered
+    ? 'Disconnected from the table.' : 'Disconnected. Ask the Storyteller for a fresh invite.');
+  channel.onmessage = event => {
+    if (peer.closed || peer.closing) return;
+    try {
+      if (typeof event.data !== 'string' || event.data.length > limits.packet) throw Error('Invalid table packet.');
+      receive(peer, JSON.parse(event.data));
+    } catch (error) { drop(peer, error.message || 'Invalid table packet.'); }
+  };
+}
+
+function showCode(type, peer) {
+  const sdp = peer.pc.localDescription.sdp;
+  if (!/^a=candidate:/m.test(sdp)) throw Error('No network addresses were gathered.');
+  const code = encode(type, peer.invite, host?.id ?? guest.table, sdp, type === 'answer');
+  if (code.length > limits.code) throw Error('Pairing code is too large for this baseline.');
+  $('code-label').textContent = type === 'offer' ? 'Send this offer privately' : 'Send this answer back privately';
+  $('code').value = code;
+  $('outgoing-code').open = false;
+  outgoingPairingType = type;
+  $('outgoing').hidden = false;
+  $('save-pairing-file').textContent = `Save ${type} file`;
+  showNetwork(peer);
+}
+
+function showTable(title, caption, asHost) {
+  for (const selector of ['create-setup', 'join-setup']) {
+    if ($(selector).open) $(selector).close();
+  }
+  $('lobby').hidden = true;
+  $('table').hidden = false;
+  $('new-chronicle').hidden = true;
+  $('nav-join').hidden = true;
+  $('leave').hidden = false;
+  $('leave').textContent = asHost ? 'Back to library' : 'Leave table';
+  $('heading').textContent = title;
+  $('heading').focus();
+  $('subtitle').textContent = caption;
+  $('side-heading').textContent = asHost ? 'Players' : 'Connection';
+  $('host-controls').hidden = !asHost;
+  $('guest-connection').hidden = asHost;
+  $('rejoin-metered').hidden = true;
+  $('guest-connection').textContent = 'Pairing in progress.';
+  updateInviteControls();
+  for (const name of ['tool-dice', 'tool-divider']) $(name).hidden = !asHost;
+  document.querySelector('[data-mode="scene"]').hidden = !asHost;
+  $('audience-field').hidden = true;
+  $('speaker').value = '';
+  $('composer').hidden = !asHost;
+  showDice(false);
+  $('post').disabled = !asHost;
+  $('entry').value = '';
+  $('stakes').value = '';
+  $('audience').replaceChildren();
+  $('send-state').textContent = '';
+  $('composer').removeAttribute('data-private');
+  document.body.classList.add('at-table');
+  $('journal').replaceChildren();
+  $('empty').hidden = false;
+  setMode('narration');
+  $('network').textContent = 'Waiting for pairing.';
+}
+
+function element(tag, text, className = '') {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  node.className = className;
+  return node;
+}
+
+// Rolls travel as plain text; draw dice only when the text matches a known receipt.
+function rollView(text) {
+  const pool = /^([\s\S]*)\n\[([\d, ]+)\] · Difficulty (\d+)( · Specialty)?\n(.+)$/.exec(text);
+  const single = /^([\s\S]*)\nd(\d+) → (\d+)$/.exec(text);
+  if (!pool && !single) return null;
+  const view = document.createDocumentFragment();
+  const dice = element('ul', '', 'dice');
+  view.append(element('p', (pool ?? single)[1]), dice);
+  if (single) {
+    dice.setAttribute('aria-label', `d${single[2]} result`);
+    dice.append(element('li', single[3], 'plain'));
+    view.append(element('p', `d${single[2]}`, 'roll-meta'));
+    return view;
+  }
+  const [, , values, difficulty, specialty, outcome] = pool;
+  dice.setAttribute('aria-label', 'Dice rolled');
+  for (const value of values.split(', ').map(Number)) {
+    const kind = value === 1 ? 'one' : specialty && value === 10 ? 'double' : value >= Number(difficulty) ? 'hit' : '';
+    dice.append(element('li', String(value), kind));
+  }
+  view.append(element('p', outcome, 'outcome'), element('p', `Difficulty ${difficulty}${specialty ? ', specialty' : ''}`, 'roll-meta'));
+  return view;
+}
+
+function appendEntry(entry) {
+  const item = document.createElement('li');
+  item.dataset.kind = entry.kind;
+  if (entry.style === 'scene' || entry.style === 'speech') item.dataset.style = entry.style;
+  const margin = element('div', '', 'entry-margin');
+  margin.append(element('strong', entry.author));
+  if (entry.kind === 'roll') margin.append(element('small', 'Dice roll'));
+  if (item.dataset.style) margin.append(element('small', entry.style === 'scene' ? 'Scene' : 'Says'));
+  if (entry.audience) {
+    item.dataset.private = '';
+    const seat = host?.seats.find(candidate => candidate.id === entry.audience);
+    margin.append(element('small', seat && entry.kind !== 'action' ? `Private: ${seat.character}` : 'Private', 'private-mark'));
+  }
+  if (Number.isFinite(entry.at) && !Number.isNaN(new Date(entry.at).getTime())) {
+    const time = element('small', new Date(entry.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }));
+    margin.append(time);
+  }
+  const body = element('div', '', 'entry-body');
+  body.append((entry.kind === 'roll' && rollView(entry.text)) || element('p', entry.text));
+  item.append(margin, body);
+  $('empty').hidden = true;
+  const journal = $('journal');
+  const follow = journal.scrollHeight - journal.scrollTop - journal.clientHeight < 60;
+  journal.append(item);
+  if (follow) journal.scrollTop = journal.scrollHeight;
+}
+
+function refreshSaved() {
+  const chronicles = [];
+  let unreadable = 0;
+  for (const name of Object.keys(localStorage)) {
+    if (!name.startsWith(key + 'table:')) continue;
+    const table = readTable(name.slice((key + 'table:').length));
+    if (table) chronicles.push(table);
+    else unreadable++;
+  }
+  chronicles.sort((left, right) => left.title.localeCompare(right.title));
+  let lastOpened = null;
+  try { lastOpened = read('last-opened'); } catch { /* Only a convenience preference. */ }
+  const latest = chronicles.findIndex(table => table.id === lastOpened);
+  featuredChronicle = chronicles.splice(latest < 0 ? 0 : latest, 1)[0];
+  $('saved').hidden = !featuredChronicle;
+  $('library-empty').hidden = Boolean(featuredChronicle);
+  $('new-chronicle').className = featuredChronicle ? '' : 'primary';
+  if (featuredChronicle) {
+    $('featured-label').hidden = latest < 0;
+    $('featured-label').textContent = 'Last opened';
+    $('featured-title').textContent = featuredChronicle.title;
+    $('featured-rules').textContent = describeChronicle(featuredChronicle);
+    $('resume').setAttribute('aria-label', 'Resume ' + featuredChronicle.title);
+    $('delete-featured').setAttribute('aria-label', 'Delete ' + featuredChronicle.title);
+  }
+  $('shelf').hidden = !chronicles.length;
+  $('shelf-list').replaceChildren();
+  for (const table of chronicles) {
+    const row = document.createElement('li');
+    const title = document.createElement('span');
+    title.textContent = table.title;
+    const detail = document.createElement('small');
+    detail.textContent = describeChronicle(table);
+    const button = playerButton('', () => resumeChronicle(table), 'shelf-link');
+    button.setAttribute('aria-label', 'Resume ' + table.title);
+    button.append(title, detail);
+    const remove = playerButton('Delete', () => reviewDelete(table), 'ghost');
+    remove.setAttribute('aria-label', 'Delete ' + table.title);
+    row.append(button, remove);
+    $('shelf-list').append(row);
+  }
+  if (unreadable) status(`${unreadable} saved chronicle${unreadable === 1 ? ' is' : 's are'} damaged and not listed. The stored data has not been changed.`);
+}
+
+function describeChronicle(table) {
+  const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  return `${rulesets[table.rules].label}, ${count(table.entries.length, 'entry', 'entries')}, ${count(table.seats.length, 'player seat', 'player seats')}`;
+}
+
+function openConfirm(next, title, description, action) {
+  if ($('moderation-dialog').open) return;
+  moderation = next;
+  $('moderation-title').textContent = title;
+  $('moderation-description').textContent = description;
+  $('confirm-moderation').textContent = action;
+  $('moderation-error').hidden = true;
+  $('moderation-dialog').showModal();
+}
+
+function reviewDelete(table) {
+  openConfirm({ action: 'delete', table }, `Delete ${table.title}?`,
+    'This permanently removes its journal and player seats from this browser. To keep a copy, open it and export the journal first.', 'Delete chronicle');
+}
+
+async function deleteChronicle(table) {
+  if (!navigator.locks) throw Error('This browser cannot safely delete a chronicle here.');
+  await navigator.locks.request(key + table.id, { ifAvailable: true }, lock => {
+    if (!lock) throw Error('This chronicle is open in another tab. Close it there first.');
+    localStorage.removeItem(key + 'table:' + table.id);
+  });
+  refreshSaved();
+  status(`${table.title} was deleted.`);
+}
+
+function resumeChronicle(table) {
+  if (table) return openHost(table).catch(error => status(error.message));
+}
+
+function setHost(next) {
+  write('table:' + next.id, next);
+  host = next;
+}
+
+async function openHost(table, create = false) {
+  if (openingHost || host) return;
+  if (!navigator.locks) throw Error('Use Chrome or Edge on HTTPS, localhost, or a local copy of this file.');
+  openingHost = true;
+  try {
+    await new Promise((resolve, reject) => {
+      navigator.locks.request(key + table.id, { ifAvailable: true }, lock => {
+        if (!lock) return reject(Error('This chronicle is already open for hosting in another tab.'));
+        try {
+          if (create) setHost(table);
+          else host = readTable(table.id);
+          if (!host) throw Error('This chronicle is missing or damaged and cannot be opened.');
+          const rules = rulesets[host.rules];
+          try { write('last-opened', host.id); } catch { /* A missing convenience preference does not block play. */ }
+          showTable(host.title, `Storyteller · ${rules.label}`, true);
+          $('rule-fields').replaceChildren();
+          rules.fields.forEach(field => $('rule-fields').append(ruleField(field)));
+          updateRoll();
+          host.entries.forEach(appendEntry);
+          $('journal').scrollTop = $('journal').scrollHeight;
+          renderSeats();
+          status('The table is open.');
+        } catch (error) { host = null; reject(error); return; }
+        return new Promise(unlock => { releaseHost = unlock; resolve(); });
+      }).catch(reject);
+    });
+  } finally { openingHost = false; }
+}
+
+function ruleField({ name, label, groups, none, min, max, initial }) {
+  const wrapper = document.createElement('label');
+  const input = document.createElement(groups ? 'select' : 'input');
+  input.name = name;
+  if (groups) {
+    wrapper.className = 'trait';
+    if (none) option(input, '', none);
+    for (const [group, names] of Object.entries(groups)) {
+      const section = document.createElement('optgroup');
+      section.label = group;
+      section.append(...names.map(item => new Option(item, item)));
+      input.append(section);
+    }
+    input.value = initial;
+  } else if (min === undefined) {
+    input.type = 'checkbox';
+    wrapper.className = 'check';
+    wrapper.append(input, label);
+    return wrapper;
+  } else Object.assign(input, { type: 'number', min, max, value: initial, required: true });
+  wrapper.append(label, input);
+  return wrapper;
+}
+
+function rollValues() {
+  return Object.fromEntries(rulesets[host.rules].fields.map(({ name, groups, min }) => {
+    const input = $('roll').elements.namedItem(name);
+    return [name, groups ? input.value : min === undefined ? input.checked : input.valueAsNumber];
+  }));
+}
+
+function updateRoll() {
+  if (!host) return;
+  const rules = rulesets[host.rules];
+  const values = rollValues();
+  const pool = rules.pool?.(values);
+  $('roll-button').textContent = rules.pool ? (pool >= 1 ? `Roll ${pool}d10` : 'Roll') : `Roll d${values.sides || ''}`;
+  $('roll-hint').textContent = rules.hint?.(values) ?? '';
+}
+
+const modes = {
+  narration: ['Narration', 'Storyteller narration…', 'Your action', 'What do you do?'],
+  scene: ['Scene description', 'Describe what they see…'],
+  speech: ['Spoken line', 'What is said…', 'Spoken line', 'What do you say?']
+};
+
+function setMode(next) {
+  mode = next;
+  const asHost = Boolean(host);
+  const [hostLabel, hostText, guestLabel, guestText] = modes[mode];
+  $('entry').placeholder = asHost ? hostText : guestText;
+  $('entry').setAttribute('aria-label', asHost ? hostLabel : guestLabel);
+  for (const button of document.querySelectorAll('[data-mode]')) button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
+  const first = document.querySelector('[data-mode="narration"]');
+  first.title = asHost ? 'Narration' : 'Action';
+  first.setAttribute('aria-label', first.title);
+  $('speaker').hidden = !asHost || mode !== 'speech';
+}
+
+function showDice(open) {
+  $('mechanics').hidden = !open;
+  $('tool-dice').setAttribute('aria-expanded', String(open));
+  if (open) updateRoll();
+}
+
+function updateInviteControls() {
+  const relay = Boolean(relayHostKey || (networkSettings.meteredKey && canShareMeteredLink()));
+  $('invite').hidden = !relay && !pairingEnabled && !canShareMeteredLink();
+  $('invite').textContent = relay || !pairingEnabled ? 'Invite player' : 'Create pairing code';
+  $('pair-invite').hidden = !relay || !pairingEnabled;
+  $('invite-help').hidden = relay || pairingEnabled;
+  $('invite').disabled = !relay && Boolean(activeInvite);
+  $('pair-invite').disabled = Boolean(activeInvite);
+  $('nav-join').hidden = !pairingEnabled || Boolean(relayInvite || meteredInvite) || !$('table').hidden;
+}
+
+function pendingJoin(peer) {
+  return Boolean(host && peer?.request && !peer.seat && !peer.closed && !peer.closing);
+}
+
+function connectedSeat(seatId) {
+  return [...peers].find(peer => peer.seat === seatId && !peer.closed && !peer.closing);
+}
+
+function playerButton(label, action, style = '') {
+  const button = document.createElement('button');
+  Object.assign(button, { type: 'button', textContent: label, onclick: action, className: style });
+  return button;
+}
+
+function playerRow(name, detail, state) {
+  const row = document.createElement('li');
+  const summary = document.createElement('div');
+  summary.className = 'player-row';
+  const identity = document.createElement('div');
+  const title = document.createElement('strong');
+  title.textContent = name;
+  const description = document.createElement('small');
+  description.textContent = detail;
+  description.hidden = !detail;
+  identity.append(title, description);
+  const badge = document.createElement('span');
+  badge.className = 'player-state';
+  badge.setAttribute('data-state', state.toLowerCase());
+  badge.textContent = state;
+  summary.append(identity, badge);
+  row.append(summary);
+  return row;
+}
+
+function renderSeats() {
+  const audience = $('audience').value;
+  const focused = document.activeElement?.dataset?.focusKey;
+  $('audience').replaceChildren();
+  option($('audience'), '', 'Everyone');
+  $('seats').replaceChildren();
+  $('players-empty').hidden = host.seats.length > 0;
+  for (const seat of host.seats) {
+    if (!seat.banned || seat.id === audience) {
+      option($('audience'), seat.id, `Private to ${seat.character} (${seat.banned ? 'seat banned' : seat.name})`);
+    }
+    const connected = connectedSeat(seat.id);
+    let state = 'Disconnected';
+    if (seat.banned) state = 'Banned';
+    else if (connected) state = connected.pc?.connectionState === 'disconnected' ? 'Reconnecting' : 'Connected';
+    const row = document.createElement('li');
+    const line = element('div', '', 'seat');
+    const dot = element('span', '', 'dot');
+    dot.dataset.state = state.toLowerCase();
+    dot.title = state;
+    const identity = element('div', '');
+    identity.append(element('strong', seat.character), element('small', `${seat.name}, ${state.toLowerCase()}`));
+    const actions = element('div', '', 'seat-menu');
+    actions.hidden = openSeat !== seat.id;
+    const toggle = playerButton('⋯', () => {
+      openSeat = openSeat === seat.id ? null : seat.id;
+      renderSeats();
+    }, 'ghost seat-toggle');
+    toggle.setAttribute('aria-label', 'Manage ' + seat.character);
+    toggle.setAttribute('aria-expanded', String(!actions.hidden));
+    toggle.dataset.focusKey = seat.id + 'menu';
+    if (seat.banned) {
+      actions.append(playerButton('Lift ban', () => {
+        try { moderateSeat(seat.id, 'unban'); }
+        catch (error) { status(error.message); }
+      }));
+    } else {
+      if (connected) actions.append(playerButton('Kick', () => reviewModeration(seat, 'kick')));
+      actions.append(playerButton('Ban', () => reviewModeration(seat, 'ban'), 'danger'));
+    }
+    actions.append(playerButton('Remove seat', () => reviewModeration(seat, 'remove'), 'ghost'));
+    for (const button of actions.children) button.dataset.focusKey = seat.id + button.textContent;
+    line.append(dot, identity, toggle, actions);
+    row.append(line);
+    $('seats').append(row);
+  }
+  if (audience && !host.seats.some(seat => seat.id === audience)) option($('audience'), audience, 'Removed seat: choose an audience');
+  if (audience) $('audience').value = audience;
+  markAudience();
+  const requests = [...peers].filter(pendingJoin);
+  $('join-requests').replaceChildren();
+  $('join-requests-panel').hidden = requests.length === 0;
+  for (const peer of requests) {
+    const row = playerRow(peer.request.name, '', 'Awaiting approval');
+    const actions = document.createElement('div');
+    actions.className = 'button-row';
+    actions.append(playerButton('Review request', () => reviewJoin(peer), 'primary'));
+    row.append(actions);
+    $('join-requests').append(row);
+  }
+  if (!pendingJoin(joinNoticePeer)) dismissJoinNotice();
+  if (reviewPeer && !pendingJoin(reviewPeer)) closeJoinReview();
+  updateInviteControls();
+  if (focused) document.querySelector(`[data-focus-key="${CSS.escape(focused)}"]`)?.focus();
+}
+
+function markAudience() {
+  const value = $('audience').value;
+  if (value) $('audience-field').hidden = false;
+  $('tool-private').setAttribute('aria-pressed', String(Boolean(value)));
+  $('composer').toggleAttribute('data-private', Boolean(value));
+}
+
+function dismissJoinNotice() {
+  joinNoticePeer = null;
+  $('join-notice').hidden = true;
+  $('join-notice-text').textContent = '';
+}
+
+function reviewJoin(peer) {
+  if (!pendingJoin(peer) || $('join-dialog').open) return;
+  reviewPeer = peer;
+  $('join-dialog-name').textContent = `${peer.request.name} is asking to join the chronicle.`;
+  $('approve-character').value = peer.request.name;
+  $('approve-error').hidden = true;
+  $('join-dialog').showModal();
+  if (joinNoticePeer === peer) dismissJoinNotice();
+}
+
+function closeJoinReview() {
+  reviewPeer = null;
+  if ($('join-dialog').open) $('join-dialog').close();
+}
+
+function approveJoin(peer, character) {
+  if (!pendingJoin(peer)) throw Error('This player is no longer waiting for approval.');
+  if (host.seats.length >= limits.seats) throw Error('All seven player seats are taken. Remove a seat to make room.');
+  const name = clean(character, 48);
+  if (!name) throw Error('Enter a character name.');
+  const seat = { id: id(), token: peer.request.token, name: peer.request.name, character: name };
+  setHost({ ...host, seats: [...host.seats, seat] });
+  admit(peer, seat);
+}
+
+function reviewModeration(seat, action) {
+  const text = {
+    kick: [`Kick ${seat.name}?`, 'End this connection. The player can rejoin their seat with a fresh invite.', 'Kick player'],
+    ban: [`Ban ${seat.name}?`, 'Block this saved seat from rejoining the chronicle until you lift the ban.', 'Ban seat'],
+    remove: [`Remove ${seat.character}'s seat?`, `This frees the seat and disconnects ${seat.name}. Journal entries stay.${seat.banned ? ' The ban is removed with it.' : ''}`, 'Remove seat']
+  }[action];
+  openConfirm({ seatId: seat.id, action }, ...text);
+}
+
+function moderateSeat(seatId, action) {
+  const seat = host?.seats.find(item => item.id === seatId);
+  if (!seat) throw Error('This player seat is no longer available.');
+  if (action === 'kick') {
+    const peer = connectedSeat(seatId);
+    if (!peer) throw Error('This player is already disconnected.');
+    closePlayer(peer, 'kicked');
+    status(`${seat.name} was disconnected.`);
+    return;
+  }
+  if (action === 'remove') {
+    const peer = connectedSeat(seatId);
+    setHost({ ...host, seats: host.seats.filter(item => item.id !== seatId) });
+    if (peer) closePlayer(peer);
+    renderSeats();
+    status(`${seat.character}'s seat was removed.`);
+    return;
+  }
+  const banned = action === 'ban';
+  if (Boolean(seat.banned) === banned) return;
+  setHost({ ...host, seats: host.seats.map(item => item.id === seatId ? { ...item, banned } : item) });
+  if (banned) {
+    for (const link of meteredHost?.links.values() ?? []) {
+      if (link.seatToken === seat.token) revokeMeteredLink(link);
+    }
+  }
+  const peer = banned && connectedSeat(seatId);
+  if (peer) closePlayer(peer, 'banned');
+  else renderSeats();
+  status(banned ? `${seat.name}'s seat is banned.` : `${seat.name} can rejoin their seat.`);
+}
+
+function admit(peer, seat) {
+  for (const existing of peers) {
+    if (existing !== peer && existing.seat === seat.id) drop(existing);
+  }
+  peer.seat = seat.id;
+  if (peer.metered?.link) peer.metered.link.seatToken = seat.token;
+  send(peer, { type: 'welcome', title: host.title, rules: rulesets[host.rules].label, character: seat.character });
+  // shortcut: replay visible history on reconnect, switch to cursors when journals grow large.
+  for (const entry of host.entries) {
+    if (!entry.audience || entry.audience === seat.id) send(peer, { type: 'entry', entry });
+  }
+  renderSeats();
+  status(`${seat.name} joined as ${seat.character}.`);
+}
+
+function commit(entry) {
+  if (entry.audience && !host.seats.some(seat => seat.id === entry.audience && !seat.banned)) {
+    throw Error('This private audience is unavailable. Choose a different audience.');
+  }
+  entry = { ...entry, at: Date.now() };
+  setHost({ ...host, entries: [...host.entries, entry] });
+  appendEntry(entry);
+  for (const peer of peers) {
+    if (peer.seat && !peer.closed && !peer.closing && (!entry.audience || entry.audience === peer.seat)) {
+      send(peer, { type: 'entry', entry });
+    }
+  }
+}
+
+function receiveHost(peer, packet) {
+  if (peer.closed || peer.closing) return;
+  if (packet?.type === 'join' && !peer.request && !peer.seat) {
+    const name = clean(packet.name, 48);
+    if (!name || !validId(packet.token)) throw Error('Invalid join request.');
+    const link = peer.metered?.link;
+    if (link?.seatToken && link.seatToken !== packet.token) throw Error('This invite belongs to another player.');
+    const seat = host.seats.find(item => item.token === packet.token);
+    if (seat?.banned) {
+      closePlayer(peer, 'banned');
+      status(`${seat.name}'s banned seat was blocked from rejoining.`);
+      return;
+    }
+    if (seat) return admit(peer, seat);
+    if ([...peers].some(item => pendingJoin(item) && item.request.token === packet.token)) {
+      throw Error('Another join request is already open.');
+    }
+    peer.request = { name, token: packet.token };
+    joinNoticePeer = peer;
+    renderSeats();
+    $('join-notice-text').textContent = `${name} is waiting for approval.`;
+    $('join-notice').hidden = false;
+    return;
+  }
+  if (packet?.type !== 'action' || !peer.seat || !validId(packet.id) || typeof packet.private !== 'boolean') {
+    throw Error('The peer sent an action outside its approved seat.');
+  }
+  const text = clean(packet.text, limits.entry);
+  if (!text) throw Error('Invalid player action.');
+  const entryId = peer.seat + ':' + packet.id;
+  const prior = host.entries.find(entry => entry.id === entryId);
+  if (prior) return send(peer, { type: 'entry', entry: prior });
+  const seat = host.seats.find(item => item.id === peer.seat);
+  try { commit({ id: entryId, request: packet.id, kind: 'action', style: packet.style === 'speech' ? 'speech' : '', author: seat.character, text, audience: packet.private ? seat.id : '' }); }
+  catch (error) { status(`${seat.character}'s action was not saved. ${error.message}`); }
+}
+
+function receiveGuest(peer, packet) {
+  if (packet?.type === 'close') {
+    const message = typeof packet.reason === 'string' && Object.hasOwn(seatCloseMessages, packet.reason)
+      ? seatCloseMessages[packet.reason] : 'The Storyteller closed your seat.';
+    peer.closing = true;
+    drop(peer, message);
+    return;
+  }
+  if (packet?.type === 'welcome' && !guest.admitted) {
+    if (!clean(packet.title, 80) || !clean(packet.rules, 80) || !clean(packet.character, 48)) throw Error('Invalid table invitation.');
+    guest.admitted = true;
+    $('heading').textContent = packet.title;
+    $('subtitle').textContent = `${packet.character} · ${packet.rules}`;
+    $('outgoing').hidden = true;
+    $('composer').hidden = false;
+    $('post').disabled = Boolean(guest.pending);
+    $('guest-connection').textContent = `Connected as ${packet.character}.`;
+    status('');
+    if (guest.pending) {
+      $('send-state').textContent = 'Resending your last unconfirmed action.';
+      send(peer, guest.pending);
+    }
+    return;
+  }
+  const entry = packet?.entry;
+  if (!guest.admitted || packet?.type !== 'entry' || !entry || !clean(entry.id, 80) ||
+      !clean(entry.author, 48) || !clean(entry.text, limits.entry) || !['action', 'narration', 'roll'].includes(entry.kind)) {
+    throw Error('Invalid journal entry from the Storyteller.');
+  }
+  if (!guestEntries.has(entry.id)) {
+    guestEntries.add(entry.id);
+    appendEntry(entry);
+  }
+  if (guest.pending && guest.pending.id === entry.request) {
+    localStorage.removeItem(key + 'pending:' + guest.table);
+    guest.pending = null;
+    $('post').disabled = false;
+    $('send-state').textContent = '';
+  }
+}
+
+function submit(form, run) {
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    Promise.resolve().then(run).catch(error => status(error.message));
+  });
+}
+
+$('dismiss-notice').onclick = dismissJoinNotice;
+$('review-notice').onclick = () => reviewJoin(joinNoticePeer);
+$('close-request').onclick = closeJoinReview;
+$('join-dialog').onclose = () => {
+  if ($('join-dialog').open) return;
+  reviewPeer = null;
+  if (host && document.activeElement === document.body) $('side-heading').focus();
+};
+$('decline-request').onclick = () => {
+  const peer = reviewPeer;
+  if (!pendingJoin(peer)) return;
+  closeJoinReview();
+  closePlayer(peer, 'declined');
+  status(`Declined ${peer.request.name}'s join request.`);
+};
+submit($('approve-form'), () => {
+  try { approveJoin(reviewPeer, $('approve-character').value); }
+  catch (error) {
+    $('approve-error').textContent = error.message;
+    $('approve-error').hidden = false;
+  }
+});
+$('cancel-moderation').onclick = () => $('moderation-dialog').close();
+$('moderation-dialog').onclose = () => {
+  if ($('moderation-dialog').open) return;
+  moderation = null;
+  if (host && document.activeElement === document.body) $('side-heading').focus();
+};
+$('confirm-moderation').onclick = async () => {
+  if (!moderation) return;
+  const { action, table, seatId } = moderation;
+  try {
+    if (action === 'delete') await deleteChronicle(table);
+    else if (action !== 'leave') moderateSeat(seatId, action);
+    moderation = null;
+    $('moderation-dialog').close();
+    if (action === 'leave') leaveTable();
+    if (action === 'delete') $('heading').focus();
+  } catch (error) {
+    $('moderation-error').textContent = error.message;
+    $('moderation-error').hidden = false;
+  }
+};
+$('delete-featured').onclick = () => { if (featuredChronicle) reviewDelete(featuredChronicle); };
+
+for (const [value, rules] of Object.entries(rulesets)) option($('rules'), value, rules.label);
+try { refreshSaved(); } catch (error) { status('Browser storage is unavailable. Try opening the file in Chrome or Edge.'); }
+
+if (globalThis.location?.protocol === 'http:' || globalThis.location?.protocol === 'https:') {
+  const fragment = new URLSearchParams(location.hash.slice(1));
+  const validKey = value => /^[a-f0-9]{64}$/.test(value ?? '');
+  const [table, invite, by, publishableKey] = ['table', 'metered', 'by', 'key'].map(name => fragment.get(name));
+  if (canShareMeteredLink() && validId(table) && validId(invite) && validMeteredPeer(by) && validMeteredKey(publishableKey)) {
+    meteredInvite = { table, id: invite, by, key: publishableKey };
+  }
+  if (location.hostname === '127.0.0.1' && !fragment.has('invite')) {
+    const token = fragment.get('host');
+    if (validKey(token)) {
+      sessionStorage.setItem(key + 'relay-host', token);
+      history.replaceState(null, '', location.pathname);
+    }
+    relayHostKey = sessionStorage.getItem(key + 'relay-host');
+  }
+  if (!meteredInvite && validKey(fragment.get('invite'))) {
+    relayInvite = fragment.get('invite');
+    relayClaim = id();
+  }
+  if (meteredInvite || relayInvite) {
+    $('library-view').hidden = true;
+    $('new-chronicle').hidden = true;
+    $('nav-join').hidden = true;
+    $('nav-settings').hidden = !meteredInvite;
+    $('join-relay').hidden = false;
+    $('heading').textContent = 'Join a table';
+    $('subtitle').textContent = 'Enter a display name to request a seat.';
+  }
+}
+
+$('new-chronicle').onclick = () => {
+  $('create-feedback').textContent = '';
+  $('create-setup').showModal();
+};
+$('nav-join').onclick = () => {
+  $('join-feedback').textContent = '';
+  $('join-setup').showModal();
+};
+$('nav-settings').onclick = () => {
+  $('metered-settings').hidden = Boolean(meteredInvite);
+  $('metered-key').value = networkSettings.meteredKey ?? '';
+  $('turn-url').value = networkSettings.turn?.urls ?? '';
+  $('turn-username').value = networkSettings.turn?.username ?? '';
+  $('turn-password').value = networkSettings.turn?.credential ?? '';
+  $('settings-feedback').textContent = '';
+  $('turn-settings').showModal();
+};
+$('close-settings').onclick = () => {
+  try {
+    const meteredKey = $('metered-key').value.trim();
+    if (meteredKey && !validMeteredKey(meteredKey)) throw Error('Enter a Metered Realtime Messaging publishable key beginning with pk_live_.');
+    const next = { meteredKey, turn: readTurnFields() };
+    write('network-settings', next);
+    if (networkSettings.meteredKey !== next.meteredKey) stopMeteredHost();
+    networkSettings = next;
+    updateInviteControls();
+    $('turn-settings').close();
+  } catch (error) { $('settings-feedback').textContent = error.message; }
+};
+$('cancel-create').onclick = () => $('create-setup').close();
+$('cancel-join').onclick = () => $('join-setup').close();
+
+submit($('create'), () => {
+  const title = clean($('title').value, 80);
+  if (!title) throw Error('Enter a chronicle name.');
+  return openHost({ id: id(), title, rules: $('rules').value, seats: [], entries: [] }, true)
+    .then(() => $('create').reset());
+});
+$('resume').onclick = () => resumeChronicle(featuredChronicle);
+
+async function createRelayInvite() {
+  if (!host || !relayHostKey || $('invite').disabled) return;
+  const table = host.id;
+  const currentScreen = screen;
+  $('invite').disabled = true;
+  try {
+    if (!relayConnection) {
+      const { room } = await relayRequest({ op: 'open', table }, relayHostKey);
+      if (currentScreen !== screen) {
+        void relayRequest({ op: 'leave', room }, relayHostKey, true).catch(() => {});
+        return;
+      }
+      startRelay({ room, token: relayHostKey }, true);
+    }
+    const { url } = await relayRequest({ op: 'invite', room: relayConnection.room }, relayHostKey);
+    if (currentScreen !== screen) return;
+    $('relay-link').value = url;
+    $('relay-share').hidden = false;
+    $('revoke-metered').hidden = true;
+    status('The relay invite is ready. Send it to one player.');
+  } catch (error) {
+    if (currentScreen === screen) status(error.message);
+  } finally { $('invite').disabled = false; }
+}
+$('invite').onclick = () => {
+  if (networkSettings.meteredKey && canShareMeteredLink()) return createMeteredInvite();
+  if (relayHostKey) return createRelayInvite();
+  if (pairingEnabled) return createPairingInvite();
+  $('nav-settings').onclick();
+};
+$('pair-invite').onclick = createPairingInvite;
+$('revoke-metered').onclick = () => {
+  for (const link of meteredHost?.links.values() ?? []) revokeMeteredLink(link);
+  status('Invite links revoked.');
+};
+$('rejoin-metered').onclick = () => {
+  leaveTable();
+  $('join-relay').requestSubmit();
+};
+
+submit($('join-relay'), async () => {
+  const button = $('join-relay').querySelector('button');
+  if ((!relayInvite && !meteredInvite) || button.disabled || guest || host) return;
+  const name = clean($('relay-name').value, 48);
+  if (!name) throw Error('Enter your display name.');
+  button.disabled = true;
+  try {
+    if (meteredInvite) return await startMeteredGuest(name);
+    const session = await relayRequest({ op: 'join', claim: relayClaim }, relayInvite);
+    const token = read('seat:' + session.table) || id();
+    write('seat:' + session.table, token);
+    const peer = {};
+    guest = { table: session.table, peer, pending: read('pending:' + session.table), admitted: false };
+    peers.add(peer);
+    showTable('Join the table', 'Waiting for the Storyteller to approve your seat.', false);
+    $('audience').replaceChildren();
+    option($('audience'), '', 'Everyone');
+    option($('audience'), 'private', 'Storyteller only');
+    markAudience();
+    guestEntries.clear();
+    startRelay(session, false, peer);
+    send(peer, { type: 'join', name, token });
+    $('guest-connection').textContent = 'Join request sent. Waiting for the Storyteller.';
+    status('');
+  } finally { button.disabled = false; }
+});
+
+async function createPairingInvite() {
+  let peer;
+  try {
+    if (!host || activeInvite || !pairingEnabled) return;
+    peer = newPeer(id());
+    activeInvite = peer;
+    renderSeats();
+    $('answer-form').hidden = false;
+    $('answer').value = '';
+    $('answer-file-label').textContent = 'Choose answer file';
+    $('answer-paste').open = false;
+    $('answer').disabled = true;
+    $('answer-file').disabled = true;
+    $('answer-form').querySelector('button').disabled = true;
+    wire(peer, peer.pc.createDataChannel('chronicle'), receiveHost);
+    status('Gathering addresses for the offer…');
+    await peer.pc.setLocalDescription(await peer.pc.createOffer());
+    await gather(peer.pc);
+    if (peer.closed) return;
+    showCode('offer', peer);
+    $('answer').disabled = false;
+    $('answer-file').disabled = false;
+    $('answer-form').querySelector('button').disabled = false;
+    peer.timer = setTimeout(() => drop(peer, 'The offer expired. Generate a fresh invite.'), 600000);
+    status('Send the offer to one player, then load their answer file or paste their code.');
+  } catch (error) { if (!peer?.closed) { drop(peer); status(error.message); } }
+}
+$('cancel-invite').onclick = () => drop(activeInvite, 'Invite canceled.');
+
+submit($('answer-form'), async () => {
+  const peer = activeInvite;
+  if (!peer || peer.applying) return;
+  if (!$('answer').value.trim()) throw Error('Load the answer file or paste the answer code.');
+  const answer = currentAnswer($('answer').value, peer);
+  peer.applying = true;
+  try {
+    peer.remoteCandidates = candidateSummary(answer.sdp);
+    await peer.pc.setRemoteDescription({ type: 'answer', sdp: answer.sdp });
+    if (peer.closed) return;
+    clearTimeout(peer.timer);
+    activeInvite = null;
+    $('answer-form').hidden = true;
+    $('outgoing').hidden = true;
+    renderSeats();
+    watchPairing(peer);
+    showNetwork(peer);
+    status(answer.waitForPlayer === true
+      ? 'Answer accepted. Ask the player to click Start connection now.'
+      : 'Answer accepted. Connecting the data channel.');
+  } catch (error) { drop(peer, `Could not apply the answer. Generate a fresh offer. ${error.message}`); }
+});
+
+submit($('join'), async () => {
+  if (guest || host || openingHost) return;
+  if (!$('offer').value.trim()) throw Error('Load an offer file or paste an offer code.');
+  const offer = decode($('offer').value, 'offer');
+  const { sdp, candidates } = splitOffer(offer.sdp);
+  const name = clean($('name').value, 48);
+  if (!name) throw Error('Enter your display name.');
+  const token = read('seat:' + offer.table) || id();
+  write('seat:' + offer.table, token);
+  const pending = read('pending:' + offer.table);
+  const currentScreen = screen;
+  const peer = newPeer(offer.invite);
+  peer.remoteCandidates = candidateSummary(offer.sdp);
+  peer.deferredCandidates = candidates;
+  guest = { table: offer.table, peer, pending, admitted: false };
+  showTable('Join the table', 'Send the answer to your Storyteller.', false);
+  $('audience').replaceChildren();
+  option($('audience'), '', 'Everyone');
+  option($('audience'), 'private', 'Storyteller only');
+    markAudience();
+  guestEntries.clear();
+  status('Gathering addresses for the answer…');
+  peer.pc.ondatachannel = event => {
+    if (event.channel.label !== 'chronicle' || peer.channel) return event.channel.close();
+    wire(peer, event.channel, receiveGuest, () => {
+      send(peer, { type: 'join', name, token });
+      $('guest-connection').textContent = 'Connected. Waiting for the Storyteller to approve your seat.';
+      status('');
+    });
+  };
+  try {
+    // Keep the host's candidates pending while the answer moves through chat.
+    await peer.pc.setRemoteDescription({ type: 'offer', sdp });
+    await peer.pc.setLocalDescription(await peer.pc.createAnswer());
+    await gather(peer.pc);
+    if (peer.closed) return;
+    showCode('answer', peer);
+    $('start-connection').disabled = false;
+    $('start-checks').hidden = false;
+    peer.timer = setTimeout(() => drop(peer, 'The answer expired. Ask the Storyteller for a fresh offer.'), 600000);
+    status('Send this answer to the Storyteller. Click Start connection after they accept it.');
+  } catch (error) { if (screen === currentScreen && !peer.closed) drop(peer, error.message); }
+});
+
+$('start-connection').onclick = async () => {
+  const peer = guest?.peer;
+  if (!peer || peer.closed || peer.channel?.readyState === 'open' || !peer.deferredCandidates || $('start-connection').disabled) return;
+  $('start-connection').disabled = true;
+  $('start-checks').hidden = true;
+  $('outgoing').hidden = true;
+  watchPairing(peer);
+  status('Checking routes to the Storyteller.');
+  try {
+    for (const candidate of peer.deferredCandidates) {
+      await peer.pc.addIceCandidate(candidate);
+      if (peer.closed) return;
+    }
+    await peer.pc.addIceCandidate(null);
+    peer.deferredCandidates = null;
+    showNetwork(peer);
+  } catch {
+    if (!peer.closed && peer.channel?.readyState !== 'open') {
+      drop(peer, 'Could not load the Storyteller’s network addresses. Generate a fresh offer.');
+    }
+  }
+};
+
+submit($('composer'), () => {
+  const text = clean($('entry').value, limits.entry);
+  if (!text) throw Error('Enter an action or narration.');
+  const style = mode === 'narration' ? '' : mode;
+  const author = (mode === 'speech' && clean($('speaker').value, 48)) || 'Storyteller';
+  if (host) commit({ id: id(), kind: 'narration', style, author, text, audience: $('audience').value });
+  else {
+    if (guest.pending || guest.peer.closed || !guest.admitted) return;
+    const packet = { type: 'action', id: id(), text, style, private: Boolean($('audience').value) };
+    write('pending:' + guest.table, packet);
+    guest.pending = packet;
+    $('post').disabled = true;
+    $('send-state').textContent = 'Sending. Waiting for the Storyteller to confirm.';
+    send(guest.peer, packet);
+  }
+  $('entry').value = '';
+});
+
+submit($('roll'), () => {
+  if (!host) return;
+  const rules = rulesets[host.rules];
+  const values = rollValues();
+  const outcome = rules.roll(values);
+  const heading = [rules.title?.(values), clean($('stakes').value, 80)].filter(Boolean).join(': ') || 'Dice roll';
+  commit({ id: id(), kind: 'roll', author: 'Storyteller', text: `${heading}\n${outcome}`, audience: $('audience').value });
+  $('stakes').value = '';
+});
+$('roll').addEventListener('input', updateRoll);
+$('tool-dice').onclick = () => showDice($('mechanics').hidden);
+for (const button of document.querySelectorAll('[data-mode]')) button.onclick = () => setMode(button.dataset.mode);
+$('tool-private').onclick = () => {
+  if ($('audience-field').hidden) {
+    if ($('audience').options.length < 2) return status('There is no player seat to write to yet.');
+    $('audience-field').hidden = false;
+    $('audience').selectedIndex = 1;
+  } else {
+    $('audience-field').hidden = true;
+    $('audience').value = '';
+  }
+  markAudience();
+};
+$('pairing-fallback').checked = pairingEnabled;
+$('pairing-fallback').onchange = () => {
+  pairingEnabled = $('pairing-fallback').checked;
+  try { localStorage.setItem(pairingSetting, pairingEnabled ? 'on' : 'off'); } catch { /* Applies to this tab only. */ }
+  if (!pairingEnabled && activeInvite) drop(activeInvite, 'Invite canceled.');
+  updateInviteControls();
+};
+updateInviteControls();
+
+async function copyField(field, reveal) {
+  try { await navigator.clipboard.writeText(field.value); status('Copied.'); }
+  catch {
+    if (reveal) reveal.open = true;
+    field.select();
+    status('Selected. Press Ctrl+C or use your browser’s copy command.');
+  }
+};
+$('copy').onclick = () => copyField($('code'), $('outgoing-code'));
+$('copy-relay').onclick = () => copyField($('relay-link'));
+
+function downloadFile(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function outgoingPairingFile() {
+  if ($('outgoing').hidden || !outgoingPairingType) return null;
+  return new File([$('code').value + '\n'], `ChronicleDesk-${outgoingPairingType}.txt`, { type: 'text/plain' });
+}
+
+$('save-pairing-file').onclick = () => {
+  const file = outgoingPairingFile();
+  if (file) downloadFile(file, file.name);
+};
+acceptPairingFile('offer', () => host || guest || openingHost ? null : screen,
+  code => decode(code, 'offer'), 'Offer loaded. Enter your display name and select Generate answer.');
+acceptPairingFile('answer', () => host && !activeInvite?.applying ? activeInvite ?? null : null,
+  currentAnswer, 'Answer loaded. Select Connect player.');
+
+$('backup').onclick = () => {
+  const { id, title, rules, entries } = host;
+  const file = new Blob([JSON.stringify({ id, title, rules, entries }, null, 2)], { type: 'application/json' });
+  downloadFile(file, 'ChronicleDesk-journal-' + id + '.json');
+};
+
+const hasPlayers = () => Boolean(host) && [...peers].some(peer => peer.seat && !peer.closed && !peer.closing);
+
+$('leave').onclick = () => {
+  if (hasPlayers()) openConfirm({ action: 'leave' }, 'Close the table?', 'Connected players will be disconnected and need fresh invites to return.', 'Close table');
+  else leaveTable();
+};
+
+window.addEventListener('beforeunload', event => { if (hasPlayers()) event.preventDefault(); });
+$('audience').addEventListener('change', markAudience);
+$('entry').addEventListener('keydown', event => {
+  if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.isComposing && !$('post').disabled) {
+    event.preventDefault();
+    $('composer').requestSubmit();
+  }
+});
+
+function leaveTable() {
+  screen++;
+  document.body.classList.remove('at-table');
+  dismissJoinNotice();
+  closeJoinReview();
+  moderation = null;
+  if ($('moderation-dialog').open) $('moderation-dialog').close();
+  stopRelay(relayConnection);
+  stopMeteredHost();
+  host = null;
+  guest = null;
+  for (const peer of peers) drop(peer);
+  releaseHost?.();
+  releaseHost = null;
+  $('table').hidden = true;
+  $('lobby').hidden = false;
+  $('leave').hidden = true;
+  $('new-chronicle').hidden = Boolean(relayInvite || meteredInvite);
+  updateInviteControls();
+  $('outgoing').hidden = true;
+  $('answer-form').hidden = true;
+  $('start-checks').hidden = true;
+  $('relay-share').hidden = true;
+  $('relay-link').value = '';
+  $('rejoin-metered').hidden = true;
+  $('heading').textContent = relayInvite || meteredInvite ? 'Join a table' : 'Chronicles';
+  $('heading').focus();
+  $('subtitle').textContent = relayInvite || meteredInvite ? 'Enter a display name to request a seat.' : 'Saved on this device';
+  $('offer').value = '';
+  $('offer-file-label').textContent = 'Choose offer file';
+  $('offer-paste').open = false;
+  status('');
+  refreshSaved();
+};
+</script>
+</body>
+</html>
