@@ -17,6 +17,7 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <EmbeddedResource Include="../index.html" LogicalName="web/index.html" />
+    <EmbeddedResource Include="../scenarios/oneshots.json" LogicalName="web/scenarios/oneshots.json" />
     <EmbeddedResource Include="../src/*.js;../src/*.css" LogicalName="web/src/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

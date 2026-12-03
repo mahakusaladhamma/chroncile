@@ -9,7 +9,10 @@ const js = scripts.map(([,src]) => read(src)).join("\n\n");
 const css = read([...page.matchAll(cssLink)][0][1]);
 if (/<\/script\b/i.test(js) || /<\/style\b/i.test(css)) throw Error('Unsafe inline asset delimiter.');
 let first = true;
-const standalone = page.replace(cssLink, () => '<style>\n' + css + '</style>').replace(jsLinks, () => {
+const scenarioData = JSON.stringify(JSON.parse(read('./scenarios/oneshots.json'))).replace(/</g, '\\u003c');
+const scenarioSlot = '<!-- ONESHOTS_DATA -->';
+if (!page.includes(scenarioSlot)) throw Error('Oneshot data slot is missing.');
+const standalone = page.replace(scenarioSlot, () => '<script id="oneshots-data" type="application/json">' + scenarioData + '</script>').replace(cssLink, () => '<style>\n' + css + '</style>').replace(jsLinks, () => {
   if (!first) return ''; first = false;
   return '<script>\n' + js + '</script>';
 });

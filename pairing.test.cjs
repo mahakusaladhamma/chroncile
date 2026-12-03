@@ -41,7 +41,7 @@ function browser({ page, WebSocket, saved, tabStorage = new Map() } = {}) {
     options: [], children: [], value: '', hidden: true, disabled: false, style: {}, dataset: {},
     classList: { toggle() {}, add() {}, remove() {} },
     elements: { namedItem: () => ({ value: '', valueAsNumber: 1 }) },
-    replaceChildren() { this.children = []; this.options = []; },
+    replaceChildren(...children) { this.children = children; this.options = []; },
     append(...children) { this.children.push(...children); },
     contains() { return false; },
     replaceWith() {},
@@ -633,6 +633,54 @@ test('quick playtest opens a saved local chronicle without signaling and shows a
   assert.equal(run('sessionMode'),'coop');
   assert.equal(run('$("host-controls").hidden'),false);
   assert.equal(run('peers.size'),0);
+});
+
+
+test('Oneshot starts fresh, persists only its ID, and supplies private guidance after restore', async () => {
+  const scenario = {id:'rain-clock',title:'Rain clock',premise:'A spoiler-free premise.',
+    opening:'The clock strikes.',player:{name:'Mina',attributes:{Perception:2},abilities:{Investigation:2}},
+    world:['The named envelope contains a private secret.']};
+  const page = 'https://example.github.io/chroncile/';
+  const api = browser({page, WebSocket: class { constructor() { throw Error('Oneshots are solo.'); } }});
+  const prompts = [];
+  const mockFetch = async (url, opts) => {
+    if (url === './scenarios/oneshots.json') return Response.json({scenarios:[scenario]});
+    if (url.endsWith('/models?downloaded=true')) return Response.json({data:[{id:'local-fixture',downloaded:true,recipe:'llamacpp'}]});
+    prompts.push(JSON.parse(opts.body).messages[0].content);
+    return Response.json({choices:[{message:{content:JSON.stringify({kind:'narrate',text:'Mina waits.'})},finish_reason:'stop'}]});
+  };
+  api.set('fetch', mockFetch);
+  await setImmediate(); // Let the simulated boot request settle before retrying.
+  await api.run('renderOneshots()');
+  assert.equal(api.run("$('oneshots-list').children[0].children[1].textContent"),scenario.premise);
+  await api.run("$('oneshots-list').children[0].children[2].onclick()");
+  assert.equal(api.run('host.scenarioId'),scenario.id);
+  assert.equal(api.run('activeCharacter().name'),'Mina');
+  assert.equal(api.run('host.entries[0].text'),scenario.opening);
+  assert.equal(api.run("$('enable-coop').hidden"),true);
+  assert.equal(api.run("$('storyteller-dialog').open"),true);
+  api.run("$('storyteller-dialog').close(); $('enable-coop').onclick();");
+  assert.equal(api.run('sessionMode'),'local');
+  const save = api.run('ChronicleBackup.serialize(host)');
+  assert.equal(JSON.parse(save).chronicle.scenarioId,scenario.id);
+  assert.doesNotMatch(save,/private secret/);
+  const oldId = api.run('host.id');
+  api.run('leaveTable()');
+  await api.run("$('oneshots-list').children[0].children[2].onclick()");
+  assert.notEqual(api.run('host.id'),oldId);
+  assert.equal(api.run('Boolean(readTable(' + JSON.stringify(oldId) + '))'),true);
+
+  const restored = browser({page, saved:api.storage});
+  restored.set('save',save);
+  restored.set('fetch',mockFetch);
+  await restored.run("openHost(ChronicleBackup.restore(save,id()),true,'local')");
+  restored.run("aiSettings = {endpoint:'http://127.0.0.1:13305/v1',model:'local-fixture',automatic:false}; $('entry').value='I wait.'; $('composer').submit({preventDefault(){}});");
+  await setImmediate();
+  await restored.run('runStoryteller()');
+  assert.equal(prompts.length,1);
+  assert.match(prompts[0],/named envelope/);
+  assert.match(restored.run('ChronicleTurns.publicTranscript(host)'),/Mina waits/);
+  assert.doesNotMatch(restored.run('ChronicleTurns.publicTranscript(host)'),/private secret/);
 });
 
 test('approved AI checks post the selected pre-written outcome without a second model call', async () => {

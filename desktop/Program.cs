@@ -132,6 +132,7 @@ internal static class Program
                 {
                     ".html" => "text/html; charset=utf-8",
                     ".css" => "text/css; charset=utf-8",
+                    ".json" => "application/json; charset=utf-8",
                     _ => "text/javascript; charset=utf-8"
                 };
                 response.ContentLength = bytes.Length;

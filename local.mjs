@@ -6,6 +6,7 @@ const port = 4173;
 const assets = new Map([
   ['/', ['index.html','text/html']],
   ['/index.html', ['index.html','text/html']],
+  ['/scenarios/oneshots.json', ['scenarios/oneshots.json','application/json']],
   ['/src/desk.css', ['src/desk.css','text/css']],
   ...['desk','v20-dice','v20-sheets','chronicle-turns','chronicle-canon','chronicle-backup','storyteller-provider','v20-reference'].map(name =>
     ['/src/' + name + '.js', ['src/' + name + '.js','text/javascript']])

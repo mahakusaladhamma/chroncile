@@ -246,9 +246,12 @@ const ChronicleBackup = (() => {
     check(archivedSeats.length <= 500, 'Too many archived seats in backup.');
     unique(archivedSeats, seat => seat.id, 'archived seat');
     const sceneNpcs = records(table.sceneNpcs, 36, 'scene NPC', true);
+    check(table.scenarioId === undefined || (table.rules === 'v20@1' && typeof table.scenarioId === 'string' &&
+      /^[a-z0-9][a-z0-9-]{0,63}$/.test(table.scenarioId)), 'Invalid Oneshot identifier.');
     check(sceneNpcs.every(name => string(name, 48)), 'Invalid scene NPC name.');
     return { id: table.id, title: table.title, rules: table.rules, entries, sheets, turns, archivedSeats,
       ...(sceneNpcs.length ? { sceneNpcs } : {}),
+      ...(table.scenarioId === undefined ? {} : { scenarioId:table.scenarioId }),
       ...(table.canon === undefined ? {} : {canon:canonAPI().validate(table.canon)}),
       ...(table.canonCheckpoint === undefined ? {} : {canonCheckpoint:canonAPI().checkpoint(table.canonCheckpoint)}) };
   }
@@ -258,7 +261,7 @@ const ChronicleBackup = (() => {
     // credentials must never leave the browser as part of this document.
     const normalized = prepare({
       id: table?.id, title: table?.title, rules: table?.rules, entries: table?.entries,
-      sheets: table?.sheets, turns: table?.turns, seats: table?.seats, archivedSeats: table?.archivedSeats, sceneNpcs: table?.sceneNpcs, canon:table?.canon, canonCheckpoint:table?.canonCheckpoint
+      sheets: table?.sheets, turns: table?.turns, seats: table?.seats, archivedSeats: table?.archivedSeats, sceneNpcs: table?.sceneNpcs, canon:table?.canon, canonCheckpoint:table?.canonCheckpoint, scenarioId:table?.scenarioId
     });
     const text = JSON.stringify({ format, version, chronicle: boundedData(normalized, true) }, null, 2);
     check(text.length <= maxChars, 'The chronicle backup is too large.');
@@ -275,7 +278,7 @@ const ChronicleBackup = (() => {
     check(envelope.version === version, 'This ChronicleDesk backup version is not supported.');
     check(Object.keys(envelope).every(key => ['format','version','chronicle'].includes(key)), 'Unexpected fields in backup envelope.');
     const source = boundedData(envelope.chronicle, false);
-    check(obj(source) && Object.keys(source).every(key => ['id','title','rules','entries','sheets','turns','archivedSeats','sceneNpcs','canon','canonCheckpoint'].includes(key)),
+    check(obj(source) && Object.keys(source).every(key => ['id','title','rules','entries','sheets','turns','archivedSeats','sceneNpcs','canon','canonCheckpoint','scenarioId'].includes(key)),
       'Unexpected data in the chronicle backup.');
     const parsed = prepare(source);
     check(parsed.id !== newId, 'Restore must create a separate chronicle.');

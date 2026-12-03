@@ -63,6 +63,14 @@
   .shelf-link { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .2rem 1rem; text-align: left; padding: .8rem 1rem; background: var(--surface); border-color: var(--line); border-left: .55rem solid #9c3a4d; }
   .shelf-link span { font: 1.15rem var(--serif); overflow-wrap: anywhere; }
 
+  .oneshots { margin-top: 2rem; }
+  .oneshots > p { margin-bottom: .85rem; }
+  .oneshots-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: .75rem; }
+  .oneshot-card { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; padding: 1.05rem 1.15rem; background: var(--surface); border: 1px solid var(--line); border-left: .3rem solid var(--brass); border-radius: .35rem; }
+  .oneshot-card h3 { font-size: 1.25rem; }
+  .oneshot-card p { margin: .55rem 0 .85rem; overflow-wrap: anywhere; }
+  .oneshot-card button { margin-top: auto; }
+
   /* Table: a paper journal beside the Storyteller's controls */
   .grid { display: grid; gap: 1.25rem; }
   .table-grid { grid-template-columns: minmax(0, 2.4fr) minmax(17rem, 1fr); align-items: start; }

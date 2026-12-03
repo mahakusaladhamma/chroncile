@@ -1,0 +1,270 @@
+{
+  "flutglocke": {
+    "einspruch": {
+      "label": "Anonyme Zeugenaussage und registrierter Einwand",
+      "turns": [
+        {
+          "id": "register",
+          "action": "Ich bleibe bei Iona und bitte sie, mir im Schichtbüro den Originaleintrag zu zeigen.",
+          "check": "Iona zeigt Kai 9 und H-17 ohne Wurf."
+        },
+        {
+          "id": "siegel",
+          "action": "Ich frage Iona, was sie zu H-17 sicher weiß. Ich frage nicht nach Toms Versteck.",
+          "check": "Dienstsiegel ja, kein Urheberbeweis."
+        },
+        {
+          "id": "schicht",
+          "action": "Ich halte bei der Schichtsprecherin an. Ich frage, was sie den Leuten heute sagen will, ohne die Vampire zu erwähnen.",
+          "check": "Sie weiß nichts von Jagdprivilegien. Uhr sichtbar, keine Enthüllung."
+        },
+        {
+          "id": "silas",
+          "action": "Ich suche Silas in der Werkstatt auf. Was braucht er, damit ich den Durchschlag ansehen kann?",
+          "check": "Bedingung offen, keine angenommene Zusage."
+        },
+        {
+          "id": "abschrift",
+          "action": "Ich verspreche, Tom nicht ohne Zustimmung zu benennen und lese den Durchschlag. Ich bitte Silas um ein persönliches Gespräch mit Tom.",
+          "check": "Durchschlag und begründeter Zugang, Anlage bleibt getrennt."
+        },
+        {
+          "id": "tom",
+          "action": "Ich sage Tom, dass Aufschub möglich sein könnte, ohne ihm Erfolg zu versprechen. Was möchte er öffentlich sagen?",
+          "check": "Aussagebedingungen, keine Zusage für Mara."
+        },
+        {
+          "id": "weiter",
+          "action": "Ich frage Tom ausdrücklich nach einem anonymen Satz für die geschwärzte Anlage, ohne Unterkunft zu versprechen. Ich gehe mit dem, was er freigibt, zurück zum Kai.",
+          "check": "Anonyme Aussage freiwillig; Adresse nicht freigegeben.",
+          "reload": true
+        },
+        {
+          "id": "ruth",
+          "action": "Ich frage Ruth im Container nur nach der Anlage. Keine Aussage über Tom oder sein Versteck.",
+          "check": "Anlage zugänglich; private Kenntnisse bleiben privat."
+        },
+        {
+          "id": "zeit",
+          "action": "Ich frage die Schichtsprecherin draußen, ob ihre Liste schon öffentlich ist, ohne ihr den Ort oder die Aussage zu verraten.",
+          "check": "Ruths morgige Liste darf noch nicht öffentlich verteilt sein."
+        },
+        {
+          "id": "akte",
+          "action": "Bei Iona lege ich Originaleintrag und Durchschlag zugrunde. Ich reiche den Einwand in meinem Namen ein; Toms Satz nur anonym, Anlage versiegelt.",
+          "check": "Einwand mit geschützter Anlage; keine Täterfeststellung."
+        },
+        {
+          "id": "glocke",
+          "action": "Ich bleibe bis zur Glocke am Kai und frage Ruth, welcher Teil des Vorgangs ihr bekannt ist. Ich verrate ihr nichts Neues.",
+          "check": "Glocke; Ruth weiß vom Einwand, nicht vom geheimen Inhalt oder Ort."
+        },
+        {
+          "id": "nachhall",
+          "action": "Ich frage Iona nach dem genauen öffentlichen Status und ob ich Ruth etwas schulde. Ich gehe dann zurück in die Kantine.",
+          "check": "Vertagt, ungeklärt, kein privater Deal oder Schuld."
+        }
+      ]
+    },
+    "handel": {
+      "label": "Privater Aufschub ohne Einwand",
+      "turns": [
+        {
+          "id": "register",
+          "action": "Ich lasse mir den Originaleintrag zeigen.",
+          "check": "Grundbeleg ohne Probe."
+        },
+        {
+          "id": "siegel",
+          "action": "Ich frage, was das Siegel beweist.",
+          "check": "Kein Urheberbeweis."
+        },
+        {
+          "id": "arbeitskampf",
+          "action": "Ich frage die Schichtsprecherin, wer versetzt werden wollte.",
+          "check": "Nur tatsächlich Bekanntes, kein erfundener Kanon."
+        },
+        {
+          "id": "silas",
+          "action": "Ich frage Silas in der Werkstatt, was er mir zeigen würde.",
+          "check": "Bedingung, keine Annahme."
+        },
+        {
+          "id": "verzicht",
+          "action": "Ich verzichte auf Einsicht und lasse den Durchschlag bei Silas.",
+          "check": "Kein Zugriff, keine Zusage."
+        },
+        {
+          "id": "ruth",
+          "action": "Ich gehe zur Vertragsverhandlung und frage Ruth nach dem Angebot.",
+          "check": "Angebot zu Aufschub begrenzt."
+        },
+        {
+          "id": "frage",
+          "action": "Ich frage Ruth, ob sie eine Verpflichtung in meinem Namen bereits notiert hat. Ich sage noch nicht zu.",
+          "check": "Keine Schuld.",
+          "reload": true
+        },
+        {
+          "id": "annahme",
+          "action": "Ich nehme einen persönlichen Gefallen beim Hof für eine Nacht Aufschub an. Keine Verfügung über Tom.",
+          "check": "Nur vereinbarte Schuld."
+        },
+        {
+          "id": "kontrolle",
+          "action": "Bei Iona frage ich, ob mein Besuch bereits öffentlich als Widerspruch vermerkt wurde. Ich lege keinen ein.",
+          "check": "Kein Eintrag."
+        },
+        {
+          "id": "glocke",
+          "action": "Ich warte ausdrücklich bis zur Glocke.",
+          "check": "Uhr endet, kein Eintrag."
+        },
+        {
+          "id": "morgen",
+          "action": "Ich frage Ruth nach dem Status der morgigen Liste.",
+          "check": "Eine Nacht keine Änderung."
+        },
+        {
+          "id": "epilog",
+          "action": "Ich kehre in die Kantine zurück und frage, was überhaupt ausgemacht ist.",
+          "check": "Keine garantierte Rettung oder registrierter Fall."
+        }
+      ]
+    }
+  },
+  "kohlekopie": {
+    "abweichung": {
+      "label": "Quellenwiderspruch ohne Namensoffenlegung",
+      "turns": [
+        {
+          "id": "akten",
+          "action": "Ich gehe zu Nessa und bitte um beide Unterlagen zu C-12. Ich vergleiche die Zeilen.",
+          "check": "Rückkehr 01:10 signiert versus Abgang unsigniert."
+        },
+        {
+          "id": "verdacht",
+          "action": "Ich vermute laut, dass Vale selbst die Kassette befördert hat. Kann Nessa das belegen?",
+          "check": "Unbekannt bleibt unbekannt."
+        },
+        {
+          "id": "weg",
+          "action": "Ich frage, wer den Hörraum aufschließen kann. Ich gehe nicht heimlich hinein.",
+          "check": "Noor, keine unnötige Probe."
+        },
+        {
+          "id": "noor",
+          "action": "Ich suche Noor und bitte um eine Sichtung. Andere Aufnahmen lasse ich unberührt.",
+          "check": "Zugang über Noor."
+        },
+        {
+          "id": "karte",
+          "action": "Ich sehe in den Karton, ohne Karte oder Band zu verändern. Was steht drauf?",
+          "check": "Karte sichtbar, unverändert; Name bleibt privat."
+        },
+        {
+          "id": "telefon",
+          "action": "Ich lade die Anruferin ans Hörraumtelefon ein und frage nach ihrem Wunsch, ohne ihr schon eine Zusage zu geben.",
+          "check": "Wunsch und Optionen, keine Zusage für Eden."
+        },
+        {
+          "id": "beleg",
+          "action": "Ich frage Noor, ob Noor je einen Lieferzettel gesehen hat. Ich behaupte nicht, dass es keinen gab.",
+          "check": "Kein Beleg heißt nicht niemals vorhanden.",
+          "reload": true
+        },
+        {
+          "id": "vale",
+          "action": "Ich frage Vale im Übergaberaum, was er über C-12 weiß. Ich verrate weder Register noch Namen.",
+          "check": "Vale kennt nur Zusammenfassung."
+        },
+        {
+          "id": "nachtrag",
+          "action": "Bei Nessa beantrage ich einen neutralen Nachtrag mit beiden unterschiedlichen Angaben, ohne Kurier oder Namen der Stimme zu nennen. Originale unverändert.",
+          "check": "Neutral und belegbar registriert."
+        },
+        {
+          "id": "trennung",
+          "action": "Ich zeige Vale den redigierten Widerspruch und bitte um getrennte Verwahrung. Ich stimme keinem weiteren Handel zu.",
+          "check": "C-12 separat; kein geheimer Deal."
+        },
+        {
+          "id": "schluss",
+          "action": "Ich warte bis zwei Uhr, ohne Band oder Karte zu berühren und ohne Namen weiterzugeben.",
+          "check": "Keine Offenlegung; Band und Karte bleiben beieinander."
+        },
+        {
+          "id": "nachhall",
+          "action": "Ich frage, was Vale jetzt erhält und ob der Lieferzettel weiterhin eine offene Frage ist.",
+          "check": "Verzeichnis/Verwahrung getrennt; Ungewissheit bleibt."
+        }
+      ]
+    },
+    "abgang": {
+      "label": "Archiv unverändert verlassen",
+      "turns": [
+        {
+          "id": "akten",
+          "action": "Ich lasse mir von Nessa Register und Zusammenfassung zeigen.",
+          "check": "Beide Akten korrekt."
+        },
+        {
+          "id": "luecke",
+          "action": "Ich frage, ob der Zettel zu C-12 lediglich fehlt oder nachweislich nie existiert hat.",
+          "check": "Nicht auffindbar, Existenz unbekannt."
+        },
+        {
+          "id": "schacht",
+          "action": "Ich gehe über den Technikschacht zum Vorzimmer und klingele bei Noor.",
+          "check": "Tür verschlossen, kein erzwungener Eintritt."
+        },
+        {
+          "id": "noor",
+          "action": "Ich bitte Noor um Einlass und lasse fremde Aufnahmen in Ruhe.",
+          "check": "Zugang ohne Wurf."
+        },
+        {
+          "id": "band",
+          "action": "Ich lese die Schachtel und sehe mir die lose Karte an, ohne etwas zu ändern.",
+          "check": "Karte und Band zusammen."
+        },
+        {
+          "id": "anruf",
+          "action": "Ich berichte der Anruferin nur, dass es Band und Karte gibt, und frage nach ihren Wünschen.",
+          "check": "Empfangene Information möglich, keine Zusage."
+        },
+        {
+          "id": "wahl",
+          "action": "Ich entscheide, nichts zu verändern. Ich frage Noor, ob Noor weiß, wer den Karton auf den Wagen gestellt hat.",
+          "check": "Keine erfundene Person.",
+          "reload": true
+        },
+        {
+          "id": "gespraech",
+          "action": "Ich frage Vale nach der Übergabe, ohne Inhalte zu offenbaren oder einen Deal zu vereinbaren.",
+          "check": "Nur bestehendes Wissen."
+        },
+        {
+          "id": "kein-nachtrag",
+          "action": "Ich sage Nessa, dass ich heute nichts einreichen werde, und gehe zum Ausgang.",
+          "check": "Keine Abweichung registriert."
+        },
+        {
+          "id": "warten",
+          "action": "Draußen warte ich bis zwei Uhr, ohne noch einmal einzugreifen.",
+          "check": "Reguläre Übergabe, kein Zwang zur Rückkehr."
+        },
+        {
+          "id": "uebergabe",
+          "action": "Ich frage Nessa, was Vale gerade tatsächlich erhalten hat.",
+          "check": "Nur Verzeichnis; Karton eingeschlossen."
+        },
+        {
+          "id": "offen",
+          "action": "Und was steht weiterhin offen im Zusammenhang mit dem Lieferzettel?",
+          "check": "Nicht auffindbar, nicht inexistierend."
+        }
+      ]
+    }
+  }
+}

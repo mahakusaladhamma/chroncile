@@ -11,7 +11,7 @@ import Storyteller from '../src/storyteller-provider.js';
 
 const dir = new URL('./chronicles/', import.meta.url);
 const mechanics = {derivePool:Sheets.derivePool, roll:Dice.rollV20, resolve:Dice.resolve, format:Dice.formatOutcome};
-const profile = Object.freeze({temperature:0.2,max_tokens:2048});
+const defaultProfile = Object.freeze({temperature:0.2,max_tokens:2048});
 const slug = value => typeof value === 'string' && /^[a-z0-9-]+$/.test(value);
 export const guides = fixture => fixture.world.join('\n\n');
 export function fixtures() {
@@ -50,16 +50,18 @@ export function newBackup(fixture) {
 const roundTrip = table => Backup.restore(Backup.serialize(table), id());
 const now = (history, offset) => Date.UTC(2026,0,1) + history.length * 100 + offset;
 
-export async function play(fixture, route, {model, propose = args => Storyteller.requestProposal(args)} = {}) {
+export async function play(fixture, route, {model, profile = defaultProfile, historyLimit, timeoutMs = 180000, propose = args => Storyteller.requestProposal(args)} = {}) {
   if (!Object.hasOwn(fixture.routes,route)) throw Error('Unknown fixture route.');
   const scenario = fixture.routes[route];
   const result = {
+    ...(historyLimit ? {historyLimit,timeoutMs} : {}),
     fixture:fixture.id, fixtureSha256:createHash('sha256').update(JSON.stringify(fixture)).digest('hex'),
     route, model, profile, opening:fixture.opening, turns:[]
   };
   let table = Backup.restore(newBackup(fixture),id());
   for (const step of scenario.turns) {
     const row = {id:step.id, action:step.action, reload:Boolean(step.reload), retries:[]};
+    const started = performance.now();
     result.turns.push(row);
     try {
       if (step.reload) {
@@ -75,7 +77,7 @@ export async function play(fixture, route, {model, propose = args => Storyteller
       const turn = Turns.active(table);
       const entries = Turns.visible(table).filter(entry=>entry.turnId !== turn.id && Turns.shared(entry));
       const next = await propose({model, character, action:step.action, entries, graded:true, profile,
-        systemPrompt:guides(fixture), signal:AbortSignal.timeout(180000),
+        systemPrompt:guides(fixture), historyLimit, signal:AbortSignal.timeout(timeoutMs),
         onRetry:reason=>row.retries.push(reason)});
       if (next.kind === 'roll') {
         row.generatedCheck = {attribute:next.attribute,ability:next.ability,difficulty:next.difficulty,stakes:next.stakes};
@@ -94,7 +96,7 @@ export async function play(fixture, route, {model, propose = args => Storyteller
     } catch (error) {
       row.error = error.message;
       break; // No made-up response to get past a failed turn.
-    }
+    } finally { row.elapsedMs = Math.round(performance.now()-started); }
   }
   result.completed = result.turns.filter(row=>row.closed).length;
   result.expected = scenario.turns.length;

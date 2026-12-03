@@ -89,7 +89,7 @@ const ChronicleStoryteller = (() => {
   }
 
   const turnRules = () => typeof ChronicleTurns !== 'undefined' ? ChronicleTurns : require('./chronicle-turns.js');
-  function buildContext({ action, character, entries, receipt, canon, checkpoint, reference, correction }) {
+  function buildContext({ action, character, entries, receipt, canon, checkpoint, reference, correction, historyLimit }) {
     const text = bounded(action, 2000);
     if (!text) throw Error('Write a player action first.');
     const traitMap = map => Object.fromEntries(Object.entries(map && typeof map === 'object' ? map : {})
@@ -101,7 +101,7 @@ const ChronicleStoryteller = (() => {
       .filter(entry => entry && (entry.audience === '' || entry.audience == null) &&
         !entry.private && !entry.deleted && !entry.undone && !entry.archived && !entry.voided &&
         ['action', 'narration', 'roll'].includes(entry.kind) && typeof entry.text === 'string')
-      .slice(-12)
+      .slice(-(historyLimit === 36 ? 36 : 12))
       .map(entry => ({ kind: entry.kind, author: bounded(entry.author, 48), text: bounded(entry.text, 500) }));
     let roll = null;
     if (receipt != null) {
@@ -200,13 +200,13 @@ const ChronicleStoryteller = (() => {
   ].join('\n');
 
   async function requestProposal({
-    endpoint = DEFAULT_ENDPOINT, model, action, character, entries, receipt, canon, checkpoint, reference = false, correction, graded = false, signal, onRetry, profile, systemPrompt, fetchImpl = (...args) => globalThis.fetch(...args)
+    endpoint = DEFAULT_ENDPOINT, model, action, character, entries, receipt, canon, checkpoint, reference = false, correction, graded = false, historyLimit, signal, onRetry, profile, systemPrompt, fetchImpl = (...args) => globalThis.fetch(...args)
   } = {}) {
     const base = normalizeEndpoint(endpoint);
     if (typeof model !== 'string' || !model.trim() || model.trim() !== model || model.length > 160) throw Error('Choose a local Lemonade model.');
     const scope = graded && !reference && !correction && !receipt ? turnRules().actionScope(bounded(action,2000)) : null;
     if (scope?.blocked) throw Error('Combat is not automated here. An ordinary check may only resolve a separate objective, not the attack.');
-    const context = buildContext({action:scope?.text ?? action, character, entries, receipt, canon, checkpoint, reference, correction});
+    const context = buildContext({action:scope?.text ?? action, character, entries, receipt, canon, checkpoint, reference, correction, historyLimit});
     if (receipt?.request?.outcomes && context.verifiedRoll) context.verifiedRoll.plannedOutcome = turnRules().plannedOutcome(receipt);
     if (scope) context.checkScope = { family:scope.family, followOnDeferred:scope.deferredAttack };
     if (correction && (!['rules','continuity'].includes(correction.category) || typeof correction.previous !== 'string')) throw Error('Invalid Storyteller correction request.');

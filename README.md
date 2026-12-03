@@ -46,6 +46,12 @@ Choose **New chronicle > Create & play locally** or **Quick V20 playtest** to tr
 
 The **V20 rules** toolbar opens a short offline reference with PDF page numbers. On a manually adjudicated solo check, the Storyteller can opt into an applicable 4+ specialty and explicitly spend one current Willpower before rolling. The receipt includes the automatic success and abort/undo restores the point. The AI cannot choose these options for the player.
 
+## V20 Oneshots
+
+On the library screen under **V20 Oneshots**, pick **Neues Spiel starten**. Each click creates an independent solo chronicle with a character and a German opening. Under **More > AI Storyteller**, pick a downloaded local model and send your first action. No Storyteller prompt needs to be pasted. Backups preserve the scenario ID; restore in a build that includes Oneshots. The Storyteller notes are not copied into the journal or backup. This is a local solo playtest, not a way to hide spoilers from someone inspecting the bundled source.
+
+For the reproducible local-model playtest see [benchmark/oneshots/README.md](benchmark/oneshots/README.md).
+
 ## Resource book
 
 Open **Characters > Resources** for a V20 character in solo or as co-op Storyteller. Confirm an event to post a private receipt. No balance changes just because a chronicle opens.

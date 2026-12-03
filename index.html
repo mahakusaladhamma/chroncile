@@ -50,6 +50,14 @@
         <input id="chronicle-file" type="file" accept=".json,application/json" hidden>
         <span class="hint">A separate sample chronicle with a character ready to roll.</span>
       </div>
+      <section id="oneshots" class="oneshots" aria-labelledby="oneshots-heading" aria-describedby="oneshots-description">
+        <h2 id="oneshots-heading">V20 Oneshots</h2>
+        <p id="oneshots-description" class="muted">Standalone solo adventures in German, 3&ndash;4 hours each. Start with a ready character and your local AI Storyteller.</p>
+        <p id="oneshots-status" class="hint" role="status">Loading adventures&hellip;</p>
+        <button id="oneshots-retry" type="button" class="ghost" hidden>Retry loading adventures</button>
+        <div id="oneshots-list" class="oneshots-grid"></div>
+      </section>
+      <!-- ONESHOTS_DATA -->
       <section id="shelf" class="shelf" aria-labelledby="shelf-heading" hidden>
         <h2 id="shelf-heading">Other chronicles</h2>
         <ul id="shelf-list" class="shelf-list"></ul>
@@ -563,6 +571,7 @@
     <select id="storyteller-roll-mode"><option value="auto">Roll automatically</option><option value="ask">Ask before rolling</option></select>
     <details class="section-divider">
       <summary>System prompt</summary>
+      <p id="storyteller-oneshot-help" class="hint" hidden>This Oneshot already includes a Storyteller guide. Optional instructions below are for voice and pacing, not a replacement for the scenario.</p>
       <label for="storyteller-prompt">Custom instructions for this chronicle</label>
       <textarea id="storyteller-prompt" rows="5" maxlength="8000" placeholder="Voice, tone, pacing, or established house rulings"></textarea>
       <p class="hint">The core turn rules and validated dice always apply.</p>

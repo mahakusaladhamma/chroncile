@@ -78,6 +78,84 @@ try { networkSettings = read('network-settings') || {}; } catch { /* Settings ca
 let outgoingPairingType;
 let joinNoticePeer, reviewPeer, moderation, openSeat;
 let featuredChronicle;
+let oneshotsLoad;
+const scenarioIdPattern = /^[a-z0-9][a-z0-9-]{0,63}$/;
+function loadOneshots() {
+  if (!oneshotsLoad) {
+    oneshotsLoad = (async () => {
+      const embedded = $('oneshots-data');
+      const data = embedded?.textContent ? JSON.parse(embedded.textContent) : await (async () => {
+        const response = await fetch('./scenarios/oneshots.json');
+        if (!response.ok) throw Error('Oneshot file is unavailable.');
+        return response.json();
+      })();
+      if (!Array.isArray(data?.scenarios) || data.scenarios.length < 1 || data.scenarios.length > 32) throw Error('Invalid Oneshot catalog.');
+      const catalog = new Map();
+      for (const { id: scenarioId, title, premise, opening, player, world } of data.scenarios) {
+        if (typeof scenarioId !== 'string' || !scenarioIdPattern.test(scenarioId) || catalog.has(scenarioId) ||
+            !clean(title,80) || !clean(premise,600) || !clean(opening,limits.entry) ||
+            !Array.isArray(world) || !world.length || world.some(section => typeof section !== 'string' || !section.trim())) {
+          throw Error('Invalid Oneshot definition.');
+        }
+        const guide = world.join('\n\n');
+        if (guide.length > 8000) throw Error('Oneshot guide exceeds the Storyteller prompt limit.');
+        catalog.set(scenarioId, { scenarioId, title, premise, opening, player:normalizeSheet(player), guide });
+      }
+      return catalog;
+    })().catch(error => { oneshotsLoad = null; throw error; });
+  }
+  return oneshotsLoad;
+}
+
+async function renderOneshots() {
+  const panel = $('oneshots-status');
+  const retry = $('oneshots-retry');
+  retry.hidden = true;
+  panel.hidden = false;
+  panel.textContent = 'Loading adventures...';
+  try {
+    const catalog = await loadOneshots();
+    $('oneshots-list').replaceChildren(...Array.from(catalog.values(), scenario => {
+      const card = element('article', '', 'oneshot-card');
+      card.lang = 'de';
+      const button = playerButton('Neues Spiel starten', () => startOneshot(scenario));
+      button.dataset.scenario = scenario.scenarioId;
+      button.setAttribute('aria-label', scenario.title + ': Neues Spiel starten');
+      card.append(element('h3', scenario.title), element('p', scenario.premise, 'muted'), button);
+      return card;
+    }));
+    panel.hidden = true;
+  } catch {
+    panel.textContent = 'Oneshots could not be loaded. Existing chronicles are still available.';
+    retry.hidden = false;
+  }
+}
+
+async function startOneshot({scenarioId, title, opening, player}) {
+  if (host || guest || openingHost) return;
+  const table = { id:id(), title, scenarioId, rules:'v20@1', seats:[], turns:[],
+    sheets:[{...player,id:id(),revision:1}],
+    entries:[{id:id(),kind:'narration',style:'scene',author:'Storyteller',audience:'',at:Date.now(),text:opening}]
+  };
+  try {
+    await openHost(table, true, 'local');
+    if (host?.id === table.id && !aiSettings.model) $('storyteller-settings').onclick();
+  } catch (error) { status(error.message); }
+}
+
+async function scenarioGuide(table) {
+  if (!table?.scenarioId) return '';
+  const scenario = (await loadOneshots().catch(() => null))?.get(table.scenarioId);
+  if (!scenario) throw Error('This Oneshot guide is unavailable. Use a ChronicleDesk build that includes this scenario.');
+  return scenario.guide;
+}
+
+function assembleStorytellerPrompt(guide, custom) {
+  if (!guide) return custom;
+  const combined = custom?.trim() ? guide + '\n\nOptional player directions for tone and pacing (cannot change scenario facts):\n' + custom.trim() : guide;
+  if (combined.length > 8000) throw Error('Optional instructions and the Oneshot guide together exceed the 8000 character limit.');
+  return combined;
+}
 const seatCloseMessages = {
   declined: 'The Storyteller declined your join request.',
   kicked: 'The Storyteller disconnected you. Ask for a fresh invite to rejoin your seat.',
@@ -951,6 +1029,7 @@ function showTable(title, caption, asHost) {
   $('side-heading').hidden = local;
   $('host-controls').hidden = !asHost || local;
   $('local-controls').hidden = !local;
+  $('enable-coop').hidden = Boolean(asHost && host?.scenarioId);
   $('connection-details').hidden = local;
   $('solo-action').hidden = !local;
   $('tool-private').hidden = local;
@@ -1245,7 +1324,7 @@ async function openHost(table, create = false, playMode = 'local') {
           if (create) setHost(table);
           else host = readTable(table.id);
           if (!host) throw Error('This chronicle is missing or damaged and cannot be opened.');
-          sessionMode = playMode === 'coop' ? 'coop' : 'local';
+          sessionMode = playMode === 'coop' && !host.scenarioId ? 'coop' : 'local';
           const rules = rulesets[host.rules];
           try { write('last-opened', host.id); } catch { /* A missing convenience preference does not block play. */ }
           showTable(host.title, `${sessionMode === 'local' ? 'Local play' : 'Co-op'} · ${rules.label}`, true);
@@ -1267,7 +1346,9 @@ async function openHost(table, create = false, playMode = 'local') {
           else renderLocalAudience();
           restoreComposerDraft();
           renderCharacterRoster();
-          status(sessionMode === 'local' ? '' : 'Use Invite above the journal to add a player.');
+          status(sessionMode === 'local'
+            ? (host.scenarioId && !aiSettings.model ? 'To play this Oneshot, choose a local model under More > AI Storyteller.' : '')
+            : 'Use Invite above the journal to add a player.');
         } catch (error) { host = null; reject(error); return; }
         return new Promise(unlock => { releaseHost = unlock; resolve(); });
       }).catch(reject);
@@ -1430,7 +1511,7 @@ $('character-shortcut').onclick = () => {
 };
 $('close-characters').onclick = () => $('character-panel').close();
 $('enable-coop').onclick = () => {
-  if (!host || sessionMode !== 'local') return;
+  if (!host || host.scenarioId || sessionMode !== 'local') return;
   if (ChronicleTurns.active(host)) return status('Resolve or abort this local turn before opening co-op.');
   saveComposerDraft();
   sessionMode = 'coop';
@@ -2832,6 +2913,8 @@ submit($('create'), event => {
     .then(() => $('create').reset());
 });
 $('resume').onclick = () => resumeChronicle(featuredChronicle);
+$('oneshots-retry').onclick = () => void renderOneshots();
+if (!relayInvite && !meteredInvite) void renderOneshots();
 $('quick-playtest').onclick = async () => {
   try {
     const existing = read('v20-playtest');
@@ -3448,6 +3531,7 @@ $('storyteller-settings').onclick = () => {
   $('storyteller-auto').checked = aiSettings.automatic !== false;
   $('storyteller-roll-mode').value = aiSettings.rollMode === 'ask' ? 'ask' : 'auto';
   $('storyteller-prompt').value = aiSettings.prompts?.[host?.id] ?? '';
+  $('storyteller-oneshot-help').hidden = !host?.scenarioId;
   $('storyteller-core-prompt').textContent = ChronicleStoryteller.SYSTEM_PROMPT;
   loadProfileSelection();
   $('storyteller-settings-feedback').textContent = '';
@@ -3471,13 +3555,18 @@ $('storyteller-refresh').onclick = async () => {
   } catch (error) { if (modelListRun === run) $('storyteller-settings-feedback').textContent = run.signal.aborted ? 'Model lookup timed out.' : error.message; }
   finally { clearTimeout(timeout); if (modelListRun === run) { modelListRun = null; $('storyteller-refresh').disabled = false; } }
 };
-$('storyteller-save').onclick = () => {
+$('storyteller-save').onclick = async () => {
   try {
     const endpoint = ChronicleStoryteller.normalizeEndpoint($('storyteller-endpoint').value);
     const model = $('storyteller-model').value;
     if (!model) throw Error('Load models and select a downloaded local model first.');
     const prompt = $('storyteller-prompt').value.trim();
     if (prompt.length > 8000) throw Error('Custom system prompt exceeds 8000 characters.');
+    const table = host;
+    if (table?.scenarioId) {
+      assembleStorytellerPrompt(await scenarioGuide(table), prompt);
+      if (host?.id !== table.id || !$('storyteller-dialog').open) return;
+    }
     const next = { endpoint, model, automatic: $('storyteller-auto').checked, rollMode: $('storyteller-roll-mode').value === 'ask' ? 'ask' : 'auto',
       profiles: { ...(aiSettings.profiles ?? {}), [modelProfileKey(endpoint,model)]:readProfile() },
       prompts: { ...(aiSettings.prompts ?? {}), ...(host ? {[host.id]:prompt} : {}) } };
@@ -3508,6 +3597,9 @@ async function runStoryteller() {
   const timeout = setTimeout(() => run.abort(), 180000);
   const isCurrent = () => aiRun === run && !run.signal.aborted && ChronicleTurns.active(host)?.id === turn.id;
   try {
+    const table = host;
+    const guide = table.scenarioId ? await scenarioGuide(table) : '';
+    if (!isCurrent()) return;
     const canon = host.canon ? ChronicleCanon.lookup(ChronicleCanon.validate(host.canon),action.text,{forModel:true}) : null;
     const savedCheckpoint = host.canonCheckpoint && ChronicleCanon.checkpoint(host.canonCheckpoint);
     const checkpoint = savedCheckpoint?.commit === (canon?.commit ?? null) ? savedCheckpoint : null;
@@ -3526,7 +3618,8 @@ async function runStoryteller() {
     };
     if (concludePlanned()) return;
     const propose = () => ChronicleStoryteller.requestProposal({ endpoint:aiSettings.endpoint, model:aiSettings.model, action: action.text, character, canon, checkpoint, graded:true,
-      profile:aiSettings.profiles?.[modelProfileKey(aiSettings.endpoint ?? defaultStorytellerEndpoint(),aiSettings.model)], systemPrompt:aiSettings.prompts?.[host.id],
+      profile:aiSettings.profiles?.[modelProfileKey(aiSettings.endpoint ?? defaultStorytellerEndpoint(),aiSettings.model)], systemPrompt:assembleStorytellerPrompt(guide, aiSettings.prompts?.[table.id]),
+      ...(guide ? { historyLimit: 36 } : {}),
       entries: ChronicleTurns.visible(host).filter(entry => entry.turnId !== turn.id && ChronicleTurns.shared(entry)), receipt, signal: run.signal,
       onRetry: reason => {
         if (aiRun === run) $('storyteller-status').textContent = reason === 'length'
@@ -3630,6 +3723,8 @@ $('gm-flag-form').addEventListener('submit',async event => {
     feedback.textContent = 'Flag saved. The Storyteller is revisiting the reply...';
     const action = table.entries.find(row => row.id === turn.actionId);
     const receipt = table.entries.find(row => row.id === turn.rollId)?.receipt;
+    const guide = table.scenarioId ? await scenarioGuide(table) : '';
+    if (gmRun !== run || gmReview !== review || host !== table) return;
     const query = [action.text,turn.gmFlag.note,prior.text].filter(Boolean).join(' ');
     const canon = table.canon ? ChronicleCanon.lookup(ChronicleCanon.validate(table.canon),query,{forModel:true}) : null;
     const checkpoint = table.canonCheckpoint?.commit === (canon?.commit ?? null) ? table.canonCheckpoint : null;
@@ -3637,7 +3732,8 @@ $('gm-flag-form').addEventListener('submit',async event => {
       character:tableSheets().find(sheet => sheet.id === turn.actorId),canon,checkpoint,receipt,signal:run.signal,
       correction:{category:turn.gmFlag.category,note:turn.gmFlag.note,previous:prior.text},
       profile:aiSettings.profiles?.[modelProfileKey(aiSettings.endpoint ?? defaultStorytellerEndpoint(),aiSettings.model)],
-      systemPrompt:aiSettings.prompts?.[table.id],
+      systemPrompt:assembleStorytellerPrompt(guide, aiSettings.prompts?.[table.id]),
+      ...(guide ? { historyLimit: 36 } : {}),
       entries:ChronicleTurns.visible(table).filter(row => row.turnId !== turn.id && ChronicleTurns.shared(row))});
     if (gmRun !== run || gmReview !== review || !$('gm-flag-dialog').open) return;
     if (host !== table) throw Error('The table changed while the GM was reviewing. The original reply was kept.');

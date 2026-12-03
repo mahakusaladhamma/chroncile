@@ -22,6 +22,12 @@ try {
   foreach ($route in @('desk.css','desk.js','chronicle-turns.js','chronicle-canon.js','chronicle-backup.js','storyteller-provider.js','v20-dice.js','v20-sheets.js','v20-reference.js')) {
     if (!$http.GetStringAsync("$base/src/$route").GetAwaiter().GetResult().Trim()) { throw "Missing embedded $route." }
   }
+  $oneshots = $http.GetAsync("$base/scenarios/oneshots.json").GetAwaiter().GetResult()
+  if (!$oneshots.IsSuccessStatusCode -or $oneshots.Content.Headers.ContentType.MediaType -ne 'application/json') {
+    throw 'Missing embedded Oneshot catalog.'
+  }
+  $catalog = $oneshots.Content.ReadAsStringAsync().GetAwaiter().GetResult() | ConvertFrom-Json
+  if ($catalog.scenarios.Count -lt 2) { throw 'Incorrect embedded Oneshot catalog.' }
   if ([int]$http.GetAsync("$base/README.md").GetAwaiter().GetResult().StatusCode -ne 404) { throw 'Unexpected public file.' }
   $badHost = [Net.Http.HttpRequestMessage]::new([Net.Http.HttpMethod]::Get, "$base/")
   $badHost.Headers.Host = "other.invalid:$port"
