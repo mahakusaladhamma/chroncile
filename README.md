@@ -8,6 +8,12 @@ Run node --test *.test.cjs before releasing. If you want one self-contained file
 
 At a V20 table, open Roll dice > New sheet. Save explicit ratings and select the sheet in the Character picker. A blank is unknown; zero is a known value. Manual pools remain available for Storyteller rulings and specialties. Character sheets are stored in the host browser; only the roll receipt goes to its chosen audience.
 
+## Co-op reconnect
+
+A brief disconnect leaves the WebRTC connection open for up to 12 seconds. If it does not recover, an admitted Metered guest retries automatically and keeps their seat, journal, and last unconfirmed action. Admission links still expire after 30 minutes for new guests. Rejoin remains available if automatic attempts stop. Leaving voluntarily, getting kicked or banned, or having the invite revoked prevents automatic return through that invite.
+
+Use a Metered publishable key with **Send**, **Publish**, and **Subscribe** (channel pattern `chronicledesk-*`, or `*`) and issue new links once after upgrading. Send-only keys still support initial joins and guest recovery while the Storyteller keeps the same Metered connection. If the Storyteller's connection changes, the extra permissions let the guest find the same host session again. Closing or reloading the Storyteller's tab ends that hosting session; it does not run in the background independently of the browser.
+
 ## Local play
 
 Choose **New chronicle > Create & play locally** or **Quick V20 playtest** to try a separate sample chronicle with a ready-made character. The Characters panel has New sheet, Edit sheet, and Roll. In local play, Act records player actions and the narration tools record the Storyteller side manually. The browser does not open a network session until you choose co-op and create an invite. Local V20 actions start a durable turn. Roll for action, resolve with a manual consequence and optional explicit blood or Willpower spend, abort, or undo. Undo archives the entries and restores the current resource balance.

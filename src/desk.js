@@ -224,8 +224,18 @@ function newPeer(invite, managedIce = []) {
   peer.pc.oniceconnectionstatechange = () => showNetwork(peer);
   peer.pc.onconnectionstatechange = () => {
     showNetwork(peer);
-    if (peer.pc.connectionState === 'failed' && !peer.deferredCandidates) drop(peer, peer.closing ? null : pairingFailure(peer));
-    else if (host && peer.seat && !peer.closed && !peer.closing) renderSeats();
+    if (peer.closed || peer.closing) return;
+    if (peer.pc.connectionState === 'failed' && !peer.deferredCandidates) drop(peer, pairingFailure(peer));
+    else if (peer.pc.connectionState === 'disconnected' && peer.metered && peer.channel?.readyState === 'open') watchMeteredDisconnect(peer);
+    else if (peer.pc.connectionState === 'connected') {
+      clearTimeout(peer.disconnectTimer);
+      peer.disconnectTimer = null;
+      if (peer === guest?.peer && guest.admitted) {
+        $('guest-connection').textContent = 'Connected as ' + guest.character + '.';
+        $('post').disabled = Boolean(guest.pending);
+      }
+    }
+    if (host && peer.seat && !peer.closed && !peer.closing) renderSeats();
     if (peer.pc.connectionState === 'connected') void describeRoute(peer);
   };
   return peer;
@@ -283,10 +293,23 @@ function watchPairing(peer) {
   }, connectionTimeout);
 }
 
+function watchMeteredDisconnect(peer) {
+  if (peer.disconnectTimer) return;
+  if (peer === guest?.peer && guest.admitted) {
+    $('guest-connection').textContent = 'Connection interrupted. Checking whether it returns…';
+    $('post').disabled = true;
+  }
+  peer.disconnectTimer = setTimeout(() => {
+    peer.disconnectTimer = null;
+    if (peer.pc.connectionState === 'disconnected') drop(peer, 'The connection did not recover.');
+  }, meteredGrace);
+}
+
 function drop(peer, message, notifyRelay = true) {
   if (!peer || peer.closed) return;
   peer.closed = true;
   clearTimeout(peer.timer);
+  clearTimeout(peer.disconnectTimer);
   peer.metered?.socket?.close();
   peer.pc?.close();
   if (peer.metered?.link?.peer === peer) peer.metered.link.peer = null;
@@ -313,6 +336,8 @@ function drop(peer, message, notifyRelay = true) {
     $('start-checks').hidden = true;
     $('guest-connection').textContent = message || 'Disconnected. Ask the Storyteller for a fresh invite.';
     $('rejoin-metered').hidden = !peer.metered || Boolean(peer.closing);
+    if (peer.closing && peer.metered) rememberMeteredGuest(null);
+    if (peer.metered && !peer.closing) scheduleMeteredGuest(guest);
     status('');
   } else if (message) status(message);
 }
@@ -357,13 +382,30 @@ const validMeteredKey = value => typeof value === 'string' && /^pk_live_[A-Za-z0
 const validMeteredPeer = value => typeof value === 'string' && /^[A-Za-z0-9._:-]{1,128}$/.test(value);
 const validSignalSdp = value => typeof value === 'string' && value.length <= limits.code && /^v=0\r?\n/.test(value);
 const inviteLifetime = 30 * 60 * 1000;
+const meteredGrace = 12000;
+const meteredRetryDelays = [1000, 3000, 7000, 15000, 30000];
+const meteredChannel = invite => 'chronicledesk-' + invite;
+const meteredApp = 'chronicledesk/1';
+
+// A discovery message contains no seat credential or SDP. A replacement host
+// must prove it has the original invite secret before the guest sends anything.
+async function meteredOfferProof(secret, from, to, invite, attempt, sdp, proof) {
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
+  const message = encoder.encode(JSON.stringify([meteredApp, 'offer', from, to, invite, attempt, sdp]));
+  if (proof !== undefined) {
+    return typeof proof === 'string' && /^[A-Za-z0-9+/]{43}=$/.test(proof) &&
+      crypto.subtle.verify('HMAC', key, Uint8Array.from(atob(proof), char => char.charCodeAt(0)), message);
+  }
+  return btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.sign('HMAC', key, message))));
+}
 
 function canShareMeteredLink() {
   return globalThis.location?.protocol === 'https:' ||
     (globalThis.location?.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(location.hostname));
 }
 
-function openMetered(apiKey, onDirect, onLost) {
+function openMetered(apiKey, onDirect, onLost, onChannel) {
   const endpoint = new URL('wss://rms.metered.ca/v1');
   endpoint.searchParams.set('key', apiKey);
   const socket = new WebSocket(endpoint);
@@ -384,7 +426,7 @@ function openMetered(apiKey, onDirect, onLost) {
     else if (notify) onLost(message);
   }
 
-  connection.send = (to, data) => new Promise((resolve, reject) => {
+  const request = frame => new Promise((resolve, reject) => {
     if (closed || !welcomed) return reject(Error('Metered signaling is disconnected.'));
     const requestId = id();
     const complete = (callback, result) => {
@@ -395,9 +437,14 @@ function openMetered(apiKey, onDirect, onLost) {
     const fail = error => complete(reject, error);
     const timer = setTimeout(() => fail(Error('Metered did not confirm delivery. Try again.')), 8000);
     pending.set(requestId, { ok: () => complete(resolve), fail });
-    try { socket.send(JSON.stringify({ type: 'send', requestId, to, data: { app: 'chronicledesk/1', ...data } })); }
+    try { socket.send(JSON.stringify({ ...frame, requestId })); }
     catch { fail(Error('Could not send the Metered signaling message.')); }
   });
+
+  connection.send = (to, data) => request({ type: 'send', to, data: { app: meteredApp, ...data } });
+  connection.subscribe = channel => request({ type: 'subscribe', channel });
+  connection.unsubscribe = channel => request({ type: 'unsubscribe', channel });
+  connection.publish = (channel, data) => request({ type: 'publish', channel, data: { app: meteredApp, ...data } });
 
   const ready = new Promise((resolve, reject) => {
     rejectReady = reject;
@@ -424,9 +471,11 @@ function openMetered(apiKey, onDirect, onLost) {
           channel_not_authorized: 'Check the Metered publishable key permissions, including Send.',
           over_message_quota: 'Metered signaling has reached its message quota.'
         }[frame.code] || 'Metered could not deliver a signaling message.';
-        pending.get(frame.requestId)?.fail(Error(message));
-      } else if (welcomed && frame?.type === 'direct' && frame.data?.app === 'chronicledesk/1' && validMeteredPeer(frame.from)) {
+        pending.get(frame.requestId)?.fail(Object.assign(Error(message), { code: frame.code }));
+      } else if (welcomed && frame?.type === 'direct' && frame.data?.app === meteredApp && validMeteredPeer(frame.from)) {
         onDirect(frame.from, frame.data);
+      } else if (welcomed && frame?.type === 'message' && frame.data?.app === meteredApp && validMeteredPeer(frame.from)) {
+        onChannel?.(frame.from, frame.channel, frame.data);
       }
     };
   });
@@ -436,6 +485,8 @@ function openMetered(apiKey, onDirect, onLost) {
 function revokeMeteredLink(link) {
   if (!link) return;
   meteredHost?.links.delete(link.id);
+  if (link.discovery) void meteredHost?.socket?.unsubscribe(meteredChannel(link.id)).catch(() => {});
+  link.discovery = false;
   if (link.peer && !link.peer.seat && !link.peer.closing) {
     if (link.peer.channel?.readyState === 'open') closePlayer(link.peer, 'revoked');
     else drop(link.peer);
@@ -453,33 +504,42 @@ function stopMeteredHost() {
   if (!session) return;
   for (const link of session.links.values()) revokeMeteredLink(link);
   meteredHost = null;
-  session.socket.close();
+  clearTimeout(session.retryTimer);
+  session.socket?.close();
 }
 
-async function receiveMeteredHost(session, from, signal) {
+async function receiveMeteredHost(session, from, signal, discovered = false) {
   if (session !== meteredHost || !host || !validId(signal.invite) || !validId(signal.attempt)) return;
   const link = session.links.get(signal.invite);
+  const socket = session.socket;
+  if (!socket?.peerId) return;
   if (signal.kind === 'knock') {
-    if (!link || link.expires <= Date.now()) {
-      await session.socket.send(from, { kind: 'unavailable', invite: signal.invite, attempt: signal.attempt }).catch(() => {});
+    const savedSeat = link?.seatToken && host.seats.find(item => item.token === link.seatToken && !item.banned);
+    if (!link || (link.seatToken ? !savedSeat : link.expires <= Date.now())) {
+      if (discovered) return;
+      await socket.send(from, { kind: 'unavailable', invite: signal.invite, attempt: signal.attempt }).catch(() => {});
       return;
     }
     if (link.peer && !link.peer.seat) {
       if (link.peer.metered.from === from && link.peer.metered.attempt === signal.attempt) return;
-      await session.socket.send(from, { kind: 'busy', invite: link.id, attempt: signal.attempt }).catch(() => {});
+      if (discovered) return;
+      await socket.send(from, { kind: 'busy', invite: link.id, attempt: signal.attempt }).catch(() => {});
       return;
     }
     let peer;
     try {
-      peer = newPeer(link.id, session.socket.iceServers);
+      peer = newPeer(link.id, socket.iceServers);
       peer.metered = { link, from, attempt: signal.attempt };
       link.peer = peer;
       watchPairing(peer);
       wire(peer, peer.pc.createDataChannel('chronicle'), receiveHost);
       await peer.pc.setLocalDescription(await peer.pc.createOffer());
       await gather(peer.pc);
-      if (!peer.closed) await session.socket.send(from, {
-        kind: 'offer', invite: link.id, attempt: signal.attempt, sdp: peer.pc.localDescription.sdp
+      if (peer.closed || session.socket !== socket) return drop(peer);
+      const sdp = peer.pc.localDescription.sdp;
+      const proof = discovered ? await meteredOfferProof(link.secret, socket.peerId, from, link.id, signal.attempt, sdp) : undefined;
+      if (!peer.closed && session.socket === socket) await socket.send(from, {
+        kind: 'offer', invite: link.id, attempt: signal.attempt, sdp, proof
       });
     } catch (error) {
       if (peer && !peer.closed) drop(peer, error.message);
@@ -496,75 +556,170 @@ async function receiveMeteredHost(session, from, signal) {
   }
 }
 
+function scheduleMeteredHost(session) {
+  if (meteredHost !== session || session.retryTimer) return;
+  const delay = meteredRetryDelays[Math.min(session.failures++, meteredRetryDelays.length - 1)];
+  session.retryTimer = setTimeout(() => {
+    session.retryTimer = null;
+    if (meteredHost === session) void connectMeteredHost(session).catch(() => scheduleMeteredHost(session));
+  }, delay);
+}
+
+function connectMeteredHost(session) {
+  if (session.ready) return session.ready;
+  const { connection, ready } = openMetered(session.key,
+    (from, signal) => void receiveMeteredHost(session, from, signal),
+    () => {
+      if (session.socket !== connection || meteredHost !== session) return;
+      session.socket = null;
+      status('Metered signaling disconnected. Reconnecting…');
+      scheduleMeteredHost(session);
+    },
+    (from, channel, signal) => {
+      if (session.socket !== connection || signal.kind !== 'discover' || !validId(signal.attempt)) return;
+      const link = [...session.links.values()].find(item => item.discovery && channel === meteredChannel(item.id));
+      if (link) void receiveMeteredHost(session, from, { kind: 'knock', invite: link.id, attempt: signal.attempt }, true);
+    });
+  session.socket = connection;
+  session.ready = (async () => {
+    try {
+      await ready;
+      if (meteredHost !== session) throw Error('This host session ended.');
+      const restore = session.failures > 0;
+      await Promise.all([...session.links.values()].map(link => subscribeMeteredLink(connection, link)));
+      if (session.socket !== connection) throw Error('Metered signaling disconnected.');
+      session.failures = 0;
+      clearTimeout(session.retryTimer);
+      session.retryTimer = null;
+      if (restore) status('Metered signaling reconnected.');
+      return connection;
+    } catch (error) {
+      connection.close();
+      if (session.socket === connection) session.socket = null;
+      throw error;
+    } finally { session.ready = null; }
+  })();
+  return session.ready;
+}
+
+async function subscribeMeteredLink(connection, link) {
+  try {
+    await connection.subscribe(meteredChannel(link.id));
+    if (meteredHost?.links.get(link.id) === link) link.discovery = true;
+    else void connection.unsubscribe(meteredChannel(link.id)).catch(() => {});
+  } catch { link.discovery = false; /* Send-only keys can still use the original peer ID. */ }
+}
+
 async function createMeteredInvite() {
   if (!host || $('invite').disabled) return;
   if (!networkSettings.meteredKey || !canShareMeteredLink()) return $('nav-settings').onclick();
   $('invite').disabled = true;
   const currentScreen = screen;
   try {
-    if (!meteredHost) {
-      const session = { links: new Map() };
-      const { connection, ready } = openMetered(networkSettings.meteredKey,
-        (from, signal) => void receiveMeteredHost(session, from, signal), message => {
-          if (meteredHost !== session) return;
-          stopMeteredHost();
-          status(message + ' Create a new invite when ready.');
-        });
-      session.socket = connection;
-      meteredHost = session;
-      status('Connecting to Metered signaling…');
-      try { await ready; }
-      catch (error) {
-        if (meteredHost === session) stopMeteredHost();
-        throw error;
-      }
+    if (!meteredHost) meteredHost = { key: networkSettings.meteredKey, links: new Map(), failures: 0 };
+    const session = meteredHost;
+    status('Connecting to Metered signaling…');
+    try {
+      if (!session.socket?.peerId || session.ready) await connectMeteredHost(session);
+    } catch (error) {
+      if (meteredHost === session && !session.links.size) stopMeteredHost();
+      else scheduleMeteredHost(session);
+      throw error;
     }
-    if (currentScreen !== screen || !meteredHost) return;
+    if (currentScreen !== screen || meteredHost !== session || !session.socket?.peerId) return;
     const now = Date.now();
     for (const link of meteredHost.links.values()) {
-      if (link.expires <= now) revokeMeteredLink(link);
+      if (link.expires <= now && !link.seatToken) revokeMeteredLink(link);
     }
     if (meteredHost.links.size >= limits.seats * 2) throw Error('Too many active links. Revoke a link or wait for links to expire.');
-    const link = { id: id(), expires: now + inviteLifetime };
+    const link = { id: id(), secret: id(), expires: now + inviteLifetime };
     meteredHost.links.set(link.id, link);
+    const socket = session.socket;
+    await subscribeMeteredLink(socket, link);
+    if (currentScreen !== screen || session !== meteredHost || socket !== session.socket) {
+      if (session === meteredHost) revokeMeteredLink(link);
+      return;
+    }
     latestMeteredLink = link;
     const url = new URL(location.href);
     url.hash = new URLSearchParams({ table: host.id, metered: link.id, by: meteredHost.socket.peerId, key: networkSettings.meteredKey });
+    if (link.discovery) url.hash += '&resume=' + link.secret;
     $('relay-link').value = url.href;
     $('relay-share').hidden = false;
     $('revoke-metered').hidden = false;
-    status('The invite link is ready for one player and expires in 30 minutes.');
+    status('New players can use this invite for 30 minutes.' + (link.discovery ? '' : ' To recover after the host reconnects, enable Publish and Subscribe on the Metered key.'));
   } catch (error) {
     if (currentScreen === screen) status(error.message);
   } finally { $('invite').disabled = false; }
 }
 
-async function startMeteredGuest(name) {
+function rememberMeteredGuest(name) {
+  if (!meteredInvite) return;
+  const slot = key + 'resume:' + meteredInvite.id;
+  try {
+    if (name) sessionStorage.setItem(slot, name);
+    else sessionStorage.removeItem(slot);
+  } catch { /* Reconnection still works until the tab reloads. */ }
+}
+
+function scheduleMeteredGuest(state, immediate = false) {
+  if (guest !== state || !state.canResume || state.peer?.closing || state.retrying ||
+      (state.peer && !state.peer.closed)) return;
+  if (state.retryTimer && !immediate) return;
+  clearTimeout(state.retryTimer);
+  state.retryTimer = null;
+  if (!immediate && state.failures >= meteredRetryDelays.length) {
+    $('guest-connection').textContent = 'Could not reconnect automatically. Use Rejoin to try again.';
+    $('rejoin-metered').hidden = false;
+    return;
+  }
+  $('guest-connection').textContent = 'Connection lost. Reconnecting…';
+  state.retryTimer = setTimeout(async () => {
+    state.retryTimer = null;
+    if (guest !== state || (state.peer && !state.peer.closed)) return;
+    state.failures++;
+    state.retrying = true;
+    try { await startMeteredGuest(state.name, state); }
+    catch (error) {
+      if (guest === state) $('guest-connection').textContent = error.message;
+    } finally {
+      state.retrying = false;
+      if (guest === state && (!state.peer || state.peer.closed)) scheduleMeteredGuest(state);
+    }
+  }, immediate ? 0 : meteredRetryDelays[state.failures]);
+}
+
+async function startMeteredGuest(name, resume = null) {
   const invite = meteredInvite;
   const currentScreen = screen;
   const attempt = id();
   let peer;
-  let offered = false;
+  let offered = false, discovering = false;
   const token = read('seat:' + invite.table) || id();
   write('seat:' + invite.table, token);
   const pendingAction = read('pending:' + invite.table);
   const { connection, ready } = openMetered(invite.key, (from, signal) => {
-    if (!peer || peer.closed || from !== invite.by || signal.invite !== invite.id || signal.attempt !== attempt) return;
-    if (signal.kind === 'unavailable' || signal.kind === 'busy') {
+    if (!peer || peer.closed || signal.invite !== invite.id || signal.attempt !== attempt) return;
+    if (!discovering && from !== invite.by) return;
+    if (!discovering && (signal.kind === 'unavailable' || signal.kind === 'busy')) {
       if (signal.kind === 'unavailable') peer.closing = true;
       drop(peer, signal.kind === 'busy' ? 'Another join request is using this link. Wait or ask for a new one.'
         : 'This invite has expired or been revoked. Ask the Storyteller for a fresh link.');
       return;
     }
     if (offered || signal.kind !== 'offer' || !validSignalSdp(signal.sdp)) return;
-    offered = true;
     void (async () => {
       try {
+        if (discovering && (typeof signal.proof !== 'string' ||
+            !await meteredOfferProof(invite.secret, from, connection.peerId, invite.id, attempt, signal.sdp, signal.proof))) return;
+        if (offered || peer.closed) return;
+        offered = true;
+        invite.by = from;
         peer.remoteCandidates = candidateSummary(signal.sdp);
         await peer.pc.setRemoteDescription({ type: 'offer', sdp: signal.sdp });
         await peer.pc.setLocalDescription(await peer.pc.createAnswer());
         await gather(peer.pc);
-        if (!peer.closed && !peer.metered.opened) await connection.send(invite.by, {
+        if (!peer.closed && !peer.metered.opened) await connection.send(from, {
           kind: 'answer', invite: invite.id, attempt, sdp: peer.pc.localDescription.sdp
         });
       } catch (error) {
@@ -575,28 +730,42 @@ async function startMeteredGuest(name) {
   try {
     status('Connecting to Metered signaling…');
     await ready;
-    if (currentScreen !== screen) return connection.close();
+    if (currentScreen !== screen || (resume && guest !== resume)) return connection.close();
     peer = newPeer(invite.id, connection.iceServers);
     peer.metered = { socket: connection };
-    guest = { table: invite.table, peer, pending: pendingAction, admitted: false };
-    showTable('Join the table', 'Connecting to the Storyteller.', false);
-    option($('audience'), '', 'Everyone');
-    option($('audience'), 'private', 'Storyteller only');
-    markAudience();
-    guestEntries.clear();
-    $('guest-connection').textContent = 'Waiting for WebRTC negotiation.';
+    if (resume) {
+      Object.assign(resume, { peer, pending: pendingAction, admitted: false });
+      $('rejoin-metered').hidden = true;
+      $('guest-connection').textContent = 'Reconnecting to the Storyteller…';
+    } else {
+      guest = { table: invite.table, peer, pending: pendingAction, admitted: false, name, failures: 0 };
+      showTable('Join the table', 'Connecting to the Storyteller.', false);
+      option($('audience'), '', 'Everyone');
+      option($('audience'), 'private', 'Storyteller only');
+      markAudience();
+      guestEntries.clear();
+      $('guest-connection').textContent = 'Waiting for WebRTC negotiation.';
+    }
     status('');
     peer.pc.ondatachannel = ({ channel }) => {
       if (channel.label !== 'chronicle' || peer.channel) return channel.close();
       wire(peer, channel, receiveGuest, () => {
         peer.metered.opened = true;
         connection.close();
-        send(peer, { type: 'join', name, token });
         $('guest-connection').textContent = 'Connected. Waiting for the Storyteller to approve your seat.';
+        if (resume) peer.timer = setTimeout(() => {
+          if (peer === guest?.peer && !guest.admitted) drop(peer, 'The Storyteller did not confirm your seat.');
+        }, 12000);
+        send(peer, { type: 'join', name, token });
       });
     };
     watchPairing(peer);
-    await connection.send(invite.by, { kind: 'knock', invite: invite.id, attempt });
+    try { await connection.send(invite.by, { kind: 'knock', invite: invite.id, attempt }); }
+    catch (error) {
+      if (!invite.secret || peer.closed || error.code !== 'peer_not_found') throw error;
+      discovering = true;
+      await connection.publish(meteredChannel(invite.id), { kind: 'discover', attempt });
+    }
   } catch (error) {
     if (peer) {
       if (!peer.metered.opened && !peer.closed) drop(peer, error.message);
@@ -1370,6 +1539,9 @@ function moderateSeat(seatId, action) {
   if (action === 'kick') {
     const peer = connectedSeat(seatId);
     if (!peer) throw Error('This player is already disconnected.');
+    for (const link of meteredHost?.links.values() ?? []) {
+      if (link.seatToken === seat.token) revokeMeteredLink(link);
+    }
     closePlayer(peer, 'kicked');
     status(`${seat.name} was disconnected.`);
     return;
@@ -1377,6 +1549,9 @@ function moderateSeat(seatId, action) {
   if (action === 'remove') {
     const peer = connectedSeat(seatId);
     setHost({ ...host, seats: host.seats.filter(item => item.id !== seatId) });
+    for (const link of meteredHost?.links.values() ?? []) {
+      if (link.seatToken === seat.token) revokeMeteredLink(link);
+    }
     if (peer) closePlayer(peer);
     renderSeats();
     status(`${seat.character}'s seat was removed.`);
@@ -1477,6 +1652,13 @@ function receiveGuest(peer, packet) {
   if (packet?.type === 'welcome' && !guest.admitted) {
     if (!clean(packet.title, 80) || !clean(packet.rules, 80) || !clean(packet.character, 48)) throw Error('Invalid table invitation.');
     guest.admitted = true;
+    if (peer.metered) {
+      clearTimeout(peer.timer);
+      guest.character = packet.character;
+      guest.canResume = true;
+      guest.failures = 0;
+      rememberMeteredGuest(guest.name);
+    }
     $('heading').textContent = packet.title;
     $('subtitle').textContent = `${packet.character} · ${packet.rules}`;
     $('outgoing').hidden = true;
@@ -1567,7 +1749,8 @@ if (globalThis.location?.protocol === 'http:' || globalThis.location?.protocol =
   const validKey = value => /^[a-f0-9]{64}$/.test(value ?? '');
   const [table, invite, by, publishableKey] = ['table', 'metered', 'by', 'key'].map(name => fragment.get(name));
   if (canShareMeteredLink() && validId(table) && validId(invite) && validMeteredPeer(by) && validMeteredKey(publishableKey)) {
-    meteredInvite = { table, id: invite, by, key: publishableKey };
+    const secret = fragment.get('resume');
+    meteredInvite = { table, id: invite, by, key: publishableKey, secret: validId(secret) ? secret : null };
   }
   if (location.hostname === '127.0.0.1' && !fragment.has('invite')) {
     const token = fragment.get('host');
@@ -1685,6 +1868,11 @@ $('revoke-metered').onclick = () => {
   status('Invite links revoked.');
 };
 $('rejoin-metered').onclick = () => {
+  if (guest?.canResume && !guest.peer?.closing) {
+    guest.failures = 0;
+    scheduleMeteredGuest(guest, true);
+    return;
+  }
   leaveTable();
   $('join-relay').requestSubmit();
 };
@@ -2295,6 +2483,8 @@ function leaveTable() {
   stopRelay(relayConnection);
   stopMeteredHost();
   host = null;
+  clearTimeout(guest?.retryTimer);
+  if (guest?.peer?.metered || guest?.canResume) rememberMeteredGuest(null);
   guest = null;
   sessionMode = 'guest';
   for (const peer of peers) drop(peer);
@@ -2320,3 +2510,33 @@ function leaveTable() {
   status('');
   refreshSaved();
 };
+
+function wakeMetered() {
+  if (meteredHost && !meteredHost.socket && !meteredHost.ready) {
+    const session = meteredHost;
+    clearTimeout(session.retryTimer);
+    session.retryTimer = null;
+    void connectMeteredHost(session).catch(() => scheduleMeteredHost(session));
+  }
+  if (guest?.canResume && guest.peer?.closed && !guest.peer.closing) {
+    guest.failures = 0;
+    scheduleMeteredGuest(guest, true);
+  }
+}
+window.addEventListener('online', wakeMetered);
+window.addEventListener('pageshow', event => { if (event.persisted) wakeMetered(); });
+document.addEventListener?.('visibilitychange', () => { if (!document.hidden) wakeMetered(); });
+
+if (meteredInvite) {
+  let name;
+  try { name = clean(sessionStorage.getItem(key + 'resume:' + meteredInvite.id), 48); } catch { /* Optional storage. */ }
+  if (name) {
+    $('relay-name').value = name;
+    guest = { table: meteredInvite.table, name, canResume: true, failures: 0 };
+    showTable('Rejoin the table', 'Restoring your seat.', false);
+    option($('audience'), '', 'Everyone');
+    option($('audience'), 'private', 'Storyteller only');
+    markAudience();
+    scheduleMeteredGuest(guest, true);
+  }
+}

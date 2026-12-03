@@ -29,7 +29,7 @@ const sdp = [
   ''
 ].join('\r\n');
 
-function browser({ page, WebSocket, saved } = {}) {
+function browser({ page, WebSocket, saved, tabStorage = new Map() } = {}) {
   const elements = new Map();
   const storage = { ...saved };
   Object.defineProperties(storage, {
@@ -54,11 +54,11 @@ function browser({ page, WebSocket, saved } = {}) {
     close() { this.open = false; this.onclose?.(); }
   });
   const context = vm.createContext({
-    sdp, crypto, btoa, atob, URL, URLSearchParams, AbortSignal, AbortController, TextDecoder, File, Option: class {},
+    sdp, crypto, btoa, atob, URL, URLSearchParams, AbortSignal, AbortController, TextDecoder, TextEncoder, File, Option: class {},
     navigator: { locks: { request: async (_name, _opts, action) => action({}) } },
-    setTimeout: (_, delay) => ({ delay }), clearTimeout: () => {},
+    setTimeout: (callback, delay) => ({ callback, delay, cancelled: false }), clearTimeout: timer => { if (timer) timer.cancelled = true; },
     localStorage: storage,
-    sessionStorage: { getItem: () => null, setItem() {} },
+    sessionStorage: { getItem: key => tabStorage.get(key) ?? null, setItem: (key, value) => tabStorage.set(key, value), removeItem: key => tabStorage.delete(key) },
     window: element(),
     location: page ? new URL(page) : undefined,
     WebSocket,
@@ -142,6 +142,18 @@ test('a static invite uses Metered only for negotiation and rejoins an approved 
     send(json) {
       const frame = JSON.parse(json);
       frames.push(frame);
+      if (frame.type === 'subscribe' || frame.type === 'unsubscribe' || frame.type === 'publish') {
+        this.channels ??= new Set();
+        if (frame.type === 'subscribe') this.channels.add(frame.channel);
+        if (frame.type === 'unsubscribe') this.channels.delete(frame.channel);
+        if (frame.type === 'publish') for (const other of sockets.values()) {
+          if (other !== this && other.channels?.has(frame.channel)) {
+            emit(other, { type: 'message', from: this.peerId, channel: frame.channel, data: frame.data });
+          }
+        }
+        emit(this, { type: 'ack', requestId: frame.requestId, ok: true });
+        return;
+      }
       const target = sockets.get(frame.to);
       if (!target) return emit(this, { type: 'error', requestId: frame.requestId, code: 'peer_not_found' });
       emit(target, { type: 'direct', from: this.peerId, data: frame.data });
@@ -164,21 +176,26 @@ test('a static invite uses Metered only for negotiation and rejoins an approved 
   assert.match(link, /^https:\/\/example\.github\.io\/desk\/index\.html#table=/);
   assert.doesNotMatch(link, /credential|username|turn:/i);
 
-  const player = browser({ page: link, WebSocket: MeteredSocket }).run;
+  const tabStorage = new Map();
+  const guestBrowser = browser({ page: link, WebSocket: MeteredSocket, tabStorage });
+  const player = guestBrowser.run;
+  assert.ok(new URLSearchParams(new URL(link).hash.slice(1)).get('resume'));
   assert.equal(player('$("join-relay").hidden'), false);
-  const enter = async () => {
-    player(`$('relay-name').value = 'Alice'; $('join-relay').submit({ preventDefault() {} });`);
-    await setImmediate();
+  const enter = async (reconnect, run = player) => {
+    if (!reconnect) run("$('relay-name').value = 'Alice'; $('join-relay').submit({ preventDefault() {} });");
+    for (let i = 0; i < 80 && !host('latestMeteredLink.peer?.pc.remoteDescription'); i++) {
+      await new Promise(resolve => setTimeout(resolve, 5));
+    }
     assert.equal(host('latestMeteredLink.peer.pc.remoteDescription.type'), 'answer');
-    assert.equal(player('guest.peer.pc.remoteDescription.type'), 'offer');
-    assert.equal(player('guest.peer.pc.config.iceServers[1].urls'), 'turn:managed.example.test');
+    assert.equal(run('guest.peer.pc.remoteDescription.type'), 'offer');
+    assert.equal(run('guest.peer.pc.config.iceServers[1].urls'), 'turn:managed.example.test');
     const hostChannel = host('latestMeteredLink.peer.channel');
     const playerChannel = { label: 'chronicle', readyState: 'open', bufferedAmount: 0, send(data) { hostChannel.onmessage({ data }); } };
     return { hostChannel, playerChannel };
   };
-  const connect = async () => {
-    const { hostChannel, playerChannel } = await enter();
-    player('guest.peer.pc').ondatachannel({ channel: playerChannel });
+  const connect = async (reconnect = false, run = player) => {
+    const { hostChannel, playerChannel } = await enter(reconnect, run);
+    run('guest.peer.pc').ondatachannel({ channel: playerChannel });
     hostChannel.send = data => playerChannel.onmessage({ data });
     hostChannel.readyState = 'open';
     hostChannel.onopen();
@@ -194,19 +211,67 @@ test('a static invite uses Metered only for negotiation and rejoins an approved 
   first.send(action);
   assert.equal(host('host.entries[0].audience === seat.id'), true);
   assert.equal(player('guestEntries.size'), 1);
-  first.onclose();
-  assert.equal(player('$("rejoin-metered").hidden'), false);
-  player('leaveTable()');
-  const second = await connect();
-  second.send(action);
+  player("guest.peer.pc.connectionState = 'disconnected'; guest.peer.pc.onconnectionstatechange(); const grace = guest.peer.disconnectTimer");
+  assert.equal(player('grace.delay'), 12000);
+  assert.equal(player('$("post").disabled'), true);
+  player("guest.peer.pc.connectionState = 'connected'; guest.peer.pc.onconnectionstatechange()");
+  assert.equal(player('grace.cancelled'), true);
+  assert.equal(player('guest.peer.closed'), undefined);
+  assert.equal(player('$("post").disabled'), false);
+
+  // The host gets a different Metered identity while the original invitation is expired.
+  const [oldHostSocket] = sockets.values();
+  oldHostSocket.close();
+  oldHostSocket.onclose({ code: 1006 });
+  assert.equal(host('meteredHost.links.size'), 1);
+  host('latestMeteredLink.expires = 0; meteredHost.retryTimer.callback()');
+  await setImmediate();
+  assert.equal(sockets.size, 1);
+  assert.notEqual([...sockets.keys()][0], oldHostSocket.peerId);
+
+  // Simulate a lost acknowledgement. Reconnect resends the already committed action.
+  guestBrowser.set('stalledAction', action);
+  player("guest.pending = JSON.parse(stalledAction); write('pending:' + guest.table, guest.pending);");
+  player("guest.peer.pc.connectionState = 'disconnected'; guest.peer.pc.onconnectionstatechange(); guest.peer.disconnectTimer.callback()");
+  assert.equal(player('guest.peer.closed'), true);
+  assert.equal(player('guest.retryTimer.delay'), 1000);
+  assert.match(player('$("guest-connection").textContent'), /Reconnecting/);
+  host('drop(latestMeteredLink.peer)');
+  void player('guest.retryTimer.callback()');
+  await connect(true);
   assert.equal(host('host.entries.length'), 1);
   assert.equal(host('latestMeteredLink.peer.seat === seat.id'), true);
   assert.equal(player('guestEntries.size'), 1);
-  assert.deepEqual(frames.map(frame => frame.data.kind), ['knock', 'offer', 'answer', 'knock', 'offer', 'answer']);
+  assert.equal(player('guest.pending'), null);
+  assert.equal(player('guest.admitted'), true);
+  assert.equal(player('$("post").disabled'), false);
+  assert.deepEqual(frames.filter(frame => frame.type === 'send').map(frame => frame.data.kind),
+    ['knock', 'offer', 'answer', 'knock', 'offer', 'answer']);
+  assert.deepEqual(Object.keys(frames.find(frame => frame.type === 'publish').data).sort(), ['app', 'attempt', 'kind']);
+  assert.ok(frames.filter(frame => frame.data?.kind === 'offer').at(-1).data.proof);
   assert.equal(sockets.size, 1);
+
+  const reloaded = browser({ page: link, WebSocket: MeteredSocket, tabStorage,
+    saved: { ['chronicledesk-web-v1:seat:' + player('guest.table')]: JSON.stringify(host('seat.token')) } }).run;
+  assert.equal(reloaded('guest.canResume'), true);
+  host('drop(latestMeteredLink.peer)');
+  void reloaded('guest.retryTimer.callback()');
+  await connect(true, reloaded);
+  assert.equal(reloaded('guestEntries.size'), 1);
+  assert.equal(reloaded('guest.admitted'), true);
+
+  host("moderateSeat(seat.id, 'kick')");
+  assert.equal(reloaded('guest.peer.closing'), true);
+  assert.equal(reloaded('guest.retryTimer'), null);
+  assert.equal(reloaded('$("rejoin-metered").hidden'), true);
+  assert.equal(tabStorage.size, 0);
   host('$("revoke-metered").onclick()');
   assert.equal(host('meteredHost.links.size'), 0);
-  const revoked = browser({ page: link, WebSocket: MeteredSocket }).run;
+  const revokedLink = new URL(link);
+  const params = new URLSearchParams(revokedLink.hash.slice(1));
+  params.set('by', [...sockets.keys()][0]);
+  revokedLink.hash = params;
+  const revoked = browser({ page: revokedLink.href, WebSocket: MeteredSocket }).run;
   revoked(`$('relay-name').value = 'Alice'; $('join-relay').submit({ preventDefault() {} });`);
   await setImmediate();
   assert.match(revoked('$("guest-connection").textContent'), /expired or been revoked/);
