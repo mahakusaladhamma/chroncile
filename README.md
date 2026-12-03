@@ -20,6 +20,8 @@ The composer restores unsent text locally, with its message type and recipient. 
 
 ## Storyteller posts
 
+The composer labels the current writing role. Narration uses a plum and gold Storyteller theme; player actions keep the green desk. In solo, use the Player and Storyteller buttons to switch.
+
 Write scene description and NPC dialogue in the same message. Start each speech line with `Name: dialogue`, for example:
 
 ```text

@@ -111,8 +111,8 @@
       </section>
       <form id="composer" hidden>
         <div class="toolbar" role="group" aria-label="Message type">
-          <button type="button" id="solo-action" class="tool solo-action" data-mode="action" aria-pressed="false" aria-label="Player action" title="Player action" hidden>Act</button>
-          <button type="button" class="tool" data-mode="narration" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h6a3 3 0 0 1 3 3v12a3 3 0 0 0-3-2H3zM21 5h-6a3 3 0 0 0-3 3v12a3 3 0 0 1 3-2h6z"/></svg></button>
+          <button type="button" id="solo-action" class="tool solo-action" data-mode="action" aria-pressed="false" aria-label="Write as player" title="Write as player" hidden>Player</button>
+          <button type="button" class="tool" data-mode="narration" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h6a3 3 0 0 1 3 3v12a3 3 0 0 0-3-2H3zM21 5h-6a3 3 0 0 0-3 3v12a3 3 0 0 1 3-2h6z"/></svg><span class="solo-role-label">Storyteller</span></button>
           <button type="button" class="tool" data-mode="speech" aria-pressed="false" aria-label="Spoken line" title="Spoken line"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-5 4v-4H4zM8 9h8M8 12h5"/></svg></button>
           <button type="button" id="tool-private" class="tool" aria-pressed="false" aria-label="Private message" title="Private message"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></button>
           <div id="audience-field" class="audience-field" hidden>
@@ -123,6 +123,7 @@
           <span id="storyteller-composer-help" class="composer-help" hidden>Write <code>Name: dialogue</code> on a new line. For scene NPCs, type a name and press Tab.</span>
         </div>
         <div id="composer-context" class="composer-context">
+          <span id="writing-role" class="writing-role" role="status">Player</span>
           <label id="actor-field" hidden><span>Playing as</span><select id="active-character" aria-label="Active solo character"></select></label>
           <button type="button" class="ghost small" id="actor-resources" hidden></button>
           <span id="composer-audience" aria-live="polite"></span>
@@ -434,6 +435,7 @@
     </form>
   </dialog>
   <dialog id="turn-dialog" aria-labelledby="turn-dialog-title">
+    <p class="writing-role">Storyteller</p>
     <h2 id="turn-dialog-title">Resolve turn</h2>
     <form id="turn-form">
       <label for="turn-consequence">What happened?</label>

@@ -1770,6 +1770,9 @@ const modes = {
 function setMode(next) {
   mode = next;
   const asHost = Boolean(host);
+  const isStoryteller = asHost && mode === 'narration';
+  document.body.dataset.writingRole = isStoryteller ? 'storyteller' : 'player';
+  $('writing-role').textContent = isStoryteller ? 'Writing as Storyteller' : 'Writing as Player';
   const [hostLabel, hostText, guestLabel, guestText] = modes[mode];
   $('entry').placeholder = asHost ? hostText : guestText;
   $('entry').setAttribute('aria-label', asHost ? hostLabel : guestLabel);
@@ -1778,7 +1781,7 @@ function setMode(next) {
   first.title = asHost ? 'Storyteller' : 'Action';
   first.setAttribute('aria-label', first.title);
   first.hidden = asHost && sessionMode !== 'local';
-  const composeScene = asHost && mode === 'narration';
+  const composeScene = isStoryteller;
   $('storyteller-composer-help').hidden = !composeScene;
   $('scene-npcs-tool').hidden = !asHost;
   updateNpcTool();
@@ -3595,6 +3598,7 @@ function leaveTable() {
   if ($('storyteller-dialog').open) $('storyteller-dialog').close();
   cancelStoryteller();
   document.body.classList.remove('at-table');
+  delete document.body.dataset.writingRole;
   dismissJoinNotice();
   closeJoinReview();
   moderation = null;

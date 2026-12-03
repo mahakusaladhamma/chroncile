@@ -528,3 +528,25 @@
   #sheet-traits input { width: 3rem; padding: .35rem; margin: .12rem 0; }
   #sheet-traits label { font-size: .78rem; }
 }
+
+/* A role is a label, a panel treatment and a color, never color alone. */
+.writing-role { display: inline-flex; align-items: center; gap: .32rem; font: 700 .7rem/1.1 system-ui, sans-serif; letter-spacing: .045em; text-transform: uppercase; padding: .35rem .48rem; border-radius: .24rem; background: #294239; color: #e0f0e5; border: 1px solid #55786b; }
+.writing-role::before { content: ""; width: .44rem; height: .44rem; border-radius: 50%; background: currentColor; flex: none; }
+.solo-role-label { display: none; }
+.at-table:has(#solo-action:not([hidden])) [data-mode="narration"] .solo-role-label { display: inline; }
+.at-table:has(#solo-action:not([hidden])) #composer [data-mode="narration"], .at-table #composer #solo-action { display: inline-flex; align-items: center; justify-content: center; width: auto; gap: .3rem; padding-inline: .5rem; font-size: .75rem; }
+.at-table[data-writing-role="storyteller"] .masthead { background: #2b1d2c; border-color: #70506b; }
+.at-table[data-writing-role="storyteller"] .journal-panel > .table-journal-heading { background: #eee2eb; border-color: #b48cae; box-shadow: inset 0 3px #8f537d; }
+.at-table[data-writing-role="storyteller"] #composer { background: #342236; border-top: 3px solid #bb8aac; --field: #241527; --field-line: #896284; --muted: #e6bedb; --raised: #4a2d4b; }
+.at-table[data-writing-role="storyteller"] #composer textarea::placeholder { color: #c9aac4; }
+.at-table[data-writing-role="storyteller"] #composer [data-mode="narration"][aria-pressed="true"],
+.at-table[data-writing-role="storyteller"] #composer #post { background: #8a4c7b; border-color: #c591b7; color: #fff6fc; }
+.at-table[data-writing-role="storyteller"] #composer[data-private] { box-shadow: inset .32rem 0 #f0adca; }
+.at-table[data-writing-role="storyteller"] .writing-role, #turn-dialog .writing-role { color: #ffe3f6; background: #673659; border-color: #ca95bd; }
+.at-table[data-writing-role="storyteller"] .writing-role::before, #turn-dialog .writing-role::before { background: #f1ce86; border-radius: 0; transform: rotate(45deg); }
+#turn-dialog { background: #342236; border-color: #b681a9; }
+#turn-dialog .writing-role { margin: 0 0 .45rem; }
+
+.at-table[data-writing-role="storyteller"] #actor-field, .at-table[data-writing-role="storyteller"] #actor-resources { display: none; }
+.at-table[data-writing-role="storyteller"] #turn-panel[data-idle] #turn-summary { display: none; }
+.at-table[data-writing-role="storyteller"] #turn-panel[data-idle]:has(#turn-undo[hidden]) { display: none; }
