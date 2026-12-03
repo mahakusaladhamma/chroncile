@@ -34,15 +34,19 @@
           <h2 id="featured-title"></h2>
           <p id="featured-rules" class="muted"></p>
           <div class="button-row">
-            <button id="resume" class="primary">Resume chronicle</button>
+            <button id="resume" class="primary">Play locally</button>
             <button id="delete-featured" class="ghost">Delete</button>
           </div>
         </div>
         <div id="library-empty" class="feature-copy">
           <h2>Start a chronicle</h2>
-          <p class="muted">Your journal and player seats will be saved here.</p>
+          <p class="muted">Play on this device. Co-op is optional.</p>
         </div>
       </article>
+      <div class="playtest-row">
+        <button id="quick-playtest" type="button" class="ghost">Quick V20 playtest</button>
+        <span class="hint">A separate sample chronicle with a character ready to roll.</span>
+      </div>
       <section id="shelf" class="shelf" aria-labelledby="shelf-heading" hidden>
         <h2 id="shelf-heading">Other chronicles</h2>
         <ul id="shelf-list" class="shelf-list"></ul>
@@ -56,7 +60,10 @@
   </section>
   <section id="table" class="grid table-grid" aria-label="Chronicle table" hidden>
     <div class="panel journal-panel">
-      <h2 class="journal-heading">Journal</h2>
+      <div class="journal-heading table-journal-heading">
+        <h2>Journal</h2>
+        <button id="character-shortcut" type="button" class="ghost small" hidden>Characters</button>
+      </div>
       <p id="empty" class="muted">Nothing is written yet.</p>
       <ol id="journal" aria-label="Journal entries" aria-live="polite" tabindex="0"></ol>
       <div id="mechanics" hidden>
@@ -77,6 +84,7 @@
       </div>
       <form id="composer" hidden>
         <div class="toolbar" role="group" aria-label="Message type">
+          <button type="button" id="solo-action" class="tool solo-action" data-mode="action" aria-pressed="false" aria-label="Player action" title="Player action" hidden>Act</button>
           <button type="button" class="tool" data-mode="narration" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h6a3 3 0 0 1 3 3v12a3 3 0 0 0-3-2H3zM21 5h-6a3 3 0 0 0-3 3v12a3 3 0 0 1 3-2h6z"/></svg></button>
           <button type="button" class="tool" data-mode="scene" aria-pressed="false" aria-label="Scene description" title="Scene description"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/></svg></button>
           <button type="button" class="tool" data-mode="speech" aria-pressed="false" aria-label="Spoken line" title="Spoken line"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-5 4v-4H4zM8 9h8M8 12h5"/></svg></button>
@@ -97,6 +105,21 @@
       </form>
     </div>
     <aside class="panel">
+      <section id="character-panel" aria-labelledby="characters-heading" hidden>
+        <div class="character-heading"><h2 id="characters-heading" tabindex="-1">Characters</h2>
+          <button id="roster-add" type="button" class="ghost small">New sheet</button>
+        </div>
+        <p id="roster-empty" class="hint">Create a V20 character sheet to use its dice pools.</p>
+        <ul id="character-roster" class="player-list"></ul>
+      </section>
+      <section id="local-controls" aria-labelledby="local-heading" hidden>
+        <h2 id="local-heading">Local play</h2>
+        <p class="hint">Only this browser is playing. No connection or key is needed.</p>
+        <div class="button-row">
+          <button id="local-backup" type="button" class="ghost small">Export journal</button>
+          <button id="enable-coop" type="button" class="ghost small">Open co-op controls</button>
+        </div>
+      </section>
       <h2 id="side-heading" tabindex="-1">Players</h2>
       <div id="host-controls" hidden>
         <div class="button-row">
@@ -162,7 +185,8 @@
       <p id="create-feedback" class="notice" role="status"></p>
       <div class="button-row dialog-actions">
         <button id="cancel-create" type="button" class="ghost">Cancel</button>
-        <button class="primary">Create chronicle</button>
+        <button class="primary" value="local">Create &amp; play locally</button>
+        <button class="ghost" value="coop">Create for co-op</button>
       </div>
     </form>
   </dialog>

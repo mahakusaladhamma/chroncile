@@ -242,3 +242,13 @@
 #sheet-traits fieldset { min-width: 0; border: 1px solid currentColor; border-radius: .4rem; }
 #sheet-traits label { display: flex; gap: .35rem; align-items: center; justify-content: space-between; margin-block: .2rem; }
 #sheet-traits input { width: 4.25rem; }
+
+.playtest-row { display: flex; align-items: baseline; flex-wrap: wrap; gap: .55rem; margin-top: .75rem; }
+.journal-panel > .table-journal-heading { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.table-journal-heading h2, .character-heading h2 { margin: 0; }
+.character-heading { display: flex; align-items: center; justify-content: space-between; gap: .4rem; }
+#character-panel:not([hidden]) + #local-controls:not([hidden]), #character-panel:not([hidden]) ~ #side-heading:not([hidden]) { margin-top: 1rem; padding-top: .8rem; border-top: 1px solid var(--line); }
+.character-card { padding: .65rem 0; border-top: 1px solid var(--line); }
+.character-card p { margin: .25rem 0; }
+.journal-panel .tool.solo-action { font-weight: 700; font-size: .73rem; }
+#character-shortcut { color: var(--ink); border-color: var(--field-line); }

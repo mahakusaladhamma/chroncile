@@ -65,6 +65,7 @@ const rulesets = {
 };
 
 let host, guest, activeInvite, releaseHost, openingHost = false;
+let sessionMode = 'guest';
 const peers = new Set();
 const guestEntries = new Set();
 let relayConnection, relayHostKey, relayInvite, relayClaim;
@@ -762,8 +763,15 @@ function showTable(title, caption, asHost) {
   $('heading').textContent = title;
   $('heading').focus();
   $('subtitle').textContent = caption;
+  const local = asHost && sessionMode === 'local';
   $('side-heading').textContent = asHost ? 'Players' : 'Connection';
-  $('host-controls').hidden = !asHost;
+  $('side-heading').hidden = local;
+  $('host-controls').hidden = !asHost || local;
+  $('local-controls').hidden = !local;
+  $('solo-action').hidden = !local;
+  $('tool-private').hidden = local;
+  $('character-panel').hidden = !asHost || host?.rules !== 'v20@1';
+  $('character-shortcut').hidden = $('character-panel').hidden;
   $('guest-connection').hidden = asHost;
   $('rejoin-metered').hidden = true;
   $('guest-connection').textContent = 'Pairing in progress.';
@@ -783,8 +791,8 @@ function showTable(title, caption, asHost) {
   document.body.classList.add('at-table');
   $('journal').replaceChildren();
   $('empty').hidden = false;
-  setMode('narration');
-  $('network').textContent = 'Waiting for pairing.';
+  setMode(local ? 'action' : 'narration');
+  $('network').textContent = local ? '' : 'Waiting for pairing.';
 }
 
 function element(tag, text, className = '') {
@@ -867,7 +875,7 @@ function refreshSaved() {
     $('featured-label').textContent = 'Last opened';
     $('featured-title').textContent = featuredChronicle.title;
     $('featured-rules').textContent = describeChronicle(featuredChronicle);
-    $('resume').setAttribute('aria-label', 'Resume ' + featuredChronicle.title);
+    $('resume').setAttribute('aria-label', 'Play ' + featuredChronicle.title + ' locally');
     $('delete-featured').setAttribute('aria-label', 'Delete ' + featuredChronicle.title);
   }
   $('shelf').hidden = !chronicles.length;
@@ -920,7 +928,7 @@ async function deleteChronicle(table) {
 }
 
 function resumeChronicle(table) {
-  if (table) return openHost(table).catch(error => status(error.message));
+  if (table) return openHost(table, false, 'local').catch(error => status(error.message));
 }
 
 function setHost(next) {
@@ -928,29 +936,32 @@ function setHost(next) {
   host = next;
 }
 
-async function openHost(table, create = false) {
+async function openHost(table, create = false, playMode = 'local') {
   if (openingHost || host) return;
   if (!navigator.locks) throw Error('Use Chrome or Edge on HTTPS, localhost, or a local copy of this file.');
   openingHost = true;
   try {
     await new Promise((resolve, reject) => {
       navigator.locks.request(key + table.id, { ifAvailable: true }, lock => {
-        if (!lock) return reject(Error('This chronicle is already open for hosting in another tab.'));
+        if (!lock) return reject(Error('This chronicle is already open in another tab.'));
         try {
           if (create) setHost(table);
           else host = readTable(table.id);
           if (!host) throw Error('This chronicle is missing or damaged and cannot be opened.');
+          sessionMode = playMode === 'coop' ? 'coop' : 'local';
           const rules = rulesets[host.rules];
           try { write('last-opened', host.id); } catch { /* A missing convenience preference does not block play. */ }
-          showTable(host.title, `Storyteller · ${rules.label}`, true);
+          showTable(host.title, `${sessionMode === 'local' ? 'Local play' : 'Co-op'} · ${rules.label}`, true);
           $('rule-fields').replaceChildren();
           rules.fields.forEach(field => $('rule-fields').append(ruleField(field)));
           refreshRollSheets();
           updateRoll();
           host.entries.forEach(appendEntry);
           $('journal').scrollTop = $('journal').scrollHeight;
-          renderSeats();
-          status('The table is open.');
+          if (sessionMode === 'coop') renderSeats();
+          else renderLocalAudience();
+          renderCharacterRoster();
+          status(sessionMode === 'local' ? '' : 'Co-op controls are open. Invite a player when ready.');
         } catch (error) { host = null; reject(error); return; }
         return new Promise(unlock => { releaseHost = unlock; resolve(); });
       }).catch(reject);
@@ -994,6 +1005,46 @@ function refreshRollSheets(selection = "") {
   picker.value = tableSheets().some(sheet => sheet.id === selection) ? selection : '';
   $('roll-sheet-row').hidden = host?.rules !== 'v20@1';
 }
+function renderLocalAudience() {
+  $('audience').replaceChildren();
+  option($('audience'), '', 'Local journal');
+  $('audience').value = '';
+  markAudience();
+}
+function renderCharacterRoster() {
+  const list = $('character-roster');
+  list.replaceChildren();
+  $('roster-empty').hidden = tableSheets().length > 0;
+  for (const sheet of tableSheets()) {
+    const row = element('li', '', 'character-card');
+    const actions = element('div', '', 'button-row');
+    actions.append(playerButton('Roll', () => {
+      refreshRollSheets(sheet.id);
+      showDice(true);
+      $('roll-sheet').focus();
+    }, 'ghost small'), playerButton('Edit sheet', () => openSheetEditor(sheet), 'ghost small'));
+    row.append(element('strong', sheet.name),
+      element('p', Object.keys(sheet.attributes).length + ' attributes / ' + Object.keys(sheet.abilities).length + ' abilities recorded', 'hint'), actions);
+    list.append(row);
+  }
+}
+$('roster-add').onclick = () => openSheetEditor(null);
+$('character-shortcut').onclick = () => $('characters-heading').focus();
+$('enable-coop').onclick = () => {
+  if (!host || sessionMode !== 'local') return;
+  sessionMode = 'coop';
+  $('local-controls').hidden = true;
+  $('solo-action').hidden = true;
+  $('tool-private').hidden = false;
+  $('side-heading').hidden = false;
+  $('host-controls').hidden = false;
+  $('subtitle').textContent = 'Co-op / ' + rulesets[host.rules].label;
+  if (mode === 'action') setMode('narration');
+  updateInviteControls();
+  renderSeats();
+  $('side-heading').focus();
+};
+
 function openSheetEditor(sheet) {
   if (host?.rules !== 'v20@1') return;
   editingSheet = sheet?.id ?? null;
@@ -1039,6 +1090,7 @@ $('sheet-form').addEventListener('submit', event => {
     const sheet = saveHostSheet(editingSheet, draft);
     $('sheet-dialog').close();
     refreshRollSheets(sheet.id);
+    renderCharacterRoster();
     updateRoll();
   } catch (error) { $('sheet-feedback').textContent = error.message; }
 });
@@ -1078,6 +1130,7 @@ function updateRoll() {
 }
 
 const modes = {
+  action: ['Player action', 'What does your character do?'],
   narration: ['Narration', 'Storyteller narration…', 'Your action', 'What do you do?'],
   scene: ['Scene description', 'Describe what they see…'],
   speech: ['Spoken line', 'What is said…', 'Spoken line', 'What do you say?']
@@ -1406,7 +1459,7 @@ function receiveGuest(peer, packet) {
 function submit(form, run) {
   form.addEventListener('submit', event => {
     event.preventDefault();
-    Promise.resolve().then(run).catch(error => status(error.message));
+    Promise.resolve().then(() => run(event)).catch(error => status(error.message));
   });
 }
 
@@ -1520,13 +1573,29 @@ $('close-settings').onclick = () => {
 $('cancel-create').onclick = () => $('create-setup').close();
 $('cancel-join').onclick = () => $('join-setup').close();
 
-submit($('create'), () => {
+submit($('create'), event => {
   const title = clean($('title').value, 80);
   if (!title) throw Error('Enter a chronicle name.');
-  return openHost({ id: id(), title, rules: $('rules').value, seats: [], entries: [] }, true)
+  const playMode = event.submitter?.value === 'coop' ? 'coop' : 'local';
+  return openHost({ id: id(), title, rules: $('rules').value, seats: [], entries: [] }, true, playMode)
     .then(() => $('create').reset());
 });
 $('resume').onclick = () => resumeChronicle(featuredChronicle);
+$('quick-playtest').onclick = async () => {
+  try {
+    const existing = read('v20-playtest');
+    const saved = validId(existing) && readTable(existing);
+    if (saved?.playtest === true) return await openHost(saved, false, 'local');
+    const sheet = { ...normalizeSheet({ name: "Rowan Vale", attributes: { Dexterity: 2, Wits: 3 }, abilities: { Stealth: 3, Awareness: 2 } }), id: id(), revision: 1 };
+    const table = {
+      id: id(), title: 'The Ashglass Archive', rules: 'v20@1', playtest: true, sheets: [sheet], seats: [],
+      entries: [{ id: id(), kind: 'narration', style: 'scene', author: 'Storyteller', audience: '', at: Date.now(),
+        text: 'A light moves behind the archive door. A guard is approaching from the far end of the hall. Write what Rowan does, or use Characters > Roll to test Dexterity + Stealth (5d10).' }]
+    };
+    await openHost(table, true, 'local');
+    if (host?.id === table.id) write('v20-playtest', table.id);
+  } catch (error) { status(error.message); }
+};
 
 async function createRelayInvite() {
   if (!host || !relayHostKey || $('invite').disabled) return;
@@ -1553,6 +1622,7 @@ async function createRelayInvite() {
   } finally { $('invite').disabled = false; }
 }
 $('invite').onclick = () => {
+  if (!host || sessionMode === 'local') return;
   if (networkSettings.meteredKey && canShareMeteredLink()) return createMeteredInvite();
   if (relayHostKey) return createRelayInvite();
   if (pairingEnabled) return createPairingInvite();
@@ -1719,7 +1789,9 @@ submit($('composer'), () => {
   if (!text) throw Error('Enter an action or narration.');
   const style = mode === 'narration' ? '' : mode;
   const author = (mode === 'speech' && clean($('speaker').value, 48)) || 'Storyteller';
-  if (host) commit({ id: id(), kind: 'narration', style, author, text, audience: $('audience').value });
+  if (host && sessionMode === 'local' && mode === 'action') {
+    commit({ id: id(), kind: 'action', author: selectedSheet()?.name || (tableSheets().length === 1 ? tableSheets()[0].name : 'Player'), text, audience: '' });
+  } else if (host) commit({ id: id(), kind: 'narration', style, author, text, audience: $('audience').value });
   else {
     if (guest.pending || guest.peer.closed || !guest.admitted) return;
     const packet = { type: 'action', id: id(), text, style, private: Boolean($('audience').value) };
@@ -1860,7 +1932,7 @@ acceptPairingFile('offer', () => host || guest || openingHost ? null : screen,
 acceptPairingFile('answer', () => host && !activeInvite?.applying ? activeInvite ?? null : null,
   currentAnswer, 'Answer loaded. Select Connect player.');
 
-$('backup').onclick = () => {
+$('local-backup').onclick = $('backup').onclick = () => {
   const { id, title, rules, entries } = host;
   const file = new Blob([JSON.stringify({ id, title, rules, entries }, null, 2)], { type: 'application/json' });
   downloadFile(file, 'ChronicleDesk-journal-' + id + '.json');
@@ -1894,6 +1966,7 @@ function leaveTable() {
   stopMeteredHost();
   host = null;
   guest = null;
+  sessionMode = 'guest';
   for (const peer of peers) drop(peer);
   releaseHost?.();
   releaseHost = null;

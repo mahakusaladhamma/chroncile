@@ -55,6 +55,7 @@ function browser({ page, WebSocket, saved } = {}) {
   });
   const context = vm.createContext({
     sdp, crypto, btoa, atob, URL, URLSearchParams, AbortSignal, File, Option: class {},
+    navigator: { locks: { request: async (_name, _opts, action) => action({}) } },
     setTimeout: (_, delay) => ({ delay }), clearTimeout: () => {},
     localStorage: storage,
     window: element(),
@@ -517,4 +518,29 @@ test('the roll form uses the selected character rather than the manual dot input
   await setImmediate();
   assert.equal(run('host.entries[0].receipt.result.dice.length'), 5);
   assert.equal(run('host.entries[0].receipt.type'), 'sheet-v20@1');
+});
+
+test('quick playtest opens a saved local chronicle without signaling and shows a ready character', async () => {
+  const { run } = browser({ page: 'https://example.github.io/chroncile/', WebSocket: class { constructor() { throw Error('Solo play must not use signaling'); } } });
+  await run('$("quick-playtest").onclick()');
+  assert.equal(run('sessionMode'),'local');
+  assert.equal(run('$("host-controls").hidden'),true);
+  assert.equal(run('$("local-controls").hidden'),false);
+  assert.equal(run('$("character-panel").hidden'),false);
+  assert.equal(run('$("character-roster").children.length'),1);
+  assert.equal(run('mode'),'action');
+  assert.equal(run('host.entries.length'),1);
+  run('$("entry").value = "Rowan hides."; $("composer").submit({ preventDefault() {} });');
+  await setImmediate();
+  assert.equal(run('host.entries[1].kind'),'action');
+  assert.equal(run('host.entries[1].author'),'Rowan Vale');
+  assert.equal(run("executeSheetV20Roll(id(), host.sheets[0].id, {attribute:'Dexterity',ability:'Stealth',difficulty:6}).result.dice.length"),5);
+  run('leaveTable()');
+  await run('$("quick-playtest").onclick()');
+  assert.equal(run('host.entries.length'),3);
+  assert.equal(run('$("host-controls").hidden'),true);
+  run('$("enable-coop").onclick()');
+  assert.equal(run('sessionMode'),'coop');
+  assert.equal(run('$("host-controls").hidden'),false);
+  assert.equal(run('peers.size'),0);
 });
