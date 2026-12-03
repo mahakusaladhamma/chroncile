@@ -634,14 +634,14 @@ test('quick playtest opens a saved local chronicle without signaling and shows a
   assert.equal(run('peers.size'),0);
 });
 
-test('approved AI proposals share the V20 turn engine and use the exact saved roll for follow-up', async () => {
+test('approved AI checks post the selected pre-written outcome without a second model call', async () => {
   const api = browser({page:'http://127.0.0.1:4173/'});
   const requests = [];
   api.set('fetch', async (url, opts) => {
     if (url.endsWith('/models?downloaded=true')) return Response.json({data:[{id:'local-fixture',downloaded:true,recipe:'llamacpp'}]});
     const context = JSON.parse(JSON.parse(opts.body).messages[1].content);
     requests.push(context);
-    const proposal = context.verifiedRoll ? {kind:'narrate',text:'Rowan gets past the guard.'} : {kind:'roll',attribute:'Dexterity',ability:'Stealth',difficulty:6,stakes:'Avoid the guard'};
+    const proposal = context.verifiedRoll ? {kind:'narrate',text:'Rowan gets past the guard.'} : {kind:'roll',attribute:'Dexterity',ability:'Stealth',difficulty:6,stakes:'Avoid the guard',outcomes:{botch:'The guard spots Rowan and raises the alarm.',failure:'Rowan cannot pass unnoticed.',marginal:'Rowan passes while the guard glances back.',solid:'Rowan gets past the guard.',strong:'Rowan gets past the guard without a sound.'}};
     return Response.json({choices:[{message:{content:JSON.stringify(proposal)},finish_reason:'stop'}]});
   });
   await api.run('$("quick-playtest").onclick()');
@@ -653,8 +653,8 @@ test('approved AI proposals share the V20 turn engine and use the exact saved ro
   api.run('$("storyteller-apply").onclick()');
   assert.equal(api.run('host.entries[2].receipt.result.dice.length'),5);
   await setImmediate();
-  assert.deepEqual(requests[1].verifiedRoll.dice,JSON.parse(api.run('JSON.stringify(host.entries[2].receipt.result.dice)')));
-  assert.equal(api.run('host.entries.at(-1).text'),'Rowan gets past the guard.');
+  assert.equal(requests.length,1);
+  assert.equal(api.run('host.entries.at(-1).text'),api.run('ChronicleTurns.plannedOutcome(host.entries[2].receipt).text'));
   assert.equal(api.run('host.entries.length'),4);
   assert.equal(api.run('host.turns[0].ai'),true);
   assert.equal(api.run('host.entries[3].kind'),'narration');
@@ -672,27 +672,27 @@ test('importing a complete backup from the library opens a separate local copy',
   assert.equal(run('sessionMode'),'local');
 });
 
-test('sending an action lets the Storyteller auto-roll and request the consequence exactly once', async () => {
+test('sending an action auto-rolls and posts one selected outcome', async () => {
   const api = browser({page:'http://127.0.0.1:4173/'});
   const requests = [];
   api.set('fetch', async (url, opts) => {
     if (url.endsWith('/models?downloaded=true')) return Response.json({data:[{id:'local-fixture',downloaded:true,recipe:'llamacpp'}]});
     const context = JSON.parse(JSON.parse(opts.body).messages[1].content);
     requests.push(context);
-    const proposal = context.verifiedRoll || context.playerAction === 'I wait quietly.' ? {kind:'narrate',text:'The corridor is quiet.'} : {kind:'roll',attribute:'Dexterity',ability:'Stealth',difficulty:6,stakes:'Avoid the guard'};
+    const proposal = context.verifiedRoll || context.playerAction === 'I wait quietly.' ? {kind:'narrate',text:'The corridor is quiet.'} : {kind:'roll',attribute:'Dexterity',ability:'Stealth',difficulty:6,stakes:'Avoid the guard',outcomes:{botch:'The guard spots Rowan and raises the alarm.',failure:'Rowan cannot pass unnoticed.',marginal:'Rowan passes while the guard glances back.',solid:'Rowan gets past the guard.',strong:'Rowan gets past the guard without a sound.'}};
     return Response.json({choices:[{message:{content:JSON.stringify(proposal)},finish_reason:'stop'}]});
   });
   await api.run('$("quick-playtest").onclick()');
   api.run("aiSettings = {endpoint:'http://127.0.0.1:13305/v1',model:'local-fixture'}; $('entry').value='Rowan hides.'; $('composer').submit({preventDefault(){}});");
   await setImmediate();
-  assert.equal(requests.length,2);
+  assert.equal(requests.length,1);
   assert.equal(api.run('host.entries.filter(e=>e.kind === "roll").length'),1);
-  assert.equal(requests[1].verifiedRoll.dice.length,5);
+  assert.equal(api.run('host.entries[2].receipt.result.dice.length'),5);
   assert.equal(api.run('host.turns[0].status'),'closed');
-  assert.equal(api.run('host.entries.at(-1).text'),'The corridor is quiet.');
+  assert.equal(api.run('host.entries.at(-1).text'),api.run('ChronicleTurns.plannedOutcome(host.entries[2].receipt).text'));
   api.run("$('entry').value='I wait quietly.'; $('composer').submit({preventDefault(){}});");
   await setImmediate();
-  assert.equal(requests.length,3);
+  assert.equal(requests.length,2);
   assert.equal(api.run('host.entries.filter(e=>e.kind === "roll").length'),1);
 });
 

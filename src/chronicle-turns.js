@@ -103,6 +103,60 @@ const ChronicleTurns = (() => {
     const entry = { id: ids.action, turnId: turn.id, kind: 'action', author: actor?.name || 'Player', text: clean(text, 2000), audience: '', at };
     return { ...table, turns: [...turns(table), turn], entries: [...table.entries, entry] };
   }
+  const checkLevels = ['botch','failure','marginal','solid','strong'];
+  const checkPools = {
+    stealth: {attributes:['Dexterity','Wits'], abilities:['Stealth']},
+    social: {attributes:['Charisma','Manipulation','Appearance','Wits'], abilities:['Subterfuge','Etiquette','Intimidation','Empathy','Leadership','Expression','Performance','Streetwise']},
+    perception: {attributes:['Perception','Wits','Intelligence'], abilities:['Alertness','Awareness','Investigation','Empathy']}
+  };
+  function actionScope(raw) {
+    const text = raw.trim();
+    // Conservative EN/DE guard for direct declarations, not a general language classifier.
+    // Commands spoken by the character and already-completed or negated acts are not checks.
+    const prose = text.replace(/"[^"\n]*"|\u201c[^\u201d\n]*\u201d/g, match=>' '.repeat(match.length));
+    const re = /\b(?:(?:i|we)\s+(?:(?:try|tries|attempt|attempts) to |(?:then|now|quickly|again)\s+)?|(?:then|and then|before)\s+(?:(?:i|we)\s+)?(?:(?:try|trying|attempt|attempting) to )?)(?:punch(?:es|ing)?|hit(?:s|ting)?|attack(?:s|ing)?|shoot(?:s|ing)?|stab(?:s|bing)?|strike(?:s|ing)?|kick(?:s|ing)?|knock(?:s|ing)?)\b(?!\s+(?:the road|the brakes|the lights|the switch|the button|a button|a photo|the shot|on (?:a|the) door|at the door|on wood|back a drink|a pose|a bargain))|\b(?:ich|dann(?:\s+ich)?|bevor\s+ich|und\s+ich)\s+(?:(?:versuche|will)\s+)?(?:schlage|trete|schieße|steche|attackiere|greife\s+wen)\b(?!\s+(?:vor|alarm|nach|am|in)\b)/i;
+    const combat = re.exec(prose) ?? /^(?:punch|hit|attack|shoot|stab|strike|kick)\s+(?:him|her|them|the\s+(?!(?:road|brakes|lights|switch)\b)\w+)\b/i.exec(prose);
+    const prefix = combat ? text.slice(0,combat.index).replace(/[\s,;:.]+$/,'') : text;
+    const stealth = /\b(?:sneak\w*|stealth|hide|hides|slip\w* (?:past|behind|by)|schleich\w*|versteck\w*)\b/i.test(prefix);
+    const social = /\b(?:pretend\w*|bluff\w*|convinc\w*|persuad\w*|apologi[sz]\w*|lying|i lie|ausrede|lüg\w*|überred\w*|täusch\w*|entschuldig\w*)\b/i.test(prefix);
+    const perception = /\b(?:look around|look for|listen|inspect|investigate|observe|horch\w*|untersuch\w*)\b/i.test(prefix);
+    const family = stealth ? 'stealth' : social ? 'social' : perception ? 'perception' : 'ordinary';
+    const blocked = Boolean(combat && !stealth);
+    return {text:combat && stealth ? prefix : text, family, deferredAttack:Boolean(combat && stealth), blocked};
+  }
+  function validateAiPool(scope, request) {
+    if (scope.blocked || ['Brawl','Melee','Firearms','Archery','Martial Arts'].includes(request.ability)) {
+      throw Error('Combat is not automated here. An ordinary check may only resolve a separate objective, not the attack.');
+    }
+    const range = checkPools[scope.family];
+    if (range && (!range.attributes.includes(request.attribute) || !range.abilities.includes(request.ability))) {
+      throw Error('The proposed dice pool does not match the ' + scope.family + ' objective. No dice were rolled.');
+    }
+  }
+  function checkPlan(plan) {
+    if (!plan || typeof plan !== 'object' || Array.isArray(plan) || Object.keys(plan).length !== checkLevels.length ||
+        checkLevels.some(level => !Object.hasOwn(plan,level) || typeof plan[level] !== 'string' ||
+          !plan[level].trim() || plan[level].trim().length > 260 || /[\r\n]/.test(plan[level]))) {
+      throw Error('The Storyteller must commit to five short outcomes before rolling. No dice were rolled.');
+    }
+    const entries = checkLevels.map(level=>[level,plan[level].trim()]);
+    if (new Set(entries.map(([,text])=>text.toLowerCase())).size !== entries.length) throw Error('The check outcomes must be distinct. No dice were rolled.');
+    return Object.fromEntries(entries);
+  }
+  function approachPlan(scope) {
+    const de = /\b(?:ich|wir)\b/i.test(scope.text);
+    return de ? {botch:'Dein Anlauf f\u00e4llt auf; die Gegenseite ist jetzt in Alarmbereitschaft.',failure:'Du findest keine Gelegenheit, unbemerkt n\u00e4herzukommen.',marginal:'Du kommst n\u00e4her, musst aber innehalten, um unbemerkt zu bleiben.',solid:'Du kommst unbemerkt n\u00e4her.',strong:'Du kommst ger\u00e4uschlos n\u00e4her und bleibst unbemerkt.'} :
+      {botch:'Your approach draws attention and puts the other side on alert.',failure:'You find no opening to get closer unnoticed.',marginal:'You get closer, but have to pause to stay unnoticed.',solid:'You get closer without being noticed.',strong:'You close the distance cleanly and remain unnoticed.'};
+  }
+  function plannedOutcome(receipt) {
+    if (!receipt?.request?.outcomes) return null;
+    const plan = checkPlan(receipt.request.outcomes);
+    const {outcome,successes} = receipt.result;
+    if (!['failure','botch','success'].includes(outcome) || !Number.isInteger(successes) ||
+        successes < 0 || (outcome === 'success') !== (successes > 0)) throw Error('Invalid saved check outcome.');
+    const level = outcome !== 'success' ? outcome : successes === 1 ? 'marginal' : successes < 4 ? 'solid' : 'strong';
+    return {level,text:plan[level]};
+  }
   function roll(table, request, mechanics, at) {
     const turn = active(table);
     if (!turn) throw Error('There is no open turn.');
@@ -111,6 +165,15 @@ const ChronicleTurns = (() => {
     const actor = who(table, turn.actorId);
     if (!actor) throw Error('Start a turn with a saved character to use sheet rolls.');
     const { attribute, ability, difficulty } = request;
+    let outcomes;
+    if (request.aiCheck === true) {
+      const action = table.entries.find(row=>row.id === turn.actionId);
+      if (typeof action?.text !== 'string') throw Error('A check needs a saved player action.');
+      const scope = actionScope(action.text);
+      validateAiPool(scope,request);
+      const proposed = checkPlan(request.outcomes);
+      outcomes = scope.deferredAttack ? approachPlan(scope) : proposed;
+    }
     const pool = mechanics.derivePool(actor, attribute, ability, difficulty);
     const specialty = request.specialty === true;
     const willpower = request.willpower === true;
@@ -127,7 +190,7 @@ const ChronicleTurns = (() => {
     const title = pool.attribute + ' ' + pool.attributeDots + (pool.ability ? ' + ' + pool.ability + ' ' + pool.abilityDots : '');
     const stakes = typeof request.stakes === 'string' && request.stakes.trim() ? clean(request.stakes, 80) : '';
     const receipt = { type: 'turn-roll@1', requestId: turn.rollId, actorId: actor.id, revision: actor.revision ?? 0,
-      request: { attribute, ability, difficulty, stakes, ...(specialty ? { specialty } : {}), ...(willpower ? { willpower } : {}) }, result, rng: 'Web Crypto getRandomValues' };
+      request: { attribute, ability, difficulty, stakes, ...(outcomes ? {outcomes} : {}), ...(specialty ? { specialty } : {}), ...(willpower ? { willpower } : {}) }, result, rng: 'Web Crypto getRandomValues' };
     const entry = { id: turn.rollId, turnId: turn.id, kind: 'roll', author: 'Storyteller', audience: '', at, receipt,
       text: [actor.name + ': ' + title + (stakes ? ': ' + stakes : ''), '[' + result.dice.join(', ') + '] \u00b7 Difficulty ' + pool.difficulty + (specialty ? ' \u00b7 Specialty' : ''), mechanics.format(result) + (willpower ? ' (+1 Willpower success)' : '')].join('\n') };
     return { table: change(table, rollSpend ? { ...turn, rollSpend } : turn, entry), entry };
@@ -199,6 +262,6 @@ const ChronicleTurns = (() => {
     const paragraphs = visible(table).filter(entry => !entry.audience && shared(entry)).map(entry => "[" + entry.author + "]\n" + entry.text);
     return [...headings, ...paragraphs].join("\n\n") + "\n";
   }
-  return { publicTranscript, shared, resourceRules, resourceEntries, latestResource, resourceCapacity, previewResource, postResource, undoResource, active, latest, balance, visible, start, roll, finish, gmTurn, canCorrect, flagGm, correctGm, rollback };
+  return { publicTranscript, shared, resourceRules, resourceEntries, latestResource, resourceCapacity, previewResource, postResource, undoResource, active, latest, balance, visible, start, roll, finish, actionScope, validateAiPool, checkPlan, plannedOutcome, gmTurn, canCorrect, flagGm, correctGm, rollback };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ChronicleTurns;

@@ -104,6 +104,10 @@ const ChronicleBackup = (() => {
       result.dice.every(die => number(die, 1, 10)) && number(result.difficulty, 2, 10) &&
       typeof result.specialty === 'boolean' && number(result.willpower_success, 0, 1),
       'Invalid V20 roll receipt.');
+    if (receipt.request.outcomes !== undefined) {
+      check(receipt.type === 'turn-roll@1', 'Only solo turn checks can have graded outcomes.');
+      (typeof ChronicleTurns !== 'undefined' ? ChronicleTurns : require('./chronicle-turns.js')).checkPlan(receipt.request.outcomes);
+    }
     const hits = result.dice.filter(die => die >= result.difficulty).length;
     const ones = result.dice.filter(die => die === 1).length;
     const gross = hits + (result.specialty ? result.dice.filter(die => die === 10).length : 0);

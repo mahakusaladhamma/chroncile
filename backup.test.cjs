@@ -239,3 +239,51 @@ test('AI reply flags keep the receipt, original prose and private note, and neve
   assert.throws(()=>turns.correctGm(later,entryId,'Rewrite history.',13),/Later play/);
   assert.throws(()=>turns.finish(later,'Invent a cost.',{key:'blood',amount:1},id(13),13,'script',true),/cannot spend/);
 });
+
+test('planned social outcomes preserve the guard context and use net successes', () => {
+  const turns = require('./src/chronicle-turns.js');
+  const outcomes = {
+    botch:'The suspicious guard calls for help and recognizes the lie.',
+    failure:'The guard still does not believe the excuse and demands an explanation.',
+    marginal:'The guard holds off raising the alarm but keeps watching Rowan.',
+    solid:'The guard buys the excuse for now but remembers the scuffle.',
+    strong:'The guard lets Rowan pass, still remembering the encounter.'
+  };
+  const branch = (dice, scope) => turns.plannedOutcome({request:{outcomes},result:require('./src/v20-dice.js').resolve(dice,6)},scope);
+  assert.deepEqual(branch([2,4,5,3]),{level:'failure',text:outcomes.failure});
+  assert.deepEqual(branch([1,8,7,3]),{level:'marginal',text:outcomes.marginal});
+  assert.deepEqual(branch([9,9,7,8]),{level:'strong',text:outcomes.strong});
+  assert.equal(branch([1,2,3,4]).level,'botch');
+  assert.equal(branch([8,7,4,5]).level,'solid');
+  assert.throws(()=>turns.checkPlan({ ...outcomes, strong:outcomes.marginal }),/distinct/);
+  const scope = turns.actionScope('I sneak around the guard, slowly, before hitting him so hard he is knocked out.');
+  assert.equal(scope.deferredAttack,true);
+  assert.doesNotMatch(scope.text,/hitting/);
+  for (const action of ['I punch him again, as he seems to accept my silly excuse.', 'Punch him again.', 'Ich schlage ihn.']) {
+    assert.equal(turns.actionScope(action).blocked,true);
+    assert.throws(()=>turns.validateAiPool(turns.actionScope(action),{attribute:'Dexterity',ability:'Awareness'}),/Combat/);
+  }
+  assert.equal(turns.actionScope('I knock on the door.').blocked,false);
+  assert.equal(turns.actionScope('I said "I punch him again."').blocked,false);
+  assert.throws(()=>turns.validateAiPool(turns.actionScope('I pretend to be confused.'),{attribute:'Dexterity',ability:'Awareness'}),/pool/);
+  assert.doesNotThrow(()=>turns.validateAiPool(scope,{attribute:'Dexterity',ability:'Stealth'}));
+});
+test('graded receipt keeps the plan and an inapplicable pool cannot trigger RNG', () => {
+  const turns = require('./src/chronicle-turns.js');
+  const source = fixture();
+  const table = turns.start({...source,entries:[],turns:[]},source.sheets[0].id,'I sneak around the guard.',{turn:id(51),action:id(52),roll:id(53)},10);
+  let draws = 0;
+  const mechanics = {derivePool:require('./src/v20-sheets.js').derivePool,roll:()=>{++draws;return resolve([2,3,4,5,7],6)},format:()=>''};
+  const outcomes = {botch:'There is an alarm.',failure:'The route stays blocked.',marginal:'Rowan moves one step closer.',solid:'Rowan passes quietly.',strong:'Rowan slips past without anyone turning.'};
+  const args = {aiCheck:true,attribute:'Dexterity',ability:'Stealth',difficulty:6,stakes:'Get closer',outcomes};
+  assert.throws(()=>turns.roll(table,{...args,ability:'Awareness'},mechanics,10),/pool/);
+  assert.throws(()=>turns.roll(table,{...args,outcomes:null},mechanics,10),/before rolling/);
+  assert.equal(draws,0);
+  const rolled=turns.roll(table,args,mechanics,10);
+  assert.equal(draws,1);
+  assert.deepEqual(restore(serialize(rolled.table),id(99)).entries.at(-1).receipt.request.outcomes,outcomes);
+  const mixed = {...table,entries:table.entries.map(entry=>({...entry,text:'I sneak up to the guard, then try to hit him.'}))};
+  const scoped=turns.roll(mixed,args,mechanics,10);
+  assert.match(scoped.entry.receipt.request.outcomes.strong,/close the distance/);
+  assert.match(turns.plannedOutcome(scoped.entry.receipt).text,/pause to stay unnoticed/);
+});

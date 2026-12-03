@@ -106,3 +106,9 @@ For questions instead of actions, use **Ask local AI** inside **Chronicle canon*
 With a local AI model, the **Player** sends an action and receives the Storyteller's reply directly, without approving narration. The optional **Ask before rolling** setting still lets the player trigger an agreed ordinary check; manual adjudication and Undo are available in **Storyteller** mode. Character pronouns are optional and passed to the local Storyteller when set.
 
 Use the small flag on an AI reply for a rules or continuity mistake. The Storyteller can revise only the latest reply before dependent play and can never reroll or spend a resource to do so. Older reports are local flags only. Full backups keep reports and the original text of a correction; public transcripts contain the currently visible narration, not the report.
+
+### Scoped, graded AI checks
+
+For solo AI turns the Storyteller submits the exact check objective and five distinct outcomes before any dice roll. ChronicleDesk stores that plan with the roll and posts the one branch selected by the engine (botch, failure, 1 net success, 2–3, or 4+). These are app narration bands, not new V20 resolution rules. The player does not need to approve a consequence. The GM should keep prior facts and NPC knowledge across all branches. Free-form planning is still model-generated; arbitrary offensive intent or continuity cannot be inferred reliably from natural language.
+
+Recognized ordinary intents get a fit check (Stealth, social, or perception). Clear attack declarations cannot be resolved by a substitute generic roll. A separately declared approach can still be resolved with Stealth, using only the app's approach outcomes; applying damage or resolving the attack is not part of this harness. Older rolls and manual / co-op play retain their existing handling.

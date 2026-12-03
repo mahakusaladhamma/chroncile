@@ -2941,6 +2941,10 @@ submit($('composer'), () => {
   const style = mode === 'speech' ? 'speech' : '';
   if (handleNpcCommand($('entry'))) return;
   if (host?.rules === 'v20@1' && sessionMode === 'local' && mode === 'action') {
+    if (aiSettings.model && aiSettings.automatic !== false && ChronicleTurns.actionScope(text).blocked) {
+      $('send-state').textContent = 'The Storyteller cannot run combat yet. No roll was made. Declare a separate objective or switch to Storyteller for a manual ruling.';
+      return;
+    }
     const actor = activeCharacter();
     if (!actor && tableSheets().length > 1) throw Error('Choose who you are playing as next to the composer.');
     setHost(ChronicleTurns.start(host,actor?.id,text,{turn:id(),action:id(),roll:id()},Date.now()));
@@ -3384,6 +3388,11 @@ async function runStoryteller() {
   const action = host.entries.find(entry => entry.id === turn.actionId);
   let receipt = host.entries.find(entry => entry.id === turn.rollId)?.receipt;
   const character = tableSheets().find(sheet => sheet.id === turn.actorId);
+  const scope = ChronicleTurns.actionScope(action.text);
+  if (scope.blocked && !receipt) {
+    $('storyteller-status').textContent = 'Combat needs manual resolution. No substitute roll was made.';
+    return;
+  }
   const run = new AbortController();
   aiRun = run;
   aiDraft = null;
@@ -3395,7 +3404,21 @@ async function runStoryteller() {
     const canon = host.canon ? ChronicleCanon.lookup(ChronicleCanon.validate(host.canon),action.text,{forModel:true}) : null;
     const savedCheckpoint = host.canonCheckpoint && ChronicleCanon.checkpoint(host.canonCheckpoint);
     const checkpoint = savedCheckpoint?.commit === (canon?.commit ?? null) ? savedCheckpoint : null;
-    const propose = () => ChronicleStoryteller.requestProposal({ endpoint:aiSettings.endpoint, model:aiSettings.model, action: action.text, character, canon, checkpoint,
+    const concludePlanned = () => {
+      const planned = ChronicleTurns.plannedOutcome(receipt);
+      if (!planned) return false;
+      let prose = planned.text;
+      if (scope.deferredAttack) prose += /\b(?:ich|wir)\b/i.test(action.text)
+        ? '\n\nNur das Anschleichen wurde aufgelöst. Der Angriff bleibt offen.'
+        : '\n\nOnly the approach was resolved. The attack remains unresolved.';
+      setHost(ChronicleTurns.finish(host,prose,null,id(),Date.now(),'script',true));
+      showDice(false);
+      refreshLocalJournal();
+      $('storyteller-status').textContent = '';
+      return true;
+    };
+    if (concludePlanned()) return;
+    const propose = () => ChronicleStoryteller.requestProposal({ endpoint:aiSettings.endpoint, model:aiSettings.model, action: action.text, character, canon, checkpoint, graded:true,
       profile:aiSettings.profiles?.[modelProfileKey(aiSettings.endpoint ?? defaultStorytellerEndpoint(),aiSettings.model)], systemPrompt:aiSettings.prompts?.[host.id],
       entries: ChronicleTurns.visible(host).filter(entry => entry.turnId !== turn.id && ChronicleTurns.shared(entry)), receipt, signal: run.signal,
       onRetry: reason => {
@@ -3410,13 +3433,15 @@ async function runStoryteller() {
       derivePool(character,proposal.attribute,proposal.ability,proposal.difficulty);
       if (!receipt && aiSettings.rollMode !== 'ask') {
         receipt = localTurnRoll(proposal,true);
+        if (concludePlanned()) return;
         $('storyteller-status').textContent = 'Storyteller check rolled. Waiting for the consequence...';
         proposal = await propose();
         if (!isCurrent()) return;
       }
     }
     if (proposal.kind === 'narrate') {
-      setHost(ChronicleTurns.finish(host,proposal.text,null,id(),Date.now(),'script',true,ChronicleCanon.evidence(canon,proposal.sourceIds)));
+      const prose = proposal.text + (scope.deferredAttack ? /\b(?:ich|wir)\b/i.test(action.text) ? '\n\nNur das Anschleichen wurde aufgelöst. Der Angriff bleibt offen.' : '\n\nOnly the approach was resolved. The attack remains unresolved.' : '');
+      setHost(ChronicleTurns.finish(host,prose,null,id(),Date.now(),'script',true,ChronicleCanon.evidence(canon,proposal.sourceIds)));
       aiDraft = null;
       showDice(false);
       refreshLocalJournal();
