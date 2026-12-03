@@ -35,16 +35,7 @@ const clean = (value, max) => typeof value === 'string' && value.length <= max ?
 
 const { drawDie, rollV20, formatOutcome } = ChronicleDice;
 
-const attributes = {
-  Physical: ['Strength', 'Dexterity', 'Stamina'],
-  Social: ['Charisma', 'Manipulation', 'Appearance'],
-  Mental: ['Perception', 'Intelligence', 'Wits']
-};
-const abilities = {
-  Talents: ['Alertness', 'Athletics', 'Awareness', 'Brawl', 'Empathy', 'Expression', 'Intimidation', 'Leadership', 'Streetwise', 'Subterfuge'],
-  Skills: ['Animal Ken', 'Crafts', 'Drive', 'Etiquette', 'Firearms', 'Larceny', 'Melee', 'Performance', 'Stealth', 'Survival'],
-  Knowledges: ['Academics', 'Computer', 'Finance', 'Investigation', 'Law', 'Medicine', 'Occult', 'Politics', 'Science', 'Technology']
-};
+const { attributes, abilities, normalizeSheet, derivePool } = ChronicleSheets;
 
 const rulesets = {
   'v20@1': {
@@ -954,6 +945,7 @@ async function openHost(table, create = false) {
           showTable(host.title, `Storyteller · ${rules.label}`, true);
           $('rule-fields').replaceChildren();
           rules.fields.forEach(field => $('rule-fields').append(ruleField(field)));
+          refreshRollSheets();
           updateRoll();
           host.entries.forEach(appendEntry);
           $('journal').scrollTop = $('journal').scrollHeight;
@@ -990,6 +982,67 @@ function ruleField({ name, label, groups, none, min, max, initial }) {
   return wrapper;
 }
 
+const tableSheets = () => Array.isArray(host?.sheets) ? host.sheets : [];
+const selectedSheet = () => tableSheets().find(sheet => sheet.id === $('roll-sheet').value);
+let editingSheet = null;
+let sheetInputs = [];
+function refreshRollSheets(selection = "") {
+  const picker = $('roll-sheet');
+  picker.replaceChildren();
+  option(picker, '', 'Manual dice pool');
+  for (const sheet of tableSheets()) option(picker, sheet.id, sheet.name);
+  picker.value = tableSheets().some(sheet => sheet.id === selection) ? selection : '';
+  $('roll-sheet-row').hidden = host?.rules !== 'v20@1';
+}
+function openSheetEditor(sheet) {
+  if (host?.rules !== 'v20@1') return;
+  editingSheet = sheet?.id ?? null;
+  $('sheet-title').textContent = sheet ? 'Edit character sheet' : 'New character sheet';
+  $('sheet-feedback').textContent = '';
+  $('sheet-name').value = sheet?.name ?? '';
+  $('sheet-traits').replaceChildren();
+  sheetInputs = [];
+  for (const [kind, groups] of Object.entries({ attributes, abilities })) {
+    for (const [category, names] of Object.entries(groups)) {
+      const group = document.createElement('fieldset');
+      group.append(element('legend',category));
+      for (const name of names) {
+        const field = document.createElement('label');
+        const input = document.createElement('input');
+        Object.assign(input,{type:'number',min:0,max:10,step:1,value:sheet?.[kind]?.[name] ?? ''});
+        field.append(name, input);
+        group.append(field);
+        sheetInputs.push({ kind, name, input });
+      }
+      $('sheet-traits').append(group);
+    }
+  }
+  $('sheet-dialog').showModal();
+}
+function saveHostSheet(sheetId, draft) {
+  if (host?.rules !== 'v20@1') throw Error('Open a V20 table as Storyteller first.');
+  const previous = sheetId && tableSheets().find(sheet => sheet.id === sheetId);
+  if (sheetId && !previous) throw Error('That character sheet no longer exists.');
+  const sheet = { ...normalizeSheet(draft), id: previous?.id ?? id(), revision: (previous?.revision ?? 0) + 1 };
+  setHost({ ...host, sheets: previous ? tableSheets().map(old => old.id === sheet.id ? sheet : old) : [...tableSheets(),sheet] });
+  return sheet;
+}
+$('new-sheet').onclick = () => openSheetEditor(null);
+$('edit-sheet').onclick = () => { const sheet = selectedSheet(); if (sheet) openSheetEditor(sheet); };
+$('cancel-sheet').onclick = () => $('sheet-dialog').close();
+$('roll-sheet').onchange = () => { if (selectedSheet()) $('roll').elements.namedItem('specialty').checked = false; updateRoll(); };
+$('sheet-form').addEventListener('submit', event => {
+  event.preventDefault();
+  try {
+    const draft = { name: $('sheet-name').value, attributes: {}, abilities: {} };
+    for (const {kind,name,input} of sheetInputs) if (input.value !== '') draft[kind][name] = input.valueAsNumber;
+    const sheet = saveHostSheet(editingSheet, draft);
+    $('sheet-dialog').close();
+    refreshRollSheets(sheet.id);
+    updateRoll();
+  } catch (error) { $('sheet-feedback').textContent = error.message; }
+});
+
 function rollValues() {
   return Object.fromEntries(rulesets[host.rules].fields.map(({ name, groups, min }) => {
     const input = $('roll').elements.namedItem(name);
@@ -1001,6 +1054,24 @@ function updateRoll() {
   if (!host) return;
   const rules = rulesets[host.rules];
   const values = rollValues();
+  const sheet = host.rules === 'v20@1' ? selectedSheet() : null;
+  if (host.rules === 'v20@1') {
+    $('edit-sheet').disabled = !sheet;
+    for (const field of ['attributeDots','abilityDots','specialty']) $('roll').elements.namedItem(field).disabled = Boolean(sheet);
+  }
+  $('roll-button').disabled = false;
+  if (sheet) {
+    try {
+      const pool = derivePool(sheet, values.attribute, values.ability, values.difficulty);
+      $('roll-button').textContent = 'Roll ' + rules.pool(pool) + 'd10';
+      $('roll-hint').textContent = pool.adjustment ? 'Untrained Skill: effective difficulty ' + pool.difficulty + '.' : 'Pool from ' + sheet.name + '. Specialties are manual until sheet specialties are supported.';
+    } catch (error) {
+      $('roll-button').textContent = 'Roll';
+      $('roll-button').disabled = true;
+      $('roll-hint').textContent = error.message;
+    }
+    return;
+  }
   const pool = rules.pool?.(values);
   $('roll-button').textContent = rules.pool ? (pool >= 1 ? `Roll ${pool}d10` : 'Roll') : `Roll d${values.sides || ''}`;
   $('roll-hint').textContent = rules.hint?.(values) ?? '';
@@ -1661,8 +1732,7 @@ submit($('composer'), () => {
   $('entry').value = '';
 });
 
-// Host-side manual roll command. Do not expose this to tools before verified sheet
-// pools and approvals are available. The entry and receipt share one storage write.
+// Both paths share the V20 resolver and one journal write.
 function executeManualV20Roll(requestId, values, stakes = "", audience = "") {
   if (!host || host.rules !== 'v20@1') throw Error('Open a V20 table as Storyteller to roll.');
   if (!validId(requestId)) throw Error('Invalid roll request ID.');
@@ -1682,13 +1752,35 @@ function executeManualV20Roll(requestId, values, stakes = "", audience = "") {
     }
     return existing.receipt;
   }
+  return storeV20Roll('manual-v20@1', requestId, request, normalized);
+}
+
+function executeSheetV20Roll(requestId, sheetId, values, stakes = '', audience = '') {
+  if (host?.rules !== 'v20@1' || !validId(requestId) || !validId(sheetId)) throw Error('Invalid character roll request.');
+  if (typeof stakes !== 'string' || stakes.length > 80 || typeof audience !== 'string') throw Error('Invalid roll context.');
+  const { attribute, ability, difficulty } = values;
+  const request = { sheetId, attribute, ability, difficulty, stakes: stakes.trim(), audience };
+  const existing = host.entries.find(entry => entry.id === requestId);
+  if (existing) {
+    if (existing.receipt?.type !== 'sheet-v20@1' || JSON.stringify(existing.receipt.request) !== JSON.stringify(request)) throw Error('Roll request ID is already in use for a different action.');
+    return existing.receipt;
+  }
+  const sheet = tableSheets().find(item => item.id === sheetId);
+  if (!sheet) throw Error('Choose a saved character sheet.');
+  const resolved = derivePool(sheet, attribute, ability, difficulty);
+  return storeV20Roll('sheet-v20@1', requestId, request, { ...resolved, specialty: false }, { name: sheet.name, revision: sheet.revision });
+}
+
+function storeV20Roll(type, requestId, request, normalized, character) {
+  const { audience } = request;
+  const { difficulty, specialty } = normalized;
   checkAudience(audience);
   const rules = rulesets['v20@1'];
   const pool = rules.pool(normalized);
   if (!pool) throw Error('The dice pool is empty. Add at least one dot.');
   const result = rollV20(pool, difficulty, specialty);
-  const receipt = Object.freeze({ type: 'manual-v20@1', requestId, rng: 'Web Crypto getRandomValues', request: Object.freeze(request), result });
-  const heading = [rules.title(normalized), request.stakes].filter(Boolean).join(': ');
+  const receipt = Object.freeze({ type, requestId, rng: 'Web Crypto getRandomValues', request: Object.freeze(request), ...(character ? { character: Object.freeze({ ...character, pool, ...normalized }) } : {}), result });
+  const heading = [character?.name, rules.title(normalized), request.stakes].filter(Boolean).join(': ');
   const text = heading + '\n[' + result.dice.join(', ') + '] \u00b7 Difficulty ' + difficulty + (specialty ? ' \u00b7 Specialty' : '') + '\n' + formatOutcome(result);
   commit({ id: requestId, kind: 'roll', author: 'Storyteller', text, audience, receipt });
   return receipt;
@@ -1699,7 +1791,10 @@ submit($('roll'), () => {
   const rules = rulesets[host.rules];
   const values = rollValues();
   if (host.rules === 'v20@1') {
-    executeManualV20Roll(id(), values, clean($('stakes').value, 80), $('audience').value);
+    const sheet = selectedSheet();
+    const args = [values, clean($('stakes').value, 80), $('audience').value];
+    if (sheet) executeSheetV20Roll(id(), sheet.id, ...args);
+    else executeManualV20Roll(id(), ...args);
     $('stakes').value = '';
     return;
   }
@@ -1789,6 +1884,7 @@ $('entry').addEventListener('keydown', event => {
 
 function leaveTable() {
   screen++;
+  if ($('sheet-dialog').open) $('sheet-dialog').close();
   document.body.classList.remove('at-table');
   dismissJoinNotice();
   closeJoinReview();

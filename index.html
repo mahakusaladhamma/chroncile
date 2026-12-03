@@ -4,9 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ChronicleDesk</title>
-<style>
-<!-- DESK_CSS -->
-</style>
+<link rel="stylesheet" href="./src/desk.css">
 </head>
 <body>
 <header class="masthead">
@@ -63,6 +61,12 @@
       <ol id="journal" aria-label="Journal entries" aria-live="polite" tabindex="0"></ol>
       <div id="mechanics" hidden>
         <form id="roll" aria-label="Roll dice">
+          <div id="roll-sheet-row" class="button-row" hidden>
+            <label for="roll-sheet">Character</label>
+            <select id="roll-sheet"></select>
+            <button type="button" class="ghost" id="new-sheet">New sheet</button>
+            <button type="button" class="ghost" id="edit-sheet" disabled>Edit sheet</button>
+          </div>
           <div id="rule-fields"></div>
           <div class="roll-end">
             <input id="stakes" maxlength="80" aria-label="What is the roll for? (optional)" placeholder="What for? (optional)">
@@ -231,9 +235,23 @@
       <button id="confirm-moderation" class="danger"></button>
     </div>
   </dialog>
+  <dialog id="sheet-dialog" aria-labelledby="sheet-title">
+    <form id="sheet-form">
+      <h2 id="sheet-title">Character sheet</h2>
+      <p class="hint">Only enter established ratings. Leave unknown traits blank. A zero is an explicit rating.</p>
+      <label for="sheet-name">Character name</label>
+      <input id="sheet-name" required maxlength="48">
+      <div id="sheet-traits"></div>
+      <p id="sheet-feedback" class="hint" role="status"></p>
+      <div class="button-row">
+        <button type="button" id="cancel-sheet" class="ghost">Cancel</button>
+        <button class="primary">Save sheet</button>
+      </div>
+    </form>
+  </dialog>
 </main>
-<script>
-// DESK_JAVASCRIPT
-</script>
+<script src="./src/v20-dice.js" defer></script>
+<script src="./src/v20-sheets.js" defer></script>
+<script src="./src/desk.js" defer></script>
 </body>
 </html>

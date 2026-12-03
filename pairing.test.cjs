@@ -1,0 +1,520 @@
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const { test } = require('node:test');
+const { setImmediate } = require('node:timers/promises');
+const vm = require('node:vm');
+
+const html = readFileSync(join(__dirname, 'index.html'), 'utf8');
+const assets = [...html.matchAll(/<script src="([^"]+)" defer><\/script>/g)].map(match => match[1]);
+const script = assets.map(asset => readFileSync(join(__dirname, asset), 'utf8')).join('\n\n');
+test('GitHub Pages root loads only relative source assets from a project subpath', () => {
+  assert.deepEqual(assets, ['./src/v20-dice.js','./src/v20-sheets.js','./src/desk.js']);
+  const css = html.match(/<link rel="stylesheet" href="([^"]+)">/)[1];
+  assert.equal(css, './src/desk.css');
+  for (const asset of [...assets, css]) {
+    assert.match(new URL(asset, 'https://example.github.io/chroncile/').pathname, /^\/chroncile\/src\//);
+    assert.ok(readFileSync(join(__dirname, asset), 'utf8').trim());
+  }
+});
+const sdp = [
+  'v=0',
+  'm=application 54416 UDP/DTLS/SCTP webrtc-datachannel',
+  'c=IN IP4 192.0.2.1',
+  'a=ice-options:trickle',
+  'a=candidate:1 1 UDP 12 192.0.2.1 54416 typ srflx',
+  'a=candidate:2 1 UDP 13 2001:db8::1 54417 typ host',
+  'a=candidate:3 1 TCP 14 example.local 9 typ host tcptype active',
+  'a=end-of-candidates',
+  ''
+].join('\r\n');
+
+function browser({ page, WebSocket, saved } = {}) {
+  const elements = new Map();
+  const storage = { ...saved };
+  Object.defineProperties(storage, {
+    getItem: { value: key => storage[key] ?? null },
+    setItem: { value: (key, value) => { storage[key] = value; } },
+    removeItem: { value: key => { delete storage[key]; } }
+  });
+  const element = () => ({
+    options: [], children: [], value: '', hidden: true, disabled: false, style: {}, dataset: {},
+    classList: { toggle() {}, add() {}, remove() {} },
+    elements: { namedItem: () => ({ value: '', valueAsNumber: 1 }) },
+    replaceChildren() { this.children = []; this.options = []; },
+    append(...children) { this.children.push(...children); },
+    add(option) { this.options.push(option); },
+    addEventListener(event, listener) { this[event] = listener; },
+    setAttribute(name, value) { this[name] = value; },
+    toggleAttribute() {},
+    removeAttribute() {},
+    querySelector() { return element(); },
+    focus() {},
+    showModal() { this.open = true; },
+    close() { this.open = false; this.onclose?.(); }
+  });
+  const context = vm.createContext({
+    sdp, crypto, btoa, atob, URL, URLSearchParams, AbortSignal, File, Option: class {},
+    setTimeout: (_, delay) => ({ delay }), clearTimeout: () => {},
+    localStorage: storage,
+    window: element(),
+    location: page ? new URL(page) : undefined,
+    WebSocket,
+    document: {
+      createElement: element,
+      createDocumentFragment: element,
+      querySelectorAll: () => [],
+      querySelector: element,
+      body: element(),
+      getElementById(id) {
+        if (!elements.has(id)) elements.set(id, element());
+        return elements.get(id);
+      }
+    },
+    RTCPeerConnection: class {
+      constructor(config) { this.config = config; }
+      iceGatheringState = 'complete';
+      iceConnectionState = 'new';
+      connectionState = 'new';
+      signalingState = 'stable';
+      received = [];
+      async setRemoteDescription(description) {
+        this.remoteDescription = description;
+        this.signalingState = description.type === 'offer' ? 'have-remote-offer' : 'stable';
+      }
+      async createAnswer() { return { type: 'answer', sdp }; }
+      async createOffer() { return { type: 'offer', sdp }; }
+      createDataChannel(label) { return { label, readyState: 'connecting', bufferedAmount: 0 }; }
+      async setLocalDescription(description) {
+        this.localDescription = description;
+        this.signalingState = description.type === 'offer' ? 'have-local-offer' : 'stable';
+      }
+      async addIceCandidate(candidate) { this.received.push(candidate); }
+      close() { this.closed = true; }
+    }
+  });
+  const run = code => vm.runInContext(code, context);
+  run(script);
+  return { run, storage, set: (name, value) => { context[name] = value; } };
+}
+
+test('TURN is saved once, restored on reload, and applied to manual and managed peers', () => {
+  const { run, storage } = browser({ page: 'https://example.github.io/desk/' });
+  run(`
+    $('nav-settings').onclick();
+    $('turn-url').value = 'turns:turn.example.test:443?transport=tcp';
+    $('turn-username').value = 'test-user';
+    $('turn-password').value = 'test-credential';
+    $('close-settings').onclick();
+  `);
+  assert.equal(run('$("turn-settings").open'), false);
+  const reopened = browser({ page: 'https://example.github.io/desk/', saved: storage }).run;
+  assert.equal(reopened('newPeer(id()).pc.config.iceServers[1].credential'), 'test-credential');
+  assert.equal(reopened(`newPeer(id(), [{ urls: "turn:managed.example.test", username: "managed", credential: "managed" }]).pc.config.iceServers[1].username`), 'test-user');
+  reopened(`
+    $('nav-settings').onclick();
+    $('turn-url').value = '';
+    $('turn-username').value = '';
+    $('turn-password').value = '';
+    $('close-settings').onclick();
+  `);
+  assert.equal(reopened('newPeer(id()).pc.config.iceServers.length'), 1);
+});
+
+test('a static invite uses Metered only for negotiation and rejoins an approved seat', async () => {
+  const sockets = new Map();
+  const frames = [];
+  const emit = (socket, frame) => queueMicrotask(() => socket.onmessage?.({ data: JSON.stringify(frame) }));
+  class MeteredSocket {
+    constructor(url) {
+      assert.equal(url.origin + url.pathname, 'wss://rms.metered.ca/v1');
+      assert.equal(url.searchParams.get('key'), 'pk_live_test');
+      this.peerId = crypto.randomUUID();
+      sockets.set(this.peerId, this);
+      emit(this, {
+        type: 'welcome', peerId: this.peerId,
+        metadata: { iceServers: [{ urls: 'turn:managed.example.test', username: 'test', credential: 'test' }] }
+      });
+    }
+
+    send(json) {
+      const frame = JSON.parse(json);
+      frames.push(frame);
+      const target = sockets.get(frame.to);
+      if (!target) return emit(this, { type: 'error', requestId: frame.requestId, code: 'peer_not_found' });
+      emit(target, { type: 'direct', from: this.peerId, data: frame.data });
+      emit(this, { type: 'ack', requestId: frame.requestId, ok: true });
+    }
+
+    close() { sockets.delete(this.peerId); }
+  }
+
+  const hostBrowser = browser({ page: 'https://example.github.io/desk/index.html', WebSocket: MeteredSocket });
+  const host = hostBrowser.run;
+  host(`
+    $('nav-settings').onclick();
+    $('metered-key').value = 'pk_live_test';
+    $('close-settings').onclick();
+    host = { id: id(), rules: 'freeform@1', title: 'Glasgow', seats: [], entries: [] };
+  `);
+  await host('$("invite").onclick()');
+  const link = host('$("relay-link").value');
+  assert.match(link, /^https:\/\/example\.github\.io\/desk\/index\.html#table=/);
+  assert.doesNotMatch(link, /credential|username|turn:/i);
+
+  const player = browser({ page: link, WebSocket: MeteredSocket }).run;
+  assert.equal(player('$("join-relay").hidden'), false);
+  const enter = async () => {
+    player(`$('relay-name').value = 'Alice'; $('join-relay').submit({ preventDefault() {} });`);
+    await setImmediate();
+    assert.equal(host('latestMeteredLink.peer.pc.remoteDescription.type'), 'answer');
+    assert.equal(player('guest.peer.pc.remoteDescription.type'), 'offer');
+    assert.equal(player('guest.peer.pc.config.iceServers[1].urls'), 'turn:managed.example.test');
+    const hostChannel = host('latestMeteredLink.peer.channel');
+    const playerChannel = { label: 'chronicle', readyState: 'open', bufferedAmount: 0, send(data) { hostChannel.onmessage({ data }); } };
+    return { hostChannel, playerChannel };
+  };
+  const connect = async () => {
+    const { hostChannel, playerChannel } = await enter();
+    player('guest.peer.pc').ondatachannel({ channel: playerChannel });
+    hostChannel.send = data => playerChannel.onmessage({ data });
+    hostChannel.readyState = 'open';
+    hostChannel.onopen();
+    playerChannel.onopen();
+    return playerChannel;
+  };
+
+  const first = await connect();
+  assert.equal(host('$("join-notice").hidden'), false);
+  host(`approveJoin(latestMeteredLink.peer, 'Nyx'); const seat = host.seats[0]; const action = id();`);
+  assert.equal(player('guest.admitted'), true);
+  const action = host(`JSON.stringify({ type: 'action', id: action, text: 'A private action', private: true })`);
+  first.send(action);
+  assert.equal(host('host.entries[0].audience === seat.id'), true);
+  assert.equal(player('guestEntries.size'), 1);
+  first.onclose();
+  assert.equal(player('$("rejoin-metered").hidden'), false);
+  player('leaveTable()');
+  const second = await connect();
+  second.send(action);
+  assert.equal(host('host.entries.length'), 1);
+  assert.equal(host('latestMeteredLink.peer.seat === seat.id'), true);
+  assert.equal(player('guestEntries.size'), 1);
+  assert.deepEqual(frames.map(frame => frame.data.kind), ['knock', 'offer', 'answer', 'knock', 'offer', 'answer']);
+  assert.equal(sockets.size, 1);
+  host('$("revoke-metered").onclick()');
+  assert.equal(host('meteredHost.links.size'), 0);
+  const revoked = browser({ page: link, WebSocket: MeteredSocket }).run;
+  revoked(`$('relay-name').value = 'Alice'; $('join-relay').submit({ preventDefault() {} });`);
+  await setImmediate();
+  assert.match(revoked('$("guest-connection").textContent'), /expired or been revoked/);
+});
+
+test('the library features the last opened chronicle and routes setup through dialogs', async () => {
+  const { run, set } = browser();
+  assert.equal(run('$("library-empty").hidden'), false);
+  assert.equal(run('$("saved").hidden'), true);
+  run('$("nav-join").onclick(); $("join").submit({ preventDefault() {} });');
+  await setImmediate();
+  assert.match(run('$("join-feedback").textContent'), /load an offer file/i);
+  run('$("cancel-join").onclick(); $("nav-settings").onclick();');
+  assert.equal(run('$("turn-settings").open'), true);
+  run('$("close-settings").onclick(); $("new-chronicle").onclick();');
+  assert.equal(run('$("create-setup").open'), true);
+  run('$("cancel-create").onclick();');
+
+  set('navigator', { locks: { request: (_key, _options, callback) => callback({}) } });
+  run(`
+    const saved = (title, rules) => ({ id: id(), title, rules, seats: [], entries: [] });
+    const first = saved('Ashglass', 'freeform@1'), recent = saved('Glasgow by Night', 'v20@1');
+    write('table:' + first.id, first);
+    write('table:' + recent.id, recent);
+    write('last-opened', recent.id);
+    refreshSaved();
+  `);
+  assert.equal(run('$("featured-title").textContent'), 'Glasgow by Night');
+  assert.equal(run('$("featured-rules").textContent'), 'Vampire V20, 0 entries, 0 player seats');
+  assert.equal(run('$("shelf-list").children.length'), 1);
+  await run('$("resume").onclick()');
+  assert.equal(run('host.id === recent.id'), true);
+  assert.equal(run('$("lobby").hidden'), true);
+  run('$("leave").onclick()');
+  assert.equal(run('$("heading").textContent'), 'Chronicles');
+  await run('$("shelf-list").children[0].children[0].onclick()');
+  run('$("leave").onclick()');
+  assert.equal(run('$("featured-title").textContent'), 'Ashglass');
+});
+
+test('the guest gathers an answer before installing the host candidates', async () => {
+  const player = browser();
+  const { run } = player;
+  await run(`
+    $('name').value = 'Test player';
+    const offerCode = encode('offer', id(), id(), sdp);
+    $('offer-file').files = [new File(['\\uFEFF', offerCode, '\\r\\n'], 'ChronicleDesk-offer.txt')];
+    $('offer-file').onchange();
+  `);
+  assert.equal(run('$("offer").value === offerCode'), true);
+  run('$("join").submit({ preventDefault() {} })');
+  await setImmediate();
+  const initialOffer = run('guest.peer.pc.remoteDescription.sdp');
+  assert.match(initialOffer, /m=application 9 /);
+  assert.match(initialOffer, /c=IN IP4 0\.0\.0\.0/);
+  assert.match(initialOffer, /a=ice-options:trickle/);
+  assert.doesNotMatch(initialOffer, /a=candidate:|a=end-of-candidates/);
+  assert.equal(run('guest.peer.pc.received.length'), 0);
+  assert.equal(run('$("start-checks").hidden'), false);
+  assert.equal(run('decode($("code").value, "answer").waitForPlayer'), true);
+
+  const storyteller = browser();
+  const file = run('outgoingPairingFile()');
+  assert.equal(file.name, 'ChronicleDesk-answer.txt');
+  assert.equal((await file.text()).trim(), run('$("code").value'));
+  storyteller.set('answerFile', file);
+  await storyteller.run(`(async () => {
+    const answerData = decode(await answerFile.text(), 'answer');
+    host = { id: answerData.table, seats: [] };
+    activeInvite = newPeer(answerData.invite);
+    $('answer-file').files = [answerFile];
+    await $('answer-file').onchange();
+  })()`);
+  assert.match(storyteller.run('$("status").textContent'), /Answer loaded/);
+  storyteller.run(`const storytellerPeer = activeInvite; $('answer-form').submit({ preventDefault() {} });`);
+  await setImmediate();
+  assert.match(storyteller.run('$("status").textContent'), /click Start connection/);
+  assert.match(storyteller.run('storytellerPeer.pc.remoteDescription.sdp'), /a=candidate:/);
+  assert.equal(storyteller.run('storytellerPeer.timer.delay'), 65000);
+
+  run(`
+    guest.peer.pc.connectionState = 'failed';
+    guest.peer.pc.onconnectionstatechange();
+  `);
+  assert.equal(run('Boolean(guest.peer.closed)'), false);
+  await run('Promise.all([$("start-connection").onclick(), $("start-connection").onclick()])');
+  const received = JSON.parse(run('JSON.stringify(guest.peer.pc.received)'));
+  assert.deepEqual(received, [
+    { candidate: 'candidate:1 1 UDP 12 192.0.2.1 54416 typ srflx', sdpMLineIndex: 0 },
+    { candidate: 'candidate:2 1 UDP 13 2001:db8::1 54417 typ host', sdpMLineIndex: 0 },
+    { candidate: 'candidate:3 1 TCP 14 example.local 9 typ host tcptype active', sdpMLineIndex: 0 },
+    null
+  ]);
+  assert.equal(run('guest.peer.timer.delay'), 65000);
+  assert.equal(run('$("start-checks").hidden'), true);
+  assert.equal(run('guest.peer.deferredCandidates'), null);
+});
+
+test('pairing file import rejects the wrong type, oversized files and stale answers', async () => {
+  const { run } = browser();
+  await run(`
+    $('offer-file').files = [new File([encode('answer', id(), id(), sdp)], 'answer.txt')];
+    $('offer-file').onchange();
+  `);
+  assert.equal(run('$("offer").value'), '');
+  assert.match(run('$("status").textContent'), /offer code/);
+  await run(`
+    $('offer-file').files = [{ size: limits.code + 6, text() { throw Error('Must reject before reading'); } }];
+    $('offer-file').onchange();
+  `);
+  assert.match(run('$("status").textContent'), /too large/);
+  await run(`
+    host = { id: id() };
+    activeInvite = newPeer(id());
+    $('answer-file').files = [new File([encode('answer', id(), host.id, sdp)], 'old-answer.txt')];
+    $('answer-file').onchange();
+  `);
+  assert.equal(run('$("answer").value'), '');
+  assert.match(run('$("status").textContent'), /different offer/);
+});
+
+test('candidate summaries distinguish IPv4, IPv6 and hostnames without exposing addresses', () => {
+  assert.equal(browser().run('candidateSummary(sdp)'), 'IPv4/UDP srflx ×1, IPv6/UDP host ×1, hostname/TCP host ×1');
+});
+
+test('relayed players use the same approval, journal, and private audience rules', async () => {
+  const { run } = browser();
+  run(`
+    const connection = { asHost: true, players: new Map(), rejected: new Set(), outbox: [], active: true };
+    const first = id(), second = id();
+    host = { id: id(), rules: 'v20@1', title: 'The table', seats: [], entries: [] };
+    receiveRelay(connection, { from: first, packet: { type: 'join', name: 'Alice', token: id() } });
+    const approve = () => {
+      $('join-requests').children.at(-1).children[1].children[0].onclick();
+      $('approve-form').submit({ preventDefault() {} });
+    };
+  `);
+  assert.equal(run('connection.outbox.length'), 0);
+  assert.equal(run('$("join-notice").hidden'), false);
+  run('$("dismiss-notice").onclick()');
+  assert.equal(run('$("join-notice").hidden'), true);
+  assert.equal(run('$("join-requests").children.length'), 1);
+  run('approve()');
+  await setImmediate();
+  assert.equal(run('connection.outbox[0].packet.type'), 'welcome');
+  run(`
+    receiveRelay(connection, { from: second, packet: { type: 'join', name: 'Bob', token: id() } });
+    approve();
+  `);
+  await setImmediate();
+  run(`
+    connection.outbox = [];
+    receiveRelay(connection, { from: first, packet: { type: 'action', text: 'In confidence', private: true, id: id() } });
+  `);
+  assert.equal(run('host.entries[0].text'), 'In confidence');
+  assert.equal(run('connection.outbox.length'), 1);
+  assert.equal(run('connection.outbox[0].to === first'), true);
+});
+
+test('kicking keeps the saved seat, while a persisted ban blocks it until lifted', async () => {
+  const { run } = browser();
+  run(`
+    const connection = { asHost: true, players: new Map(), rejected: new Set(), outbox: [], active: true };
+    const token = id(), first = id(), second = id(), blocked = id(), returning = id();
+    const join = from => receiveRelay(connection, { from, packet: { type: 'join', name: 'Alice', token } });
+    const table = id();
+    host = { id: table, rules: 'v20@1', title: 'The table', seats: [], entries: [] };
+    join(first);
+    $('review-notice').onclick();
+    $('approve-character').value = 'Nyx';
+    $('approve-form').submit({ preventDefault() {} });
+  `);
+  await setImmediate();
+  const seatId = run('host.seats[0].id');
+  const seatStatus = '$("seats").children[0].children[0].children[0].title';
+  assert.equal(run(seatStatus), 'Connected');
+  run(`
+    $('seats').children[0].children[0].children[3].children[0].onclick();
+    $('confirm-moderation').onclick();
+  `);
+  assert.equal(run('connection.outbox.at(-1).packet.reason'), 'kicked');
+  assert.equal(run(seatStatus), 'Disconnected');
+  run('join(second)');
+  assert.equal(run('connection.players.get(second).seat'), seatId);
+  assert.equal(run('host.seats.length'), 1);
+  run(`
+    $('audience').value = host.seats[0].id;
+    $('seats').children[0].children[0].children[3].children[1].onclick();
+    $('confirm-moderation').onclick();
+    host = read('table:' + table);
+    join(blocked);
+  `);
+  assert.equal(run('connection.outbox.at(-1).packet.reason'), 'banned');
+  assert.equal(run(seatStatus), 'Banned');
+  assert.equal(run('$("audience").value'), seatId);
+  assert.throws(() => run('commit({ audience: host.seats[0].id, text: "Private draft" })'), /audience is unavailable/);
+  assert.equal(run('host.entries.length'), 0);
+  assert.equal(run('connection.players.has(blocked)'), false);
+  run(`$('seats').children[0].children[0].children[3].children[0].onclick(); join(returning);`);
+  assert.equal(run('connection.players.get(returning).seat'), seatId);
+  assert.equal(run(seatStatus), 'Connected');
+});
+
+test('a declined WebRTC request sends its reason and stops accepting messages before disconnecting', () => {
+  const { run } = browser();
+  run(`
+    const sent = [];
+    host = { id: id(), rules: 'v20@1', title: 'The table', seats: [], entries: [] };
+    const peer = newPeer(id());
+    peer.channel = { readyState: 'open', bufferedAmount: 0, send(value) { sent.push(JSON.parse(value)); } };
+    receiveHost(peer, { type: 'join', name: 'Alice', token: id() });
+    $('review-notice').onclick();
+    $('decline-request').onclick();
+    receiveHost(peer, { type: 'action', id: id(), text: 'Late message', private: false });
+  `);
+  assert.equal(run('JSON.stringify(sent)'), '[{"type":"close","reason":"declined"}]');
+  assert.equal(run('host.entries.length'), 0);
+  assert.equal(run('$("join-requests-panel").hidden'), true);
+  assert.equal(run('peer.timer.delay'), 2000);
+
+  const player = browser();
+  player.run(`
+    const peer = newPeer(id());
+    guest = { peer };
+    receiveGuest(peer, { type: 'close', reason: 'declined' });
+  `);
+  assert.match(player.run('$("guest-connection").textContent'), /declined your join request/);
+  assert.equal(player.run('$("post").disabled'), true);
+});
+
+test('relay fetch stays on the page origin and reports redirects and HTTP errors', async () => {
+  const { run, set } = browser();
+  const origin = 'https://example.trycloudflare.com';
+  set('location', { origin, protocol: 'https:' });
+  let request;
+  set('fetch', async (url, options) => {
+    request = { url: url.href, ...options };
+    return { type: 'opaqueredirect', status: 0 };
+  });
+  await assert.rejects(run('relayRequest({ op: "join" }, "test")'), /relay redirected/);
+  assert.equal(request.url, origin + '/relay');
+  assert.equal(request.mode, 'same-origin');
+  assert.equal(request.redirect, 'manual');
+  assert.equal(request.referrerPolicy, 'origin');
+  set('fetch', async () => ({ status: 502, ok: false, json: async () => { throw Error('HTML'); } }));
+  await assert.rejects(run('relayRequest({ op: "join" }, "test")'), /HTTP 502/);
+  set('location', { origin: 'null', protocol: 'file:' });
+  await assert.rejects(run('relayRequest({ op: "join" }, "test")'), /Open the Storyteller or player link/);
+});
+
+test('manual V20 roll saves a structured result and retries without a second journal entry', () => {
+  const { run } = browser();
+  run(
+    "host = { id: id(), rules: 'v20@1', title: 'The table', seats: [], entries: [] };" +
+    "const rollId = id(); const vals = { attribute: 'Dexterity', attributeDots: 2, ability: 'Stealth', abilityDots: 1, difficulty: 6, specialty: false };" +
+    "executeManualV20Roll(rollId, vals, 'Test');"
+  );
+  assert.equal(run('host.entries.length'), 1);
+  assert.equal(run('host.entries[0].receipt.result.dice.length'), 3);
+  assert.match(run('host.entries[0].text'), /Difficulty 6/);
+  assert.equal(run('read("table:" + host.id).entries[0].receipt.requestId'), run('rollId'));
+  run('host = read("table:" + host.id)');
+  const calls = run("executeManualV20Roll(rollId, vals, 'Test') === host.entries[0].receipt");
+  assert.equal(calls, true);
+  assert.equal(run('host.entries.length'), 1);
+  assert.throws(() => run("executeManualV20Roll(rollId, vals, 'Changed')"), /different action/);
+  assert.throws(() => run("executeManualV20Roll(id(), vals, '', id())"), /audience is unavailable/);
+  assert.equal(run('host.entries.length'), 1);
+});
+
+test('sheet roll persists five verified dice and retries after sheet edits and reload', () => {
+  const { run } = browser();
+  run(
+    "host = { id: id(), rules: 'v20@1', title: 'The table', seats: [], entries: [] };" +
+    "const draft = { name: 'Fixture', attributes: { Dexterity: 2 }, abilities: { Stealth: 3 } };" +
+    "const sheet = saveHostSheet(null, draft); const rollId = id();" +
+    "const fields = { attribute: 'Dexterity', attributeDots: 10, ability: 'Stealth', abilityDots: 10, difficulty: 6 };" +
+    "executeSheetV20Roll(rollId, sheet.id, fields);"
+  );
+  assert.equal(run('host.entries[0].receipt.result.dice.length'),5);
+  assert.equal(run('host.entries[0].receipt.character.pool'),5);
+  assert.equal(run('host.entries[0].receipt.character.revision'),1);
+  assert.equal(run('host.entries[0].receipt.type'),'sheet-v20@1');
+  run('draft.abilities.Stealth = 1; saveHostSheet(sheet.id, draft); host = readTable(host.id)');
+  assert.equal(run('executeSheetV20Roll(rollId, sheet.id, fields).result.dice.length'),5);
+  assert.equal(run('host.entries.length'),1);
+  assert.equal(run('executeSheetV20Roll(id(), sheet.id, fields).result.dice.length'),3);
+  assert.equal(run('host.entries[1].receipt.character.revision'),2);
+  assert.throws(() => run("executeSheetV20Roll(rollId, sheet.id, {...fields, difficulty: 7})"), /different action/);
+});
+
+
+test('the roll form uses the selected character rather than the manual dot inputs', async () => {
+  const { run } = browser();
+  run(`
+    host = { id: id(), rules: 'v20@1', title: 'The table', seats: [], entries: [] };
+    const actor = saveHostSheet(null, { name: 'Form fixture', attributes: { Dexterity: 2 }, abilities: { Stealth: 3 } });
+    refreshRollSheets(actor.id);
+    const fields = {
+      attribute: { value: 'Dexterity' }, ability: { value: 'Stealth' },
+      attributeDots: { valueAsNumber: 10 }, abilityDots: { valueAsNumber: 10 },
+      difficulty: { valueAsNumber: 6 }, specialty: { checked: false }
+    };
+    $('roll').elements.namedItem = name => fields[name];
+    updateRoll();
+    $('roll').submit({ preventDefault() {} });
+  `);
+  assert.equal(run("$('roll-button').textContent"), 'Roll 5d10');
+  assert.equal(run('fields.attributeDots.disabled'), true);
+  await setImmediate();
+  assert.equal(run('host.entries[0].receipt.result.dice.length'), 5);
+  assert.equal(run('host.entries[0].receipt.type'), 'sheet-v20@1');
+});

@@ -234,3 +234,11 @@
     .at-table .journal-panel > * { flex-shrink: 0; }
     .at-table .journal-panel > #journal, .at-table .journal-panel > #empty { flex: 1 1 0; min-height: 6rem; max-height: none; }
   }
+
+#roll-sheet-row { align-items: center; margin-bottom: .65rem; }
+#roll-sheet { max-width: 100%; }
+#sheet-dialog { width: min(94vw, 670px); }
+#sheet-traits { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: .65rem; margin: .85rem 0; }
+#sheet-traits fieldset { min-width: 0; border: 1px solid currentColor; border-radius: .4rem; }
+#sheet-traits label { display: flex; gap: .35rem; align-items: center; justify-content: space-between; margin-block: .2rem; }
+#sheet-traits input { width: 4.25rem; }
