@@ -201,7 +201,6 @@
   #roll input, #roll select { margin: .15rem 0 0; padding: .4rem .5rem; }
   #rule-fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .6rem; }
   #rule-fields label { flex: 0 0 5.2rem; }
-  #rule-fields label.trait { flex: 1 1 9rem; }
   #rule-fields label.check { flex: 0 0 auto; min-height: 2.3rem; margin: 0; }
   #rule-fields input[type="checkbox"] { margin: 0; padding: 0; }
   .journal-panel #roll-button { background: var(--brass); border-color: var(--brass); color: #22190a; white-space: nowrap; }
@@ -346,4 +345,55 @@
   .table-tool { padding-inline: .35rem; }
   #roll-sheet-row { grid-template-columns: minmax(0, 1fr); }
   .roll-sheet-actions { justify-content: flex-start; }
+}
+
+/* V20 trait buttons retain native single-choice and arrow-key behavior. */
+#mechanics.trait-roll { width: min(57rem, calc(100% - 1.5rem)); }
+#rule-fields { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: .75rem; }
+.trait-roll #rule-fields { grid-template-columns: minmax(9rem, 1fr) minmax(0, 3fr); gap: .9rem; }
+.trait-picker { min-width: 0; margin: 0; padding: .55rem .65rem .65rem; border: 1px solid var(--line); border-radius: .45rem; }
+.trait-picker legend { padding-inline: .3rem; color: var(--text); font-size: .88rem; font-weight: 700; }
+.trait-groups, .trait-options { display: grid; gap: .3rem; }
+.trait-groups { gap: .55rem; }
+.trait-picker-ability .trait-groups { grid-template-columns: repeat(3,minmax(0,1fr)); gap: .55rem; }
+.trait-group-title { margin: 0 0 .28rem; color: var(--muted); font-size: .7rem; font-weight: 650; letter-spacing: .025em; }
+#rule-fields .trait-chip {
+  position: relative; display: flex; align-items: center; min-width: 0; min-height: 2rem;
+  padding: .22rem .48rem; background: var(--field); border: 1px solid var(--field-line); border-radius: .32rem;
+  font-size: .8rem; line-height: 1.23; cursor: pointer; overflow-wrap: anywhere;
+}
+#rule-fields .trait-chip input { position: absolute; width: 1px; height: 1px; opacity: 0; margin: 0; padding: 0; }
+.trait-chip:hover { background: var(--raised) !important; }
+#rule-fields .trait-chip:has(input:checked) { background: #472330; border-color: #d78c9c; color: #ffeef3; box-shadow: inset .2rem 0 #d78c9c; }
+.trait-chip:has(input:focus-visible) { outline: 2px solid var(--brass); outline-offset: 2px; }
+#rule-fields .attribute-only { display: inline-flex; margin-bottom: .48rem; }
+.roll-modifiers { grid-column: 1 / -1; display: flex; align-items: flex-end; gap: .55rem; flex-wrap: wrap; }
+#rule-fields .roll-modifiers label { flex: 0 0 auto; max-width: 8rem; }
+#rule-fields .roll-modifiers input[type="number"] { display: block; width: 100%; }
+.roll-footer {
+  position: sticky; bottom: -1px; z-index: 1; background: var(--surface);
+  display: flex; align-items: center; justify-content: space-between; gap: .4rem .8rem; flex-wrap: wrap;
+  border-top: 1px solid var(--line); margin-top: .78rem; padding: .58rem 0 .12rem;
+}
+.roll-footer .button-row { margin: 0 0 0 auto; }
+#roll-selection { margin: 0; color: var(--text); font: 700 .86rem system-ui, sans-serif; }
+#roll-selection:empty { display: none; }
+@media (min-width: 691px) {
+  #rule-fields .trait-options { gap: .22rem; }
+  #rule-fields .trait-chip { min-height: 1.78rem; }
+}
+@media (max-width: 690px) {
+  #mechanics .dialog-header { position: sticky; top: -1px; z-index: 2; background: var(--surface); padding-bottom: .25rem; }
+  .trait-roll #rule-fields { grid-template-columns: minmax(0,1fr); gap: .7rem; }
+  .trait-picker-attribute .trait-options { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  #rule-fields .trait-chip { min-height: 2.2rem; }
+}
+@media (max-width: 500px) {
+  .trait-picker-ability .trait-groups { grid-template-columns: minmax(0,1fr); }
+  .trait-picker-ability .trait-options { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  #rule-fields .trait-chip { padding-inline: .3rem; }
+}
+@media (max-width: 410px) {
+  .trait-picker-ability .trait-options { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  #rule-fields .trait-picker-attribute .trait-chip { font-size: .75rem; }
 }

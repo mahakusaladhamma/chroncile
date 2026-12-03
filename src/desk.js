@@ -43,9 +43,9 @@ const rulesets = {
     label: 'Vampire V20',
     fields: [
       { name: 'attribute', label: 'Attribute', groups: attributes, initial: 'Dexterity' },
-      { name: 'attributeDots', label: 'Dots', min: 0, max: 10, initial: 2 },
+      { name: 'attributeDots', label: 'Attribute dots', min: 0, max: 10, initial: 2 },
       { name: 'ability', label: 'Ability', groups: abilities, initial: 'Stealth', none: 'None' },
-      { name: 'abilityDots', label: 'Dots', min: 0, max: 10, initial: 1 },
+      { name: 'abilityDots', label: 'Ability dots', min: 0, max: 10, initial: 1 },
       { name: 'difficulty', label: 'Difficulty', min: 2, max: 10, initial: 6 },
       { name: 'specialty', label: 'Specialty' }
     ],
@@ -1130,7 +1130,12 @@ async function openHost(table, create = false, playMode = 'local') {
           try { write('last-opened', host.id); } catch { /* A missing convenience preference does not block play. */ }
           showTable(host.title, `${sessionMode === 'local' ? 'Local play' : 'Co-op'} · ${rules.label}`, true);
           $('rule-fields').replaceChildren();
-          rules.fields.forEach(field => $('rule-fields').append(ruleField(field)));
+          const modifiers = element('div', '', 'roll-modifiers');
+          for (const field of rules.fields) {
+            (field.groups ? $('rule-fields') : modifiers).append(ruleField(field));
+          }
+          $('rule-fields').append(modifiers);
+          $('mechanics').classList.toggle('trait-roll', table.rules === 'v20@1');
           refreshRollSheets();
           updateRoll();
           ChronicleTurns.visible(host).forEach(appendEntry);
@@ -1148,20 +1153,40 @@ async function openHost(table, create = false, playMode = 'local') {
 }
 
 function ruleField({ name, label, groups, none, min, max, initial }) {
-  const wrapper = document.createElement('label');
-  const input = document.createElement(groups ? 'select' : 'input');
-  input.name = name;
   if (groups) {
-    wrapper.className = 'trait';
-    if (none) option(input, '', none);
+    const picker = element('fieldset', '', 'trait-picker trait-picker-' + name);
+    picker.append(element('legend', label));
+    const grid = element('div', '', 'trait-groups');
+    const chip = (value, text) => {
+      const label = element('label', '', 'trait-chip');
+      const radio = document.createElement('input');
+      Object.assign(radio, { type: 'radio', name, value, checked: value === initial });
+      label.append(radio, element('span', text));
+      return label;
+    };
     for (const [group, names] of Object.entries(groups)) {
-      const section = document.createElement('optgroup');
-      section.label = group;
-      section.append(...names.map(item => new Option(item, item)));
-      input.append(section);
+      const section = element('div', '', 'trait-group');
+      section.setAttribute('role', 'group');
+      section.setAttribute('aria-label', group);
+      const heading = element('div', group, 'trait-group-title');
+      heading.setAttribute('aria-hidden', 'true');
+      const choices = element('div', '', 'trait-options');
+      choices.append(...names.map(item => chip(item, item)));
+      section.append(heading, choices);
+      grid.append(section);
     }
-    input.value = initial;
-  } else if (min === undefined) {
+    if (none) {
+      const single = chip('', 'Attribute only');
+      single.classList.add('attribute-only');
+      picker.append(single);
+    }
+    picker.append(grid);
+    return picker;
+  }
+  const wrapper = document.createElement('label');
+  const input = document.createElement('input');
+  input.name = name;
+  if (min === undefined) {
     input.type = 'checkbox';
     wrapper.className = 'check';
     wrapper.append(input, label);
@@ -1336,6 +1361,7 @@ function updateRoll() {
   if (!host) return;
   const rules = rulesets[host.rules];
   const values = rollValues();
+  $('roll-selection').textContent = host.rules === 'v20@1' ? [values.attribute, values.ability].filter(Boolean).join(' + ') : '';
   const active = sessionMode === 'local' ? ChronicleTurns.active(host) : null;
   if (active?.actorId) $('roll-sheet').value = active.actorId;
   const sheet = host.rules === 'v20@1' ? selectedSheet() : null;
@@ -1415,7 +1441,8 @@ function showDice(open) {
     seat ? 'Visible only to the Storyteller and ' + seat.character + '.' : 'Visible to everyone at the table.';
   updateRoll();
   dialog.showModal();
-  const first = $('roll-sheet-row').hidden || $('roll-sheet').disabled ? $('roll').querySelector('#rule-fields select, #rule-fields input') : $('roll-sheet');
+  const first = $('roll-sheet-row').hidden || $('roll-sheet').disabled ?
+    ($('roll').querySelector('.trait-picker-attribute input:checked') ?? $('roll').querySelector('.roll-modifiers input:not([type="checkbox"])')) : $('roll-sheet');
   first?.focus();
 }
 $('close-roll').onclick = $('cancel-roll').onclick = () => showDice(false);

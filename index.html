@@ -208,10 +208,13 @@
         <button id="use-manual-pool" type="button" class="ghost" hidden>Use manual pool</button>
         <p id="roll-error" class="notice" role="alert"></p>
       </div>
-      <div class="button-row dialog-actions">
-        <button id="cancel-roll" type="button" class="ghost">Cancel</button>
-        <button id="roll-button" class="primary">Roll</button>
-      </div>
+      <footer class="roll-footer">
+        <p id="roll-selection" aria-live="polite"></p>
+        <div class="button-row">
+          <button id="cancel-roll" type="button" class="ghost">Cancel</button>
+          <button id="roll-button" class="primary">Roll</button>
+        </div>
+      </footer>
     </form>
   </dialog>
   <dialog id="character-panel" class="table-dialog" aria-labelledby="characters-heading">
