@@ -14,7 +14,7 @@ Choose **New chronicle > Create & play locally** or **Quick V20 playtest** to tr
 
 ## AI and chronicle backups
 
-AI settings supports downloaded local Lemonade chat models. Load models and choose one. Ask AI Storyteller proposes a check or draft narration. Approve a check to roll through the same engine as manual play, then ask for the consequence; review all prose before saving. No AI reply can alter resources. Stop AI cancels the request without altering the current turn.
+AI settings supports downloaded local Lemonade chat models. Load models and choose one. By default, the Storyteller responds to each new action and decides whether a check is warranted. Valid ordinary checks roll through the same engine as manual play, followed by a consequence draft. Select Ask before rolling or turn off automatic replies in AI settings if preferred. Review all prose before saving. No AI reply can alter resources. Stop AI cancels the request without altering the current turn.
 
 Export chronicle writes a versioned JSON backup of the journal, sheets, and turn history, including archived turns and private journal entries. Keep it private. Import chronicle restores a separate local copy; it does not overwrite your saves. Provider settings and invitation credentials are excluded. Co-op seats must be invited again.
 
@@ -23,3 +23,5 @@ Export chronicle writes a versioned JSON backup of the journal, sheets, and turn
 Start Lemonade, then run node local.mjs in this repository and open http://127.0.0.1:4173/. This serves only the app assets on loopback; the browser talks directly to Lemonade. The local site and the GitHub Pages site use separate browser saves, so export and import if needed.
 
 To use AI from GitHub Pages, add the exact site origin (https://mahakusaladhamma.github.io, without a path) to Lemonade allowed_origins, preserving existing entries, and grant the browser local-network access if asked. Do not bind Lemonade publicly. See https://github.com/lemonade-sdk/lemonade/blob/main/docs/guide/configuration/README.md#allowed-origins.
+
+AI settings also includes a chronicle-specific system prompt plus endpoint/model-specific sampling overrides. The Server defaults, Balanced, Precise and Creative presets mirror the Godot model profiles for the settings supported here. The app always enforces the V20 turn and receipt contract.

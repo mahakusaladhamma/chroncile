@@ -1845,6 +1845,7 @@ submit($('composer'), () => {
     setHost(ChronicleTurns.start(host,actor?.id,text,{turn:id(),action:id(),roll:id()},Date.now()));
     showDice(false);
     refreshLocalJournal();
+    if (aiSettings.model && aiSettings.automatic !== false) void runStoryteller();
   } else if (host && sessionMode === 'local' && mode === 'action') {
     commit({ id: id(), kind: 'action', author: selectedSheet()?.name || (tableSheets().length === 1 ? tableSheets()[0].name : 'Player'), text, audience: '' });
   } else if (host) {
@@ -1923,11 +1924,11 @@ function refreshLocalJournal() {
   refreshTurnUI();
   renderCharacterRoster();
 }
-function localTurnRoll(request) {
+function localTurnRoll(request, keepAI = false) {
   if (sessionMode !== 'local') throw Error('This turn flow is local only.');
   const next = ChronicleTurns.roll(host,request,{ derivePool, roll:rollV20, format:formatOutcome },Date.now());
   if (next.table !== host) setHost(next.table);
-  cancelStoryteller();
+  if (!keepAI) cancelStoryteller();
   showDice(false);
   refreshLocalJournal();
   return next.entry.receipt;
@@ -1987,6 +1988,7 @@ function renderStoryteller(turn, receipt) {
   $('storyteller-ask').hidden = !turn;
   $('storyteller-ask').disabled = Boolean(aiRun);
   $('storyteller-ask').textContent = receipt ? 'Ask AI for consequence' : 'Ask AI Storyteller';
+  $('turn-roll').hidden ||= Boolean(aiRun);
   $('storyteller-stop').hidden = !aiRun;
   $('storyteller-proposal').hidden = !aiDraft || aiDraft.turnId !== turn?.id;
   if ($('storyteller-proposal').hidden) return;
@@ -2001,9 +2003,53 @@ function updateStorytellerModelPicker(models) {
   for (const model of models) option(picker,model,model);
   picker.value = models.includes(aiSettings.model) ? aiSettings.model : '';
 }
+const modelProfileKey = (endpoint,model) => JSON.stringify([endpoint,model]);
+const profileValues = new Map();
+const profileGroup = $('storyteller-profile');
+for (const [key,label,min,max,step] of ChronicleStoryteller.profileFields) {
+  const input = document.createElement('input');
+  Object.assign(input,{type:'number',min,max,step,placeholder:'Default'});
+  const field = document.createElement('label');
+  field.append(label,input);
+  profileGroup.append(field);
+  profileValues.set(key,input);
+}
+const thinkingChoice = document.createElement('select');
+for (const [value,name] of [['','Default'],['on','On'],['off','Off']]) option(thinkingChoice,value,name);
+const thinkingLabel = document.createElement('label');
+thinkingLabel.append('Thinking',thinkingChoice);
+profileGroup.append(thinkingLabel);
+const presetPicker = $('storyteller-preset');
+option(presetPicker,'','Custom or saved');
+for (const name of Object.keys(ChronicleStoryteller.presets)) option(presetPicker,name,name);
+function showProfile(profile = {}) {
+  for (const [key,input] of profileValues) input.value = profile[key] ?? '';
+  thinkingChoice.value = profile.thinking === true ? 'on' : profile.thinking === false ? 'off' : '';
+}
+function readProfile() {
+  const values = Object.fromEntries([...profileValues].filter(([,input])=>input.value !== '').map(([key,input])=>[key,input.valueAsNumber]));
+  if (thinkingChoice.value) values.thinking = thinkingChoice.value === 'on';
+  return ChronicleStoryteller.normalizeProfile(values);
+}
+function loadProfileSelection() {
+  presetPicker.value = '';
+  try {
+    const key = modelProfileKey(ChronicleStoryteller.normalizeEndpoint($('storyteller-endpoint').value),$('storyteller-model').value);
+    showProfile(aiSettings.profiles?.[key]);
+  } catch { showProfile(); }
+}
+$('storyteller-model').onchange = loadProfileSelection;
+$('storyteller-endpoint').onchange = loadProfileSelection;
+presetPicker.onchange = () => { if (presetPicker.value) showProfile(ChronicleStoryteller.presets[presetPicker.value]); };
+profileGroup.addEventListener('input', () => { presetPicker.value = ''; });
 $('storyteller-settings').onclick = () => {
   $('storyteller-endpoint').value = aiSettings.endpoint ?? defaultStorytellerEndpoint();
   updateStorytellerModelPicker(aiSettings.model ? [aiSettings.model] : []);
+  $('storyteller-auto').checked = aiSettings.automatic !== false;
+  $('storyteller-roll-mode').value = aiSettings.rollMode === 'ask' ? 'ask' : 'auto';
+  $('storyteller-prompt').value = aiSettings.prompts?.[host?.id] ?? '';
+  $('storyteller-core-prompt').textContent = ChronicleStoryteller.SYSTEM_PROMPT;
+  loadProfileSelection();
   $('storyteller-settings-feedback').textContent = '';
   $('storyteller-dialog').showModal();
 };
@@ -2020,6 +2066,7 @@ $('storyteller-refresh').onclick = async () => {
     const models = await ChronicleStoryteller.listModels({endpoint:$('storyteller-endpoint').value,signal:run.signal});
     if (modelListRun !== run) return;
     updateStorytellerModelPicker(models);
+    loadProfileSelection();
     $('storyteller-settings-feedback').textContent = models.length ? models.length + ' local models available.' : 'No downloaded local chat model found in Lemonade.';
   } catch (error) { if (modelListRun === run) $('storyteller-settings-feedback').textContent = run.signal.aborted ? 'Model lookup timed out.' : error.message; }
   finally { clearTimeout(timeout); if (modelListRun === run) { modelListRun = null; $('storyteller-refresh').disabled = false; } }
@@ -2029,7 +2076,11 @@ $('storyteller-save').onclick = () => {
     const endpoint = ChronicleStoryteller.normalizeEndpoint($('storyteller-endpoint').value);
     const model = $('storyteller-model').value;
     if (!model) throw Error('Load models and select a downloaded local model first.');
-    const next = { endpoint, model };
+    const prompt = $('storyteller-prompt').value.trim();
+    if (prompt.length > 8000) throw Error('Custom system prompt exceeds 8000 characters.');
+    const next = { endpoint, model, automatic: $('storyteller-auto').checked, rollMode: $('storyteller-roll-mode').value === 'ask' ? 'ask' : 'auto',
+      profiles: { ...(aiSettings.profiles ?? {}), [modelProfileKey(endpoint,model)]:readProfile() },
+      prompts: { ...(aiSettings.prompts ?? {}), ...(host ? {[host.id]:prompt} : {}) } };
     write('storyteller-local',next);
     aiSettings = next;
     cancelStoryteller();
@@ -2037,39 +2088,54 @@ $('storyteller-save').onclick = () => {
     refreshTurnUI();
   } catch (error) { $('storyteller-settings-feedback').textContent = error.message; }
 };
-$('storyteller-ask').onclick = async () => {
+async function runStoryteller() {
   const turn = ChronicleTurns.active(host);
   if (sessionMode !== 'local' || !turn || aiRun) return;
   if (!aiSettings.model) return $('storyteller-settings').onclick();
   const action = host.entries.find(entry => entry.id === turn.actionId);
-  const receipt = host.entries.find(entry => entry.id === turn.rollId)?.receipt;
+  let receipt = host.entries.find(entry => entry.id === turn.rollId)?.receipt;
   const character = tableSheets().find(sheet => sheet.id === turn.actorId);
   const run = new AbortController();
   aiRun = run;
   aiDraft = null;
   $('storyteller-status').textContent = 'Waiting for ' + aiSettings.model + '...';
   refreshTurnUI();
-  const timeout = setTimeout(() => run.abort(), 120000);
+  const timeout = setTimeout(() => run.abort(), 180000);
+  const isCurrent = () => aiRun === run && !run.signal.aborted && ChronicleTurns.active(host)?.id === turn.id;
   try {
-    const proposal = await ChronicleStoryteller.requestProposal({ ...aiSettings, action: action.text, character,
+    const propose = () => ChronicleStoryteller.requestProposal({ endpoint:aiSettings.endpoint, model:aiSettings.model, action: action.text, character,
+      profile:aiSettings.profiles?.[modelProfileKey(aiSettings.endpoint ?? defaultStorytellerEndpoint(),aiSettings.model)], systemPrompt:aiSettings.prompts?.[host.id],
       entries: ChronicleTurns.visible(host).filter(entry => entry.turnId !== turn.id), receipt, signal: run.signal,
       onRetry: reason => {
         if (aiRun === run) $('storyteller-status').textContent = reason === 'length'
           ? 'The model hit its token limit. Retrying once with a larger budget.'
-          : 'The model returned a tool call. Retrying once for plain JSON.';
+          : reason === 'tool' ? 'The model returned a tool call. Retrying once for plain JSON.'
+          : 'The proposal did not match this turn. Retrying once.';
       } });
-    if (aiRun !== run || ChronicleTurns.active(host)?.id !== turn.id) return;
-    if (proposal.kind === 'roll') derivePool(character,proposal.attribute,proposal.ability,proposal.difficulty);
+    let proposal = await propose();
+    if (!isCurrent()) return;
+    if (proposal.kind === 'roll') {
+      derivePool(character,proposal.attribute,proposal.ability,proposal.difficulty);
+      if (!receipt && aiSettings.rollMode !== 'ask') {
+        receipt = localTurnRoll(proposal,true);
+        $('storyteller-status').textContent = 'Storyteller check rolled. Waiting for the consequence...';
+        proposal = await propose();
+        if (!isCurrent()) return;
+      }
+    }
     aiDraft = { turnId: turn.id, proposal };
-    $('storyteller-status').textContent = 'Draft ready. Nothing has changed yet.';
+    $('storyteller-status').textContent = proposal.kind === 'roll' ? 'The Storyteller wants a check. Review the stakes and roll when ready.' :
+      receipt ? 'Consequence drafted from the saved roll. No resources were changed.' : 'Consequence drafted. No check needed.';
   } catch (error) {
-    if (aiRun === run) $('storyteller-status').textContent = run.signal.aborted ? 'AI request timed out. The turn is unchanged.' : error.message;
+    if (aiRun === run) $('storyteller-status').textContent = run.signal.aborted ? 'AI request timed out. Any recorded roll stays in the journal.' :
+      receipt ? 'The roll is saved. ' + error.message.replace(/ No dice or resources were changed\.$/, '') : error.message;
   } finally {
     clearTimeout(timeout);
     if (aiRun === run) { aiRun = null; refreshTurnUI(); }
   }
-};
-$('storyteller-stop').onclick = () => { cancelStoryteller(); $('storyteller-status').textContent = 'AI stopped. The turn is unchanged.'; refreshTurnUI(); };
+}
+$('storyteller-ask').onclick = runStoryteller;
+$('storyteller-stop').onclick = () => { cancelStoryteller(); $('storyteller-status').textContent = 'AI stopped. Any recorded roll stays in the journal.'; refreshTurnUI(); };
 $('storyteller-discard').onclick = () => { cancelStoryteller(); refreshTurnUI(); };
 $('storyteller-apply').onclick = () => {
   const draft = aiDraft;
@@ -2077,7 +2143,8 @@ $('storyteller-apply').onclick = () => {
   try {
     if (draft.proposal.kind === 'roll') {
       localTurnRoll(draft.proposal);
-      $('storyteller-status').textContent = 'Roll saved. Ask AI for the consequence or resolve it yourself.';
+      $('storyteller-status').textContent = 'Roll saved. Waiting for the consequence...';
+      void runStoryteller();
     } else openResolveDialog(draft.proposal.text);
   } catch (error) { $('storyteller-status').textContent = error.message; }
 };

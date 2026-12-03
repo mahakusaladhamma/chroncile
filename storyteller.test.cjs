@@ -135,3 +135,34 @@ test('aborting at the retry boundary prevents a second generation request', asyn
   await assert.rejects(() => requestProposal({...req, fetchImpl, signal: controller.signal, onRetry: () => controller.abort()}),{name:'AbortError'});
   assert.equal(posts,1);
 });
+
+test('Godot-style profile and custom prompt are passed without weakening the proposal contract', async () => {
+  const profile = { temperature:0.3, top_p:0.85, top_k:20, thinking:false, max_tokens:1024 };
+  const result = await requestProposal({...req, profile, systemPrompt:'Use terse dialogue.', fetchImpl:fake(narrate, (_,opts) => {
+    if (opts.method !== 'POST') return;
+    const body = JSON.parse(opts.body);
+    assert.equal(body.temperature,0.3); assert.equal(body.top_p,0.85); assert.equal(body.top_k,20);
+    assert.equal(body.enable_thinking,false); assert.equal(body.max_tokens,1024);
+    assert.equal(body.seed,undefined);
+    assert.match(body.messages[0].content,/Use terse dialogue/);
+    assert.match(body.messages[0].content,/engine own all mechanical results/);
+  })});
+  assert.deepEqual(result,narrate);
+  await assert.rejects(() => requestProposal({...req,profile:{top_k:0.5},fetchImpl:fake(narrate)}),/Top K/);
+  await assert.rejects(() => requestProposal({...req,profile:{tools:[]},fetchImpl:fake(narrate)}),/Unsupported model setting/);
+});
+
+test('a malformed or repeat-roll consequence is repaired once using the same receipt', async () => {
+  const bodies = [], reasons = [];
+  const saved = {dice:[2,6],difficulty:6,successes:1,outcome:'success'};
+  const fetchImpl = async (url, opts) => {
+    if (url.includes('/models')) return Response.json(models);
+    bodies.push(JSON.parse(opts.body));
+    return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(bodies.length === 1 ? roll : narrate)}}]});
+  };
+  assert.deepEqual(await requestProposal({...req,receipt:saved,fetchImpl,onRetry:x=>reasons.push(x)}),narrate);
+  assert.deepEqual(reasons,['format']);
+  assert.deepEqual(bodies[1].messages[1],bodies[0].messages[1]);
+  assert.deepEqual(bodies[0].response_format,{type:'json_object'});
+  assert.match(bodies[0].messages[0].content,/check has already happened/);
+});

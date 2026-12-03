@@ -563,14 +563,14 @@ test('approved AI proposals share the V20 turn engine and use the exact saved ro
     return Response.json({choices:[{message:{content:JSON.stringify(proposal)},finish_reason:'stop'}]});
   });
   await api.run('$("quick-playtest").onclick()');
-  api.run("aiSettings = {endpoint:'http://127.0.0.1:13305/v1',model:'local-fixture'}; $('entry').value='Rowan hides.'; $('composer').submit({preventDefault(){}});");
+  api.run("aiSettings = {endpoint:'http://127.0.0.1:13305/v1',model:'local-fixture',automatic:false,rollMode:'ask'}; $('entry').value='Rowan hides.'; $('composer').submit({preventDefault(){}});");
   await setImmediate();
   await api.run('$("storyteller-ask").onclick()');
   assert.equal(api.run('host.entries.length'),2);
   assert.equal(api.run('aiDraft.proposal.kind'),'roll');
   api.run('$("storyteller-apply").onclick()');
   assert.equal(api.run('host.entries[2].receipt.result.dice.length'),5);
-  await api.run('$("storyteller-ask").onclick()');
+  await setImmediate();
   assert.deepEqual(requests[1].verifiedRoll.dice,JSON.parse(api.run('JSON.stringify(host.entries[2].receipt.result.dice)')));
   api.run('$("storyteller-apply").onclick()');
   assert.equal(api.run('$("turn-consequence").value'),'Rowan gets past the guard.');
@@ -589,4 +589,27 @@ test('importing a complete backup from the library opens a separate local copy',
   assert.equal(run('Boolean(readTable(sourceId))'),true);
   assert.equal(run('tableSheets()[0].name'),'Rowan Vale');
   assert.equal(run('sessionMode'),'local');
+});
+
+test('sending an action lets the Storyteller auto-roll and request the consequence exactly once', async () => {
+  const api = browser({page:'http://127.0.0.1:4173/'});
+  const requests = [];
+  api.set('fetch', async (url, opts) => {
+    if (url.endsWith('/models?downloaded=true')) return Response.json({data:[{id:'local-fixture',downloaded:true,recipe:'llamacpp'}]});
+    const context = JSON.parse(JSON.parse(opts.body).messages[1].content);
+    requests.push(context);
+    const proposal = context.verifiedRoll || context.playerAction === 'I wait quietly.' ? {kind:'narrate',text:'The corridor is quiet.'} : {kind:'roll',attribute:'Dexterity',ability:'Stealth',difficulty:6,stakes:'Avoid the guard'};
+    return Response.json({choices:[{message:{content:JSON.stringify(proposal)},finish_reason:'stop'}]});
+  });
+  await api.run('$("quick-playtest").onclick()');
+  api.run("aiSettings = {endpoint:'http://127.0.0.1:13305/v1',model:'local-fixture'}; $('entry').value='Rowan hides.'; $('composer').submit({preventDefault(){}});");
+  await setImmediate();
+  assert.equal(requests.length,2);
+  assert.equal(api.run('host.entries.filter(e=>e.kind === "roll").length'),1);
+  assert.equal(requests[1].verifiedRoll.dice.length,5);
+  assert.equal(api.run('aiDraft.proposal.kind'),'narrate');
+  api.run("$('storyteller-apply').onclick(); $('turn-form').submit({preventDefault(){}}); $('entry').value='I wait quietly.'; $('composer').submit({preventDefault(){}});");
+  await setImmediate();
+  assert.equal(requests.length,3);
+  assert.equal(api.run('host.entries.filter(e=>e.kind === "roll").length'),1);
 });

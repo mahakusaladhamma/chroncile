@@ -266,3 +266,10 @@
 #storyteller-proposal { margin-top: .5rem; padding: .65rem; border: 1px solid var(--field-line); border-radius: .4rem; }
 #storyteller-draft { white-space: pre-wrap; overflow-wrap: anywhere; }
 #storyteller-dialog > label, #storyteller-dialog > input, #storyteller-dialog > select { display: block; width: 100%; margin-top: .45rem; }
+
+#storyteller-prompt { width: 100%; }
+#storyteller-core-prompt { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12rem; overflow: auto; }
+#storyteller-profile { display: grid; grid-template-columns: repeat(auto-fit,minmax(8rem,1fr)); gap: .4rem; margin-top: .55rem; }
+#storyteller-profile label { display: grid; gap: .2rem; }
+#storyteller-profile input,#storyteller-profile select { width: 100%; }
+#storyteller-dialog .ai-auto { display: flex; align-items: center; gap: .45rem; }

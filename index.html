@@ -321,6 +321,23 @@
     <div class="button-row"><button type="button" id="storyteller-refresh">Load models</button></div>
     <label for="storyteller-model">Installed chat model</label>
     <select id="storyteller-model"></select>
+    <label class="check ai-auto"><input id="storyteller-auto" type="checkbox" checked> AI responds after each player action</label>
+    <label for="storyteller-roll-mode">Ordinary checks requested by the Storyteller</label>
+    <select id="storyteller-roll-mode"><option value="auto">Roll automatically</option><option value="ask">Ask before rolling</option></select>
+    <details class="section-divider">
+      <summary>System prompt</summary>
+      <label for="storyteller-prompt">Custom instructions for this chronicle</label>
+      <textarea id="storyteller-prompt" rows="5" maxlength="8000" placeholder="Voice, tone, pacing, or established house rulings"></textarea>
+      <p class="hint">The core turn rules and validated dice always apply.</p>
+      <details><summary>View core Storyteller prompt</summary><pre id="storyteller-core-prompt"></pre></details>
+    </details>
+    <details class="section-divider">
+      <summary>Model profile</summary>
+      <label for="storyteller-preset">Load preset</label>
+      <select id="storyteller-preset"></select>
+      <div id="storyteller-profile"></div>
+      <p class="hint">Blank sampling fields use Lemonade defaults. If unset, ChronicleDesk uses its standard reply budget. Overrides are saved per endpoint and model.</p>
+    </details>
     <p id="storyteller-settings-feedback" class="hint" role="status"></p>
     <div class="button-row"><button type="button" class="ghost" id="storyteller-cancel">Close</button><button type="button" class="primary" id="storyteller-save">Use model</button></div>
   </dialog>
