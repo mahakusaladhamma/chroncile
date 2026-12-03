@@ -1003,7 +1003,7 @@ function rollView(text) {
 }
 
 // Only newly authored scene blocks use this convention. Legacy entries keep their style.
-const scriptCue = /^((?:[\p{Lu}\p{Lt}][\p{L}\p{M}'\u2019.-]*)(?: (?:[\p{Lu}\p{Lt}][\p{L}\p{M}'\u2019.-]*|of|the|de|van|von)){0,4}):[ \t]+(\S.*)$/u;
+const scriptCue = /^((?:[\p{Lu}\p{Lt}][\p{L}\p{M}'\u2019.-]*)(?: (?:[\p{Lu}\p{Lt}][\p{L}\p{M}'\u2019.-]*|of|the|de|van|von|\d+)){0,4}):[ \t]+(\S.*)$/u;
 function scriptView(text) {
   const block = element('div', '', 'script-block');
   let prose = [];
@@ -1435,6 +1435,9 @@ function setMode(next) {
   first.hidden = asHost && sessionMode !== 'local';
   const composeScene = asHost && mode === 'narration';
   $('storyteller-composer-help').hidden = !composeScene;
+  $('scene-npcs-tool').hidden = !asHost;
+  updateNpcTool();
+  hideNpcSuggestions($('entry'));
   if (composeScene) $('entry').setAttribute('aria-describedby', 'storyteller-composer-help');
   else $('entry').removeAttribute('aria-describedby');
 }
@@ -2134,6 +2137,7 @@ submit($('composer'), () => {
   const text = clean($('entry').value, limits.entry);
   if (!text) throw Error('Enter an action or narration.');
   const style = mode === 'speech' ? 'speech' : '';
+  if (handleNpcCommand($('entry'))) return;
   if (host?.rules === 'v20@1' && sessionMode === 'local' && mode === 'action') {
     const actor = selectedSheet() || (tableSheets().length === 1 ? tableSheets()[0] : null);
     if (!actor && tableSheets().length > 1) throw Error('Select your character using Roll on its card before sending an action.');
@@ -2157,6 +2161,7 @@ submit($('composer'), () => {
     send(guest.peer, packet);
   }
   $('entry').value = '';
+  hideNpcSuggestions($('entry'));
 });
 
 // Both paths share the V20 resolver and one journal write.
@@ -2238,6 +2243,7 @@ function openResolveDialog(prefill = '') {
   if (!ChronicleTurns.active(host)) return;
   $('turn-feedback').textContent = '';
   $('turn-consequence').value = prefill;
+  hideNpcSuggestions($('turn-consequence'));
   $('turn-resource').value = '';
   $('turn-amount').value = '1';
   $('turn-amount').disabled = true;
@@ -2249,6 +2255,7 @@ $('turn-resource').onchange = () => { $('turn-amount').disabled = !$('turn-resou
 $('turn-form').addEventListener('submit', event => {
   event.preventDefault();
   try {
+    if (handleNpcCommand($('turn-consequence'))) return;
     const key = $('turn-resource').value;
     const spend = key ? { key, amount: $('turn-amount').valueAsNumber } : null;
     setHost(ChronicleTurns.finish(host,$('turn-consequence').value,spend,id(),Date.now(),'script'));
@@ -2579,8 +2586,161 @@ $('entry').addEventListener('keydown', event => {
   }
 });
 
+
+const sceneNpcLimit = 36;
+const npcNames = () => Array.isArray(host?.sceneNpcs) ? host.sceneNpcs : [];
+const npcKey = name => name.normalize('NFKC').toLowerCase();
+function updateNpcTool() {
+  const count = npcNames().length;
+  $('scene-npcs-tool').textContent = count ? 'Scene NPCs (' + count + ')' : 'Scene NPCs';
+}
+function setSceneNpcs(names) {
+  if (!host) throw Error('Open a chronicle as Storyteller first.');
+  setHost({ ...host, sceneNpcs: names });
+  updateNpcTool();
+}
+function addSceneNpc(value) {
+  const parts = value.trim().split(/\s+/).map((part, i) =>
+    i && /^(of|the|de|van|von)$/.test(part) ? part : part.replace(/^\p{Ll}/u, letter => letter.toUpperCase()));
+  const name = clean(parts.join(' '), 48);
+  if (!name || !scriptCue.test(name + ': line')) throw Error('Enter a name such as Vanessa or Dr. Morgan, up to 48 characters.');
+  if (npcNames().some(item => npcKey(item) === npcKey(name))) return name + ' is already in this scene.';
+  if (npcNames().length >= sceneNpcLimit) throw Error('This scene already has 36 NPCs. Remove a name first.');
+  setSceneNpcs([...npcNames(), name]);
+  return 'Added ' + name + ' to this scene.';
+}
+function renderSceneNpcs() {
+  $('scene-npc-list').replaceChildren();
+  $('scene-npc-empty').hidden = npcNames().length > 0;
+  $('clear-scene-npcs').hidden = npcNames().length === 0;
+  for (const name of npcNames()) {
+    const row = element('li', '', 'scene-npc-row');
+    const remove = playerButton('Remove', () => {
+      try {
+        setSceneNpcs(npcNames().filter(value => value !== name));
+        renderSceneNpcs();
+        $('scene-npc-name').focus();
+        $('scene-npc-feedback').textContent = 'Removed ' + name + '.';
+      } catch (error) { $('scene-npc-feedback').textContent = error.message; }
+    }, 'ghost');
+    remove.setAttribute('aria-label', 'Remove ' + name + ' from the scene');
+    row.append(element('strong', name), remove);
+    $('scene-npc-list').append(row);
+  }
+}
+$('scene-npcs-tool').onclick = () => {
+  if (!host || $('scene-npcs-dialog').open) return;
+  $('scene-npc-feedback').textContent = '';
+  $('scene-npc-name').value = '';
+  renderSceneNpcs();
+  $('scene-npcs-dialog').showModal();
+};
+$('close-scene-npcs').onclick = $('done-scene-npcs').onclick = () => $('scene-npcs-dialog').close();
+$('clear-scene-npcs').onclick = () => {
+  try {
+    setSceneNpcs([]);
+    renderSceneNpcs();
+    $('scene-npc-name').focus();
+    $('scene-npc-feedback').textContent = 'Scene list cleared.';
+  } catch (error) { $('scene-npc-feedback').textContent = error.message; }
+};
+$('scene-npc-form').addEventListener('submit', event => {
+  event.preventDefault();
+  try {
+    $('scene-npc-feedback').textContent = addSceneNpc($('scene-npc-name').value);
+    $('scene-npc-name').value = '';
+    renderSceneNpcs();
+    $('scene-npc-name').focus();
+  } catch (error) { $('scene-npc-feedback').textContent = error.message; }
+});
+
+const npcCommand = text => /^\/npc(?:[ \t]+([^\r\n]*))?$/i.exec(text.trim());
+function handleNpcCommand(editor) {
+  if (!host) return false;
+  const command = npcCommand(editor.value);
+  if (!command) return false;
+  const feedback = $(editor.id === 'turn-consequence' ? 'turn-feedback' : 'send-state');
+  try {
+    feedback.textContent = addSceneNpc(command[1] ?? '');
+    editor.value = '';
+    hideNpcSuggestions(editor);
+  } catch (error) { feedback.textContent = error.message; }
+  editor.focus();
+  return true;
+}
+const isSceneEditor = editor => Boolean(host && (editor.id === 'turn-consequence' || mode === 'narration'));
+const npcBox = editor => $(editor.id + '-npc-suggestions');
+function hideNpcSuggestions(editor) {
+  const box = npcBox(editor);
+  box.hidden = true;
+  box.replaceChildren();
+}
+function npcMatch(editor) {
+  if (!isSceneEditor(editor) || editor.selectionStart !== editor.selectionEnd) return null;
+  const end = editor.selectionStart;
+  if (!Number.isInteger(end) || (end < editor.value.length && editor.value[end] !== '\n')) return null;
+  const lineStart = end ? editor.value.lastIndexOf('\n', end - 1) + 1 : 0;
+  const line = editor.value.slice(lineStart, end);
+  const prefix = line.trim();
+  if (!prefix || prefix.includes(':') || prefix.startsWith('/') || prefix.startsWith('\\')) return null;
+  const lowered = npcKey(prefix);
+  const names = npcNames().filter(name => npcKey(name).startsWith(lowered));
+  names.sort((left, right) => Number(npcKey(right) === lowered) - Number(npcKey(left) === lowered) || left.localeCompare(right));
+  return names.length ? { start: lineStart + line.length - line.trimStart().length, end, names } : null;
+}
+function applyNpcSuggestion(editor, match, name) {
+  const cue = name + ': ';
+  if (editor.value.length - (match.end - match.start) + cue.length > editor.maxLength) {
+    hideNpcSuggestions(editor);
+    return false;
+  }
+  editor.setRangeText(cue, match.start, match.end, 'end');
+  hideNpcSuggestions(editor);
+  editor.focus();
+  return true;
+}
+function renderNpcSuggestions(editor) {
+  hideNpcSuggestions(editor);
+  const match = npcMatch(editor);
+  if (!match) return;
+  const box = npcBox(editor);
+  box.append(element('span', 'Tab to complete', 'npc-suggestion-hint'));
+  for (const name of match.names.slice(0, 6)) {
+    const choice = playerButton(name, () => applyNpcSuggestion(editor, match, name), 'npc-suggestion');
+    choice.addEventListener('mousedown', event => event.preventDefault());
+    box.append(choice);
+  }
+  box.hidden = false;
+}
+for (const editor of [$('entry'), $('turn-consequence')]) {
+  editor.addEventListener('input', () => renderNpcSuggestions(editor));
+  editor.addEventListener('click', () => renderNpcSuggestions(editor));
+  editor.addEventListener('blur', event => {
+    if (!npcBox(editor).contains(event.relatedTarget)) hideNpcSuggestions(editor);
+  });
+  editor.addEventListener('keyup', event => {
+    if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) renderNpcSuggestions(editor);
+  });
+  editor.addEventListener('keydown', event => {
+    if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (event.key === 'Enter' && host && npcCommand(editor.value)) {
+      event.preventDefault();
+      handleNpcCommand(editor);
+    } else if (event.key === 'Escape' && !npcBox(editor).hidden) {
+      event.preventDefault();
+      hideNpcSuggestions(editor);
+    } else if (event.key === 'Tab' && !npcBox(editor).hidden) {
+      const match = npcMatch(editor);
+      if (match && applyNpcSuggestion(editor, match, match.names[0])) event.preventDefault();
+    }
+  });
+}
+
 function leaveTable() {
   screen++;
+  if ($('scene-npcs-dialog').open) $('scene-npcs-dialog').close();
+  hideNpcSuggestions($('entry'));
+  hideNpcSuggestions($('turn-consequence'));
   if ($('mechanics').open) $('mechanics').close();
   if ($('character-panel').open) $('character-panel').close();
   if ($('sheet-dialog').open) $('sheet-dialog').close();

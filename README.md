@@ -20,6 +20,8 @@ She waits for an answer.
 
 This saves as one journal entry with the speaker marked inline. To leave a line like `Vanessa: ...` as plain narration, prefix it with a backslash. The same format works when resolving a solo turn. Players still have their normal action and speech controls.
 
+Use **Scene NPCs** or enter `/npc Vanessa` by itself to add a name without posting to the journal. Type `Van` at the start of a new line and press **Tab**, or select a visible match. It inserts `Vanessa: `. The Storyteller can remove individual names or clear the list for a new scene. The list is saved per chronicle; it is not broadcast to guests.
+
 ## Co-op reconnect
 
 A brief disconnect leaves the WebRTC connection open for up to 12 seconds. If it does not recover, an admitted Metered guest retries automatically and keeps their seat, journal, and last unconfirmed action. Admission links still expire after 30 minutes for new guests. Rejoin remains available if automatic attempts stop. Leaving voluntarily, getting kicked or banned, or having the invite revoked prevents automatic return through that invite.

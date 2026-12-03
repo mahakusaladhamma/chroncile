@@ -725,3 +725,23 @@ test('Storyteller sends one mixed scene; the guest and backup keep the same dial
   visitor.run("appendEntry({kind:'narration',style:'scene',author:'Storyteller',text:'Vanessa: legacy text'})");
   assert.equal(visitor.run("$('journal').children[1].children[1].children[0].textContent"), 'Vanessa: legacy text');
 });
+
+test('scene NPC command is private, scoped to the chronicle, and suggests only at a new line', async () => {
+  const author = browser();
+  const { run } = author;
+  run("host={id:id(),title:'NPC fixture',rules:'freeform@1',seats:[],entries:[]}; $('entry').value='/npc vanessa'; $('composer').submit({preventDefault(){}})");
+  await setImmediate();
+  assert.equal(run("npcNames().join(',')"),'Vanessa');
+  assert.equal(run('host.entries.length'),0);
+  assert.equal(run("$('entry').value"),'');
+  run("addSceneNpc('Vanya'); addSceneNpc('VANESSA')");
+  assert.equal(run("npcNames().join(',')"),'Vanessa,Vanya');
+  assert.equal(run("ChronicleBackup.restore(ChronicleBackup.serialize(host),id()).sceneNpcs.join(',')"),'Vanessa,Vanya');
+  run("const editor={id:'entry',value:'She looks up.\\n  Va',selectionStart:18,selectionEnd:18,maxLength:2000}; editor.selectionEnd=editor.selectionStart=editor.value.length;");
+  assert.equal(run("npcMatch(editor).names.join(',')"),'Vanessa,Vanya');
+  assert.equal(run("editor.value.slice(npcMatch(editor).start,npcMatch(editor).end)"),'Va');
+  run("editor.value='Vanessa: Hello'; editor.selectionEnd=editor.selectionStart=editor.value.length");
+  assert.equal(run("npcMatch(editor)"),null);
+  run("host={id:id(),title:'Other fixture',rules:'freeform@1',seats:[],entries:[]}");
+  assert.equal(run('npcNames().length'),0);
+});

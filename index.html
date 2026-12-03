@@ -110,10 +110,14 @@
             <label for="audience">To</label>
             <select id="audience"></select>
           </div>
-          <span id="storyteller-composer-help" class="composer-help" hidden>Start a new line with <code>Vanessa: Your dialogue</code> to mark speech.</span>
+          <button type="button" class="npc-roster-tool" id="scene-npcs-tool" aria-haspopup="dialog" aria-controls="scene-npcs-dialog" hidden>Scene NPCs</button>
+          <span id="storyteller-composer-help" class="composer-help" hidden>Write <code>Name: dialogue</code> on a new line. For scene NPCs, type a name and press Tab.</span>
         </div>
         <div class="message-row">
-          <textarea id="entry" required maxlength="2000" rows="2"></textarea>
+          <div class="npc-editor">
+            <div class="npc-suggestions" id="entry-npc-suggestions" aria-label="NPC suggestions" hidden></div>
+            <textarea id="entry" required maxlength="2000" rows="2"></textarea>
+          </div>
           <button id="post" class="primary" aria-label="Send" title="Send (Ctrl+Enter or ⌘+Enter)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3 3 10l7 3 3 8zM10 13l11-10"/></svg></button>
         </div>
         <p id="send-state" class="hint" role="status"></p>
@@ -225,6 +229,24 @@
     <p id="roster-empty" class="hint">No character sheets yet. Create one to roll from its traits.</p>
     <div class="button-row dialog-actions"><button id="roster-add" type="button" class="primary">New sheet</button></div>
   </dialog>
+  <dialog id="scene-npcs-dialog" class="table-dialog" aria-labelledby="scene-npcs-heading">
+    <header class="dialog-header">
+      <div><p class="dialog-kicker">Storyteller tools</p><h2 id="scene-npcs-heading">Scene NPCs</h2></div>
+      <button type="button" class="dialog-close" id="close-scene-npcs" aria-label="Close scene NPCs">&times;</button>
+    </header>
+    <p class="hint">Only you can see this list. Type the start of a name in a new line and press Tab, or tap a suggestion.</p>
+    <form id="scene-npc-form">
+      <label for="scene-npc-name">NPC name</label>
+      <div class="npc-input-row"><input id="scene-npc-name" maxlength="48" placeholder="Vanessa" required autofocus><button class="primary">Add NPC</button></div>
+    </form>
+    <p class="hint" id="scene-npc-feedback" role="status"></p>
+    <ul class="player-list" id="scene-npc-list"></ul>
+    <p class="hint" id="scene-npc-empty">No NPCs in this scene yet.</p>
+    <div class="button-row dialog-actions">
+      <button type="button" id="clear-scene-npcs" class="ghost" hidden>Clear scene list</button>
+      <button type="button" id="done-scene-npcs" class="primary">Done</button>
+    </div>
+  </dialog>
   <dialog id="create-setup" aria-labelledby="create-heading">
     <h2 id="create-heading">New chronicle</h2>
     <form id="create">
@@ -328,8 +350,11 @@
     <h2 id="turn-dialog-title">Resolve turn</h2>
     <form id="turn-form">
       <label for="turn-consequence">What happened?</label>
-      <textarea id="turn-consequence" rows="4" maxlength="1850" aria-describedby="turn-script-help" required></textarea>
-      <p id="turn-script-help" class="hint">Start a new line with <code>Vanessa: Your dialogue</code> to mark speech.</p>
+      <div class="npc-editor">
+        <div class="npc-suggestions" id="turn-consequence-npc-suggestions" aria-label="NPC suggestions" hidden></div>
+        <textarea id="turn-consequence" rows="4" maxlength="1850" aria-describedby="turn-script-help" required></textarea>
+      </div>
+      <p id="turn-script-help" class="hint">Start a new line with <code>Name: dialogue</code>. Tab completes scene NPC names.</p>
       <label for="turn-resource">Resource spend (optional)</label>
       <select id="turn-resource"><option value="">None</option><option value="blood">Blood</option><option value="willpower">Willpower</option></select>
       <label for="turn-amount">Points</label>
