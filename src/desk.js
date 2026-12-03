@@ -2041,13 +2041,39 @@ function dismissJoinNotice() {
   $('join-notice-text').textContent = '';
 }
 
+const canAssignCharacter = peer => host?.rules === "v20@1" && peer?.features === true;
+const unclaimedSheets = () => tableSheets().filter(sheet => !host.seats.some(seat => seat.sheetId === sheet.id));
+function refreshJoinChoice() {
+  const assigning = $("approve-storyteller-choice").checked && !$("approve-storyteller-choice").disabled;
+  $("approve-sheet-field").hidden = !assigning;
+  $("approve-sheet").disabled = !assigning;
+  $("approve-sheet").required = assigning;
+  const free = unclaimedSheets();
+  $("approve-choice-help").textContent = assigning ? "The player opens the assigned sheet after joining. Storyteller notes stay private." :
+    free.some(sheet => sheet.joinable === true) ? "The player chooses from the unclaimed sheets you made available." :
+    free.length ? "No sheets are offered to players yet. You can assign one here or make it available later." :
+      "No sheets are available yet. The player can join the chat and choose a sheet when one is ready.";
+}
+$("approve-player-choice").onchange = $("approve-storyteller-choice").onchange = refreshJoinChoice;
 function reviewJoin(peer) {
   if (!pendingJoin(peer) || $('join-dialog').open) return;
   reviewPeer = peer;
   $('join-dialog-name').textContent = `${peer.request.name} is asking to join the chronicle.`;
+  const canAssign = canAssignCharacter(peer);
   $('approve-character').value = peer.request.name;
+  $('approve-character').disabled = canAssign;
+  $('approve-character-field').hidden = canAssign;
+  $('approve-options').hidden = !canAssign;
+  $('approve-player-choice').checked = true;
+  $('approve-storyteller-choice').checked = false;
+  $('approve-storyteller-choice').disabled = !canAssign || !unclaimedSheets().length;
+  $('approve-sheet').replaceChildren();
+  option($('approve-sheet'), '', 'Choose a character');
+  if (canAssign) for (const sheet of unclaimedSheets()) option($('approve-sheet'), sheet.id, sheet.name);
+  refreshJoinChoice();
   $('approve-error').hidden = true;
   $('join-dialog').showModal();
+  $(canAssign ? 'approve-player-choice' : 'approve-character').focus();
   if (joinNoticePeer === peer) dismissJoinNotice();
 }
 
@@ -2056,14 +2082,17 @@ function closeJoinReview() {
   if ($('join-dialog').open) $('join-dialog').close();
 }
 
-function approveJoin(peer, character) {
+function approveJoin(peer, character, sheetId = '') {
   if (!pendingJoin(peer)) throw Error('This player is no longer waiting for approval.');
   if (host.seats.length >= limits.seats) throw Error('All seven player seats are taken. Remove a seat to make room.');
-  const name = clean(character, 48);
+  const capable = canAssignCharacter(peer);
+  const sheet = capable && sheetId ? unclaimedSheets().find(item => item.id === sheetId) : null;
+  if (sheetId && !sheet) throw Error('That character is no longer available. Choose another sheet or let the player choose.');
+  const name = sheet?.name ?? clean(capable ? peer.request.name : character, 48);
   if (!name) throw Error('Enter a character name.');
-  const seat = { id: id(), token: peer.request.token, name: peer.request.name, character: name };
+  const seat = { id: id(), token: peer.request.token, name: peer.request.name, character: name, ...(sheet ? { sheetId: sheet.id } : {}) };
   setHost({ ...host, seats: [...host.seats, seat] });
-  admit(peer, seat);
+  admit(peer, seat, Boolean(sheet));
 }
 
 function reviewModeration(seat, action) {
@@ -2153,7 +2182,7 @@ function guestSheet(seat) {
 }
 function syncGuestCharacters(selectFor = "") {
   if (host?.rules !== "v20@1") return;
-  const available = tableSheets().filter(sheet => sheet.joinable === true && !host.seats.some(seat => seat.sheetId === sheet.id));
+  const available = unclaimedSheets().filter(sheet => sheet.joinable === true);
   for (const peer of peers) {
     if (!peer.features || !peer.seat || peer.closed || peer.closing) continue;
     const seat = host.seats.find(item => item.id === peer.seat);
@@ -2171,8 +2200,8 @@ function syncGuestCharacters(selectFor = "") {
 }
 function chooseGuestCharacter(peer, sheetId) {
   const seat = host.seats.find(item => item.id === peer.seat);
-  const sheet = tableSheets().find(item => item.id === sheetId && item.joinable === true);
-  if (seat?.sheetId || !sheet || host.seats.some(item => item.sheetId === sheetId)) {
+  const sheet = unclaimedSheets().find(item => item.id === sheetId && item.joinable === true);
+  if (seat?.sheetId || !sheet) {
     syncGuestCharacters();
     throw Error("That character is no longer available.");
   }
@@ -2206,7 +2235,7 @@ function showGuestCharacters() {
 }
 $("guest-character-later").onclick = () => $("guest-character-dialog").close();
 
-function admit(peer, seat) {
+function admit(peer, seat, assignedNow = false) {
   for (const existing of peers) {
     if (existing !== peer && existing.seat === seat.id) drop(existing);
   }
@@ -2220,7 +2249,7 @@ function admit(peer, seat) {
   renderSeats();
   status(`${seat.name} joined as ${seat.character}.`);
   if (peer.features) {
-    syncGuestCharacters();
+    syncGuestCharacters(assignedNow ? seat.id : '');
     sendCheck(peer);
   }
 }
@@ -2544,7 +2573,11 @@ $('decline-request').onclick = () => {
   status(`Declined ${peer.request.name}'s join request.`);
 };
 submit($('approve-form'), () => {
-  try { approveJoin(reviewPeer, $('approve-character').value); }
+  try {
+    const assigning = canAssignCharacter(reviewPeer) && $('approve-storyteller-choice').checked;
+    if (assigning && !$('approve-sheet').value) throw Error('Choose a character sheet.');
+    approveJoin(reviewPeer, $('approve-character').value, assigning ? $('approve-sheet').value : '');
+  }
   catch (error) {
     $('approve-error').textContent = error.message;
     $('approve-error').hidden = false;

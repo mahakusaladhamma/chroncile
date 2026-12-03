@@ -438,7 +438,8 @@
   overflow: auto; padding: 1rem; border: 1px solid var(--line); border-radius: .65rem;
   color: var(--text); background: var(--surface); box-shadow: 0 .75rem 2rem #0008;
 }
-#invite-popover .dialog-header { margin-bottom: .85rem; }
+#invite-popover .dialog-header { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: .85rem; }
+#invite-popover .dialog-header h2 { margin: 0; }
 #invite-popover .section-divider { margin-top: .75rem; padding-top: .75rem; }
 #invite-popover #invite-status { margin-bottom: 0; }
 #invite-status:empty { display: none; }
@@ -575,3 +576,12 @@
   .invite-seal { width: 2.65rem; height: 2.65rem; margin-bottom: .55rem; }
   .invite-intro > p:last-child { margin-top: .55rem; font-size: .92rem; }
 }
+
+.approve-options { border: 0; padding: 0; margin: .85rem 0; }
+.approve-options legend { font-weight: 700; margin-bottom: .35rem; }
+.approve-options > label { display: flex; align-items: center; gap: .55rem; padding: .55rem .65rem; margin-bottom: .35rem; border: 1px solid var(--line); border-radius: .35rem; }
+.approve-options input[type="radio"] { width: auto; margin: 0; }
+.approve-options > label:has(input:checked) { border-color: var(--brass); background: var(--raised); }
+.approve-options > label:has(input:disabled) { opacity: .6; }
+.approve-options .hint { margin: .45rem 0 0; }
+#approve-sheet-field { margin-top: .55rem; }

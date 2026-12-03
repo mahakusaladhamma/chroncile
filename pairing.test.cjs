@@ -852,3 +852,27 @@ test('an unavailable recipient in a saved host draft cannot turn into a public p
   assert.equal(run("$('entry').value"), 'This remains private.');
   assert.equal(run("$('composer-audience').textContent"), 'Private recipient unavailable');
 });
+
+test('host approval can reserve an unlisted sheet without exposing notes or double-booking', () => {
+  const { run } = browser();
+  run(`
+    const sheetId = id(), freeId = id();
+    host = { id:id(), title:'Seats', rules:'v20@1', seats:[], entries:[], sheets:[
+      { id:sheetId, name:'Nyx', revision:1, joinable:false, notes:'Private dossier', attributes:{Dexterity:3}, abilities:{} },
+      { id:freeId, name:'Rowan', revision:1, joinable:true, attributes:{Dexterity:2}, abilities:{} }
+    ] };
+    const bus = { active:true, outbox:[] };
+    const first = { features:true, request:{ name:'Alice', token:id() }, relay:bus, relayId:'alice' };
+    const second = { features:true, request:{ name:'Bob', token:id() }, relay:bus, relayId:'bob' };
+    peers.add(first); peers.add(second); approveJoin(first,'',sheetId);
+  `);
+  assert.equal(run('host.seats[0].sheetId'), run('sheetId'));
+  assert.equal(run('host.seats[0].character'), 'Nyx');
+  assert.equal(run('bus.outbox.some(x=>x.to===\"alice\" && x.packet.type===\"your-sheet\" && x.packet.selected === true)'), true);
+  assert.equal(run('JSON.stringify(bus.outbox).includes(\"Private dossier\")'), false);
+  assert.throws(() => run("approveJoin(second,'',sheetId)"), /no longer available/);
+  run("approveJoin(second,'');");
+  assert.equal(run('host.seats[1].character'), 'Bob');
+  assert.equal(run('host.seats[1].sheetId'), undefined);
+  assert.equal(run('bus.outbox.some(x=>x.to===\"bob\" && x.packet.choices?.some(c=>c.id===freeId))'), true);
+});

@@ -370,8 +370,20 @@
     <h2 id="join-dialog-title">Join request</h2>
     <p id="join-dialog-name"></p>
     <form id="approve-form">
-      <label for="approve-character">Character name</label>
-      <input id="approve-character" maxlength="48" required autofocus>
+      <fieldset id="approve-options" class="approve-options" hidden>
+        <legend>Character selection</legend>
+        <label><input id="approve-player-choice" type="radio" name="character-assignment" checked> <span>Let the player choose</span></label>
+        <label><input id="approve-storyteller-choice" type="radio" name="character-assignment"> <span>Assign a character sheet</span></label>
+        <div id="approve-sheet-field" hidden>
+          <label for="approve-sheet">Available character sheet</label>
+          <select id="approve-sheet" disabled></select>
+        </div>
+        <p id="approve-choice-help" class="hint" role="status"></p>
+      </fieldset>
+      <div id="approve-character-field">
+        <label for="approve-character">Character name</label>
+        <input id="approve-character" maxlength="48" required>
+      </div>
       <p id="approve-error" role="alert" hidden></p>
       <div class="button-row">
         <button class="primary">Approve seat</button>
