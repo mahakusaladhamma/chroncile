@@ -83,6 +83,18 @@ const ChronicleBackup = (() => {
 
   function verifyReceipt(receipt, entry) {
     check(obj(receipt) && string(receipt.type, 64), 'Invalid journal receipt.');
+    if (receipt.type === 'resource-change@1') {
+      const { actorId, kind, pool, before, after, delta, night, note, voidedAt } = receipt;
+      const blood = ['awaken', 'feed'].includes(kind);
+      const max = blood ? 100 : 10;
+      check(entry.kind === 'resource' && !entry.deleted && !entry.turnId && !entry.audience && isId(actorId) &&
+        ['awaken', 'feed', 'recover', 'story-end'].includes(kind) && pool === (blood ? 'blood' : 'willpower') &&
+        number(before, 0, max) && number(after, 0, max) && delta === after - before &&
+        (kind === 'awaken' ? delta === -1 && string(night, 64) && night === night.trim().replace(/\s+/g, ' ').toLowerCase() && note === undefined
+          : delta > 0 && night === undefined && string(note, 160)) &&
+        (voidedAt === undefined || (timestamp(voidedAt) && timestamp(entry.at) && voidedAt >= entry.at)), 'Invalid resource booking.');
+      return;
+    }
     if (!['manual-v20@1','sheet-v20@1','turn-roll@1'].includes(receipt.type)) return;
     if (receipt.type === 'turn-roll@1') check(isId(receipt.actorId) && number(receipt.revision,1,Number.MAX_SAFE_INTEGER), 'Invalid turn roll character.');
     const result = receipt.result;
@@ -129,6 +141,17 @@ const ChronicleBackup = (() => {
       }
     }
     const sheetIds = unique(sheets, sheet => sheet.id, 'character sheet');
+    const nights = new Map();
+    for (const entry of entries) if (entry.receipt?.type === 'resource-change@1') {
+      const { actorId, kind, night, voidedAt } = entry.receipt;
+      check(table.rules === 'v20@1' && sheetIds.has(actorId), 'A resource booking refers to a missing character.');
+      if (kind === 'awaken' && voidedAt === undefined) {
+        const seen = nights.get(actorId) ?? new Set();
+        check(!seen.has(night), 'Duplicate awakening for the same night.');
+        seen.add(night);
+        nights.set(actorId, seen);
+      }
+    }
     const turns = records(table.turns, 10_000, 'turn', true);
     let openTurns = 0;
     for (const turn of turns) {
@@ -169,6 +192,35 @@ const ChronicleBackup = (() => {
     check(openTurns <= 1, 'A chronicle cannot have more than one open turn.');
     const turnIds = unique(turns, turn => turn.id, 'turn');
     check(entries.every(entry => !entry.turnId || turnIds.has(entry.turnId)), 'A journal entry refers to a missing turn.');
+    const balances = new Map();
+    for (const entry of entries) if (entry.receipt?.type === 'resource-change@1' && entry.receipt.voidedAt === undefined) {
+      const { actorId, pool } = entry.receipt;
+      const key = actorId + ':' + pool;
+      const sheet = sheets.find(item => item.id === actorId);
+      const before = sheet?.resources?.[pool];
+      check(number(before, 0, pool === 'blood' ? 100 : 10), 'A resource booking has no valid starting balance.');
+      balances.set(key, before);
+    }
+    if (balances.size) {
+      const byTurn = new Map(turns.map(turn => [turn.id, turn]));
+      for (const entry of entries) {
+        const booking = entry.receipt?.type === 'resource-change@1' ? entry.receipt : null;
+        if (booking && booking.voidedAt === undefined) {
+          const key = booking.actorId + ':' + booking.pool;
+          check(balances.get(key) === booking.before, 'Resource booking does not match the previous balance.');
+          balances.set(key, booking.after);
+        } else {
+          const turn = byTurn.get(entry.turnId);
+          if (!turn || !['open','closed'].includes(turn.status)) continue;
+          const spend = entry.id === turn.rollId ? turn.rollSpend : entry.id === turn.consequenceId ? turn.resource : null;
+          if (!spend) continue;
+          const key = turn.actorId + ':' + spend.key;
+          if (!balances.has(key)) continue;
+          check(balances.get(key) === spend.before, 'Turn spend does not match the previous balance.');
+          balances.set(key, spend.after);
+        }
+      }
+    }
     const archivedSeats = [
       ...records(table.archivedSeats, 500, 'archived seat', true),
       ...records(table.seats, 7, 'active seat', true)

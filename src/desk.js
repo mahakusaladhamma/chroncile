@@ -1056,6 +1056,7 @@ function makeEntry(entry) {
   const margin = element('div', '', 'entry-margin');
   margin.append(element('strong', entry.author));
   if (entry.kind === 'roll') margin.append(element('small', 'Dice roll'));
+  if (!ChronicleTurns.shared(entry)) margin.append(element('small', 'Storyteller only', 'private-mark'));
   if (item.dataset.style) margin.append(element('small', entry.style === 'speech' ? 'Says' : 'Scene'));
   if (entry.audience) {
     item.dataset.private = '';
@@ -1299,7 +1300,8 @@ function renderCharacterRoster() {
       refreshRollSheets(sheet.id);
       $('character-panel').close();
       showDice(true);
-    }, 'ghost small'), playerButton('Edit sheet', () => openSheetEditor(sheet), 'ghost small'));
+    }, 'ghost small'), playerButton('Edit sheet', () => openSheetEditor(sheet), 'ghost small'),
+      playerButton('Resources', () => openResources(sheet.id), 'ghost small'));
     const current = ['blood','willpower'].map(key => {
       const points = ChronicleTurns.balance(host,sheet.id,key);
       return points === null ? '' : key + ' ' + points;
@@ -1341,6 +1343,85 @@ $('enable-coop').onclick = () => {
   renderSeats();
   $('side-heading').focus();
 };
+
+let resourceActor = null;
+function getResourceInput() {
+  return { kind: $('resource-kind').value, night: $('resource-night').value, note: $('resource-note').value, amount: $('resource-amount').valueAsNumber };
+}
+function renderResourcePreview() {
+  const input = getResourceInput();
+  $('resource-night-field').hidden = input.kind !== 'awaken';
+  $('resource-note-field').hidden = input.kind === 'awaken';
+  $('resource-amount-field').hidden = !['feed', 'recover'].includes(input.kind);
+  $('resource-amount').disabled = $('resource-amount-field').hidden;
+  $('resource-amount').max = input.kind === 'recover' ? 10 : 100;
+  $('resource-apply').disabled = true;
+  try {
+    const preview = ChronicleTurns.previewResource(host, resourceActor, input);
+    $('resource-preview').textContent = preview.pool + ': ' + preview.before + ' to ' + preview.after;
+    $('resource-apply').disabled = false;
+  } catch (error) {
+    $('resource-preview').textContent = error.message;
+  }
+}
+function renderResourceBook() {
+  const sheet = tableSheets().find(item => item.id === resourceActor);
+  if (!sheet) return;
+  $('resource-balances').textContent = ['blood', 'willpower'].map(pool => {
+    const max = ChronicleTurns.resourceCapacity(sheet, pool);
+    return pool + ': ' + (ChronicleTurns.balance(host, sheet.id, pool) ?? 'unknown') + (max === null ? '' : ' / ' + max);
+  }).join(' | ');
+  const history = $('resource-history');
+  history.replaceChildren();
+  const last = ChronicleTurns.latestResource(host, sheet.id);
+  for (const entry of ChronicleTurns.resourceEntries(host, sheet.id).slice(-8).reverse()) {
+    const row = element('li', '', 'resource-history-item');
+    const receipt = entry.receipt;
+    row.append(element('strong', ChronicleTurns.resourceRules[receipt.kind] + ' (' + receipt.before + ' to ' + receipt.after + ')'));
+    row.append(element('p', (receipt.night || receipt.note) + (receipt.voidedAt == null ? '' : ' / Reversed'), 'hint'));
+    if (entry === last) row.append(playerButton('Undo booking', () => {
+      try {
+        setHost(ChronicleTurns.undoResource(host, sheet.id, entry.id, Date.now()));
+        refreshAfterResource();
+        $('resource-feedback').textContent = 'Booking reversed.';
+        $('close-resources').focus();
+      } catch (error) { $('resource-feedback').textContent = error.message; }
+    }, 'ghost small'));
+    history.append(row);
+  }
+  if (!history.children.length) history.append(element('li', 'No bookings yet.', 'hint'));
+  renderResourcePreview();
+}
+function refreshAfterResource() {
+  refreshLocalJournal();
+  if (sessionMode === 'coop') syncGuestCharacters();
+  renderResourceBook();
+}
+function openResources(actorId) {
+  const sheet = tableSheets().find(item => item.id === actorId);
+  if (!sheet || host?.rules !== 'v20@1') return;
+  resourceActor = actorId;
+  $('resources-title').textContent = sheet.name + ' / Resources';
+  $('resource-form').reset();
+  $('resource-feedback').textContent = '';
+  renderResourceBook();
+  $('resources-dialog').showModal();
+}
+$('resource-form').addEventListener('input', () => { $('resource-feedback').textContent = ''; renderResourcePreview(); });
+$('resource-form').addEventListener('submit', event => {
+  event.preventDefault();
+  if (!$('resources-dialog').open || !resourceActor || $('resource-apply').disabled) return;
+  try {
+    const result = ChronicleTurns.postResource(host, resourceActor, getResourceInput(), id(), Date.now());
+    setHost(result.table);
+    $('resource-night').value = '';
+    $('resource-note').value = '';
+    refreshAfterResource();
+    $('resource-feedback').textContent = 'Booking saved.';
+  } catch (error) { $('resource-feedback').textContent = error.message; }
+});
+$('close-resources').onclick = () => $('resources-dialog').close();
+$('resources-dialog').onclose = () => { if (!$('resources-dialog').open) resourceActor = null; };
 
 function openSheetEditor(sheet) {
   const readOnly = !host;
@@ -1395,7 +1476,7 @@ function openSheetEditor(sheet) {
     input.readOnly = readOnly;
     if (key && ['blood','willpower'].includes(key) && sheetBalanceLocked(sheet?.id,key)) {
       input.disabled = true;
-      input.title = 'Starting value is locked while completed turns use it.';
+      input.title = 'Starting value is locked while the ledger depends on it.';
     }
     const label = document.createElement('label');
     label.append(field.label,input);
@@ -1404,14 +1485,23 @@ function openSheetEditor(sheet) {
   }
   $('sheet-dialog').showModal();
 }
-const sheetBalanceLocked = (sheetId, key) => Boolean(host?.turns?.some(turn => turn.actorId === sheetId &&
-  ((turn.status === 'closed' && turn.resource?.key === key) || (['open','closed'].includes(turn.status) && turn.rollSpend?.key === key))));
+const sheetBalanceLocked = (sheetId, key) => Boolean(host && sheetId && (host.turns?.some(turn => turn.actorId === sheetId &&
+  ((turn.status === 'closed' && turn.resource?.key === key) || (['open','closed'].includes(turn.status) && turn.rollSpend?.key === key))) ||
+  ChronicleTurns.resourceEntries(host, sheetId).some(({receipt}) => receipt.pool === key && receipt.voidedAt == null)));
 function saveHostSheet(sheetId, draft) {
   if (host?.rules !== 'v20@1') throw Error('Open a V20 table as Storyteller first.');
   const previous = sheetId && tableSheets().find(sheet => sheet.id === sheetId);
   if (sheetId && !previous) throw Error('That character sheet no longer exists.');
   const sheet = { ...normalizeSheet(draft), joinable: Boolean(draft.joinable), id: previous?.id ?? id(), revision: (previous?.revision ?? 0) + 1 };
-  for (const key of ['blood','willpower']) if (sheetBalanceLocked(sheet.id,key) && sheet.resources?.[key] !== previous?.resources?.[key]) throw Error('Undo the dependent turns before changing the starting ' + key + '.');
+  for (const key of ['blood','willpower']) {
+    const locked = sheetBalanceLocked(sheet.id,key);
+    if (locked && sheet.resources?.[key] !== previous?.resources?.[key]) throw Error('Undo dependent turns and bookings before changing starting ' + key + '.');
+    const cap = ChronicleTurns.resourceCapacity(sheet, key);
+    const current = locked ? ChronicleTurns.balance(host, sheet.id, key) : sheet.resources?.[key];
+    if (cap !== null && current > cap && (cap !== ChronicleTurns.resourceCapacity(previous, key) || sheet.resources?.[key] !== previous?.resources?.[key])) {
+      throw Error('Current ' + key + ' is above its capacity (' + cap + ').');
+    }
+  }
   setHost({ ...host, sheets: previous ? tableSheets().map(old => old.id === sheet.id ? sheet : old) : [...tableSheets(), sheet],
     seats: host.seats.map(seat => seat.sheetId === sheet.id ? { ...seat, character: sheet.name } : seat) });
   if (sessionMode === 'coop') {
@@ -1936,7 +2026,7 @@ function admit(peer, seat) {
   send(peer, { type: 'welcome', title: host.title, rules: rulesets[host.rules].label, character: seat.character, ...(peer.features ? { seatId: seat.id, editMessages: peer.editMessages === true, declineRoll: true } : {}) });
   // shortcut: replay visible history on reconnect, switch to cursors when journals grow large.
   for (const entry of ChronicleTurns.visible(host)) {
-    if (!entry.audience || entry.audience === seat.id) send(peer, { type: 'entry', entry });
+    if (ChronicleTurns.shared(entry) && (!entry.audience || entry.audience === seat.id)) send(peer, { type: 'entry', entry });
   }
   renderSeats();
   status(`${seat.name} joined as ${seat.character}.`);
@@ -2842,7 +2932,7 @@ async function runStoryteller() {
   try {
     const propose = () => ChronicleStoryteller.requestProposal({ endpoint:aiSettings.endpoint, model:aiSettings.model, action: action.text, character,
       profile:aiSettings.profiles?.[modelProfileKey(aiSettings.endpoint ?? defaultStorytellerEndpoint(),aiSettings.model)], systemPrompt:aiSettings.prompts?.[host.id],
-      entries: ChronicleTurns.visible(host).filter(entry => entry.turnId !== turn.id), receipt, signal: run.signal,
+      entries: ChronicleTurns.visible(host).filter(entry => entry.turnId !== turn.id && ChronicleTurns.shared(entry)), receipt, signal: run.signal,
       onRetry: reason => {
         if (aiRun === run) $('storyteller-status').textContent = reason === 'length'
           ? 'The model hit its token limit. Retrying once with a larger budget.'
@@ -3286,6 +3376,7 @@ function leaveTable() {
   if ($('rules-dialog').open) $('rules-dialog').close();
   if ($('character-panel').open) $('character-panel').close();
   if ($('sheet-dialog').open) $('sheet-dialog').close();
+  if ($('resources-dialog').open) $('resources-dialog').close();
   if ($('guest-character-dialog').open) $('guest-character-dialog').close();
   $('guest-check').hidden = true;
   rollRequests.clear();

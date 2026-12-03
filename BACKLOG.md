@@ -4,7 +4,7 @@ The web/Windows app is the implementation target. The original Godot build is th
 
 ## Current batch: useful at the table
 
-- [x] Offline V20 Rules lookup: searchable reference cards with printed page references and clear separation between rules guidance and automation.
+- [x] Offline V20 Rules lookup: searchable reference cards with PDF page references and clear separation between rules guidance and automation.
 - [x] Shareable journal transcript: plain-text download, public messages only, excluding hidden/rolled-back entries, character sheets and credentials.
 - [x] Solo V20 check options: opt-in 4+ specialty and one verified Willpower spend, atomic with roll receipt, no repeat spend and rollback-safe.
 
@@ -12,7 +12,8 @@ Verified with the Node regression suite, a three-browser WebRTC smoke run, and t
 
 ## Next: V20 play
 
-- [ ] Verified resource controls: nightly upkeep, confirmed feeding and recovery, generational spending caps, physical boosts and expiration.
+- [x] Verified resource controls: nightly upkeep, confirmed feeding and Willpower recovery, capacity checks, private receipts, and undo.
+- [ ] Physical boosts: generation-based spending, effective pools and scene expiry. Existing direct spends already enforce a per-turn cap.
 - [ ] Structured health/damage, wound penalties, soak and healing before full attacks.
 - [ ] Ordinary opposed checks, extended tasks and optional co-op turn order; keep genuine receipts for every participant.
 - [ ] Structured Disciplines, advantages, advancement and a reviewed XP ledger; active powers get explicit prerequisites, costs and targets.

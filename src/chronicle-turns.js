@@ -6,24 +6,90 @@ const ChronicleTurns = (() => {
   const latest = table => [...turns(table)].reverse().find(turn => turn.status === 'closed');
   const who = (table, id) => table.sheets?.find(sheet => sheet.id === id);
   const known = n => Number.isInteger(n) && n >= 0;
+  const resourceRules = Object.freeze({ awaken: 'Awakening', feed: 'Feeding', recover: 'Willpower recovery', 'story-end': 'End-of-story Willpower recovery' });
+  const bloodCaps = Object.freeze({4:50,5:40,6:30,7:20,8:15,9:14,10:13,11:12,12:11,13:10,14:10,15:10,16:10});
+  const isResourceEntry = entry => entry?.kind === 'resource' && entry.receipt?.type === 'resource-change@1';
+  const resourceEntries = (table, actorId) => table.entries.filter(entry => isResourceEntry(entry) && entry.receipt.actorId === actorId);
+  const latestResource = (table, actorId) => resourceEntries(table, actorId).findLast(entry => entry.receipt.voidedAt == null);
+  const normalizeNight = value => value.trim().replace(/\s+/g, ' ').toLowerCase();
+  const shared = entry => !isResourceEntry(entry);
   const balance = (table, actorId, key) => {
     const baseline = who(table, actorId)?.resources?.[key];
     if (!known(baseline)) return null;
+    const booked = resourceEntries(table, actorId).reduce((total, { receipt }) => total +
+      (receipt.voidedAt == null && receipt.pool === key ? receipt.delta : 0), baseline);
     return turns(table).reduce((total, turn) => {
       if (turn.actorId !== actorId || !['open','closed'].includes(turn.status)) return total;
       const rolled = turn.rollSpend?.key === key ? turn.rollSpend.amount : 0;
       const resolved = turn.status === 'closed' && turn.resource?.key === key ? turn.resource.amount : 0;
       return total - rolled - resolved;
-    }, baseline);
+    }, booked);
   };
   function visible(table) {
     const hidden = new Set(turns(table).filter(t => t.status === 'undone' || t.status === 'aborted').map(t => t.id));
-    return table.entries.filter(entry => !entry.deleted && !hidden.has(entry.turnId));
+    return table.entries.filter(entry => !entry.deleted && !hidden.has(entry.turnId) &&
+      (!isResourceEntry(entry) || entry.receipt.voidedAt == null));
   }
   const clean = (text, max) => {
     if (typeof text !== 'string' || text.length > max || !text.trim()) throw Error('Enter text of 1 to ' + max + ' characters.');
     return text.trim();
   };
+  function resourceCapacity(sheet, pool) {
+    if (pool === 'willpower') return known(sheet?.resources?.willpowerMax) ? sheet.resources.willpowerMax : null;
+    const sheetCap = sheet?.resources?.bloodMax;
+    const generationCap = bloodCaps[sheet?.generation];
+    if (known(sheetCap) && known(generationCap)) return Math.min(sheetCap, generationCap);
+    return known(sheetCap) ? sheetCap : known(generationCap) ? generationCap : null;
+  }
+  function previewResource(table, actorId, input) {
+    if (table.rules !== 'v20@1') throw Error('Open a V20 chronicle first.');
+    if (active(table)) throw Error('Resolve or abort the open turn first.');
+    const actor = who(table, actorId);
+    if (!actor) throw Error('Choose a saved character.');
+    const kind = input.kind;
+    if (!Object.hasOwn(resourceRules, kind)) throw Error('Select a resource change.');
+    const pool = ['awaken', 'feed'].includes(kind) ? 'blood' : 'willpower';
+    const before = balance(table, actorId, pool);
+    if (before === null) throw Error('Set current ' + pool + ' on the sheet first.');
+    const night = kind === 'awaken' ? normalizeNight(clean(input.night, 64)) : '';
+    const note = kind === 'awaken' ? '' : clean(input.note, 160);
+    if (night && resourceEntries(table, actorId).some(({receipt}) => receipt.kind === 'awaken' && receipt.night === night && receipt.voidedAt == null)) {
+      throw Error('This character already recorded an awakening for that night.');
+    }
+    const cap = resourceCapacity(actor, pool);
+    if (kind !== 'awaken' && cap === null) throw Error('Set maximum ' + pool + ' on the sheet first.');
+    const delta = kind === 'awaken' ? -1 : kind === 'story-end' ? cap - before : input.amount;
+    if (kind !== 'awaken' && (!Number.isInteger(delta) || delta < 1)) throw Error('Enter a positive amount or choose a pool below its maximum.');
+    const after = before + delta;
+    if (after < 0) throw Error('Not enough blood to record normal awakening. Review the zero-blood outcome separately.');
+    if (kind !== 'awaken' && after > cap) throw Error('This would exceed the maximum of ' + cap + ' ' + pool + '.');
+    return { type: 'resource-change@1', actorId, kind, pool, before, after, delta, ...(night ? { night } : {}), ...(note ? { note } : {}) };
+  }
+  function postResource(table, actorId, input, entryId, at) {
+    const existing = table.entries.find(row => row.id === entryId);
+    if (existing) {
+      const old = existing.receipt;
+      if (!isResourceEntry(existing) || old.actorId !== actorId || old.kind !== input.kind ||
+        (old.kind === 'awaken' ? old.night !== normalizeNight(clean(input.night, 64)) : old.note !== clean(input.note, 160)) ||
+        (['feed','recover'].includes(old.kind) && old.delta !== input.amount)) throw Error('That booking ID is already in use.');
+      return { table, entry: existing };
+    }
+    const receipt = previewResource(table, actorId, input);
+    const description = resourceRules[receipt.kind] + ': ' + receipt.pool + ' ' + receipt.before + ' to ' + receipt.after;
+    const context = receipt.night ? 'Night: ' + receipt.night : receipt.note;
+    const entry = { id: entryId, kind: 'resource', author: who(table, actorId).name, at, text: description + '\n' + context, receipt };
+    return { table: { ...table, entries: [...table.entries, entry] }, entry };
+  }
+  function undoResource(table, actorId, entryId, at) {
+    if (active(table)) throw Error('Resolve or abort the open turn first.');
+    const entry = latestResource(table, actorId);
+    if (!entry || entry.id !== entryId) throw Error('Only this character\'s latest active booking can be undone.');
+    const later = table.entries.slice(table.entries.indexOf(entry) + 1);
+    if (turns(table).some(turn => turn.status === 'closed' && turn.actorId === actorId &&
+      (turn.resource?.key === entry.receipt.pool || turn.rollSpend?.key === entry.receipt.pool) &&
+      later.some(row => row.id === turn.actionId))) throw Error('Undo the dependent turn before reversing this booking.');
+    return { ...table, entries: table.entries.map(row => row === entry ? { ...row, receipt: { ...row.receipt, voidedAt: at } } : row) };
+  }
   function change(table, next, entry) {
     return { ...table, turns: turns(table).map(turn => turn.id === next.id ? next : turn),
       entries: entry ? [...table.entries, entry] : table.entries };
@@ -95,13 +161,19 @@ const ChronicleTurns = (() => {
     if (!abort && open) throw Error('Finish or abort the current turn before undoing an earlier one.');
     const turn = abort ? open : latest(table);
     if (!turn) throw Error(abort ? 'There is no open turn.' : 'There is no completed turn to undo.');
+    if (!abort) {
+      const keys = [turn.resource?.key, turn.rollSpend?.key].filter(Boolean);
+      const index = table.entries.findIndex(entry => entry.id === turn.actionId);
+      if (keys.length && table.entries.slice(index + 1).some(entry => isResourceEntry(entry) && entry.receipt.voidedAt == null &&
+        entry.receipt.actorId === turn.actorId && keys.includes(entry.receipt.pool))) throw Error('Undo the dependent resource booking before undoing this turn.');
+    }
     return change(table, { ...turn, status: abort ? 'aborted' : 'undone' });
   }
   function publicTranscript(table) {
     const headings = [table.title, "Public chronicle transcript"];
-    const paragraphs = visible(table).filter(entry => !entry.audience).map(entry => "[" + entry.author + "]\n" + entry.text);
+    const paragraphs = visible(table).filter(entry => !entry.audience && shared(entry)).map(entry => "[" + entry.author + "]\n" + entry.text);
     return [...headings, ...paragraphs].join("\n\n") + "\n";
   }
-  return { publicTranscript, active, latest, balance, visible, start, roll, finish, rollback };
+  return { publicTranscript, shared, resourceRules, resourceEntries, latestResource, resourceCapacity, previewResource, postResource, undoResource, active, latest, balance, visible, start, roll, finish, rollback };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ChronicleTurns;

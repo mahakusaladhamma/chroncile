@@ -380,6 +380,22 @@
     <ul id="guest-character-list"></ul>
     <button id="guest-character-later" type="button" class="ghost">Back to chat</button>
   </dialog>
+  <dialog id="resources-dialog" class="table-dialog" aria-labelledby="resources-title">
+    <header class="dialog-header"><h2 id="resources-title">Resources</h2><button id="close-resources" type="button" class="dialog-close" aria-label="Close resources">&times;</button></header>
+    <p id="resource-balances" class="hint"></p>
+    <form id="resource-form">
+      <label for="resource-kind">Confirmed event</label>
+      <select id="resource-kind"><option value="awaken">Awakening: spend 1 Blood</option><option value="feed">Feeding: gain Blood</option><option value="recover">Approved Willpower recovery</option><option value="story-end">End of story: restore Willpower to maximum</option></select>
+      <label id="resource-night-field" for="resource-night">In-fiction night<input id="resource-night" maxlength="64" placeholder="e.g. 3 December 2026"></label>
+      <label id="resource-note-field" for="resource-note" hidden>Reason for the change<input id="resource-note" maxlength="160" placeholder="e.g. Fed with the Storyteller confirming 2 Blood"></label>
+      <label id="resource-amount-field" for="resource-amount" hidden>Points gained<input id="resource-amount" type="number" min="1" max="100" step="1" value="1"></label>
+      <p id="resource-preview" class="hint" role="status"></p>
+      <button id="resource-apply" class="primary">Confirm booking</button>
+    </form>
+    <p id="resource-feedback" class="hint" role="status"></p>
+    <h3>Recent bookings (Storyteller only)</h3>
+    <ol id="resource-history"></ol>
+  </dialog>
   <dialog id="sheet-dialog" aria-labelledby="sheet-title">
     <form id="sheet-form">
       <h2 id="sheet-title">Character sheet</h2>

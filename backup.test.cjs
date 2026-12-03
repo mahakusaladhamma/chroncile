@@ -164,3 +164,54 @@ test('offline reference finds V20 terms without guessing on unknown queries', ()
   assert.ok(search('forgetful mind')[0][3].includes('Wits + Subterfuge'));
   assert.equal(search('not-a-v20-rule').length, 0);
 });
+
+test('validated resource bookings survive backups and undo without becoming public', () => {
+  const turns = require('./src/chronicle-turns.js');
+  const sample = fixture();
+  sample.turns = []; sample.entries = [];
+  const sheet = sample.sheets[0];
+  sheet.generation = 13;
+  sheet.resources = { blood: 3, bloodMax: 10, willpower: 2, willpowerMax: 5 };
+  const actor = sheet.id;
+  const awake = { kind: 'awaken', night: '  Third   Night  ' };
+  const fed = { kind: 'feed', amount: 4, note: 'confirmed feeding outcome' };
+  const a = turns.postResource(sample, actor, awake, id(51), 1);
+  assert.equal(turns.balance(a.table, actor, 'blood'), 2);
+  assert.equal(turns.postResource(a.table, actor, awake, id(51), 2).table, a.table);
+  assert.throws(() => turns.postResource(a.table, actor, { kind:'awaken', night:'third night' }, id(52), 2), /already recorded/);
+  assert.throws(() => turns.postResource(a.table, actor, { ...fed, amount: 9 }, id(52), 2), /maximum/);
+  const b = turns.postResource(a.table, actor, fed, id(52), 2);
+  assert.throws(() => turns.postResource(b.table, actor, { ...fed, amount: 5 }, id(52), 3), /already in use/);
+  const c = turns.postResource(b.table, actor, { kind:'story-end', note:'Story completed' }, id(53), 3);
+  const copy = restore(serialize(c.table), id(87));
+  assert.equal(turns.balance(copy, actor, 'blood'), 6);
+  assert.equal(turns.balance(copy, actor, 'willpower'), 5);
+  assert.doesNotMatch(turns.publicTranscript(copy), /third night|confirmed feeding outcome|Story completed/);
+  assert.equal(turns.shared(copy.entries[0]), false);
+  assert.throws(() => turns.undoResource(copy, actor, id(51), 4), /latest/);
+  const undo = turns.undoResource(copy, actor, id(53), 4);
+  assert.equal(turns.balance(restore(serialize(undo), id(88)), actor, 'willpower'), 2);
+  const tampered = JSON.parse(serialize(copy));
+  tampered.chronicle.entries[1].receipt.before++; tampered.chronicle.entries[1].receipt.after++;
+  assert.throws(() => restore(JSON.stringify(tampered), id(89)), /previous balance/);
+});
+
+test('resource journal refuses unknowable changes and protects turn dependencies in both directions', () => {
+  const turns = require('./src/chronicle-turns.js');
+  const t = fixture(); t.turns = []; t.entries = [];
+  const actor = t.sheets[0].id;
+  assert.throws(() => turns.previewResource(t, actor, { kind:'recover', amount:1, note:'approved' }), /current willpower/);
+  const awake = turns.postResource(t, actor, { kind:'awaken', night:'Night 1' }, id(61), 1).table;
+  const active = turns.start(awake, actor, 'Declare a spend.', { turn:id(63), action:id(64), roll:id(65) }, 2);
+  assert.throws(() => turns.previewResource(active, actor, { kind:'feed', note:'approved', amount:1 }), /open turn/);
+  const finished = turns.finish(active, 'Resolve.', { key:'blood', amount:1 }, id(66), 3);
+  assert.throws(() => turns.undoResource(finished, actor, id(61), 4), /dependent turn/);
+  const booked = turns.postResource(finished, actor, { kind:'feed', note:'approved', amount:2 }, id(67), 4).table;
+  assert.equal(turns.balance(restore(serialize(booked), id(97)), actor, 'blood'), 3);
+  assert.throws(() => turns.rollback(booked, false), /dependent resource booking/);
+  const undoBooking = turns.undoResource(booked, actor, id(67), 5);
+  const undoTurn = turns.rollback(undoBooking, false);
+  const undoAwake = turns.undoResource(undoTurn, actor, id(61), 6);
+  assert.equal(turns.balance(restore(serialize(undoAwake), id(98)), actor, 'blood'),3);
+  assert.equal(turns.postResource(undoAwake, actor, { kind:'awaken', night:'night 1' }, id(68), 7).entry.receipt.after, 2);
+});

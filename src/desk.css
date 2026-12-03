@@ -446,3 +446,8 @@
 #rules-results { display: grid; gap: .55rem; }
 .rule-reference { padding: .67rem .8rem; border-inline-start: 2px solid var(--brass); border-radius: .2rem; background: var(--raised); }
 .rule-reference p { margin: .4rem 0; }
+
+#resource-balances { text-transform: capitalize; }
+#resource-history { list-style: none; padding: 0; display: grid; gap: .45rem; }
+.resource-history-item { border-inline-start: 2px solid var(--brass); padding: .5rem .75rem; background: var(--raised); border-radius: .2rem; }
+.resource-history-item p { margin: .2rem 0 .4rem; overflow-wrap: anywhere; }

@@ -42,6 +42,15 @@ Choose **New chronicle > Create & play locally** or **Quick V20 playtest** to tr
 
 The **V20 rules** toolbar opens a short offline reference with PDF page numbers. On a manually adjudicated solo check, the Storyteller can opt into an applicable 4+ specialty and explicitly spend one current Willpower before rolling. The receipt includes the automatic success and abort/undo restores the point. The AI cannot choose these options for the player.
 
+## Resource book
+
+Open **Characters > Resources** for a V20 character in solo or as co-op Storyteller. Confirm an event to post a private receipt. No balance changes just because a chronicle opens.
+
+- **Awakening** costs one Blood. Use a consistent in-fiction night label; each character can book that night once. If Blood is zero, resolve the exceptional outcome separately.
+- **Feeding** credits only an amount already confirmed at the table, up to capacity. The app does not decide the amount obtained.
+- **Willpower recovery** records an explicitly approved amount or restores the pool at the end of a story. A night, scene or ordinary session ending does not automatically grant recovery.
+- **Undo booking** reverses the most recent active booking for that character. Undo any dependent spend or booking first. The assigned guest sees their own updated balance, not the Storyteller note or receipt. Full backups keep the receipt; public transcripts do not.
+
 ## AI and chronicle backups
 
 AI settings supports downloaded local Lemonade chat models. Load models and choose one. By default, the Storyteller responds to each new action and decides whether a check is warranted. Valid ordinary checks roll through the same engine as manual play, followed by a consequence draft. Select Ask before rolling or turn off automatic replies in AI settings if preferred. Review all prose before saving. No AI reply can alter resources. Stop AI cancels the request without altering the current turn.
