@@ -8,6 +8,18 @@ Run node --test *.test.cjs before releasing. If you want one self-contained file
 
 At a V20 table, open **Characters** to manage the roster and **Roll dice** to roll from a character sheet or a manual pool. Pick one Attribute and one Ability directly from their grouped buttons, or choose Attribute only. The pool updates before you roll. Both dialogs close with Esc. The sidebar can be collapsed independently of both. Save explicit character ratings: blank is unknown and zero is a known value. Manual pools remain available for Storyteller rulings and specialties. Character sheets are stored in the host browser; only the roll receipt goes to its chosen audience.
 
+## Storyteller posts
+
+Write scene description and NPC dialogue in the same message. Start each speech line with `Name: dialogue`, for example:
+
+```text
+Vanessa stands and offers you her hand.
+Vanessa: Care for a dance?
+She waits for an answer.
+```
+
+This saves as one journal entry with the speaker marked inline. To leave a line like `Vanessa: ...` as plain narration, prefix it with a backslash. The same format works when resolving a solo turn. Players still have their normal action and speech controls.
+
 ## Co-op reconnect
 
 A brief disconnect leaves the WebRTC connection open for up to 12 seconds. If it does not recover, an admitted Metered guest retries automatically and keeps their seat, journal, and last unconfirmed action. Admission links still expire after 30 minutes for new guests. Rejoin remains available if automatic attempts stop. Leaving voluntarily, getting kicked or banned, or having the invite revoked prevents automatic return through that invite.

@@ -191,8 +191,8 @@
   .journal-panel .tool { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; min-height: 0; padding: 0; border-radius: .5rem; background: var(--surface); color: var(--text); }
   .journal-panel .tool[aria-pressed="true"], .journal-panel .tool[aria-expanded="true"] { background: var(--oxblood); border-color: #c4566a; }
   .tool svg, #post svg { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-  .toolbar .audience-field, #speaker { flex: 1 1 12rem; max-width: 20rem; margin: 0 0 0 auto; }
-  .toolbar select, #speaker { padding-block: .4rem; }
+  .toolbar .audience-field { flex: 1 1 12rem; max-width: 20rem; margin: 0 0 0 auto; }
+  .toolbar select { padding-block: .4rem; }
   .audience-field label { white-space: nowrap; }
   .message-row { display: flex; gap: .5rem; align-items: flex-end; }
   #composer textarea { margin: 0; flex: 1; min-height: 4.2rem; font: 1rem/1.5 system-ui, sans-serif; }
@@ -213,7 +213,7 @@
     #composer { padding: .6rem; }
     .toolbar { gap: .3rem; }
     .journal-panel .tool { width: 2.45rem; }
-    .toolbar .audience-field, #speaker { max-width: none; flex-basis: 100%; }
+    .toolbar .audience-field { max-width: none; flex-basis: 100%; }
   }
   .at-table main { padding-block: .75rem 1rem; }
   .at-table .page-heading { margin-bottom: .6rem; }
@@ -337,7 +337,7 @@
   .table-grid[data-sidebar-open] { grid-template-columns: minmax(0, 1fr); }
   #table-sidebar { max-height: 44dvh; order: -1; }
   .journal-panel, .at-table .journal-panel { height: max(25rem, calc(100dvh - 9.5rem)); }
-  .toolbar .audience-field, #speaker { flex-basis: min(100%, 8.5rem); margin-left: 0; }
+  .toolbar .audience-field { flex-basis: min(100%, 8.5rem); margin-left: 0; }
   .at-table .masthead-inner, .at-table main { width: calc(100% - 1.25rem); }
 }
 @media (max-width: 460px) {
@@ -397,3 +397,12 @@
   .trait-picker-ability .trait-options { grid-template-columns: repeat(2,minmax(0,1fr)); }
   #rule-fields .trait-picker-attribute .trait-chip { font-size: .75rem; }
 }
+
+/* A Storyteller post can read like prose with attributed lines of dialogue. */
+#journal > li[data-style="script"] { border-inline-start-color: #b18b40; }
+.script-block { display: grid; gap: .55rem; }
+.script-speech { margin-inline-start: .28rem; padding-inline-start: .8rem; border-inline-start: 2px solid #ac6574; }
+.script-speaker { display: block; color: var(--oxblood); font: 700 .77rem/1.35 system-ui, sans-serif; }
+.script-speech p { font-style: italic; }
+.composer-help { flex: 1 1 11rem; color: var(--muted); font-size: .77rem; }
+.composer-help code, #turn-script-help code { color: inherit; font: inherit; font-weight: 650; }

@@ -952,9 +952,8 @@ function showTable(title, caption, asHost) {
   $('guest-connection').textContent = 'Pairing in progress.';
   updateInviteControls();
   $('tool-dice').hidden = !asHost;
-  document.querySelector('[data-mode="scene"]').hidden = !asHost;
+  document.querySelector('[data-mode="speech"]').hidden = asHost;
   $('audience-field').hidden = true;
-  $('speaker').value = '';
   $('composer').hidden = !asHost;
   showDice(false);
   if ($('character-panel').open) $('character-panel').close();
@@ -1003,14 +1002,40 @@ function rollView(text) {
   return view;
 }
 
+// Only newly authored scene blocks use this convention. Legacy entries keep their style.
+const scriptCue = /^((?:[\p{Lu}\p{Lt}][\p{L}\p{M}'\u2019.-]*)(?: (?:[\p{Lu}\p{Lt}][\p{L}\p{M}'\u2019.-]*|of|the|de|van|von)){0,4}):[ \t]+(\S.*)$/u;
+function scriptView(text) {
+  const block = element('div', '', 'script-block');
+  let prose = [];
+  const flush = () => {
+    const passage = prose.join('\n').trim();
+    if (passage) block.append(element('p', passage));
+    prose = [];
+  };
+  for (const line of text.split(/\r?\n/)) {
+    const cue = scriptCue.exec(line.trim());
+    if (!cue || cue[1].length > 48) {
+      // A backslash before a name and colon keeps that line as literal prose.
+      prose.push(line.startsWith('\\') && scriptCue.test(line.slice(1)) ? line.slice(1) : line);
+      continue;
+    }
+    flush();
+    const speech = element('div', '', 'script-speech');
+    speech.append(element('strong', cue[1], 'script-speaker'), element('p', cue[2]));
+    block.append(speech);
+  }
+  flush();
+  return block;
+}
+
 function appendEntry(entry) {
   const item = document.createElement('li');
   item.dataset.kind = entry.kind;
-  if (entry.style === 'scene' || entry.style === 'speech') item.dataset.style = entry.style;
+  if (entry.style === 'scene' || entry.style === 'speech' || (entry.kind === 'narration' && entry.style === 'script')) item.dataset.style = entry.style;
   const margin = element('div', '', 'entry-margin');
   margin.append(element('strong', entry.author));
   if (entry.kind === 'roll') margin.append(element('small', 'Dice roll'));
-  if (item.dataset.style) margin.append(element('small', entry.style === 'scene' ? 'Scene' : 'Says'));
+  if (item.dataset.style) margin.append(element('small', entry.style === 'speech' ? 'Says' : 'Scene'));
   if (entry.audience) {
     item.dataset.private = '';
     const seat = host?.seats.find(candidate => candidate.id === entry.audience) ?? host?.archivedSeats?.find(candidate => candidate.id === entry.audience);
@@ -1021,7 +1046,8 @@ function appendEntry(entry) {
     margin.append(time);
   }
   const body = element('div', '', 'entry-body');
-  body.append((entry.kind === 'roll' && rollView(entry.text)) || element('p', entry.text));
+  body.append(item.dataset.style === 'script' ? scriptView(entry.text) :
+    (entry.kind === 'roll' && rollView(entry.text)) || element('p', entry.text));
   item.append(margin, body);
   $('empty').hidden = true;
   const journal = $('journal');
@@ -1259,7 +1285,7 @@ $('enable-coop').onclick = () => {
   $('sidebar-label').textContent = 'Players';
   setTableSidebar(true);
   $('subtitle').textContent = 'Co-op / ' + rulesets[host.rules].label;
-  if (mode === 'action') setMode('narration');
+  setMode('narration');
   updateInviteControls();
   renderSeats();
   $('side-heading').focus();
@@ -1392,8 +1418,7 @@ function updateRoll() {
 
 const modes = {
   action: ['Player action', 'What does your character do?'],
-  narration: ['Narration', 'Storyteller narration…', 'Your action', 'What do you do?'],
-  scene: ['Scene description', 'Describe what they see…'],
+  narration: ['Storyteller scene', 'Describe the scene and write dialogue in the same post.', 'Your action', 'What do you do?'],
   speech: ['Spoken line', 'What is said…', 'Spoken line', 'What do you say?']
 };
 
@@ -1405,9 +1430,13 @@ function setMode(next) {
   $('entry').setAttribute('aria-label', asHost ? hostLabel : guestLabel);
   for (const button of document.querySelectorAll('[data-mode]')) button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
   const first = document.querySelector('[data-mode="narration"]');
-  first.title = asHost ? 'Narration' : 'Action';
+  first.title = asHost ? 'Storyteller' : 'Action';
   first.setAttribute('aria-label', first.title);
-  $('speaker').hidden = !asHost || mode !== 'speech';
+  first.hidden = asHost && sessionMode !== 'local';
+  const composeScene = asHost && mode === 'narration';
+  $('storyteller-composer-help').hidden = !composeScene;
+  if (composeScene) $('entry').setAttribute('aria-describedby', 'storyteller-composer-help');
+  else $('entry').removeAttribute('aria-describedby');
 }
 
 function setTableSidebar(open) {
@@ -2104,8 +2133,7 @@ $('start-connection').onclick = async () => {
 submit($('composer'), () => {
   const text = clean($('entry').value, limits.entry);
   if (!text) throw Error('Enter an action or narration.');
-  const style = mode === 'narration' ? '' : mode;
-  const author = (mode === 'speech' && clean($('speaker').value, 48)) || 'Storyteller';
+  const style = mode === 'speech' ? 'speech' : '';
   if (host?.rules === 'v20@1' && sessionMode === 'local' && mode === 'action') {
     const actor = selectedSheet() || (tableSheets().length === 1 ? tableSheets()[0] : null);
     if (!actor && tableSheets().length > 1) throw Error('Select your character using Roll on its card before sending an action.');
@@ -2117,7 +2145,7 @@ submit($('composer'), () => {
     commit({ id: id(), kind: 'action', author: selectedSheet()?.name || (tableSheets().length === 1 ? tableSheets()[0].name : 'Player'), text, audience: '' });
   } else if (host) {
     if (sessionMode === 'local' && ChronicleTurns.active(host)) throw Error('Use Resolve turn to attach narration to the open action.');
-    commit({ id: id(), kind: 'narration', style, author, text, audience: $('audience').value });
+    commit({ id: id(), kind: 'narration', style: 'script', author: 'Storyteller', text, audience: $('audience').value });
   }
   else {
     if (guest.pending || guest.peer.closed || !guest.admitted) return;
@@ -2223,7 +2251,7 @@ $('turn-form').addEventListener('submit', event => {
   try {
     const key = $('turn-resource').value;
     const spend = key ? { key, amount: $('turn-amount').valueAsNumber } : null;
-    setHost(ChronicleTurns.finish(host,$('turn-consequence').value,spend,id(),Date.now()));
+    setHost(ChronicleTurns.finish(host,$('turn-consequence').value,spend,id(),Date.now(),'script'));
     $('turn-dialog').close();
     cancelStoryteller();
     showDice(false);

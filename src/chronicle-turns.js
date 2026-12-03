@@ -51,7 +51,7 @@ const ChronicleTurns = (() => {
       text: [actor.name + ': ' + title + (stakes ? ': ' + stakes : ''), '[' + result.dice.join(', ') + '] \u00b7 Difficulty ' + pool.difficulty, mechanics.format(result)].join('\n') };
     return { table: { ...table, entries: [...table.entries, entry] }, entry };
   }
-  function finish(table, text, spend, id, at) {
+  function finish(table, text, spend, id, at, style) {
     const turn = active(table);
     if (!turn) throw Error('There is no open turn.');
     let resource;
@@ -70,6 +70,7 @@ const ChronicleTurns = (() => {
     }
     const consequence = clean(text, 1850);
     const entry = { id, turnId: turn.id, kind: 'narration', author: 'Storyteller', audience: '', at,
+      ...(style === 'script' ? { style } : {}),
       text: consequence + (resource ? '\nSpent ' + resource.amount + ' ' + resource.key + ' (' + resource.before + ' to ' + resource.after + ').' : '') };
     return change(table, { ...turn, status: 'closed', consequenceId: id, ...(resource ? { resource } : {}) }, entry);
   }

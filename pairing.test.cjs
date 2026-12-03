@@ -693,3 +693,35 @@ test('sending an action lets the Storyteller auto-roll and request the consequen
   assert.equal(requests.length,3);
   assert.equal(api.run('host.entries.filter(e=>e.kind === "roll").length'),1);
 });
+
+test('Storyteller sends one mixed scene; the guest and backup keep the same dialogue and prose', async () => {
+  const author = browser();
+  const visitor = browser();
+  const scene = [
+    'She laughs and looks at you with ferocity.',
+    'Vanessa: I can look after myself.',
+    '',
+    'She stands up and offers you her hand.',
+    'Vanessa: Care for a dance?',
+    '\\Vanessa: is written on the card.',
+    'The sign says: <em>Closed</em>'
+  ].join('\n');
+  author.set('scriptFixture', scene);
+  const packets = [];
+  author.set('capture', packets);
+  author.run("host={id:id(),title:'Stage fixture',rules:'freeform@1',seats:[{id:id(),token:id(),name:'Guest',character:'Nyx'}],entries:[]}; peers.add({ seat:host.seats[0].id, relay:{active:true,outbox:capture}, relayId:'guest' }); $('entry').value=scriptFixture; $('composer').submit({preventDefault(){}})");
+  await setImmediate();
+  assert.equal(author.run('host.entries.length'), 1);
+  assert.equal(author.run('host.entries[0].text'), scene);
+  assert.equal(author.run('host.entries[0].style'), 'script');
+  assert.equal(author.run('ChronicleBackup.restore(ChronicleBackup.serialize(host),id()).entries[0].style'), 'script');
+  assert.equal(packets.length, 1);
+  visitor.set('incoming', packets[0].packet);
+  visitor.run("guest={admitted:true}; receiveGuest(null,incoming); const parts = $('journal').children[0].children[1].children[0].children;");
+  assert.equal(visitor.run('parts.length'), 5);
+  assert.equal(visitor.run('parts[1].children[0].textContent'), 'Vanessa');
+  assert.equal(visitor.run('parts[3].children[1].textContent'), 'Care for a dance?');
+  assert.equal(visitor.run('parts[4].textContent'), 'Vanessa: is written on the card.\nThe sign says: <em>Closed</em>');
+  visitor.run("appendEntry({kind:'narration',style:'scene',author:'Storyteller',text:'Vanessa: legacy text'})");
+  assert.equal(visitor.run("$('journal').children[1].children[1].children[0].textContent"), 'Vanessa: legacy text');
+});

@@ -104,14 +104,13 @@
         <div class="toolbar" role="group" aria-label="Message type">
           <button type="button" id="solo-action" class="tool solo-action" data-mode="action" aria-pressed="false" aria-label="Player action" title="Player action" hidden>Act</button>
           <button type="button" class="tool" data-mode="narration" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h6a3 3 0 0 1 3 3v12a3 3 0 0 0-3-2H3zM21 5h-6a3 3 0 0 0-3 3v12a3 3 0 0 1 3-2h6z"/></svg></button>
-          <button type="button" class="tool" data-mode="scene" aria-pressed="false" aria-label="Scene description" title="Scene description"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/></svg></button>
           <button type="button" class="tool" data-mode="speech" aria-pressed="false" aria-label="Spoken line" title="Spoken line"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-5 4v-4H4zM8 9h8M8 12h5"/></svg></button>
           <button type="button" id="tool-private" class="tool" aria-pressed="false" aria-label="Private message" title="Private message"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></button>
           <div id="audience-field" class="audience-field" hidden>
             <label for="audience">To</label>
             <select id="audience"></select>
           </div>
-          <input id="speaker" maxlength="48" aria-label="Speaking as" placeholder="Speaking as (NPC name)" hidden>
+          <span id="storyteller-composer-help" class="composer-help" hidden>Start a new line with <code>Vanessa: Your dialogue</code> to mark speech.</span>
         </div>
         <div class="message-row">
           <textarea id="entry" required maxlength="2000" rows="2"></textarea>
@@ -329,7 +328,8 @@
     <h2 id="turn-dialog-title">Resolve turn</h2>
     <form id="turn-form">
       <label for="turn-consequence">What happened?</label>
-      <textarea id="turn-consequence" rows="4" maxlength="1850" required></textarea>
+      <textarea id="turn-consequence" rows="4" maxlength="1850" aria-describedby="turn-script-help" required></textarea>
+      <p id="turn-script-help" class="hint">Start a new line with <code>Vanessa: Your dialogue</code> to mark speech.</p>
       <label for="turn-resource">Resource spend (optional)</label>
       <select id="turn-resource"><option value="">None</option><option value="blood">Blood</option><option value="willpower">Willpower</option></select>
       <label for="turn-amount">Points</label>
