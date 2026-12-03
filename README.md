@@ -25,3 +25,11 @@ Start Lemonade, then run node local.mjs in this repository and open http://127.0
 To use AI from GitHub Pages, add the exact site origin (https://mahakusaladhamma.github.io, without a path) to Lemonade allowed_origins, preserving existing entries, and grant the browser local-network access if asked. Do not bind Lemonade publicly. See https://github.com/lemonade-sdk/lemonade/blob/main/docs/guide/configuration/README.md#allowed-origins.
 
 AI settings also includes a chronicle-specific system prompt plus endpoint/model-specific sampling overrides. The Server defaults, Balanced, Precise and Creative presets mirror the Godot model profiles for the settings supported here. The app always enforces the V20 turn and receipt contract.
+
+## Windows tray app
+
+Download the portable Windows x64 executable from [GitHub Releases](https://github.com/mahakusaladhamma/chroncile/releases/latest). Double-click it to open ChronicleDesk in your default browser. Use the tray icon to reopen it, see local Lemonade status, or quit. Node, .NET setup, administrator rights and an installer are not required. Lemonade remains a separate optional app for AI.
+
+The app uses http://127.0.0.1:4173/ so saves made at that address in the same browser profile are preserved. Export from the web edition and import locally to move a GitHub Pages save. The tray app does not open your browser saves directly or stop Lemonade.
+
+Build on Windows with .NET 10: dotnet publish desktop/ChronicleDesk.csproj -c Release -o artifacts/desktop. Test the result with desktop/Smoke-Test.ps1 -Executable artifacts/desktop/ChronicleDesk.exe. Tags matching desktop-v* run the Windows release workflow. The first release is portable and unsigned.

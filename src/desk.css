@@ -273,3 +273,7 @@
 #storyteller-profile label { display: grid; gap: .2rem; }
 #storyteller-profile input,#storyteller-profile select { width: 100%; }
 #storyteller-dialog .ai-auto { display: flex; align-items: center; gap: .45rem; }
+
+#download-windows { display:inline-flex; align-items:center; padding:.5rem .75rem; color:var(--text); text-decoration:none; font-size:.85rem; }
+#download-windows:hover, #download-windows:focus-visible { text-decoration:underline; }
+#download-windows[hidden] { display:none; }

@@ -2,6 +2,7 @@
 
 const $ = id => document.getElementById(id);
 const key = 'chronicledesk-web-v1:';
+if (globalThis.location?.hostname === '127.0.0.1' || globalThis.location?.hostname === 'localhost') $('download-windows').hidden = true;
 const limits = { code: 32000, packet: 12000, entry: 2000, seats: 7 };
 const connectionTimeout = 65000;
 const discoveryServer = { urls: 'stun:stun.cloudflare.com:3478' };
