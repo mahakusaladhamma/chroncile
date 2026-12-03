@@ -2052,7 +2052,12 @@ $('storyteller-ask').onclick = async () => {
   const timeout = setTimeout(() => run.abort(), 120000);
   try {
     const proposal = await ChronicleStoryteller.requestProposal({ ...aiSettings, action: action.text, character,
-      entries: ChronicleTurns.visible(host).filter(entry => entry.turnId !== turn.id), receipt, signal: run.signal });
+      entries: ChronicleTurns.visible(host).filter(entry => entry.turnId !== turn.id), receipt, signal: run.signal,
+      onRetry: reason => {
+        if (aiRun === run) $('storyteller-status').textContent = reason === 'length'
+          ? 'The model hit its token limit. Retrying once with a larger budget.'
+          : 'The model returned a tool call. Retrying once for plain JSON.';
+      } });
     if (aiRun !== run || ChronicleTurns.active(host)?.id !== turn.id) return;
     if (proposal.kind === 'roll') derivePool(character,proposal.attribute,proposal.ability,proposal.difficulty);
     aiDraft = { turnId: turn.id, proposal };

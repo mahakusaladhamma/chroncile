@@ -99,3 +99,39 @@ test('only one JSON object is accepted; a single JSON code fence is tolerated', 
   assert.deepEqual(await requestProposal({ ...req, fetchImpl: wrap(fence + 'json\n' + JSON.stringify(narrate) + '\n' + fence) }), narrate);
   await assert.rejects(() => requestProposal({ ...req, fetchImpl: wrap('I suggest ' + JSON.stringify(narrate)) }), /one JSON proposal/);
 });
+
+test('retry a cut-off answer once with a larger budget and unchanged safe context', async () => {
+  const bodies = [], reasons = [];
+  const fetchImpl = async (url, opts) => {
+    if (url.includes('/models')) return Response.json(models);
+    bodies.push(JSON.parse(opts.body));
+    return bodies.length === 1 ? Response.json({choices:[{finish_reason:'length',message:{content:'{broken'}}]})
+      : Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(roll)}}]});
+  };
+  assert.deepEqual(await requestProposal({...req,fetchImpl,onRetry:x=>reasons.push(x)}),roll);
+  assert.deepEqual(bodies.map(body=>body.max_tokens),[2048,4096]);
+  assert.deepEqual(reasons,['length']);
+  assert.deepEqual(bodies[0].messages[1],bodies[1].messages[1]);
+  assert.ok(bodies.every(body=>!body.tools));
+});
+
+test('tool replies never execute and a provider block is not retried', async () => {
+  const postCount = [];
+  const provider = finish => async (url, opts) => {
+    if (url.includes('/models')) return Response.json(models);
+    postCount.push(opts.method);
+    return Response.json({choices:[{finish_reason:finish,message:{tool_calls:[{function:{name:'not_permitted'}}]}}]});
+  };
+  await assert.rejects(() => requestProposal({...req,fetchImpl:provider('tool_calls')}),/unsupported tool call after retrying/);
+  assert.equal(postCount.length,2);
+  await assert.rejects(() => requestProposal({...req,fetchImpl:provider('content_filter')}),/provider blocked/);
+  assert.equal(postCount.length,3);
+});
+
+test('aborting at the retry boundary prevents a second generation request', async () => {
+  const controller = new AbortController();
+  let posts = 0;
+  const fetchImpl = async url => url.includes('/models') ? Response.json(models) : (posts++, Response.json({choices:[{finish_reason:'length'}]}));
+  await assert.rejects(() => requestProposal({...req, fetchImpl, signal: controller.signal, onRetry: () => controller.abort()}),{name:'AbortError'});
+  assert.equal(posts,1);
+});
