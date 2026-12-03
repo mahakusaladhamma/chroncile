@@ -911,6 +911,7 @@ function showCode(type, peer) {
   if (!/^a=candidate:/m.test(sdp)) throw Error('No network addresses were gathered.');
   const code = encode(type, peer.invite, host?.id ?? guest.table, sdp, type === 'answer');
   if (code.length > limits.code) throw Error('Pairing code is too large for this baseline.');
+  setTableSidebar(true);
   $('code-label').textContent = type === 'offer' ? 'Send this offer privately' : 'Send this answer back privately';
   $('code').value = code;
   $('outgoing-code').open = false;
@@ -941,18 +942,22 @@ function showTable(title, caption, asHost) {
   $('connection-details').hidden = local;
   $('solo-action').hidden = !local;
   $('tool-private').hidden = local;
-  $('character-panel').hidden = !asHost || host?.rules !== 'v20@1';
-  $('character-shortcut').hidden = $('character-panel').hidden;
-  $('guest-connection').hidden = asHost;
+  $('character-shortcut').hidden = !asHost || host?.rules !== 'v20@1';
+  $('sidebar-label').textContent = local ? 'Table' : asHost ? 'Players' : 'Connection';
+  $('guest-connection-bar').hidden = asHost;
+  let sidebarSaved;
+  try { sidebarSaved = read('table-sidebar'); } catch { /* Optional preference. */ }
+  setTableSidebar(typeof sidebarSaved === 'boolean' ? sidebarSaved : !local && !globalThis.matchMedia?.('(max-width: 760px)').matches);
   $('rejoin-metered').hidden = true;
   $('guest-connection').textContent = 'Pairing in progress.';
   updateInviteControls();
-  for (const name of ['tool-dice', 'tool-divider']) $(name).hidden = !asHost;
+  $('tool-dice').hidden = !asHost;
   document.querySelector('[data-mode="scene"]').hidden = !asHost;
   $('audience-field').hidden = true;
   $('speaker').value = '';
   $('composer').hidden = !asHost;
   showDice(false);
+  if ($('character-panel').open) $('character-panel').close();
   $('post').disabled = !asHost;
   $('entry').value = '';
   $('stakes').value = '';
@@ -962,6 +967,7 @@ function showTable(title, caption, asHost) {
   document.body.classList.add('at-table');
   $('journal').replaceChildren();
   $('empty').hidden = false;
+  $('empty').textContent = asHost ? 'The journal is empty. Write the first entry below.' : 'No journal entries to show yet.';
   setMode(local ? 'action' : 'narration');
   $('network').textContent = local ? '' : 'Waiting for pairing.';
 }
@@ -1194,8 +1200,8 @@ function renderCharacterRoster() {
     const actions = element('div', '', 'button-row');
     actions.append(playerButton('Roll', () => {
       refreshRollSheets(sheet.id);
+      $('character-panel').close();
       showDice(true);
-      $('roll-sheet').focus();
     }, 'ghost small'), playerButton('Edit sheet', () => openSheetEditor(sheet), 'ghost small'));
     const current = ['blood','willpower'].map(key => {
       const points = ChronicleTurns.balance(host,sheet.id,key);
@@ -1208,7 +1214,12 @@ function renderCharacterRoster() {
   }
 }
 $('roster-add').onclick = () => openSheetEditor(null);
-$('character-shortcut').onclick = () => $('characters-heading').focus();
+$('character-shortcut').onclick = () => {
+  if (!host || host.rules !== 'v20@1' || $('character-panel').open) return;
+  renderCharacterRoster();
+  $('character-panel').showModal();
+};
+$('close-characters').onclick = () => $('character-panel').close();
 $('enable-coop').onclick = () => {
   if (!host || sessionMode !== 'local') return;
   if (ChronicleTurns.active(host)) return status('Resolve or abort this local turn before opening co-op.');
@@ -1220,6 +1231,8 @@ $('enable-coop').onclick = () => {
   $('tool-private').hidden = false;
   $('side-heading').hidden = false;
   $('host-controls').hidden = false;
+  $('sidebar-label').textContent = 'Players';
+  setTableSidebar(true);
   $('subtitle').textContent = 'Co-op / ' + rulesets[host.rules].label;
   if (mode === 'action') setMode('narration');
   updateInviteControls();
@@ -1332,6 +1345,7 @@ function updateRoll() {
     for (const field of ['attributeDots','abilityDots','specialty']) $('roll').elements.namedItem(field).disabled = Boolean(sheet);
   }
   $('roll-button').disabled = false;
+  $('use-manual-pool').hidden = true;
   if (sheet) {
     try {
       const pool = derivePool(sheet, values.attribute, values.ability, values.difficulty);
@@ -1341,6 +1355,7 @@ function updateRoll() {
       $('roll-button').textContent = 'Roll';
       $('roll-button').disabled = true;
       $('roll-hint').textContent = error.message;
+      $('use-manual-pool').hidden = Boolean(active);
     }
     return;
   }
@@ -1369,11 +1384,47 @@ function setMode(next) {
   $('speaker').hidden = !asHost || mode !== 'speech';
 }
 
-function showDice(open) {
-  $('mechanics').hidden = !open;
-  $('tool-dice').setAttribute('aria-expanded', String(open));
-  if (open) updateRoll();
+function setTableSidebar(open) {
+  const sidebar = $('table-sidebar');
+  if (!open && sidebar.contains?.(document.activeElement)) $('sidebar-toggle').focus();
+  sidebar.hidden = !open;
+  $('sidebar-toggle').setAttribute('aria-expanded', String(open));
+  $('table').toggleAttribute('data-sidebar-open', open);
 }
+function toggleTableSidebar(open) {
+  setTableSidebar(open);
+  try { write('table-sidebar', open); } catch { /* This session still uses the selected layout. */ }
+}
+$('sidebar-toggle').onclick = () => {
+  const open = $('table-sidebar').hidden;
+  toggleTableSidebar(open);
+  if (open && globalThis.matchMedia?.('(max-width: 760px)').matches) $('close-sidebar').focus();
+};
+$('close-sidebar').onclick = () => toggleTableSidebar(false);
+
+function showDice(open) {
+  const dialog = $('mechanics');
+  if (!open) {
+    if (dialog.open) dialog.close();
+    return;
+  }
+  if (!host || dialog.open) return;
+  $('roll-error').textContent = '';
+  const seat = host.seats.find(item => item.id === $('audience').value);
+  $('roll-audience').textContent = sessionMode === 'local' ? 'Saved to your local journal.' :
+    seat ? 'Visible only to the Storyteller and ' + seat.character + '.' : 'Visible to everyone at the table.';
+  updateRoll();
+  dialog.showModal();
+  const first = $('roll-sheet-row').hidden || $('roll-sheet').disabled ? $('roll').querySelector('#rule-fields select, #rule-fields input') : $('roll-sheet');
+  first?.focus();
+}
+$('close-roll').onclick = $('cancel-roll').onclick = () => showDice(false);
+$('use-manual-pool').onclick = () => {
+  if ($('roll-sheet').disabled) return;
+  $('roll-sheet').value = '';
+  updateRoll();
+  $('roll').elements.namedItem('attributeDots')?.focus?.();
+};
 
 function updateInviteControls() {
   const relay = Boolean(relayHostKey || (networkSettings.meteredKey && canShareMeteredLink()));
@@ -2127,7 +2178,6 @@ $('turn-roll').onclick = () => {
   if (!turn?.actorId) return;
   refreshRollSheets(turn.actorId);
   showDice(true);
-  $('roll-sheet').focus();
 };
 function openResolveDialog(prefill = '') {
   if (!ChronicleTurns.active(host)) return;
@@ -2353,26 +2403,31 @@ function storeV20Roll(type, requestId, request, normalized, character) {
   return receipt;
 }
 
-submit($('roll'), () => {
-  if (!host) return;
-  const rules = rulesets[host.rules];
-  const values = rollValues();
-  if (host.rules === 'v20@1') {
-    const sheet = selectedSheet();
-    const args = [values, clean($('stakes').value, 80), $('audience').value];
-    if (sessionMode === 'local' && ChronicleTurns.active(host)) void localTurnRoll({...values, stakes:args[1]});
-    else if (sheet) executeSheetV20Roll(id(), sheet.id, ...args);
-    else executeManualV20Roll(id(), ...args);
+$('roll').addEventListener('submit', event => {
+  event.preventDefault();
+  if (!host || !$('mechanics').open || $('roll-button').disabled) return;
+  $('roll-error').textContent = '';
+  try {
+    const rules = rulesets[host.rules];
+    const values = rollValues();
+    if (host.rules === 'v20@1') {
+      const sheet = selectedSheet();
+      const args = [values, clean($('stakes').value, 80), $('audience').value];
+      if (sessionMode === 'local' && ChronicleTurns.active(host)) localTurnRoll({...values, stakes:args[1]});
+      else if (sheet) executeSheetV20Roll(id(), sheet.id, ...args);
+      else executeManualV20Roll(id(), ...args);
+    } else {
+      const outcome = rules.roll(values);
+      const heading = clean($('stakes').value, 80) || 'Dice roll';
+      commit({ id: id(), kind: 'roll', author: 'Storyteller', text: heading + '\n' + outcome, audience: $('audience').value });
+    }
     $('stakes').value = '';
-    return;
-  }
-  const outcome = rules.roll(values);
-  const heading = clean($('stakes').value, 80) || 'Dice roll';
-  commit({ id: id(), kind: 'roll', author: 'Storyteller', text: `${heading}\n${outcome}`, audience: $('audience').value });
-  $('stakes').value = '';
+    showDice(false);
+    $('entry').focus();
+  } catch (error) { $('roll-error').textContent = error.message; }
 });
-$('roll').addEventListener('input', updateRoll);
-$('tool-dice').onclick = () => showDice($('mechanics').hidden);
+$('roll').addEventListener('input', () => { $('roll-error').textContent = ''; updateRoll(); });
+$('tool-dice').onclick = () => showDice(true);
 for (const button of document.querySelectorAll('[data-mode]')) button.onclick = () => setMode(button.dataset.mode);
 $('tool-private').onclick = () => {
   if ($('audience-field').hidden) {
@@ -2471,6 +2526,8 @@ $('entry').addEventListener('keydown', event => {
 
 function leaveTable() {
   screen++;
+  if ($('mechanics').open) $('mechanics').close();
+  if ($('character-panel').open) $('character-panel').close();
   if ($('sheet-dialog').open) $('sheet-dialog').close();
   if ($('turn-dialog').open) $('turn-dialog').close();
   if ($('storyteller-dialog').open) $('storyteller-dialog').close();

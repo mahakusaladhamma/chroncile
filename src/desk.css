@@ -100,8 +100,6 @@
   .audience-field select { margin: 0; }
   .hint { margin: .55rem 0 0; font-size: .8rem; color: var(--muted); }
   .hint:empty { display: none; }
-  #mechanics { margin: 0; border-top: 1px solid var(--line); background: #dcdfd6; }
-  #mechanics summary { padding: .85rem 1.5rem; font-weight: 700; color: var(--ink); }
   #roll { padding: 0 1.5rem 1.2rem; }
   #rule-fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0 1rem; }
   #rule-fields label { flex: 0 1 8rem; }
@@ -186,21 +184,19 @@
   button.small { margin-top: .2rem; padding-inline: 0; }
 
   .journal-panel { --tool-line: #4a665e; }
-  #composer, #mechanics { color-scheme: dark; --muted: #a8bcb5; --field: #11201d; --field-line: #4a665e; --raised: #233a35; color: var(--text); background: var(--desk); }
+  #composer { color-scheme: dark; --muted: #a8bcb5; --field: #11201d; --field-line: #4a665e; --raised: #233a35; color: var(--text); background: var(--desk); }
   #composer { border: 0; padding: .7rem; }
   #composer[data-private] { background: #2d1720; box-shadow: inset .3rem 0 #c4566a; }
   .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-bottom: .5rem; }
   .journal-panel .tool { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; min-height: 0; padding: 0; border-radius: .5rem; background: var(--surface); color: var(--text); }
   .journal-panel .tool[aria-pressed="true"], .journal-panel .tool[aria-expanded="true"] { background: var(--oxblood); border-color: #c4566a; }
   .tool svg, #post svg { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-  .tool-divider { width: 1px; height: 2rem; background: var(--field-line); margin-inline: .2rem; }
   .toolbar .audience-field, #speaker { flex: 1 1 12rem; max-width: 20rem; margin: 0 0 0 auto; }
   .toolbar select, #speaker { padding-block: .4rem; }
   .audience-field label { white-space: nowrap; }
   .message-row { display: flex; gap: .5rem; align-items: flex-end; }
   #composer textarea { margin: 0; flex: 1; min-height: 4.2rem; font: 1rem/1.5 system-ui, sans-serif; }
   .journal-panel #post { display: grid; place-items: center; width: 2.9rem; height: 2.7rem; padding: 0; background: var(--oxblood); border-color: #c4566a; }
-  #mechanics { padding: .7rem .7rem 0; border: 0; }
   #roll { padding: .7rem; border: 1px solid var(--field-line); border-radius: .5rem; background: var(--surface); }
   #roll input, #roll select { margin: .15rem 0 0; padding: .4rem .5rem; }
   #rule-fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .6rem; }
@@ -208,12 +204,9 @@
   #rule-fields label.trait { flex: 1 1 9rem; }
   #rule-fields label.check { flex: 0 0 auto; min-height: 2.3rem; margin: 0; }
   #rule-fields input[type="checkbox"] { margin: 0; padding: 0; }
-  .roll-end { display: flex; gap: .5rem; margin-top: .6rem; align-items: center; }
-  .roll-end input { flex: 1; }
   .journal-panel #roll-button { background: var(--brass); border-color: var(--brass); color: #22190a; white-space: nowrap; }
   #roll .hint { margin: .45rem 0 0; }
   #journal li[data-style="speech"] .entry-body p { font-style: italic; }
-  #journal li[data-style="scene"] .entry-body { border-left: 3px solid var(--brass); }
   dialog label.check { display: flex; align-items: center; gap: .6rem; }
   dialog label.check input { margin: 0; }
   @media (max-width: 760px) {
@@ -245,13 +238,10 @@
 
 .playtest-row { display: flex; align-items: baseline; flex-wrap: wrap; gap: .55rem; margin-top: .75rem; }
 .journal-panel > .table-journal-heading { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
-.table-journal-heading h2, .character-heading h2 { margin: 0; }
-.character-heading { display: flex; align-items: center; justify-content: space-between; gap: .4rem; }
-#character-panel:not([hidden]) + #local-controls:not([hidden]), #character-panel:not([hidden]) ~ #side-heading:not([hidden]) { margin-top: 1rem; padding-top: .8rem; border-top: 1px solid var(--line); }
+.table-journal-heading h2 { margin: 0; }
 .character-card { padding: .65rem 0; border-top: 1px solid var(--line); }
 .character-card p { margin: .25rem 0; }
 .journal-panel .tool.solo-action { font-weight: 700; font-size: .73rem; }
-#character-shortcut { color: var(--ink); border-color: var(--field-line); }
 
 #rule-fields .trait-rating:has(input:disabled) { display: none; }
 
@@ -277,3 +267,83 @@
 #download-windows { display:inline-flex; align-items:center; padding:.5rem .75rem; color:var(--text); text-decoration:none; font-size:.85rem; }
 #download-windows:hover, #download-windows:focus-visible { text-decoration:underline; }
 #download-windows[hidden] { display:none; }
+
+/* Play surface: the transcript never shares height with a floating tool. */
+.table-grid { grid-template-columns: minmax(0, 1fr); align-items: start; gap: .85rem; }
+.table-grid[data-sidebar-open] { grid-template-columns: minmax(0, 1fr) clamp(13rem, 23vw, 16.5rem); }
+#table-sidebar { max-height: max(25rem, calc(100dvh - 9rem)); overflow: auto; }
+.sidebar-head { display: flex; justify-content: space-between; align-items: center; gap: .45rem; color: var(--muted); font-size: .73rem; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; margin-bottom: .35rem; }
+#close-sidebar { font-size: 1.15rem; width: 2rem; min-height: 2rem; padding: 0; }
+.journal-panel, .at-table .journal-panel {
+  display: flex; flex-direction: column; height: max(27rem, calc(100dvh - 9rem));
+  border: 1px solid #838c84; border-radius: .7rem;
+}
+.journal-panel > * { flex-shrink: 0; }
+.journal-panel > #journal, .journal-panel > #empty { flex: 1 1 0; min-height: 7rem; max-height: none; }
+.journal-panel > .table-journal-heading {
+  justify-content: space-between; flex-wrap: wrap; gap: .4rem .8rem;
+  padding: .65rem clamp(.8rem, 2vw, 1.35rem);
+  border-bottom: 1px solid var(--line); background: #f0efe8;
+}
+.table-journal-heading h2 { font-size: 1.2rem; }
+.table-tools { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem; }
+.table-tool {
+  display: inline-flex; align-items: center; gap: .36rem;
+  min-height: 2.25rem; padding: .28rem .6rem; color: var(--ink);
+  background: transparent; border: 1px solid transparent; font-size: .79rem;
+}
+.table-tool svg { width: 1.02rem; height: 1.02rem; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+.table-tool:hover:not(:disabled), .table-tool[aria-expanded="true"] { border-color: #b7c0b7; background: #dde4db; }
+#tool-dice { color: #752333; border-color: #cbb0b1; background: #f7e9e7; }
+#tool-dice:hover:not(:disabled) { background: #f1d9d8; filter: none; }
+#guest-connection-bar { display: flex; align-items: center; justify-content: space-between; gap: .55rem; padding: .35rem 1rem; color: #394c45; background: #e0e6df; border-bottom: 1px solid var(--line); }
+#guest-connection { margin: 0; font-size: .8rem; }
+#rejoin-metered { border-color: #a7b3a9; white-space: nowrap; }
+.journal-panel #empty { display: grid; align-content: center; color: #5e6a63; }
+#journal > li { display: block; padding: .8rem clamp(.9rem, 2.7vw, 1.65rem) .9rem; border-inline-start: 3px solid transparent; }
+#journal > li[data-kind="action"] { border-inline-start-color: #ac6574; }
+#journal > li[data-style="scene"] { border-inline-start-color: #b18b40; }
+#journal > li[data-kind="roll"] { border-inline-start-color: #52695d; background: #dce2d9; }
+#journal > li .entry-margin { display: flex; flex-wrap: wrap; align-items: baseline; gap: .18rem .55rem; border: 0; padding: 0; text-align: left; }
+#journal > li .entry-margin strong { font: 700 .88rem/1.35 system-ui, sans-serif; }
+#journal > li .entry-margin small { font-size: .71rem; }
+#journal > li .entry-body { padding: .23rem 0 0; border: 0; }
+.entry-body p { font-size: 1.075rem; line-height: 1.54; }
+#composer { border-top: 1px solid #597068; padding: .65rem .82rem .8rem; }
+#composer textarea { min-height: 3.35rem; max-height: 9rem; }
+#turn-panel { max-height: 31dvh; overflow-y: auto; }
+.table-dialog { width: min(33rem, calc(100% - 1.5rem)); max-height: calc(100dvh - 1.5rem); padding: clamp(1rem, 4vw, 1.6rem); }
+.table-dialog .dialog-header { display: flex; align-items: flex-start; justify-content: space-between; gap: .65rem; margin-bottom: .85rem; }
+.table-dialog .dialog-kicker { color: var(--brass); margin: 0 0 .25rem; font-size: .68rem; font-weight: 650; letter-spacing: .12em; text-transform: uppercase; }
+.table-dialog h2 { margin: 0; font-size: 1.65rem; }
+.dialog-close { flex: none; min-height: 2.5rem; min-width: 2.5rem; padding: 0; color: var(--text); font-size: 1.4rem; }
+.roll-audience { color: var(--muted); font-size: .8rem; border-bottom: 1px solid var(--line); padding-bottom: .65rem; margin: 0 0 .8rem; }
+#roll { border: 0; padding: 0; background: none; }
+#roll-sheet-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: .2rem .65rem; }
+#roll-sheet-row > label { grid-column: 1 / -1; }
+.roll-sheet-actions { margin: 0; gap: .15rem; }
+.roll-sheet-actions button { padding: .4rem .5rem; min-height: 2.2rem; }
+#rule-fields .check:has(input:disabled) { display: none; }
+.roll-description { margin-top: .8rem; }
+.roll-description .muted { font-weight: 400; }
+#roll-feedback { margin-top: .65rem; }
+#roll-feedback .hint { margin: 0; }
+#roll-error:not(:empty) { margin-top: .45rem; color: var(--danger); }
+#use-manual-pool { padding: .3rem .6rem; text-decoration: underline; }
+#character-roster > li { padding: .75rem; background: var(--field); border: 1px solid var(--line); border-radius: .4rem; margin-bottom: .5rem; }
+#character-roster > li .button-row { margin-top: .35rem; }
+#character-roster > li button { padding-inline: .5rem; border: 1px solid var(--line); }
+
+@media (max-width: 760px) {
+  .table-grid[data-sidebar-open] { grid-template-columns: minmax(0, 1fr); }
+  #table-sidebar { max-height: 44dvh; order: -1; }
+  .journal-panel, .at-table .journal-panel { height: max(25rem, calc(100dvh - 9.5rem)); }
+  .toolbar .audience-field, #speaker { flex-basis: min(100%, 8.5rem); margin-left: 0; }
+  .at-table .masthead-inner, .at-table main { width: calc(100% - 1.25rem); }
+}
+@media (max-width: 460px) {
+  .journal-panel > .table-journal-heading { gap: .35rem; }
+  .table-tool { padding-inline: .35rem; }
+  #roll-sheet-row { grid-template-columns: minmax(0, 1fr); }
+  .roll-sheet-actions { justify-content: flex-start; }
+}

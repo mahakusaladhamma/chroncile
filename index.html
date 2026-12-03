@@ -65,9 +65,17 @@
     <div class="panel journal-panel">
       <div class="journal-heading table-journal-heading">
         <h2>Journal</h2>
-        <button id="character-shortcut" type="button" class="ghost small" hidden>Characters</button>
+        <div class="table-tools" role="group" aria-label="Table tools">
+          <button type="button" id="tool-dice" class="table-tool" aria-haspopup="dialog" aria-controls="mechanics" aria-label="Roll dice" title="Roll dice"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 8.5h.01M15.5 15.5h.01M12 12h.01M15.5 8.5h.01M8.5 15.5h.01"/></svg><span>Roll dice</span></button>
+          <button id="character-shortcut" type="button" class="table-tool" aria-haspopup="dialog" aria-controls="character-panel" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 19v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m1-14a3 3 0 0 1 0 6m5 8v-2a4 4 0 0 0-3-4"/></svg><span>Characters</span></button>
+          <button id="sidebar-toggle" type="button" class="table-tool" aria-controls="table-sidebar" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M15 5v14"/></svg><span id="sidebar-label">Table</span></button>
+        </div>
       </div>
-      <p id="empty" class="muted">Nothing is written yet.</p>
+      <div id="guest-connection-bar" hidden>
+        <p id="guest-connection" role="status"></p>
+        <button id="rejoin-metered" type="button" class="table-tool" hidden>Rejoin table</button>
+      </div>
+      <p id="empty" class="muted">The journal is empty. Write the first entry below.</p>
       <ol id="journal" aria-label="Journal entries" aria-live="polite" tabindex="0"></ol>
       <section id="turn-panel" aria-labelledby="turn-heading" hidden>
         <h3 id="turn-heading">Current turn</h3>
@@ -92,22 +100,6 @@
           </div>
         </div>
       </section>
-      <div id="mechanics" hidden>
-        <form id="roll" aria-label="Roll dice">
-          <div id="roll-sheet-row" class="button-row" hidden>
-            <label for="roll-sheet">Character</label>
-            <select id="roll-sheet"></select>
-            <button type="button" class="ghost" id="new-sheet">New sheet</button>
-            <button type="button" class="ghost" id="edit-sheet" disabled>Edit sheet</button>
-          </div>
-          <div id="rule-fields"></div>
-          <div class="roll-end">
-            <input id="stakes" maxlength="80" aria-label="What is the roll for? (optional)" placeholder="What for? (optional)">
-            <button id="roll-button" class="primary">Roll</button>
-          </div>
-          <p id="roll-hint" class="hint"></p>
-        </form>
-      </div>
       <form id="composer" hidden>
         <div class="toolbar" role="group" aria-label="Message type">
           <button type="button" id="solo-action" class="tool solo-action" data-mode="action" aria-pressed="false" aria-label="Player action" title="Player action" hidden>Act</button>
@@ -115,8 +107,6 @@
           <button type="button" class="tool" data-mode="scene" aria-pressed="false" aria-label="Scene description" title="Scene description"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/></svg></button>
           <button type="button" class="tool" data-mode="speech" aria-pressed="false" aria-label="Spoken line" title="Spoken line"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-5 4v-4H4zM8 9h8M8 12h5"/></svg></button>
           <button type="button" id="tool-private" class="tool" aria-pressed="false" aria-label="Private message" title="Private message"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></button>
-          <span id="tool-divider" class="tool-divider"></span>
-          <button type="button" id="tool-dice" class="tool" aria-expanded="false" aria-controls="mechanics" aria-label="Roll dice" title="Roll dice"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 8.5h.01M15.5 15.5h.01M12 12h.01M15.5 8.5h.01M8.5 15.5h.01"/></svg></button>
           <div id="audience-field" class="audience-field" hidden>
             <label for="audience">To</label>
             <select id="audience"></select>
@@ -130,14 +120,8 @@
         <p id="send-state" class="hint" role="status"></p>
       </form>
     </div>
-    <aside class="panel">
-      <section id="character-panel" aria-labelledby="characters-heading" hidden>
-        <div class="character-heading"><h2 id="characters-heading" tabindex="-1">Characters</h2>
-          <button id="roster-add" type="button" class="ghost small">New sheet</button>
-        </div>
-        <p id="roster-empty" class="hint">Create a V20 character sheet to use its dice pools.</p>
-        <ul id="character-roster" class="player-list"></ul>
-      </section>
+    <aside id="table-sidebar" class="panel" aria-label="Table sidebar" hidden>
+      <div class="sidebar-head"><span>Table controls</span><button type="button" class="ghost" id="close-sidebar" aria-label="Collapse sidebar" title="Collapse sidebar">&times;</button></div>
       <section id="local-controls" aria-labelledby="local-heading" hidden>
         <h2 id="local-heading">Local play</h2>
         <p class="hint">Only this browser is playing. No connection or key is needed.</p>
@@ -193,14 +177,52 @@
         <p>After the Storyteller accepts your answer, start the connection from here.</p>
         <button id="start-connection" class="primary">Start connection</button>
       </div>
-      <p id="guest-connection" class="muted" role="status" hidden></p>
-      <button id="rejoin-metered" class="ghost" hidden>Rejoin table</button>
       <details id="connection-details" class="section-divider" hidden>
         <summary>Connection details</summary>
         <p id="network" class="muted">Waiting for pairing.</p>
       </details>
     </aside>
   </section>
+  <dialog id="mechanics" class="table-dialog" aria-labelledby="roll-heading">
+    <header class="dialog-header">
+      <div><p class="dialog-kicker">Journal tools</p><h2 id="roll-heading">Roll dice</h2></div>
+      <button type="button" id="close-roll" class="dialog-close" aria-label="Close roll dialog" title="Close (Esc)">&times;</button>
+    </header>
+    <p id="roll-audience" class="roll-audience"></p>
+    <form id="roll" aria-label="Roll dice">
+      <div id="roll-sheet-row" hidden>
+        <label for="roll-sheet">Roll from</label>
+        <select id="roll-sheet"></select>
+        <div class="button-row roll-sheet-actions">
+          <button type="button" class="ghost" id="new-sheet">New sheet</button>
+          <button type="button" class="ghost" id="edit-sheet" disabled>Edit sheet</button>
+        </div>
+      </div>
+      <div id="rule-fields"></div>
+      <div class="roll-description">
+        <label for="stakes">What is the roll for? <span class="muted">(optional)</span></label>
+        <input id="stakes" maxlength="80" placeholder="e.g. Slip past the doorman">
+      </div>
+      <div id="roll-feedback">
+        <p id="roll-hint" class="hint" aria-live="polite"></p>
+        <button id="use-manual-pool" type="button" class="ghost" hidden>Use manual pool</button>
+        <p id="roll-error" class="notice" role="alert"></p>
+      </div>
+      <div class="button-row dialog-actions">
+        <button id="cancel-roll" type="button" class="ghost">Cancel</button>
+        <button id="roll-button" class="primary">Roll</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="character-panel" class="table-dialog" aria-labelledby="characters-heading">
+    <header class="dialog-header">
+      <div><p class="dialog-kicker">Chronicle roster</p><h2 id="characters-heading">Characters</h2></div>
+      <button id="close-characters" type="button" class="dialog-close" aria-label="Close characters" title="Close (Esc)">&times;</button>
+    </header>
+    <ul id="character-roster" class="player-list"></ul>
+    <p id="roster-empty" class="hint">No character sheets yet. Create one to roll from its traits.</p>
+    <div class="button-row dialog-actions"><button id="roster-add" type="button" class="primary">New sheet</button></div>
+  </dialog>
   <dialog id="create-setup" aria-labelledby="create-heading">
     <h2 id="create-heading">New chronicle</h2>
     <form id="create">

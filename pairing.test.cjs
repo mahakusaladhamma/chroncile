@@ -576,7 +576,7 @@ test('the roll form uses the selected character rather than the manual dot input
       difficulty: { valueAsNumber: 6 }, specialty: { checked: false }
     };
     $('roll').elements.namedItem = name => fields[name];
-    updateRoll();
+    $('tool-dice').onclick();
     $('roll').submit({ preventDefault() {} });
   `);
   assert.equal(run("$('roll-button').textContent"), 'Roll 5d10');
@@ -584,6 +584,7 @@ test('the roll form uses the selected character rather than the manual dot input
   await setImmediate();
   assert.equal(run('host.entries[0].receipt.result.dice.length'), 5);
   assert.equal(run('host.entries[0].receipt.type'), 'sheet-v20@1');
+  assert.equal(run('$("mechanics").open'), false);
 });
 
 test('quick playtest opens a saved local chronicle without signaling and shows a ready character', async () => {
@@ -592,7 +593,20 @@ test('quick playtest opens a saved local chronicle without signaling and shows a
   assert.equal(run('sessionMode'),'local');
   assert.equal(run('$("host-controls").hidden'),true);
   assert.equal(run('$("local-controls").hidden'),false);
-  assert.equal(run('$("character-panel").hidden'),false);
+  assert.equal(run('$("character-shortcut").hidden'),false);
+  assert.equal(run('$("table-sidebar").hidden'),true);
+  run('$("character-shortcut").onclick();');
+  assert.equal(run('$("character-panel").open'),true);
+  assert.equal(run('$("table-sidebar").hidden'),true);
+  run('$("close-characters").onclick();');
+  assert.equal(run('$("character-panel").open'),false);
+  run('$("sidebar-toggle").onclick();');
+  assert.equal(run('$("sidebar-toggle")["aria-expanded"]'),'true');
+  run('$("close-sidebar").onclick(); $("tool-dice").onclick();');
+  assert.equal(run('$("mechanics").open'),true);
+  run('$("cancel-roll").onclick();');
+  assert.equal(run('$("mechanics").open'),false);
+  assert.equal(run('$("sidebar-toggle")["aria-expanded"]'),'false');
   assert.equal(run('$("character-roster").children.length'),1);
   assert.equal(run('mode'),'action');
   assert.equal(run('host.entries.length'),1);

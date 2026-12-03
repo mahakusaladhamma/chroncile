@@ -6,7 +6,7 @@ For GitHub Pages, choose **Settings > Pages > Deploy from a branch > main > / (r
 
 Run node --test *.test.cjs before releasing. If you want one self-contained file to open locally, run node build.mjs to generate ChronicleDesk-Standalone.html. That file is not needed for GitHub Pages.
 
-At a V20 table, open Roll dice > New sheet. Save explicit ratings and select the sheet in the Character picker. A blank is unknown; zero is a known value. Manual pools remain available for Storyteller rulings and specialties. Character sheets are stored in the host browser; only the roll receipt goes to its chosen audience.
+At a V20 table, open **Characters** to manage the roster and **Roll dice** to roll from a character sheet or a manual pool. Both dialogs close with Esc. The sidebar can be collapsed independently of both. Save explicit character ratings: blank is unknown and zero is a known value. Manual pools remain available for Storyteller rulings and specialties. Character sheets are stored in the host browser; only the roll receipt goes to its chosen audience.
 
 ## Co-op reconnect
 
