@@ -43,6 +43,8 @@ function browser({ page, WebSocket, saved, tabStorage = new Map() } = {}) {
     elements: { namedItem: () => ({ value: '', valueAsNumber: 1 }) },
     replaceChildren() { this.children = []; this.options = []; },
     append(...children) { this.children.push(...children); },
+    contains() { return false; },
+    replaceWith() {},
     add(option) { this.options.push(option); },
     addEventListener(event, listener) { this[event] = listener; },
     setAttribute(name, value) { this[name] = value; },
@@ -719,8 +721,8 @@ test('Storyteller sends one mixed scene; the guest and backup keep the same dial
   visitor.set('incoming', packets[0].packet);
   visitor.run("guest={admitted:true}; receiveGuest(null,incoming); const parts = $('journal').children[0].children[1].children[0].children;");
   assert.equal(visitor.run('parts.length'), 5);
-  assert.equal(visitor.run('parts[1].children[0].textContent'), 'Vanessa');
-  assert.equal(visitor.run('parts[3].children[1].textContent'), 'Care for a dance?');
+  assert.equal(visitor.run('parts[1].children[1].textContent'), 'Vanessa');
+  assert.equal(visitor.run('parts[3].children[2].children[0].textContent'), 'Care for a dance?');
   assert.equal(visitor.run('parts[4].textContent'), 'Vanessa: is written on the card.\nThe sign says: <em>Closed</em>');
   visitor.run("appendEntry({kind:'narration',style:'scene',author:'Storyteller',text:'Vanessa: legacy text'})");
   assert.equal(visitor.run("$('journal').children[1].children[1].children[0].textContent"), 'Vanessa: legacy text');
@@ -744,4 +746,57 @@ test('scene NPC command is private, scoped to the chronicle, and suggests only a
   assert.equal(run("npcMatch(editor)"),null);
   run("host={id:id(),title:'Other fixture',rules:'freeform@1',seats:[],entries:[]}");
   assert.equal(run('npcNames().length'),0);
+});
+
+test('editing a private post preserves its ID, timestamp and recipient', () => {
+  const { run } = browser();
+  run(`
+    const left = id(), right = id(), request = id();
+    host = { id: id(), title: 'The Lab', rules: 'v20@1', seats: [left,right].map((id,i)=>({id,name:'Player '+i,character:'Character '+i})), entries: [] };
+    const connection = { active: true, outbox: [] };
+    const Alice = { seat:left, features:true, editMessages:true, relayId:'alice', relay:connection };
+    const Bob = { seat:right, features:true, editMessages:true, relayId:'bob', relay:connection };
+    peers.add(Alice); peers.add(Bob);
+    receiveHost(Alice,{type:'action',id:request,text:'Original whisper',private:true});
+    const saved = host.entries[0];
+    connection.outbox.length = 0;
+    receiveHost(Bob,{type:'edit-entry',id:saved.id,text:'Cannot edit another post'});
+    receiveHost(Alice,{type:'edit-entry',id:saved.id,text:'Corrected whisper'});
+  `);
+  assert.equal(run('host.entries.length'), 1);
+  assert.equal(run('host.entries[0].text'), 'Corrected whisper');
+  assert.equal(run('host.entries[0].id === saved.id && host.entries[0].at === saved.at && host.entries[0].audience === left'), true);
+  assert.equal(run('connection.outbox[0].packet.type'), 'edit-feedback');
+  assert.equal(run('connection.outbox.length'), 2);
+  assert.equal(run('connection.outbox[1].to'), 'alice');
+  assert.equal(run('connection.outbox[1].packet.type'), 'entry-edited');
+  assert.equal(run('ChronicleBackup.restore(ChronicleBackup.serialize(host),id()).entries[0].editedAt'), run('host.entries[0].editedAt'));
+});
+
+test('releasing a character preserves the seat and cancels its pending roll', () => {
+  const { run } = browser();
+  run(`
+    const seatId = id(), token = id(), sheetId = id();
+    host = { id: id(), title: 'The Lab', rules: 'v20@1', seats: [{ id: seatId, token, name:'Guest', character:'Nyx', sheetId }],
+      sheets: [{ id: sheetId, name:'Nyx', revision:1, joinable:true, attributes:{Dexterity:3}, abilities:{Stealth:3} }],
+      entries: [{ id:id(), kind:'action', author:'Nyx', text:'Before the switch', at:1 }] };
+    const outbox = [];
+    const peer = { seat:seatId, features:true, characterReset:true, relayId:'guest', relay:{active:true,outbox} };
+    peers.add(peer);
+    const checkId = id();
+    rollRequests.set(seatId,{ id:checkId, sheetId, revision:1, attribute:'Dexterity', ability:'Stealth' });
+    receiveHost(peer,{type:'answer-roll',id:checkId,decline:true});
+    const initialEntryCount = host.entries.length;
+    const declined = outbox.some(row=>row.packet.type==='roll-request' && row.packet.check===null);
+    outbox.length = 0;
+    rollRequests.set(seatId,{ id:id(), sheetId });
+    moderateSeat(seatId,'release-character');
+  `);
+  assert.equal(run('initialEntryCount'),1);
+  assert.equal(run('declined'),true);
+  assert.equal(run('host.seats[0].id === seatId && host.seats[0].token === token && host.seats[0].sheetId === undefined'),true);
+  assert.equal(run('rollRequests.has(seatId)'),false);
+  assert.equal(run('host.entries[0].author'),'Nyx');
+  assert.equal(run('outbox.some(row=>row.packet.type===\"character-reset\")'),true);
+  assert.equal(run('outbox.some(row=>row.packet.choices?.[0]?.id===sheetId)'),true);
 });

@@ -180,7 +180,7 @@
   .dot[data-state="reconnecting"] { border-color: var(--brass); background: var(--brass); }
   .dot[data-state="banned"] { border-color: var(--danger); background: var(--danger); }
   .seat-menu { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .35rem; }
-  aside .seat-toggle { min-width: 2.1rem; padding: 0; }
+  aside .seat-toggle { min-width: 2.1rem; padding-inline: .5rem; font-size: .75rem; white-space: nowrap; }
   button.small { margin-top: .2rem; padding-inline: 0; }
 
   .journal-panel { --tool-line: #4a665e; }
@@ -400,10 +400,12 @@
 
 /* A Storyteller post can read like prose with attributed lines of dialogue. */
 #journal > li[data-style="script"] { border-inline-start-color: #b18b40; }
-.script-block { display: grid; gap: .55rem; }
-.script-speech { margin-inline-start: .28rem; padding-inline-start: .8rem; border-inline-start: 2px solid #ac6574; }
-.script-speaker { display: block; color: var(--oxblood); font: 700 .77rem/1.35 system-ui, sans-serif; }
-.script-speech p { font-style: italic; }
+.script-block { display: grid; gap: .65rem; }
+.script-speech { display: grid; grid-template-columns: 1.4rem minmax(0, 1fr); column-gap: .6rem; padding: .62rem .85rem .72rem; border-inline-start: 3px solid #a34a62; border-radius: .2rem .48rem .48rem .2rem; background: #e9ddd9; }
+.script-quote-mark { grid-row: span 2; color: var(--oxblood); font: 700 2.4rem/.9 var(--serif); }
+.script-speaker { display: block; color: var(--oxblood); font: 750 .92rem/1.35 system-ui, sans-serif; }
+.script-quote { margin: .15rem 0 0; min-width: 0; }
+.entry-body .script-quote p { font-size: 1.18rem; font-style: normal; line-height: 1.43; overflow-wrap: anywhere; }
 .composer-help { flex: 1 1 11rem; color: var(--muted); font-size: .77rem; }
 .composer-help code, #turn-script-help code { color: inherit; font: inherit; font-weight: 650; }
 
@@ -426,4 +428,17 @@
 #guest-character-list { display: grid; gap: .5rem; list-style: none; padding: 0; }
 #guest-character-list button { width: 100%; text-align: start; }
 .sheet-host-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-block: .75rem; }
-#journal .entry-delete { margin-inline-start: auto; font-size: .75rem; min-height: 28px; padding: .15rem .4rem; }
+#journal .entry-tools { display: flex; flex-wrap: wrap; gap: .25rem; margin-inline-start: auto; }
+#journal .entry-edit, #journal .entry-delete { font-size: .75rem; min-height: 28px; padding: .15rem .4rem; }
+
+/* Invites float over the journal instead of taking up the Players sidebar. */
+#invite-popover {
+  position: fixed; inset: var(--invite-top, 5rem) var(--invite-right, 1rem) auto auto; margin: 0;
+  width: var(--invite-width, min(25rem, calc(100% - 24px))); max-height: calc(100dvh - var(--invite-top, 5rem) - 12px);
+  overflow: auto; padding: 1rem; border: 1px solid var(--line); border-radius: .65rem;
+  color: var(--text); background: var(--surface); box-shadow: 0 .75rem 2rem #0008;
+}
+#invite-popover .dialog-header { margin-bottom: .85rem; }
+#invite-popover .section-divider { margin-top: .75rem; padding-top: .75rem; }
+#invite-popover #invite-status { margin-bottom: 0; }
+#invite-status:empty { display: none; }

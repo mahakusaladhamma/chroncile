@@ -68,6 +68,7 @@
         <div class="table-tools" role="group" aria-label="Table tools">
           <button type="button" id="tool-dice" class="table-tool" aria-haspopup="dialog" aria-controls="mechanics" aria-label="Roll dice" title="Roll dice"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 8.5h.01M15.5 15.5h.01M12 12h.01M15.5 8.5h.01M8.5 15.5h.01"/></svg><span>Roll dice</span></button>
           <button id="character-shortcut" type="button" class="table-tool" aria-haspopup="dialog" aria-controls="character-panel guest-character-dialog sheet-dialog" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 19v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m1-14a3 3 0 0 1 0 6m5 8v-2a4 4 0 0 0-3-4"/></svg><span>Characters</span></button>
+          <button id="invite-toggle" type="button" class="table-tool" popovertarget="invite-popover" aria-haspopup="dialog" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 19v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m4-12v8m-4-4h8"/></svg><span>Invite</span></button>
           <button id="sidebar-toggle" type="button" class="table-tool" aria-controls="table-sidebar" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M15 5v14"/></svg><span id="sidebar-label">Table</span></button>
         </div>
       </div>
@@ -77,7 +78,10 @@
       </div>
       <section id="guest-check" class="guest-check" aria-label="Requested roll" hidden>
         <p id="guest-check-text" role="status"></p>
-        <button type="button" class="primary small" id="guest-check-roll">Roll</button>
+        <div class="button-row">
+          <button type="button" class="ghost small" id="guest-check-decline" hidden>Decline</button>
+          <button type="button" class="primary small" id="guest-check-roll">Roll</button>
+        </div>
       </section>
       <p id="empty" class="muted">The journal is empty. Write the first entry below.</p>
       <ol id="journal" aria-label="Journal entries" aria-live="polite" tabindex="0"></ol>
@@ -139,16 +143,6 @@
       </section>
       <h2 id="side-heading" tabindex="-1">Players</h2>
       <div id="host-controls" hidden>
-        <div class="button-row">
-          <button id="invite" class="primary">Invite player</button>
-          <button id="pair-invite" class="ghost" hidden>Pairing code</button>
-        </div>
-        <p id="invite-help" class="hint" hidden>Set up Metered signaling in Settings to create invite links.</p>
-        <div id="relay-share" hidden>
-          <label for="relay-link">Player link, send it privately</label>
-          <div class="link-row"><input id="relay-link" readonly><button id="copy-relay">Copy</button></div>
-          <button id="revoke-metered" class="ghost small" hidden>Revoke all links</button>
-        </div>
         <section id="join-requests-panel" aria-labelledby="join-requests-heading" hidden>
           <h3 id="join-requests-heading" class="requests-heading">Join requests</h3>
           <ul id="join-requests" class="player-list"></ul>
@@ -157,6 +151,34 @@
         <ul id="seats" class="player-list" aria-label="Player seats"></ul>
         <button id="backup" class="ghost small" title="The backup includes private journal entries and sheets">Export chronicle</button>
       </div>
+      <div id="guest-pairing"></div>
+      <div id="start-checks" hidden>
+        <p>After the Storyteller accepts your answer, start the connection from here.</p>
+        <button id="start-connection" class="primary">Start connection</button>
+      </div>
+      <details id="connection-details" class="section-divider" hidden>
+        <summary>Connection details</summary>
+        <p id="network" class="muted">Waiting for pairing.</p>
+      </details>
+    </aside>
+  </section>
+  <section id="invite-popover" popover aria-labelledby="invite-title" role="dialog">
+    <header class="dialog-header">
+      <h2 id="invite-title">Invite a player</h2>
+      <button type="button" class="dialog-close" popovertarget="invite-popover" popovertargetaction="hide" aria-label="Close invite popover">&times;</button>
+    </header>
+        <div class="button-row">
+          <button id="invite" class="primary">Create invite link</button>
+          <button id="pair-invite" class="ghost" hidden>Pairing code</button>
+        </div>
+        <p id="invite-help" class="hint" hidden>Set up Metered signaling to create invite links.</p>
+        <button id="invite-settings" type="button" class="ghost small" hidden>Open settings</button>
+        <div id="relay-share" hidden>
+          <label for="relay-link">Player link, send it privately</label>
+          <div class="link-row"><input id="relay-link" readonly><button id="copy-relay">Copy</button></div>
+          <button id="revoke-metered" class="ghost small" hidden>Revoke all links</button>
+        </div>
+    <div id="host-pairing">
       <div id="outgoing" class="section-divider" hidden>
         <p id="code-label">Pairing code</p>
         <div class="button-row">
@@ -180,15 +202,8 @@
           <button type="button" id="cancel-invite" class="ghost">Cancel invite</button>
         </div>
       </form>
-      <div id="start-checks" hidden>
-        <p>After the Storyteller accepts your answer, start the connection from here.</p>
-        <button id="start-connection" class="primary">Start connection</button>
-      </div>
-      <details id="connection-details" class="section-divider" hidden>
-        <summary>Connection details</summary>
-        <p id="network" class="muted">Waiting for pairing.</p>
-      </details>
-    </aside>
+    </div>
+    <p id="invite-status" class="hint" role="status"></p>
   </section>
   <dialog id="mechanics" class="table-dialog" aria-labelledby="roll-heading">
     <header class="dialog-header">
@@ -325,6 +340,18 @@
         <button class="primary">Approve seat</button>
         <button id="decline-request" type="button" class="danger">Decline</button>
         <button id="close-request" type="button">Later</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="entry-edit-dialog" class="table-dialog" aria-labelledby="entry-edit-title">
+    <h2 id="entry-edit-title">Edit message</h2>
+    <form id="entry-edit-form">
+      <label for="entry-edit-text">Message</label>
+      <textarea id="entry-edit-text" rows="5" maxlength="2000" required autofocus></textarea>
+      <p id="entry-edit-feedback" class="hint" role="status"></p>
+      <div class="button-row">
+        <button id="entry-edit-cancel" type="button" class="ghost">Cancel</button>
+        <button id="entry-edit-save" class="primary">Save edit</button>
       </div>
     </form>
   </dialog>

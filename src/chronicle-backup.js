@@ -113,6 +113,7 @@ const ChronicleBackup = (() => {
         (!Object.hasOwn(entry, 'request') || isId(entry.request)) &&
         (!Object.hasOwn(entry, 'turnId') || isId(entry.turnId)) &&
         (!Object.hasOwn(entry, 'deleted') || (entry.deleted === true && entry.text === '[Deleted]' && !entry.turnId && !entry.receipt)) &&
+        (!Object.hasOwn(entry, 'editedAt') || timestamp(entry.editedAt)) &&
         (!Object.hasOwn(entry, 'at') || timestamp(entry.at)), 'Invalid journal entry.');
       if (entry.receipt !== undefined) verifyReceipt(entry.receipt, entry);
     }

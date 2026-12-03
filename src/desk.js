@@ -122,6 +122,7 @@ async function readPairingFile(file) {
 
 function acceptPairingFile(type, getContext, validate, message) {
   const input = $(type + '-file');
+  const announce = type === "answer" ? inviteStatus : status;
   let latest = 0;
   input.onchange = async () => {
     const file = input.files[0];
@@ -137,9 +138,9 @@ function acceptPairingFile(type, getContext, validate, message) {
       $(type).value = code;
       $(type + '-file-label').textContent = file.name || 'Pairing file loaded';
       $(type + '-paste').open = false;
-      status(message);
+      announce(message);
     } catch (error) {
-      if (stillCurrent()) status(error.message);
+      if (stillCurrent()) announce(error.message);
     }
   };
 }
@@ -333,7 +334,12 @@ function drop(peer, message, notifyRelay = true) {
   if (host) renderSeats();
   if (peer === guest?.peer) {
     $('post').disabled = true;
-    $('guest-check-roll').disabled = true;
+    setGuestCheckBusy(true);
+    if (editingEntry?.posting) {
+      editingEntry.posting = false;
+      $('entry-edit-save').disabled = false;
+      $('entry-edit-feedback').textContent = 'Disconnected before confirming this edit. Rejoin to check or retry it.';
+    }
     $('send-state').textContent = guest.pending ? 'Your last action is unconfirmed. It will be resent when you rejoin.' : '';
     $('outgoing').hidden = true;
     $('start-checks').hidden = true;
@@ -621,7 +627,7 @@ async function createMeteredInvite() {
   try {
     if (!meteredHost) meteredHost = { key: networkSettings.meteredKey, links: new Map(), failures: 0 };
     const session = meteredHost;
-    status('Connecting to Metered signaling…');
+    inviteStatus('Connecting to Metered signaling…');
     try {
       if (!session.socket?.peerId || session.ready) await connectMeteredHost(session);
     } catch (error) {
@@ -650,9 +656,9 @@ async function createMeteredInvite() {
     $('relay-link').value = url.href;
     $('relay-share').hidden = false;
     $('revoke-metered').hidden = false;
-    status('New players can use this invite for 30 minutes.' + (link.discovery ? '' : ' To recover after the host reconnects, enable Publish and Subscribe on the Metered key.'));
+    inviteStatus('New players can use this invite for 30 minutes.' + (link.discovery ? '' : ' To recover after the host reconnects, enable Publish and Subscribe on the Metered key.'));
   } catch (error) {
-    if (currentScreen === screen) status(error.message);
+    if (currentScreen === screen) inviteStatus(error.message);
   } finally { $('invite').disabled = false; }
 }
 
@@ -759,7 +765,7 @@ async function startMeteredGuest(name, resume = null) {
         if (resume) peer.timer = setTimeout(() => {
           if (peer === guest?.peer && !guest.admitted) drop(peer, 'The Storyteller did not confirm your seat.');
         }, 12000);
-        send(peer, { type: 'join', name, token, features: coopTools });
+        send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true });
       });
     };
     watchPairing(peer);
@@ -967,6 +973,10 @@ function showTable(title, caption, asHost) {
   $('send-state').textContent = '';
   $('composer').removeAttribute('data-private');
   document.body.classList.add('at-table');
+  if (asHost) $('host-pairing').prepend?.($('outgoing'));
+  else $('guest-pairing').append($('outgoing'));
+  $('invite-popover').hidePopover?.();
+  $('invite-status').textContent = '';
   $('journal').replaceChildren();
   $('guest-check').hidden = true;
   if (!asHost) guestEntries.clear();
@@ -1026,14 +1036,18 @@ function scriptView(text) {
     }
     flush();
     const speech = element('div', '', 'script-speech');
-    speech.append(element('strong', cue[1], 'script-speaker'), element('p', cue[2]));
+    const mark = element('span', '\u201c', 'script-quote-mark');
+    mark.setAttribute('aria-hidden', 'true');
+    const quote = element('blockquote', '', 'script-quote');
+    quote.append(element('p', cue[2]));
+    speech.append(mark, element('strong', cue[1], 'script-speaker'), quote);
     block.append(speech);
   }
   flush();
   return block;
 }
 
-function appendEntry(entry) {
+function makeEntry(entry) {
   const item = document.createElement('li');
   item.dataset.kind = entry.kind;
   item.dataset.entryId = entry.id;
@@ -1054,17 +1068,37 @@ function appendEntry(entry) {
   const body = element('div', '', 'entry-body');
   body.append(item.dataset.style === 'script' ? scriptView(entry.text) :
     (entry.kind === 'roll' && rollView(entry.text)) || element('p', entry.text));
+  if (Number.isFinite(entry.editedAt)) margin.append(element("small", "Edited", "entry-edited"));
   item.append(margin, body);
+  const tools = element("div", "", "entry-tools");
+  if (canEditEntry(entry)) {
+    const button = playerButton("Edit", () => openEntryEdit(entry), "ghost entry-edit");
+    button.setAttribute("aria-label", "Edit message by " + entry.author);
+    tools.append(button);
+  }
   if (canDeleteEntry(entry)) {
     const button = playerButton('Delete', () => reviewEntryDelete(entry.id), 'ghost entry-delete');
     button.setAttribute('aria-label', 'Delete message by ' + entry.author);
-    margin.append(button);
+    tools.append(button);
   }
+  if (tools.children.length) margin.append(tools);
+  return item;
+}
+function appendEntry(entry) {
+  const item = makeEntry(entry);
   $('empty').hidden = true;
   const journal = $('journal');
   const follow = journal.scrollHeight - journal.scrollTop - journal.clientHeight < 60;
   journal.append(item);
   if (follow) journal.scrollTop = journal.scrollHeight;
+}
+function replaceJournalEntry(entry) {
+  const row = [...$('journal').children].find(item => item.dataset.entryId === entry.id);
+  if (!row) return;
+  const focused = row.contains(document.activeElement);
+  const updated = makeEntry(entry);
+  row.replaceWith(updated);
+  if (focused) (updated.querySelector('.entry-edit') ?? $('journal')).focus();
 }
 
 function refreshSaved() {
@@ -1181,7 +1215,7 @@ async function openHost(table, create = false, playMode = 'local') {
           if (sessionMode === 'coop') renderSeats();
           else renderLocalAudience();
           renderCharacterRoster();
-          status(sessionMode === 'local' ? '' : 'Co-op controls are open. Invite a player when ready.');
+          status(sessionMode === 'local' ? '' : 'Use Invite above the journal to add a player.');
         } catch (error) { host = null; reject(error); return; }
         return new Promise(unlock => { releaseHost = unlock; resolve(); });
       }).catch(reject);
@@ -1557,12 +1591,39 @@ $('use-manual-pool').onclick = () => {
   $('roll').elements.namedItem('attributeDots')?.focus?.();
 };
 
+const invitePanel = $("invite-popover");
+function positionInvite() {
+  if (!invitePanel.matches(":popover-open")) return;
+  const anchor = $("invite-toggle").getBoundingClientRect();
+  const viewport = document.documentElement;
+  const top = Math.max(12, Math.min(anchor.bottom + 8, viewport.clientHeight - 160));
+  invitePanel.style.setProperty("--invite-top", top + "px");
+  const width = Math.max(0, Math.min(400, viewport.clientWidth - 24));
+  invitePanel.style.setProperty("--invite-width", width + "px");
+  const right = Math.min(viewport.clientWidth - width - 12, Math.max(12, viewport.clientWidth - anchor.right));
+  invitePanel.style.setProperty("--invite-right", right + "px");
+}
+invitePanel.addEventListener("toggle", positionInvite);
+window.addEventListener("resize", positionInvite);
+window.addEventListener("scroll", positionInvite, { passive: true });
+function inviteStatus(message) {
+  $("invite-status").textContent = message;
+  if (!invitePanel.matches?.(":popover-open")) status(message);
+}
+$("invite-settings").onclick = () => {
+  invitePanel.hidePopover?.();
+  $("nav-settings").onclick();
+};
+
 function updateInviteControls() {
   const relay = Boolean(relayHostKey || (networkSettings.meteredKey && canShareMeteredLink()));
-  $('invite').hidden = !relay && !pairingEnabled && !canShareMeteredLink();
-  $('invite').textContent = relay || !pairingEnabled ? 'Invite player' : 'Create pairing code';
+  $('invite-toggle').hidden = !host || sessionMode !== 'coop';
+  if ($('invite-toggle').hidden) invitePanel.hidePopover?.();
+  $('invite').hidden = !relay && !pairingEnabled;
+  $('invite').textContent = relay ? 'Create invite link' : 'Create pairing code';
   $('pair-invite').hidden = !relay || !pairingEnabled;
   $('invite-help').hidden = relay || pairingEnabled;
+  $('invite-settings').hidden = relay || pairingEnabled;
   $('invite').disabled = !relay && Boolean(activeInvite);
   $('pair-invite').disabled = Boolean(activeInvite);
   $('nav-join').hidden = !pairingEnabled || Boolean(relayInvite || meteredInvite) || !$('table').hidden;
@@ -1626,7 +1687,7 @@ function renderSeats() {
     identity.append(element('strong', seat.character), element('small', `${seat.name}, ${state.toLowerCase()}`));
     const actions = element('div', '', 'seat-menu');
     actions.hidden = openSeat !== seat.id;
-    const toggle = playerButton('⋯', () => {
+    const toggle = playerButton('Manage', () => {
       openSeat = openSeat === seat.id ? null : seat.id;
       renderSeats();
     }, 'ghost seat-toggle');
@@ -1642,6 +1703,9 @@ function renderSeats() {
       if (connected?.features && seatSheet(seat)) actions.append(playerButton('Request roll', () => showDice(true, seat.id)));
       if (connected) actions.append(playerButton('Kick', () => reviewModeration(seat, 'kick')));
       actions.append(playerButton('Ban', () => reviewModeration(seat, 'ban'), 'danger'));
+    }
+    if (seat.sheetId && (!connected || connected.characterReset)) {
+      actions.append(playerButton('Release character', () => reviewModeration(seat, 'release-character'), 'ghost'));
     }
     actions.append(playerButton('Remove seat', () => reviewModeration(seat, 'remove'), 'ghost'));
     for (const button of actions.children) button.dataset.focusKey = seat.id + button.textContent;
@@ -1709,6 +1773,7 @@ function approveJoin(peer, character) {
 
 function reviewModeration(seat, action) {
   const text = {
+    'release-character': ['Release ' + seat.character + '?', 'The player keeps their seat and can choose another character. Old messages keep their original names. Any pending roll request is cancelled.', 'Release character'],
     kick: [`Kick ${seat.name}?`, 'End this connection. The player can rejoin their seat with a fresh invite.', 'Kick player'],
     ban: [`Ban ${seat.name}?`, 'Block this saved seat from rejoining the chronicle until you lift the ban.', 'Ban seat'],
     remove: [`Remove ${seat.character}'s seat?`, `This frees the seat and disconnects ${seat.name}. Journal entries stay.${seat.banned ? ' The ban is removed with it.' : ''}`, 'Remove seat']
@@ -1719,6 +1784,23 @@ function reviewModeration(seat, action) {
 function moderateSeat(seatId, action) {
   const seat = host?.seats.find(item => item.id === seatId);
   if (!seat) throw Error('This player seat is no longer available.');
+  if (action === 'release-character') {
+    if (!seat.sheetId) return;
+    const peer = connectedSeat(seatId);
+    if (peer && !peer.characterReset) throw Error('Ask this player to update ChronicleDesk before changing their character.');
+    const {sheetId, ...released} = seat;
+    released.character = seat.name;
+    setHost({ ...host, seats: host.seats.map(item => item === seat ? released : item) });
+    rollRequests.delete(seat.id);
+    if (peer) {
+      send(peer, { type: 'character-reset', character: released.character });
+      sendCheck(peer);
+    }
+    renderSeats();
+    syncGuestCharacters();
+    status(seat.character + ' is available again.');
+    return;
+  }
   if (action === 'kick') {
     const peer = connectedSeat(seatId);
     if (!peer) throw Error('This player is already disconnected.');
@@ -1835,7 +1917,7 @@ function admit(peer, seat) {
   }
   peer.seat = seat.id;
   if (peer.metered?.link) peer.metered.link.seatToken = seat.token;
-  send(peer, { type: 'welcome', title: host.title, rules: rulesets[host.rules].label, character: seat.character, ...(peer.features ? { seatId: seat.id } : {}) });
+  send(peer, { type: 'welcome', title: host.title, rules: rulesets[host.rules].label, character: seat.character, ...(peer.features ? { seatId: seat.id, editMessages: peer.editMessages === true, declineRoll: true } : {}) });
   // shortcut: replay visible history on reconnect, switch to cursors when journals grow large.
   for (const entry of ChronicleTurns.visible(host)) {
     if (!entry.audience || entry.audience === seat.id) send(peer, { type: 'entry', entry });
@@ -1850,6 +1932,55 @@ function admit(peer, seat) {
 
 const canDeleteEntry = entry => !entry.turnId && !entry.deleted && [ "action", "narration" ].includes(entry.kind) &&
   (Boolean(host) || (guest?.seatId && entry.id.startsWith(guest.seatId + ":")));
+const canEditEntry = entry => canDeleteEntry(entry) && (host ? !entry.id.includes(":") : guest?.canEdit);
+let editingEntry = null;
+function openEntryEdit(entry) {
+  if (!canEditEntry(entry) || (!host && (!guest?.admitted || guest.peer.closed))) return;
+  editingEntry = { id: entry.id, text: entry.text, posting: false };
+  $("entry-edit-text").value = entry.text;
+  $("entry-edit-feedback").textContent = "";
+  $("entry-edit-save").disabled = false;
+  if (!$("entry-edit-dialog").open) $("entry-edit-dialog").showModal();
+}
+function closeEntryEdit() {
+  editingEntry = null;
+  if ($("entry-edit-dialog").open) $("entry-edit-dialog").close();
+}
+$("entry-edit-cancel").onclick = closeEntryEdit;
+$("entry-edit-dialog").onclose = () => { if (!$("entry-edit-dialog").open) editingEntry = null; };
+$("entry-edit-form").addEventListener("submit", event => {
+  event.preventDefault();
+  if (!editingEntry || editingEntry.posting) return;
+  const next = clean($("entry-edit-text").value, limits.entry);
+  if (!next) { $("entry-edit-feedback").textContent = "Enter a message."; return; }
+  if (next === editingEntry.text) return closeEntryEdit();
+  try {
+    if (host) {
+      editEntry(editingEntry.id, next);
+      closeEntryEdit();
+    } else {
+      if (!guest?.admitted || guest.peer.closed) throw Error("Reconnect before editing a message.");
+      editingEntry.posting = true;
+      $("entry-edit-save").disabled = true;
+      $("entry-edit-feedback").textContent = "Saving edit...";
+      send(guest.peer, { type: "edit-entry", id: editingEntry.id, text: next });
+    }
+  } catch (error) { $("entry-edit-feedback").textContent = error.message; }
+});
+function editEntry(entryId, text, owner = "") {
+  const entry = host?.entries.find(row => row.id === entryId);
+  if (!entry || !canDeleteEntry(entry) || (owner ? !entry.id.startsWith(owner + ":") : !canEditEntry(entry))) throw Error("This message cannot be edited.");
+  const next = clean(text, limits.entry);
+  if (!next) throw Error("Enter a message.");
+  const update = next === entry.text ? entry : { ...entry, text: next, editedAt: Date.now() };
+  if (update !== entry) {
+    setHost({ ...host, entries: host.entries.map(row => row === entry ? update : row) });
+    replaceJournalEntry(update);
+  }
+  for (const peer of peers) if (peer.editMessages && peer.seat && !peer.closed && !peer.closing && (!entry.audience || entry.audience === peer.seat)) {
+    send(peer, { type: "entry-edited", entry: update });
+  }
+}
 function removeEntryFromJournal(entryId) {
   const journal = $("journal");
   const node = [...journal.children].find(child => child.dataset.entryId === entryId);
@@ -1905,6 +2036,8 @@ function receiveHost(peer, packet) {
       return;
     }
     peer.features = packet.features === coopTools;
+    peer.characterReset = peer.features && packet.characterReset === true;
+    peer.editMessages = peer.features && packet.editMessages === true;
     if (seat) return admit(peer, seat);
     if ([...peers].some(item => pendingJoin(item) && item.request.token === packet.token)) {
       throw Error('Another join request is already open.');
@@ -1917,13 +2050,18 @@ function receiveHost(peer, packet) {
     return;
   }
   if (peer.seat && peer.features && packet?.type === 'answer-roll') {
-    try { answerCheck(peer, packet.id); }
+    try { answerCheck(peer, packet.id, packet.decline === true); }
     catch (error) { sendCheck(peer); send(peer, { type: 'table-feedback', text: error.message }); }
     return;
   }
   if (peer.seat && peer.features && packet?.type === 'choose-character') {
     try { chooseGuestCharacter(peer, packet.id); }
     catch (error) { send(peer, { type: 'table-feedback', text: error.message }); }
+    return;
+  }
+  if (peer.seat && peer.editMessages && packet?.type === 'edit-entry') {
+    try { editEntry(packet.id, packet.text, peer.seat); }
+    catch (error) { send(peer, { type: 'edit-feedback', id: packet.id, text: error.message }); }
     return;
   }
   if (peer.seat && peer.features && packet?.type === 'delete-entry') {
@@ -1958,6 +2096,8 @@ function receiveGuest(peer, packet) {
     if (!clean(packet.title, 80) || !clean(packet.rules, 80) || !clean(packet.character, 48)) throw Error('Invalid table invitation.');
     guest.admitted = true;
     guest.seatId = validId(packet.seatId) ? packet.seatId : '';
+    guest.canEdit = packet.editMessages === true && Boolean(guest.seatId);
+    $('guest-check-decline').hidden = packet.declineRoll !== true;
     if (guest.seatId) {
       guestEntries.clear();
       $('journal').replaceChildren();
@@ -1989,7 +2129,17 @@ function receiveGuest(peer, packet) {
     guest.check = check && validId(check.id) && clean(check.label, 260) ? check : null;
     $('guest-check').hidden = !guest.check;
     $('guest-check-text').textContent = guest.check?.label ?? '';
-    $('guest-check-roll').disabled = false;
+    setGuestCheckBusy(false);
+    return;
+  }
+  if (guest.admitted && packet?.type === 'character-reset' && clean(packet.character, 48)) {
+    guest.sheet = null;
+    guest.offeredChoice = false;
+    guest.characterChoices = [];
+    guest.character = packet.character;
+    $('subtitle').textContent = guest.character + ' / ' + guest.rulesLabel;
+    $('guest-connection').textContent = 'Connected as ' + guest.character + '.';
+    if ($('sheet-dialog').open) $('sheet-dialog').close();
     return;
   }
   if (guest.admitted && packet?.type === 'character-choices') {
@@ -2021,16 +2171,29 @@ function receiveGuest(peer, packet) {
     }
     return;
   }
+  if (guest.admitted && guest.canEdit && packet?.type === 'edit-feedback' && editingEntry?.id === packet.id) {
+    editingEntry.posting = false;
+    $('entry-edit-save').disabled = false;
+    $('entry-edit-feedback').textContent = clean(packet.text, 500);
+    return;
+  }
   if (guest.admitted && packet?.type === 'entry-removed' && clean(packet.id, 80)) {
+    if (editingEntry?.id === packet.id) closeEntryEdit();
     removeEntryFromJournal(packet.id);
     acknowledgeAction(packet.request);
     return;
   }
   if (guest.admitted && packet?.type === 'table-feedback') return status(clean(packet.text, 500));
   const entry = packet?.entry;
-  if (!guest.admitted || packet?.type !== 'entry' || !entry || !clean(entry.id, 80) ||
+  const updated = guest.canEdit && packet?.type === 'entry-edited';
+  if (!guest.admitted || (packet?.type !== 'entry' && !updated) || !entry || !clean(entry.id, 80) ||
       !clean(entry.author, 48) || !clean(entry.text, limits.entry) || !['action', 'narration', 'roll'].includes(entry.kind)) {
     throw Error('Invalid journal entry from the Storyteller.');
+  }
+  if (updated) {
+    if (guestEntries.has(entry.id)) replaceJournalEntry(entry);
+    if (editingEntry?.id === entry.id && editingEntry.posting) closeEntryEdit();
+    return;
   }
   if (!guestEntries.has(entry.id)) {
     guestEntries.add(entry.id);
@@ -2214,9 +2377,9 @@ async function createRelayInvite() {
     $('relay-link').value = url;
     $('relay-share').hidden = false;
     $('revoke-metered').hidden = true;
-    status('The relay invite is ready. Send it to one player.');
+    inviteStatus('The relay invite is ready. Send it to one player.');
   } catch (error) {
-    if (currentScreen === screen) status(error.message);
+    if (currentScreen === screen) inviteStatus(error.message);
   } finally { $('invite').disabled = false; }
 }
 $('invite').onclick = () => {
@@ -2229,7 +2392,7 @@ $('invite').onclick = () => {
 $('pair-invite').onclick = createPairingInvite;
 $('revoke-metered').onclick = () => {
   for (const link of meteredHost?.links.values() ?? []) revokeMeteredLink(link);
-  status('Invite links revoked.');
+  inviteStatus('Invite links revoked.');
 };
 $('rejoin-metered').onclick = () => {
   if (guest?.canResume && !guest.peer?.closing) {
@@ -2262,7 +2425,7 @@ submit($('join-relay'), async () => {
     markAudience();
     guestEntries.clear();
     startRelay(session, false, peer);
-    send(peer, { type: 'join', name, token, features: coopTools });
+    send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true });
     $('guest-connection').textContent = 'Join request sent. Waiting for the Storyteller.';
     status('');
   } finally { button.disabled = false; }
@@ -2283,7 +2446,7 @@ async function createPairingInvite() {
     $('answer-file').disabled = true;
     $('answer-form').querySelector('button').disabled = true;
     wire(peer, peer.pc.createDataChannel('chronicle'), receiveHost);
-    status('Gathering addresses for the offer…');
+    inviteStatus('Gathering addresses for the offer…');
     await peer.pc.setLocalDescription(await peer.pc.createOffer());
     await gather(peer.pc);
     if (peer.closed) return;
@@ -2292,16 +2455,18 @@ async function createPairingInvite() {
     $('answer-file').disabled = false;
     $('answer-form').querySelector('button').disabled = false;
     peer.timer = setTimeout(() => drop(peer, 'The offer expired. Generate a fresh invite.'), 600000);
-    status('Send the offer to one player, then load their answer file or paste their code.');
-  } catch (error) { if (!peer?.closed) { drop(peer); status(error.message); } }
+    inviteStatus('Send the offer to one player, then load their answer file or paste their code.');
+  } catch (error) { if (!peer?.closed) { drop(peer); inviteStatus(error.message); } }
 }
-$('cancel-invite').onclick = () => drop(activeInvite, 'Invite canceled.');
+$('cancel-invite').onclick = () => { drop(activeInvite); inviteStatus('Invite canceled.'); };
 
 submit($('answer-form'), async () => {
   const peer = activeInvite;
   if (!peer || peer.applying) return;
-  if (!$('answer').value.trim()) throw Error('Load the answer file or paste the answer code.');
-  const answer = currentAnswer($('answer').value, peer);
+  if (!$('answer').value.trim()) return inviteStatus('Load the answer file or paste the answer code.');
+  let answer;
+  try { answer = currentAnswer($('answer').value, peer); }
+  catch (error) { return inviteStatus(error.message); }
   peer.applying = true;
   try {
     peer.remoteCandidates = candidateSummary(answer.sdp);
@@ -2314,10 +2479,10 @@ submit($('answer-form'), async () => {
     renderSeats();
     watchPairing(peer);
     showNetwork(peer);
-    status(answer.waitForPlayer === true
+    inviteStatus(answer.waitForPlayer === true
       ? 'Answer accepted. Ask the player to click Start connection now.'
       : 'Answer accepted. Connecting the data channel.');
-  } catch (error) { drop(peer, `Could not apply the answer. Generate a fresh offer. ${error.message}`); }
+  } catch (error) { drop(peer); inviteStatus(`Could not apply the answer. Generate a fresh offer. ${error.message}`); }
 });
 
 submit($('join'), async () => {
@@ -2345,7 +2510,7 @@ submit($('join'), async () => {
   peer.pc.ondatachannel = event => {
     if (event.channel.label !== 'chronicle' || peer.channel) return event.channel.close();
     wire(peer, event.channel, receiveGuest, () => {
-      send(peer, { type: 'join', name, token, features: coopTools });
+      send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true });
       $('guest-connection').textContent = 'Connected. Waiting for the Storyteller to approve your seat.';
       status('');
     });
@@ -2787,10 +2952,17 @@ function requestRoll() {
     showDice(false);
   } catch (error) { $("roll-error").textContent = error.message; }
 }
-function answerCheck(peer, requestId) {
+function answerCheck(peer, requestId, decline = false) {
   const check = rollRequests.get(peer.seat);
   if (!check || check.id !== requestId) return sendCheck(peer);
   const seat = host.seats.find(item => item.id === peer.seat && !item.banned);
+  if (!seat) throw Error('Your seat is not available.');
+  if (decline) {
+    rollRequests.delete(peer.seat);
+    sendCheck(peer);
+    status(seat.character + ' declined ' + checkLabel(check) + '.');
+    return;
+  }
   const sheet = seatSheet(seat);
   if (sheet?.id !== check.sheetId || sheet.revision !== check.revision) {
     rollRequests.delete(peer.seat);
@@ -2799,12 +2971,19 @@ function answerCheck(peer, requestId) {
   executeSheetV20Roll(check.id, sheet.id, check, check.stakes, check.audience);
   rollRequests.delete(peer.seat);
   sendCheck(peer);
+  status(seat.character + ' rolled ' + checkLabel(check) + '.');
 }
-$("guest-check-roll").onclick = () => {
+function setGuestCheckBusy(busy) {
+  $('guest-check-roll').disabled = busy;
+  $('guest-check-decline').disabled = busy;
+}
+function respondToCheck(decline) {
   if (!guest?.check || !guest.admitted || guest.peer.closed) return;
-  $("guest-check-roll").disabled = true;
-  send(guest.peer, { type: "answer-roll", id: guest.check.id });
-};
+  setGuestCheckBusy(true);
+  send(guest.peer, { type: "answer-roll", id: guest.check.id, ...(decline ? { decline: true } : {}) });
+}
+$('guest-check-roll').onclick = () => respondToCheck(false);
+$('guest-check-decline').onclick = () => respondToCheck(true);
 $("request-roll").onclick = requestRoll;
 $("roll-target").onchange = () => { $("roll-error").textContent = ""; updateRoll(); };
 $("tool-dice").onclick = () => showDice(true);
@@ -2829,16 +3008,16 @@ $('pairing-fallback').onchange = () => {
 };
 updateInviteControls();
 
-async function copyField(field, reveal) {
-  try { await navigator.clipboard.writeText(field.value); status('Copied.'); }
+async function copyField(field, reveal, announce = status) {
+  try { await navigator.clipboard.writeText(field.value); announce('Copied.'); }
   catch {
     if (reveal) reveal.open = true;
     field.select();
-    status('Selected. Press Ctrl+C or use your browser’s copy command.');
+    announce('Selected. Press Ctrl+C or use your browser’s copy command.');
   }
 };
-$('copy').onclick = () => copyField($('code'), $('outgoing-code'));
-$('copy-relay').onclick = () => copyField($('relay-link'));
+$('copy').onclick = () => copyField($('code'), $('outgoing-code'), host ? inviteStatus : status);
+$('copy-relay').onclick = () => copyField($('relay-link'), undefined, inviteStatus);
 
 function downloadFile(blob, name) {
   const url = URL.createObjectURL(blob);
@@ -3056,6 +3235,7 @@ for (const editor of [$('entry'), $('turn-consequence')]) {
 
 function leaveTable() {
   screen++;
+  closeEntryEdit();
   if ($('scene-npcs-dialog').open) $('scene-npcs-dialog').close();
   hideNpcSuggestions($('entry'));
   hideNpcSuggestions($('turn-consequence'));
@@ -3088,6 +3268,7 @@ function leaveTable() {
   $('leave').hidden = true;
   $('new-chronicle').hidden = Boolean(relayInvite || meteredInvite);
   updateInviteControls();
+  $('invite-status').textContent = '';
   $('outgoing').hidden = true;
   $('answer-form').hidden = true;
   $('start-checks').hidden = true;
