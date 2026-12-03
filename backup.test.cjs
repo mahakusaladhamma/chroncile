@@ -102,3 +102,15 @@ test('the real turn reducer can resume a restored active turn without new dice',
   assert.equal(turns.balance(undone, id(2), 'blood'), 3);
   assert.deepEqual(turns.visible(restore(serialize(undone), id(97))), []);
 });
+
+test("deletion keeps the replay ID but not the original text, and stays hidden after a backup round trip", () => {
+  const table = fixture();
+  const request = id(20);
+  const removed = { id: id(3) + ":" + request, request, kind: "action", audience: id(3), author: "Guest", text: "[Deleted]", deleted: true };
+  table.entries.push(removed);
+  const copy = restore(serialize(table), id(99));
+  assert.deepEqual(copy.entries.at(-1), removed);
+  assert.ok(!require("./src/chronicle-turns.js").visible(copy).some(entry => entry.id === removed.id));
+  table.entries.at(-1).text = "Unexpected retained message";
+  assert.throws(() => serialize(table), /Invalid journal entry/);
+});

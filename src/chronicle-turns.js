@@ -14,7 +14,7 @@ const ChronicleTurns = (() => {
   };
   function visible(table) {
     const hidden = new Set(turns(table).filter(t => t.status === 'undone' || t.status === 'aborted').map(t => t.id));
-    return table.entries.filter(entry => !hidden.has(entry.turnId));
+    return table.entries.filter(entry => !entry.deleted && !hidden.has(entry.turnId));
   }
   const clean = (text, max) => {
     if (typeof text !== 'string' || text.length > max || !text.trim()) throw Error('Enter text of 1 to ' + max + ' characters.');

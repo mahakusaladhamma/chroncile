@@ -418,3 +418,12 @@
 .npc-input-row, .scene-npc-row { display: flex; align-items: center; gap: .55rem; justify-content: space-between; }
 .npc-input-row input { margin: 0; }
 .npc-input-row button { white-space: nowrap; }
+
+/* Compact co-op actions keep the journal as the main surface. */
+.guest-check { display: flex; align-items: center; justify-content: space-between; gap: .75rem; border-inline-start: 3px solid var(--oxblood); padding: .5rem .75rem; }
+.guest-check p { margin: 0; overflow-wrap: anywhere; }
+#roll-target-row { display: grid; gap: .35rem; margin-block: .5rem; }
+#guest-character-list { display: grid; gap: .5rem; list-style: none; padding: 0; }
+#guest-character-list button { width: 100%; text-align: start; }
+.sheet-host-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-block: .75rem; }
+#journal .entry-delete { margin-inline-start: auto; font-size: .75rem; min-height: 28px; padding: .15rem .4rem; }

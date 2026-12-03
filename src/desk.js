@@ -69,6 +69,8 @@ let host, guest, activeInvite, releaseHost, openingHost = false;
 let sessionMode = 'guest';
 const peers = new Set();
 const guestEntries = new Set();
+const coopTools = "table-tools@1";
+const rollRequests = new Map();
 let relayConnection, relayHostKey, relayInvite, relayClaim;
 let meteredHost, meteredInvite, latestMeteredLink;
 let networkSettings = {};
@@ -331,6 +333,7 @@ function drop(peer, message, notifyRelay = true) {
   if (host) renderSeats();
   if (peer === guest?.peer) {
     $('post').disabled = true;
+    $('guest-check-roll').disabled = true;
     $('send-state').textContent = guest.pending ? 'Your last action is unconfirmed. It will be resent when you rejoin.' : '';
     $('outgoing').hidden = true;
     $('start-checks').hidden = true;
@@ -756,7 +759,7 @@ async function startMeteredGuest(name, resume = null) {
         if (resume) peer.timer = setTimeout(() => {
           if (peer === guest?.peer && !guest.admitted) drop(peer, 'The Storyteller did not confirm your seat.');
         }, 12000);
-        send(peer, { type: 'join', name, token });
+        send(peer, { type: 'join', name, token, features: coopTools });
       });
     };
     watchPairing(peer);
@@ -965,6 +968,8 @@ function showTable(title, caption, asHost) {
   $('composer').removeAttribute('data-private');
   document.body.classList.add('at-table');
   $('journal').replaceChildren();
+  $('guest-check').hidden = true;
+  if (!asHost) guestEntries.clear();
   $('empty').hidden = false;
   $('empty').textContent = asHost ? 'The journal is empty. Write the first entry below.' : 'No journal entries to show yet.';
   setMode(local ? 'action' : 'narration');
@@ -1031,6 +1036,7 @@ function scriptView(text) {
 function appendEntry(entry) {
   const item = document.createElement('li');
   item.dataset.kind = entry.kind;
+  item.dataset.entryId = entry.id;
   if (entry.style === 'scene' || entry.style === 'speech' || (entry.kind === 'narration' && entry.style === 'script')) item.dataset.style = entry.style;
   const margin = element('div', '', 'entry-margin');
   margin.append(element('strong', entry.author));
@@ -1049,6 +1055,11 @@ function appendEntry(entry) {
   body.append(item.dataset.style === 'script' ? scriptView(entry.text) :
     (entry.kind === 'roll' && rollView(entry.text)) || element('p', entry.text));
   item.append(margin, body);
+  if (canDeleteEntry(entry)) {
+    const button = playerButton('Delete', () => reviewEntryDelete(entry.id), 'ghost entry-delete');
+    button.setAttribute('aria-label', 'Delete message by ' + entry.author);
+    margin.append(button);
+  }
   $('empty').hidden = true;
   const journal = $('journal');
   const follow = journal.scrollHeight - journal.scrollTop - journal.clientHeight < 60;
@@ -1266,7 +1277,12 @@ function renderCharacterRoster() {
 }
 $('roster-add').onclick = () => openSheetEditor(null);
 $('character-shortcut').onclick = () => {
-  if (!host || host.rules !== 'v20@1' || $('character-panel').open) return;
+  if (!host) {
+    if (guest?.sheet) openSheetEditor(guest.sheet);
+    else if (guest?.seatId) showGuestCharacters();
+    return;
+  }
+  if (host.rules !== 'v20@1' || $('character-panel').open) return;
   renderCharacterRoster();
   $('character-panel').showModal();
 };
@@ -1292,9 +1308,17 @@ $('enable-coop').onclick = () => {
 };
 
 function openSheetEditor(sheet) {
-  if (host?.rules !== 'v20@1') return;
+  const readOnly = !host;
+  if ((readOnly && (!sheet || !guest?.admitted)) || (!readOnly && host.rules !== 'v20@1')) return;
+  $('sheet-host-tools').hidden = readOnly;
+  $('sheet-save').hidden = readOnly;
+  $('cancel-sheet').textContent = readOnly ? 'Close' : 'Cancel';
+  $('sheet-debug').hidden = Boolean(sheet);
+  $('sheet-joinable').checked = Boolean(sheet?.joinable);
+  $('sheet-name').readOnly = readOnly;
+  if ($('sheet-dialog').open) $('sheet-dialog').close();
   editingSheet = sheet?.id ?? null;
-  $('sheet-title').textContent = sheet ? 'Edit character sheet' : 'New character sheet';
+  $('sheet-title').textContent = readOnly ? sheet.name + ' / Character sheet' : sheet ? 'Edit character sheet' : 'New character sheet';
   $('sheet-feedback').textContent = '';
   $('sheet-name').value = sheet?.name ?? '';
   $('sheet-traits').replaceChildren();
@@ -1307,6 +1331,7 @@ function openSheetEditor(sheet) {
         const field = document.createElement('label');
         const input = document.createElement('input');
         Object.assign(input,{type:'number',min:0,max:10,step:1,value:sheet?.[kind]?.[name] ?? ''});
+        input.readOnly = readOnly;
         field.append(name, input);
         group.append(field);
         sheetInputs.push({ kind, name, input });
@@ -1318,6 +1343,7 @@ function openSheetEditor(sheet) {
   sheetDetails = [];
   const groups = new Map();
   for (const field of sheetFields) {
+    if (readOnly && ['notes', 'player'].includes(field.key)) continue;
     if (!groups.has(field.group)) {
       const group = document.createElement('fieldset');
       group.append(element('legend',field.group));
@@ -1331,6 +1357,7 @@ function openSheetEditor(sheet) {
     if (field.type === 'longtext') input.rows = 2;
     if (field.maxLength) input.maxLength = field.maxLength;
     input.value = value ?? '';
+    input.readOnly = readOnly;
     if (key && ['blood','willpower'].includes(key) && sheetBalanceLocked(sheet?.id,key)) {
       input.disabled = true;
       input.title = 'Starting value is locked while completed turns use it.';
@@ -1347,11 +1374,27 @@ function saveHostSheet(sheetId, draft) {
   if (host?.rules !== 'v20@1') throw Error('Open a V20 table as Storyteller first.');
   const previous = sheetId && tableSheets().find(sheet => sheet.id === sheetId);
   if (sheetId && !previous) throw Error('That character sheet no longer exists.');
-  const sheet = { ...normalizeSheet(draft), id: previous?.id ?? id(), revision: (previous?.revision ?? 0) + 1 };
+  const sheet = { ...normalizeSheet(draft), joinable: Boolean(draft.joinable), id: previous?.id ?? id(), revision: (previous?.revision ?? 0) + 1 };
   for (const key of ['blood','willpower']) if (sheetBalanceLocked(sheet.id,key) && sheet.resources?.[key] !== previous?.resources?.[key]) throw Error('Undo the dependent turns before changing the starting ' + key + '.');
-  setHost({ ...host, sheets: previous ? tableSheets().map(old => old.id === sheet.id ? sheet : old) : [...tableSheets(),sheet] });
+  setHost({ ...host, sheets: previous ? tableSheets().map(old => old.id === sheet.id ? sheet : old) : [...tableSheets(), sheet],
+    seats: host.seats.map(seat => seat.sheetId === sheet.id ? { ...seat, character: sheet.name } : seat) });
+  if (sessionMode === 'coop') {
+    syncGuestCharacters();
+    renderSeats();
+  }
   return sheet;
 }
+$('sheet-debug').onclick = () => {
+  if (!host || editingSheet) return;
+  let suffix = 1;
+  while (tableSheets().some(sheet => sheet.name === 'Debug Character ' + suffix)) suffix++;
+  $('sheet-name').value = 'Debug Character ' + suffix;
+  $('sheet-joinable').checked = true;
+  for (const {kind, name, input} of sheetInputs) input.value = kind === 'attributes' ? 3 : name === 'Stealth' ? 3 : 2;
+  const sample = { clan: 'Brujah', concept: 'Playtest character', generation: 13, humanity: 7, xp: 0, 'resources.blood': 8, 'resources.bloodMax': 10, 'resources.willpower': 5, 'resources.willpowerMax': 5, health: 'Uninjured' };
+  for (const {field, input} of sheetDetails) input.value = sample[field.key] ?? '';
+  $('sheet-feedback').textContent = 'Test values filled in. Save to add a new sheet.';
+};
 $('new-sheet').onclick = () => openSheetEditor(null);
 $('edit-sheet').onclick = () => { const sheet = selectedSheet(); if (sheet) openSheetEditor(sheet); };
 $('cancel-sheet').onclick = () => $('sheet-dialog').close();
@@ -1359,7 +1402,8 @@ $('roll-sheet').onchange = () => { if (selectedSheet()) $('roll').elements.named
 $('sheet-form').addEventListener('submit', event => {
   event.preventDefault();
   try {
-    const draft = { name: $('sheet-name').value, attributes: {}, abilities: {} };
+    if (!host || $('sheet-save').hidden) return;
+    const draft = { name: $('sheet-name').value, joinable: $('sheet-joinable').checked, attributes: {}, abilities: {} };
     for (const {kind,name,input} of sheetInputs) if (input.value !== '') draft[kind][name] = input.valueAsNumber;
     for (const {field,input} of sheetDetails) {
       if (input.value === '') continue;
@@ -1388,6 +1432,31 @@ function updateRoll() {
   const rules = rulesets[host.rules];
   const values = rollValues();
   $('roll-selection').textContent = host.rules === 'v20@1' ? [values.attribute, values.ability].filter(Boolean).join(' + ') : '';
+  const target = host.seats.find(item => item.id === $('roll-target').value);
+  $('roll-sheet-row').hidden = host.rules !== 'v20@1' || Boolean(target);
+  $('request-roll').hidden = !target;
+  $('roll-button').hidden = Boolean(target);
+  $('request-roll').disabled = false;
+  if (target) {
+    const request = rollRequests.get(target.id);
+    $('use-manual-pool').hidden = true;
+    for (const field of ['attributeDots','abilityDots','specialty']) $('roll').elements.namedItem(field).disabled = true;
+    $('request-roll').textContent = request ? 'Cancel request' : 'Request roll';
+    const privateSeat = $('audience').value;
+    $('roll-audience').textContent = 'Only ' + target.character + ' gets the request. ' + (privateSeat === target.id ? 'The result stays private.' : 'The result goes in the table journal.');
+    if (request) {
+      $('roll-hint').textContent = checkLabel(request) + ' is waiting for the player.';
+    } else try {
+      if (privateSeat && privateSeat !== target.id) throw Error('Clear the private audience or select the same player.');
+      const pool = derivePool(seatSheet(target), values.attribute, values.ability, values.difficulty);
+      $('roll-hint').textContent = rules.pool(pool) + 'd10 / Difficulty ' + pool.difficulty;
+    } catch (error) {
+      $('roll-hint').textContent = error.message;
+      $('request-roll').disabled = true;
+    }
+    return;
+  }
+  updateRollAudience();
   const active = sessionMode === 'local' ? ChronicleTurns.active(host) : null;
   if (active?.actorId) $('roll-sheet').value = active.actorId;
   const sheet = host.rules === 'v20@1' ? selectedSheet() : null;
@@ -1460,7 +1529,12 @@ $('sidebar-toggle').onclick = () => {
 };
 $('close-sidebar').onclick = () => toggleTableSidebar(false);
 
-function showDice(open) {
+function updateRollAudience() {
+  const seat = host.seats.find(item => item.id === $('audience').value);
+  $('roll-audience').textContent = sessionMode === 'local' ? 'Saved to your local journal.' :
+    seat ? 'Visible only to the Storyteller and ' + seat.character + '.' : 'Visible to everyone at the table.';
+}
+function showDice(open, target = '') {
   const dialog = $('mechanics');
   if (!open) {
     if (dialog.open) dialog.close();
@@ -1468,12 +1542,10 @@ function showDice(open) {
   }
   if (!host || dialog.open) return;
   $('roll-error').textContent = '';
-  const seat = host.seats.find(item => item.id === $('audience').value);
-  $('roll-audience').textContent = sessionMode === 'local' ? 'Saved to your local journal.' :
-    seat ? 'Visible only to the Storyteller and ' + seat.character + '.' : 'Visible to everyone at the table.';
+  refreshRollTargets(target);
   updateRoll();
   dialog.showModal();
-  const first = $('roll-sheet-row').hidden || $('roll-sheet').disabled ?
+  const first = target ? $('roll-target') : $('roll-sheet-row').hidden || $('roll-sheet').disabled ?
     ($('roll').querySelector('.trait-picker-attribute input:checked') ?? $('roll').querySelector('.roll-modifiers input:not([type="checkbox"])')) : $('roll-sheet');
   first?.focus();
 }
@@ -1567,6 +1639,7 @@ function renderSeats() {
         catch (error) { status(error.message); }
       }));
     } else {
+      if (connected?.features && seatSheet(seat)) actions.append(playerButton('Request roll', () => showDice(true, seat.id)));
       if (connected) actions.append(playerButton('Kick', () => reviewModeration(seat, 'kick')));
       actions.append(playerButton('Ban', () => reviewModeration(seat, 'ban'), 'danger'));
     }
@@ -1663,6 +1736,8 @@ function moderateSeat(seatId, action) {
       if (link.seatToken === seat.token) revokeMeteredLink(link);
     }
     if (peer) closePlayer(peer);
+    rollRequests.delete(seatId);
+    syncGuestCharacters();
     renderSeats();
     status(`${seat.character}'s seat was removed.`);
     return;
@@ -1681,19 +1756,121 @@ function moderateSeat(seatId, action) {
   status(banned ? `${seat.name}'s seat is banned.` : `${seat.name} can rejoin their seat.`);
 }
 
+const seatSheet = seat => tableSheets().find(sheet => sheet.id === seat?.sheetId);
+function guestSheet(seat) {
+  const sheet = seatSheet(seat);
+  if (!sheet) return null;
+  const { notes, player, joinable, ...publicSheet } = normalizeSheet(sheet);
+  publicSheet.id = sheet.id;
+  for (const key of ["blood", "willpower"]) {
+    const value = ChronicleTurns.balance(host, sheet.id, key);
+    if (value !== null) (publicSheet.resources ??= {})[key] = value;
+  }
+  // Bound the optional prose so this fits even through the manual pairing transport.
+  if (JSON.stringify(publicSheet).length > limits.packet - 1000) {
+    for (const field of sheetFields) if (field.type === "longtext" && publicSheet[field.key]) {
+      publicSheet[field.key] = publicSheet[field.key].slice(0, 200);
+    }
+  }
+  return publicSheet;
+}
+function syncGuestCharacters(selectFor = "") {
+  if (host?.rules !== "v20@1") return;
+  const available = tableSheets().filter(sheet => sheet.joinable === true && !host.seats.some(seat => seat.sheetId === sheet.id));
+  for (const peer of peers) {
+    if (!peer.features || !peer.seat || peer.closed || peer.closing) continue;
+    const seat = host.seats.find(item => item.id === peer.seat);
+    if (!seat) continue;
+    const sheet = guestSheet(seat);
+    if (sheet) send(peer, { type: "your-sheet", sheet, selected: selectFor === seat.id });
+    else {
+      send(peer, { type: "character-choices", reset: true, available: available.length > 0 });
+      for (let i = 0; i < available.length; i += 50) {
+        send(peer, { type: "character-choices", choices: available.slice(i, i + 50).map(({id, name}) => ({id, name})),
+          last: i + 50 >= available.length });
+      }
+    }
+  }
+}
+function chooseGuestCharacter(peer, sheetId) {
+  const seat = host.seats.find(item => item.id === peer.seat);
+  const sheet = tableSheets().find(item => item.id === sheetId && item.joinable === true);
+  if (seat?.sheetId || !sheet || host.seats.some(item => item.sheetId === sheetId)) {
+    syncGuestCharacters();
+    throw Error("That character is no longer available.");
+  }
+  if (!seat || seat.banned) throw Error("Your seat is not available.");
+  setHost({ ...host, seats: host.seats.map(item => item === seat ? { ...seat, sheetId, character: sheet.name } : item) });
+  renderSeats();
+  syncGuestCharacters(seat.id);
+}
+function renderGuestCharacters() {
+  const list = $("guest-character-list");
+  const focused = document.activeElement?.dataset.characterId;
+  list.replaceChildren();
+  const choices = guest?.characterChoices ?? [];
+  $("guest-character-help").textContent = choices.length ? "Choose an available sheet to open it and play as that character." :
+    "No sheets are available yet. You can still chat while the Storyteller prepares one.";
+  for (const {id, name} of choices) {
+    const row = element("li", "");
+    const button = playerButton(name, () => {
+      if (!guest?.admitted || guest.peer.closed) return status("Reconnect to choose a character.");
+      send(guest.peer, { type: "choose-character", id });
+    }, "ghost");
+    button.dataset.characterId = id;
+    row.append(button);
+    list.append(row);
+    if (focused === id) button.focus();
+  }
+}
+function showGuestCharacters() {
+  renderGuestCharacters();
+  if (!$("guest-character-dialog").open) $("guest-character-dialog").showModal();
+}
+$("guest-character-later").onclick = () => $("guest-character-dialog").close();
+
 function admit(peer, seat) {
   for (const existing of peers) {
     if (existing !== peer && existing.seat === seat.id) drop(existing);
   }
   peer.seat = seat.id;
   if (peer.metered?.link) peer.metered.link.seatToken = seat.token;
-  send(peer, { type: 'welcome', title: host.title, rules: rulesets[host.rules].label, character: seat.character });
+  send(peer, { type: 'welcome', title: host.title, rules: rulesets[host.rules].label, character: seat.character, ...(peer.features ? { seatId: seat.id } : {}) });
   // shortcut: replay visible history on reconnect, switch to cursors when journals grow large.
   for (const entry of ChronicleTurns.visible(host)) {
     if (!entry.audience || entry.audience === seat.id) send(peer, { type: 'entry', entry });
   }
   renderSeats();
   status(`${seat.name} joined as ${seat.character}.`);
+  if (peer.features) {
+    syncGuestCharacters();
+    sendCheck(peer);
+  }
+}
+
+const canDeleteEntry = entry => !entry.turnId && !entry.deleted && [ "action", "narration" ].includes(entry.kind) &&
+  (Boolean(host) || (guest?.seatId && entry.id.startsWith(guest.seatId + ":")));
+function removeEntryFromJournal(entryId) {
+  const journal = $("journal");
+  const node = [...journal.children].find(child => child.dataset.entryId === entryId);
+  const restoreFocus = node?.contains(document.activeElement);
+  node?.remove();
+  $("empty").hidden = Boolean(journal.children.length);
+  if (restoreFocus) journal.focus();
+}
+function reviewEntryDelete(entryId) {
+  if (!host && (!guest?.admitted || guest.peer.closed)) return status("Reconnect before deleting a message.");
+  openConfirm({ action: "delete-entry", entryId }, "Delete this message?",
+    sessionMode === "local" ? "This removes the message from your journal." : "This removes the message from the table journal for everyone.", "Delete message");
+}
+function deleteEntry(entryId, owner = "") {
+  const entry = host?.entries.find(row => row.id === entryId);
+  if (!entry || !canDeleteEntry(entry) || (owner && !entry.id.startsWith(owner + ":"))) return;
+  setHost({ ...host, entries: host.entries.map(row => row === entry ? { ...row, text: "[Deleted]", deleted: true } : row) });
+  removeEntryFromJournal(entryId);
+  for (const peer of peers) if (peer.features && peer.seat && !peer.closed && !peer.closing && (!entry.audience || entry.audience === peer.seat)) {
+    send(peer, { type: "entry-removed", id: entry.id, ...(entry.request ? { request: entry.request } : {}) });
+  }
 }
 
 function checkAudience(audience) {
@@ -1727,6 +1904,7 @@ function receiveHost(peer, packet) {
       status(`${seat.name}'s banned seat was blocked from rejoining.`);
       return;
     }
+    peer.features = packet.features === coopTools;
     if (seat) return admit(peer, seat);
     if ([...peers].some(item => pendingJoin(item) && item.request.token === packet.token)) {
       throw Error('Another join request is already open.');
@@ -1738,6 +1916,23 @@ function receiveHost(peer, packet) {
     $('join-notice').hidden = false;
     return;
   }
+  if (peer.seat && peer.features && packet?.type === 'answer-roll') {
+    try { answerCheck(peer, packet.id); }
+    catch (error) { sendCheck(peer); send(peer, { type: 'table-feedback', text: error.message }); }
+    return;
+  }
+  if (peer.seat && peer.features && packet?.type === 'choose-character') {
+    try { chooseGuestCharacter(peer, packet.id); }
+    catch (error) { send(peer, { type: 'table-feedback', text: error.message }); }
+    return;
+  }
+  if (peer.seat && peer.features && packet?.type === 'delete-entry') {
+    if (typeof packet.id === 'string') {
+      try { deleteEntry(packet.id, peer.seat); }
+      catch (error) { send(peer, { type: 'table-feedback', text: error.message }); }
+    }
+    return;
+  }
   if (packet?.type !== 'action' || !peer.seat || !validId(packet.id) || typeof packet.private !== 'boolean') {
     throw Error('The peer sent an action outside its approved seat.');
   }
@@ -1745,7 +1940,7 @@ function receiveHost(peer, packet) {
   if (!text) throw Error('Invalid player action.');
   const entryId = peer.seat + ':' + packet.id;
   const prior = host.entries.find(entry => entry.id === entryId);
-  if (prior) return send(peer, { type: 'entry', entry: prior });
+  if (prior) return send(peer, prior.deleted && peer.features ? { type: 'entry-removed', id: prior.id, request: prior.request } : { type: 'entry', entry: prior });
   const seat = host.seats.find(item => item.id === peer.seat);
   try { commit({ id: entryId, request: packet.id, kind: 'action', style: packet.style === 'speech' ? 'speech' : '', author: seat.character, text, audience: packet.private ? seat.id : '' }); }
   catch (error) { status(`${seat.character}'s action was not saved. ${error.message}`); }
@@ -1762,13 +1957,20 @@ function receiveGuest(peer, packet) {
   if (packet?.type === 'welcome' && !guest.admitted) {
     if (!clean(packet.title, 80) || !clean(packet.rules, 80) || !clean(packet.character, 48)) throw Error('Invalid table invitation.');
     guest.admitted = true;
+    guest.seatId = validId(packet.seatId) ? packet.seatId : '';
+    if (guest.seatId) {
+      guestEntries.clear();
+      $('journal').replaceChildren();
+      $('empty').hidden = false;
+    }
     if (peer.metered) {
       clearTimeout(peer.timer);
-      guest.character = packet.character;
       guest.canResume = true;
       guest.failures = 0;
       rememberMeteredGuest(guest.name);
     }
+    guest.character = packet.character;
+    guest.rulesLabel = packet.rules;
     $('heading').textContent = packet.title;
     $('subtitle').textContent = `${packet.character} · ${packet.rules}`;
     $('outgoing').hidden = true;
@@ -1782,6 +1984,49 @@ function receiveGuest(peer, packet) {
     }
     return;
   }
+  if (guest.admitted && packet?.type === 'roll-request') {
+    const check = packet.check;
+    guest.check = check && validId(check.id) && clean(check.label, 260) ? check : null;
+    $('guest-check').hidden = !guest.check;
+    $('guest-check-text').textContent = guest.check?.label ?? '';
+    $('guest-check-roll').disabled = false;
+    return;
+  }
+  if (guest.admitted && packet?.type === 'character-choices') {
+    $('character-shortcut').hidden = false;
+    if (packet.reset) {
+      guest.characterChoices = [];
+      if (!packet.available) renderGuestCharacters();
+    } else if (Array.isArray(packet.choices)) {
+      guest.characterChoices.push(...packet.choices.filter(item => validId(item?.id) && clean(item.name, 48)));
+      if (packet.last) {
+        if (!guest.offeredChoice && guest.characterChoices.length && !$('sheet-dialog').open) showGuestCharacters();
+        else renderGuestCharacters();
+        guest.offeredChoice = true;
+      }
+    }
+    return;
+  }
+  if (guest.admitted && packet?.type === 'your-sheet') {
+    const sheet = { ...normalizeSheet(packet.sheet), id: packet.sheet.id };
+    const alreadyViewed = $('sheet-dialog').open;
+    guest.sheet = sheet;
+    guest.character = sheet.name;
+    $('subtitle').textContent = sheet.name + ' / ' + guest.rulesLabel;
+    $('guest-connection').textContent = 'Connected as ' + sheet.name + '.';
+    $('character-shortcut').hidden = false;
+    if (packet.selected || alreadyViewed) {
+      if ($('guest-character-dialog').open) $('guest-character-dialog').close();
+      openSheetEditor(sheet);
+    }
+    return;
+  }
+  if (guest.admitted && packet?.type === 'entry-removed' && clean(packet.id, 80)) {
+    removeEntryFromJournal(packet.id);
+    acknowledgeAction(packet.request);
+    return;
+  }
+  if (guest.admitted && packet?.type === 'table-feedback') return status(clean(packet.text, 500));
   const entry = packet?.entry;
   if (!guest.admitted || packet?.type !== 'entry' || !entry || !clean(entry.id, 80) ||
       !clean(entry.author, 48) || !clean(entry.text, limits.entry) || !['action', 'narration', 'roll'].includes(entry.kind)) {
@@ -1791,7 +2036,11 @@ function receiveGuest(peer, packet) {
     guestEntries.add(entry.id);
     appendEntry(entry);
   }
-  if (guest.pending && guest.pending.id === entry.request) {
+  acknowledgeAction(entry.request);
+}
+
+function acknowledgeAction(request) {
+  if (guest.pending && guest.pending.id === request) {
     localStorage.removeItem(key + 'pending:' + guest.table);
     guest.pending = null;
     $('post').disabled = false;
@@ -1836,9 +2085,14 @@ $('moderation-dialog').onclose = () => {
 };
 $('confirm-moderation').onclick = async () => {
   if (!moderation) return;
-  const { action, table, seatId } = moderation;
+  const { action, table, seatId, entryId } = moderation;
   try {
     if (action === 'delete') await deleteChronicle(table);
+    else if (action === 'delete-entry') {
+      if (host) deleteEntry(entryId);
+      else if (guest?.admitted && !guest.peer.closed) send(guest.peer, { type: 'delete-entry', id: entryId });
+      else throw Error('Reconnect before deleting a message.');
+    }
     else if (action !== 'leave') moderateSeat(seatId, action);
     moderation = null;
     $('moderation-dialog').close();
@@ -2008,7 +2262,7 @@ submit($('join-relay'), async () => {
     markAudience();
     guestEntries.clear();
     startRelay(session, false, peer);
-    send(peer, { type: 'join', name, token });
+    send(peer, { type: 'join', name, token, features: coopTools });
     $('guest-connection').textContent = 'Join request sent. Waiting for the Storyteller.';
     status('');
   } finally { button.disabled = false; }
@@ -2091,7 +2345,7 @@ submit($('join'), async () => {
   peer.pc.ondatachannel = event => {
     if (event.channel.label !== 'chronicle' || peer.channel) return event.channel.close();
     wire(peer, event.channel, receiveGuest, () => {
-      send(peer, { type: 'join', name, token });
+      send(peer, { type: 'join', name, token, features: coopTools });
       $('guest-connection').textContent = 'Connected. Waiting for the Storyteller to approve your seat.';
       status('');
     });
@@ -2467,7 +2721,9 @@ function storeV20Roll(type, requestId, request, normalized, character) {
 
 $('roll').addEventListener('submit', event => {
   event.preventDefault();
-  if (!host || !$('mechanics').open || $('roll-button').disabled) return;
+  if (!host || !$('mechanics').open) return;
+  if ($('roll-target').value) { requestRoll(); return; }
+  if ($('roll-button').disabled) return;
   $('roll-error').textContent = '';
   try {
     const rules = rulesets[host.rules];
@@ -2489,7 +2745,69 @@ $('roll').addEventListener('submit', event => {
   } catch (error) { $('roll-error').textContent = error.message; }
 });
 $('roll').addEventListener('input', () => { $('roll-error').textContent = ''; updateRoll(); });
-$('tool-dice').onclick = () => showDice(true);
+function refreshRollTargets(selection = "") {
+  const picker = $("roll-target");
+  picker.replaceChildren();
+  option(picker, "", "Roll yourself");
+  if (sessionMode === "coop" && host?.rules === "v20@1") {
+    for (const seat of host.seats) if (!seat.banned && connectedSeat(seat.id)?.features && seatSheet(seat)) {
+      option(picker, seat.id, seat.character + " (" + seat.name + ")");
+    }
+  }
+  picker.value = [...picker.options].some(option => option.value === selection) ? selection : "";
+  $("roll-target-row").hidden = picker.options.length <= 1;
+}
+const checkLabel = check => [check.attribute, check.ability].filter(Boolean).join(" + ");
+function sendCheck(peer) {
+  const check = rollRequests.get(peer.seat);
+  send(peer, { type: "roll-request", check: check ? { id: check.id, label: checkLabel(check) + " / " + check.pool + "d10 / Difficulty " + check.effectiveDifficulty + (check.stakes ? ": " + check.stakes : "") } : null });
+}
+function requestRoll() {
+  if (!host || !$("mechanics").open || $("request-roll").disabled) return;
+  $("roll-error").textContent = "";
+  try {
+    const seat = host.seats.find(item => item.id === $("roll-target").value && !item.banned);
+    const peer = connectedSeat(seat?.id);
+    const sheet = seatSheet(seat);
+    if (!seat || !peer?.features || !sheet) throw Error("That player needs to be connected with a selected sheet.");
+    if (rollRequests.has(seat.id)) {
+      rollRequests.delete(seat.id);
+      status("Roll request cancelled.");
+    } else {
+      const {attribute, ability, difficulty} = rollValues();
+      const audience = $("audience").value;
+      if (audience && audience !== seat.id) throw Error("A private roll must use this player as its audience.");
+      const pool = derivePool(sheet, attribute, ability, difficulty);
+      rollRequests.set(seat.id, { id: id(), sheetId: sheet.id, revision: sheet.revision, attribute, ability, difficulty, audience,
+        stakes: clean($("stakes").value, 80), pool: pool.attributeDots + pool.abilityDots, effectiveDifficulty: pool.difficulty });
+      status("Roll requested from " + seat.character + ".");
+      $("stakes").value = "";
+    }
+    sendCheck(peer);
+    showDice(false);
+  } catch (error) { $("roll-error").textContent = error.message; }
+}
+function answerCheck(peer, requestId) {
+  const check = rollRequests.get(peer.seat);
+  if (!check || check.id !== requestId) return sendCheck(peer);
+  const seat = host.seats.find(item => item.id === peer.seat && !item.banned);
+  const sheet = seatSheet(seat);
+  if (sheet?.id !== check.sheetId || sheet.revision !== check.revision) {
+    rollRequests.delete(peer.seat);
+    throw Error("The character sheet changed. Ask the Storyteller for a new roll request.");
+  }
+  executeSheetV20Roll(check.id, sheet.id, check, check.stakes, check.audience);
+  rollRequests.delete(peer.seat);
+  sendCheck(peer);
+}
+$("guest-check-roll").onclick = () => {
+  if (!guest?.check || !guest.admitted || guest.peer.closed) return;
+  $("guest-check-roll").disabled = true;
+  send(guest.peer, { type: "answer-roll", id: guest.check.id });
+};
+$("request-roll").onclick = requestRoll;
+$("roll-target").onchange = () => { $("roll-error").textContent = ""; updateRoll(); };
+$("tool-dice").onclick = () => showDice(true);
 for (const button of document.querySelectorAll('[data-mode]')) button.onclick = () => setMode(button.dataset.mode);
 $('tool-private').onclick = () => {
   if ($('audience-field').hidden) {
@@ -2744,6 +3062,9 @@ function leaveTable() {
   if ($('mechanics').open) $('mechanics').close();
   if ($('character-panel').open) $('character-panel').close();
   if ($('sheet-dialog').open) $('sheet-dialog').close();
+  if ($('guest-character-dialog').open) $('guest-character-dialog').close();
+  $('guest-check').hidden = true;
+  rollRequests.clear();
   if ($('turn-dialog').open) $('turn-dialog').close();
   if ($('storyteller-dialog').open) $('storyteller-dialog').close();
   cancelStoryteller();

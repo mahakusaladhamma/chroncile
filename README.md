@@ -6,7 +6,11 @@ For GitHub Pages, choose **Settings > Pages > Deploy from a branch > main > / (r
 
 Run node --test *.test.cjs before releasing. If you want one self-contained file to open locally, run node build.mjs to generate ChronicleDesk-Standalone.html. That file is not needed for GitHub Pages.
 
-At a V20 table, open **Characters** to manage the roster and **Roll dice** to roll from a character sheet or a manual pool. Pick one Attribute and one Ability directly from their grouped buttons, or choose Attribute only. The pool updates before you roll. Both dialogs close with Esc. The sidebar can be collapsed independently of both. Save explicit character ratings: blank is unknown and zero is a known value. Manual pools remain available for Storyteller rulings and specialties. Character sheets are stored in the host browser; only the roll receipt goes to its chosen audience.
+At a V20 table, open **Characters** to manage the roster and **Roll dice** to roll from a character sheet or a manual pool. Pick one Attribute and one Ability directly from their grouped buttons, or choose Attribute only. The pool updates before you roll. Both dialogs close with Esc. The sidebar can be collapsed independently of both. Save explicit character ratings: blank is unknown and zero is a known value. Manual pools remain available for Storyteller rulings and specialties. Character sheets are stored in the host browser.
+
+For co-op, check **Offer this sheet to joining players** on a player sheet. After approval, a guest can pick one of the available characters and lands directly on its read-only sheet. The sheet is reserved for that seat, and the Notes field stays with the Storyteller. **Debug Generate** in a new sheet fills a test character; nothing is added until you save.
+
+In **Roll dice**, select a connected player with a character, then choose the Attribute, Ability and difficulty and press **Request roll**. Only that player sees the request. The Storyteller host rolls against the saved sheet when the player presses **Roll**, then posts the receipt to the chosen audience. Players can delete their own messages; the Storyteller can delete table messages. Rolls and adjudicated solo turns are not deleted individually. Use the same app version on all clients to sync deletions.
 
 ## Storyteller posts
 

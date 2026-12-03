@@ -67,7 +67,7 @@
         <h2>Journal</h2>
         <div class="table-tools" role="group" aria-label="Table tools">
           <button type="button" id="tool-dice" class="table-tool" aria-haspopup="dialog" aria-controls="mechanics" aria-label="Roll dice" title="Roll dice"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 8.5h.01M15.5 15.5h.01M12 12h.01M15.5 8.5h.01M8.5 15.5h.01"/></svg><span>Roll dice</span></button>
-          <button id="character-shortcut" type="button" class="table-tool" aria-haspopup="dialog" aria-controls="character-panel" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 19v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m1-14a3 3 0 0 1 0 6m5 8v-2a4 4 0 0 0-3-4"/></svg><span>Characters</span></button>
+          <button id="character-shortcut" type="button" class="table-tool" aria-haspopup="dialog" aria-controls="character-panel guest-character-dialog sheet-dialog" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 19v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m1-14a3 3 0 0 1 0 6m5 8v-2a4 4 0 0 0-3-4"/></svg><span>Characters</span></button>
           <button id="sidebar-toggle" type="button" class="table-tool" aria-controls="table-sidebar" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M15 5v14"/></svg><span id="sidebar-label">Table</span></button>
         </div>
       </div>
@@ -75,6 +75,10 @@
         <p id="guest-connection" role="status"></p>
         <button id="rejoin-metered" type="button" class="table-tool" hidden>Rejoin table</button>
       </div>
+      <section id="guest-check" class="guest-check" aria-label="Requested roll" hidden>
+        <p id="guest-check-text" role="status"></p>
+        <button type="button" class="primary small" id="guest-check-roll">Roll</button>
+      </section>
       <p id="empty" class="muted">The journal is empty. Write the first entry below.</p>
       <ol id="journal" aria-label="Journal entries" aria-live="polite" tabindex="0"></ol>
       <section id="turn-panel" aria-labelledby="turn-heading" hidden>
@@ -201,6 +205,7 @@
           <button type="button" class="ghost" id="edit-sheet" disabled>Edit sheet</button>
         </div>
       </div>
+      <label id="roll-target-row" for="roll-target" hidden>Request a roll from<select id="roll-target"></select></label>
       <div id="rule-fields"></div>
       <div class="roll-description">
         <label for="stakes">What is the roll for? <span class="muted">(optional)</span></label>
@@ -215,6 +220,7 @@
         <p id="roll-selection" aria-live="polite"></p>
         <div class="button-row">
           <button id="cancel-roll" type="button" class="ghost">Cancel</button>
+          <button id="request-roll" type="button" hidden>Request roll</button>
           <button id="roll-button" class="primary">Roll</button>
         </div>
       </footer>
@@ -331,18 +337,28 @@
       <button id="confirm-moderation" class="danger"></button>
     </div>
   </dialog>
+  <dialog id="guest-character-dialog" class="table-dialog" aria-labelledby="guest-character-title">
+    <h2 id="guest-character-title">Choose your character</h2>
+    <p id="guest-character-help" class="hint" role="status"></p>
+    <ul id="guest-character-list"></ul>
+    <button id="guest-character-later" type="button" class="ghost">Back to chat</button>
+  </dialog>
   <dialog id="sheet-dialog" aria-labelledby="sheet-title">
     <form id="sheet-form">
       <h2 id="sheet-title">Character sheet</h2>
       <p class="hint">Only enter established ratings. Leave unknown traits blank. A zero is an explicit rating.</p>
       <label for="sheet-name">Character name</label>
       <input id="sheet-name" required maxlength="48">
+      <div id="sheet-host-tools" class="sheet-host-tools">
+        <label class="check"><input id="sheet-joinable" type="checkbox"> Offer this sheet to joining players (notes stay private)</label>
+        <button type="button" class="ghost small" id="sheet-debug">Debug Generate</button>
+      </div>
       <div id="sheet-traits"></div>
       <div id="sheet-details"></div>
       <p id="sheet-feedback" class="hint" role="status"></p>
       <div class="button-row">
         <button type="button" id="cancel-sheet" class="ghost">Cancel</button>
-        <button class="primary">Save sheet</button>
+        <button id="sheet-save" class="primary">Save sheet</button>
       </div>
     </form>
   </dialog>
