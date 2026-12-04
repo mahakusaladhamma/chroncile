@@ -749,6 +749,28 @@ test('sending an action auto-rolls and posts one selected outcome', async () => 
   assert.equal(api.run('host.entries.filter(e=>e.kind === "roll").length'),1);
 });
 
+
+test('a successful Storyteller reply does not carry a previous combat warning', async () => {
+  const api = browser({page:'http://127.0.0.1:4173/'});
+  let completions=0;
+  api.set('fetch',async url=>{
+    if(url.endsWith('/models?downloaded=true')) return Response.json({data:[{id:'local-fixture',downloaded:true,recipe:'llamacpp'}]});
+    completions++;
+    return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify({kind:'narrate',text:'There is no one in the room.'})}}]});
+  });
+  await api.run('$("quick-playtest").onclick()');
+  api.run("aiSettings = {model:'local-fixture'}; $('entry').value='I punch him.'; $('composer').submit({preventDefault(){}});");
+  await setImmediate();
+  assert.match(api.run("$('send-state').textContent"),/cannot run combat/);
+  assert.equal(completions,0);
+  api.run("$('entry').value='Is anyone in the room?'; $('composer').submit({preventDefault(){}});");
+  await setImmediate();
+  assert.equal(completions,1);
+  assert.equal(api.run('host.turns[0].status'),'closed');
+  assert.equal(api.run('host.entries.at(-1).text'),'There is no one in the room.');
+  assert.equal(api.run("$('send-state').textContent"),'');
+});
+
 test('Storyteller sends one mixed scene; the guest and backup keep the same dialogue and prose', async () => {
   const author = browser();
   const visitor = browser();

@@ -3182,7 +3182,10 @@ submit($('composer'), () => {
     send(guest.peer, packet);
   }
   $('entry').value = '';
-  if (host) saveComposerDraft();
+  if (host) {
+    $('send-state').textContent = '';
+    saveComposerDraft();
+  }
   hideNpcSuggestions($('entry'));
 });
 
