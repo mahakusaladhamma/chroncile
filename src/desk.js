@@ -157,6 +157,7 @@ async function renderOneshots() {
 async function startOneshot({scenarioId, title, opening, player}) {
   if (host || guest || openingHost) return;
   const table = { id:id(), title, scenarioId, rules:'v20@1', seats:[], turns:[],
+    ...(scenarioId === ArchiveScene.scenarioId ? {archiveVersion:ArchiveScene.version} : {}),
     sheets:[{...player,id:id(),revision:1}],
     entries:[{id:id(),kind:'narration',style:'scene',author:'Storyteller',audience:'',at:Date.now(),text:opening}]
   };
@@ -3165,7 +3166,7 @@ submit($('composer'), () => {
     setHost(ChronicleTurns.start(host,actor?.id,text,{turn:id(),action:id(),roll:id()},Date.now()));
     showDice(false);
     refreshLocalJournal();
-    if (currentAI()?.model && currentAI().automatic !== false) void runStoryteller();
+    if (currentAI()?.automatic !== false && (currentAI()?.model || ArchiveScene.beat(host,text))) void runStoryteller();
   } else if (host && sessionMode === 'local' && mode === 'action') {
     commit({ id: id(), kind: 'action', author: activeCharacter()?.name || 'Player', text, audience: '' });
   } else if (host) {
@@ -3681,7 +3682,6 @@ async function runStoryteller() {
   const turn = ChronicleTurns.active(host);
   if (sessionMode !== 'local' || !turn || aiRun) return;
   const config = currentAI();
-  if (!config?.model) return $('storyteller-settings').onclick();
   const action = host.entries.find(entry => entry.id === turn.actionId);
   let receipt = host.entries.find(entry => entry.id === turn.rollId)?.receipt;
   const character = tableSheets().find(sheet => sheet.id === turn.actorId);
@@ -3690,6 +3690,8 @@ async function runStoryteller() {
     $('storyteller-status').textContent = ChronicleTurns.manualActionMessage(scope);
     return;
   }
+  if (!receipt && !scope.blocked && tableArchiveBeat()) return;
+  if (!config?.model) return $('storyteller-settings').onclick();
   const run = new AbortController();
   aiRun = run;
   aiDraft = null;
@@ -3698,6 +3700,19 @@ async function runStoryteller() {
   refreshTurnUI();
   const timeout = setTimeout(() => run.abort(), 180000);
   const isCurrent = () => aiRun === run && !run.signal.aborted && ChronicleTurns.active(host)?.id === turn.id;
+  function tableArchiveBeat() {
+    try {
+      const next = ChronicleTurns.resolveArchiveBeat(host,id(),Date.now());
+      if (!next) return false;
+      setHost(next);
+      aiDraft = null;
+      aiContextReport = null;
+      showDice(false);
+      refreshLocalJournal();
+      $('storyteller-status').textContent = '';
+    } catch (error) { $('storyteller-status').textContent = error.message; }
+    return true;
+  }
   try {
     const table = host;
     const scenario = table.scenarioId ? await scenarioGuide(table) : null;
@@ -3720,7 +3735,7 @@ async function runStoryteller() {
       return true;
     };
     if (concludePlanned()) return;
-    const propose = () => ChronicleStoryteller.requestProposal({ endpoint:config.endpoint, provider:config.provider, model:config.model, action: action.text, character, canon, checkpoint, graded:true,
+    const propose = () => ChronicleStoryteller.requestProposal({ endpoint:config.endpoint, provider:config.provider, model:config.model, action: action.text, character, canon, checkpoint, archiveScene:ArchiveScene.context(table), graded:true,
       profile:config.profiles?.[modelProfileKey(config.endpoint ?? defaultStorytellerEndpoint(),config.model)], systemPrompt:assembleStorytellerPrompt(guide, config.prompts?.[table.id]), responseLanguage:scenario?.language,
       ...(guide ? { historyLimit: 36 } : {}),
       compaction:contextSettings(config),
@@ -3840,6 +3855,7 @@ $('gm-flag-form').addEventListener('submit',async event => {
     const proposal = await ChronicleStoryteller.requestProposal({endpoint:config.endpoint,provider:config.provider,model:config.model,action:action.text,
       character:tableSheets().find(sheet => sheet.id === turn.actorId),canon,checkpoint,receipt,signal:run.signal,
       correction:{category:turn.gmFlag.category,note:turn.gmFlag.note,previous:prior.text},
+      archiveScene:ArchiveScene.context(table,turn.id),
       profile:config.profiles?.[modelProfileKey(config.endpoint ?? defaultStorytellerEndpoint(),config.model)],
       systemPrompt:assembleStorytellerPrompt(guide, config.prompts?.[table.id]), responseLanguage:scenario?.language,
       ...(guide ? { historyLimit: 36 } : {}),

@@ -244,6 +244,16 @@ const ChronicleTurns = (() => {
       text: consequence + (resource ? '\nSpent ' + resource.amount + ' ' + resource.key + ' (' + resource.before + ' to ' + resource.after + ').' : '') };
     return change(table, { ...turn, status: 'closed', consequenceId: id, ...(ai ? {ai:true,...(aiEvidence ? {aiEvidence} : {})} : {}), ...(resource ? { resource } : {}) }, entry);
   }
+  function resolveArchiveBeat(table, id, at) {
+    const turn = active(table);
+    if (!turn || table.archiveVersion === undefined || table.entries.some(row => row.id === turn.rollId)) return null;
+    const action = table.entries.find(row => row.id === turn.actionId);
+    const archive = typeof ArchiveScene !== 'undefined' ? ArchiveScene : require('./archive-scene.js');
+    const beat = archive.beat(table,action?.text);
+    if (!beat) return null;
+    const next = finish(table,beat.text,null,id,at,'script');
+    return beat.event ? change(next,{...latest(next),archiveBeat:beat.event}) : next;
+  }
   function gmTurn(table, entryId) {
     return turns(table).find(turn => turn.status === 'closed' && turn.ai === true && turn.consequenceId === entryId);
   }
@@ -286,6 +296,6 @@ const ChronicleTurns = (() => {
     const paragraphs = visible(table).filter(entry => !entry.audience && shared(entry)).map(entry => "[" + entry.author + "]\n" + entry.text);
     return [...headings, ...paragraphs].join("\n\n") + "\n";
   }
-  return { publicTranscript, shared, resourceRules, resourceEntries, latestResource, resourceCapacity, previewResource, postResource, undoResource, active, latest, balance, visible, start, roll, finish, actionScope, manualActionMessage, validateAiPool, checkPlan, plannedOutcome, gmTurn, canCorrect, flagGm, correctGm, rollback };
+  return { publicTranscript, shared, resourceRules, resourceEntries, latestResource, resourceCapacity, previewResource, postResource, undoResource, active, latest, balance, visible, start, roll, finish, actionScope, manualActionMessage, validateAiPool, checkPlan, plannedOutcome, gmTurn, canCorrect, flagGm, correctGm, rollback, resolveArchiveBeat };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ChronicleTurns;

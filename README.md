@@ -6,7 +6,9 @@ See [BACKLOG.md](BACKLOG.md) for implemented and planned work.
 
 For GitHub Pages, choose **Settings > Pages > Deploy from a branch > main > / (root)**. The root index.html loads the stylesheet and scripts from src/ directly. The version in the asset URLs keeps a new release from mixing with cached copies. No build step is required.
 
-Run node --test *.test.cjs before releasing. If you want one self-contained file to open locally, run node build.mjs to generate ChronicleDesk-Standalone.html. That file is not needed for GitHub Pages.
+Run node --test *.test.cjs before releasing.
+
+New games of **The Last Carbon Copy** have a versioned archive scene ledger. Try “I follow Nessa inside,” then “I skip the routine paperwork,” then “I refuse the hold.” The offer, clock and custody survive reload and backup. Undo restores the previous state. These supported beats are engine-authored; other actions still go to the Storyteller as free play. Older games keep their current rules and are not backfilled from prose. If you want one self-contained file to open locally, run node build.mjs to generate ChronicleDesk-Standalone.html. That file is not needed for GitHub Pages.
 
 At a V20 table, open **Characters** to manage the roster and **Roll dice** to roll from a character sheet or a manual pool. Pick one Attribute and one Ability directly from their grouped buttons, or choose Attribute only. The pool updates before you roll. Both dialogs close with Esc. The sidebar can be collapsed independently of both. Save explicit character ratings: blank is unknown and zero is a known value. Manual pools remain available for Storyteller rulings and specialties. Character sheets are stored in the host browser.
 
