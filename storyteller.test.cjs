@@ -269,3 +269,15 @@ test('fixed context that cannot fit is not silently stripped or sent', async () 
     fetchImpl:fake(narrate,(_,options)=>posts+=options.method==='POST'?1:0)}),/exceed the context budget/);
   assert.equal(posts,0);
 });
+
+
+test('German movement, reading and quoted dialogue do not trigger the combat guard', () => {
+  const { actionScope } = require('./src/chronicle-turns.js');
+  for (const action of ['Ich trete einen Schritt weiter.', 'Ich trete zwei Schritte zurück.',
+    'Ich trete näher und frage nach der Kassette.', 'Ich trete aus dem Raum.',
+    'Ich schlage das Buch auf.', 'Ich schlage die Mappe auf und lese.',
+    '„Ich trete dich“, zitiere ich aus dem Brief.']) assert.equal(actionScope(action).blocked,false,action);
+  for (const action of ['Ich trete die Person.', 'Ich schlage den Wachmann.',
+    'Ich schlage das Buch auf, dann attackiere ich den Wächter.', 'Ich trete näher, dann trete ich den Wächter.'])
+    assert.equal(actionScope(action).blocked,true,action);
+});
