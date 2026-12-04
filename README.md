@@ -83,6 +83,8 @@ To use AI from GitHub Pages, add the exact site origin (https://mahakusaladhamma
 
 AI settings also includes a chronicle-specific system prompt plus endpoint/model-specific sampling overrides. The Server defaults, Balanced, Precise and Creative presets mirror the Godot model profiles for the settings supported here. The app always enforces the V20 turn and receipt contract.
 
+In **AI settings > Context & auto-compacting**, set the model's actual context window (default: 16,384 tokens) and the trigger (default: 80%, 0 disables). The meter estimates input and reserves space for the reply; it is not the model's exact token counter. Compacting keeps a recent tail and selects verbatim excerpts of older public entries matching the current action. It never writes to the original chat, save, or canon and does not send an extra request. Cloud providers may receive these older public excerpts when cloud use is explicitly enabled.
+
 ## Windows tray app
 
 Download the portable Windows x64 executable from [GitHub Releases](https://github.com/mahakusaladhamma/chroncile/releases/latest). Double-click it to open ChronicleDesk in your default browser. Use the tray icon to reopen it, see local Lemonade status, or quit. Node, .NET setup, administrator rights and an installer are not required. Lemonade remains a separate optional app for AI.

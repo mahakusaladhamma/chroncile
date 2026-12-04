@@ -107,6 +107,7 @@
       </section>
       <p id="empty" class="muted">The journal is empty. Write the first entry below.</p>
       <ol id="journal" aria-label="Journal entries" aria-live="polite" tabindex="0"></ol>
+      <p id="storyteller-context-meter" class="hint" hidden></p>
       <p id="storyteller-cloud-active" class="hint" hidden></p>
       <section id="turn-panel" aria-labelledby="turn-heading" hidden>
         <h3 id="turn-heading">Current turn</h3>
@@ -588,6 +589,14 @@
       <textarea id="storyteller-prompt" rows="5" maxlength="8000" placeholder="Voice, tone, pacing, or established house rulings"></textarea>
       <p class="hint">The core turn rules and validated dice always apply.</p>
       <details><summary>View core Storyteller prompt</summary><pre id="storyteller-core-prompt"></pre></details>
+    </details>
+    <details class="section-divider">
+      <summary>Context &amp; auto-compacting</summary>
+      <label for="storyteller-context-window">Model context window (tokens)</label>
+      <input id="storyteller-context-window" type="number" min="4096" max="1048576" step="1" value="16384" aria-describedby="storyteller-context-help">
+      <label for="storyteller-compact-threshold">Compact at (%)</label>
+      <input id="storyteller-compact-threshold" type="number" min="0" max="95" step="1" value="80" aria-describedby="storyteller-context-help">
+      <p id="storyteller-context-help" class="hint">Set the model's actual window. The estimate includes room for the reply. Enter 50–95%, or 0 to use the classic fixed history. Compacting keeps recent entries and relevant older excerpts without editing your journal.</p>
     </details>
     <details id="storyteller-profile-detail" class="section-divider">
       <summary>Local model profile</summary>

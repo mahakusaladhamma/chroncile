@@ -184,3 +184,88 @@ test('GM correction reuses the exact existing check and may not ask for a new ro
   assert.equal(corrected.text,'Rowan is behind the guard.');
   await assert.rejects(requestProposal({...args,receipt:null,fetchImpl:fake(roll)}),/cannot make a new roll/);
 });
+
+
+test('auto-compacting respects the percentage, keeps history when it fits and supports off', async () => {
+  const {normalizeCompaction,defaultCompaction} = require('./src/storyteller-provider.js');
+  assert.deepEqual(normalizeCompaction(),{window:16384,threshold:80});
+  assert.deepEqual(normalizeCompaction({...defaultCompaction,threshold:0}),{window:16384,threshold:0});
+  for (const cfg of [null,{window:1,threshold:80},{window:16384,threshold:49},{window:16384,threshold:96}]) assert.throws(() => normalizeCompaction(cfg));
+  const entries = Array.from({length:35},(_,i) => ({kind:'narration',text:'Row '+i+': '+'walking past the empty loading bay. '.repeat(11)}));
+  const send = async threshold => {
+    let report, payload, posts = 0;
+    await requestProposal({...req,entries,compaction:{window:9216,threshold},onContext:result=>report=result,fetchImpl:fake(narrate,(_,options)=>{
+      if(options.method === 'POST') { posts++; payload=JSON.parse(JSON.parse(options.body).messages[1].content); }
+    })});
+    assert.equal(posts,1);
+    return {report,payload};
+  };
+  const full = await send(95);
+  assert.equal(full.report.compacted,false);
+  assert.equal(full.payload.worldJournal.length,35);
+  const reduced = await send(70);
+  assert.equal(reduced.report.compacted,true);
+  assert.ok(reduced.report.before >= 70 && reduced.report.used <= 60);
+  assert.ok(reduced.payload.worldJournal.length > 0 && reduced.payload.worldJournal.length < 35);
+  assert.equal(reduced.payload.worldJournal.at(-1).text,entries.at(-1).text.trim());
+  const off = await send(0);
+  assert.equal(off.report,undefined);
+  assert.equal(off.payload.worldJournal.length,12);
+});
+
+test('long journal keeps canon, current action, verified roll and exact relevant old excerpts without mutations', async () => {
+  const old = 'The Alabaster key was deposited with Imani.';
+  const entries = [
+    {kind:'narration',text:old},{kind:'narration',text:'Alabaster SECRET',audience:'other-seat'},
+    {kind:'narration',text:'Alabaster REMOVED',deleted:true},{kind:'narration',text:'Alabaster SEALED',private:true},
+    {kind:'narration',text:'Alabaster RETRACTED',undone:true},
+    ...Array.from({length:140},(_,i)=>({kind:'action',text:'Shift '+i+' '+ 'Enter the recently abandoned warehouse. '.repeat(30)})),
+    {kind:'narration',text:'Imani just arrived at dusk.'}
+  ];
+  const original=JSON.stringify(entries), action='I ask about the Alabaster key.';
+  const canon={commit:'a1', passages:[{id:'C1',text:'Imani keeps the key.'}]};
+  const checkpoint={commit:'a1',scene:'An unfinished negotiation'};
+  const receipt={result:{dice:[7,3],difficulty:6,successes:1,outcome:'success'}};
+  let ctx, info, serialized;
+  await requestProposal({...req,action,entries,canon,checkpoint,receipt,compaction:{window:8192,threshold:80},
+    onContext:r=>info=r,fetchImpl:fake(narrate,(_,options)=>{ if(options.method === 'POST') {
+      serialized=options.body;
+      const body=JSON.parse(serialized);
+      assert.match(body.messages[0].content,/attempt, not an outcome/);
+      ctx=JSON.parse(body.messages[1].content);
+    } })});
+  assert.ok(info.before>100 && info.used<=70);
+  assert.deepEqual(ctx.earlierJournalExcerpts.map(x=>x.text),[old]);
+  assert.equal(ctx.worldJournal.at(-1).text,entries.at(-1).text);
+  assert.equal(ctx.playerAction,action);
+  assert.deepEqual(ctx.verifiedRoll,receipt.result);
+  assert.deepEqual(ctx.pinnedCanon,canon);
+  assert.deepEqual(ctx.localResumeCheckpoint,checkpoint);
+  assert.doesNotMatch(serialized,/SECRET|REMOVED|SEALED|RETRACTED/);
+  assert.equal(JSON.stringify(entries),original);
+});
+
+test('cloud obeys Windows transport size, including JSON escaping and multibyte content', async () => {
+  const entries = Array.from({length:160},(_,i)=>({kind:'narration',text:i+' '+ '\"🥀漢字 '.repeat(240)}));
+  let sent=0, ctx, report;
+  await requestProposal({...req,provider:'openai',entries,compaction:{window:131072,threshold:95},onContext:r=>report=r,
+    fetchImpl:fake(narrate,(url,opts)=>{
+      assert.match(url,/^\/api\/storyteller\/openai\//);
+      sent++;
+      assert.ok(Buffer.byteLength(opts.body)<=128*1024);
+      const body=JSON.parse(opts.body);
+      assert.ok(body.messages[1].content.length<=90000);
+      ctx=JSON.parse(body.messages[1].content);
+    })});
+  assert.equal(sent,1);
+  assert.equal(report.compacted,true);
+  assert.ok(ctx.worldJournal.length>0);
+  assert.equal(ctx.worldJournal.at(-1).text,entries.at(-1).text.trim());
+});
+
+test('fixed context that cannot fit is not silently stripped or sent', async () => {
+  let posts=0;
+  await assert.rejects(() => requestProposal({...req,systemPrompt:'界'.repeat(7000),compaction:{window:4096,threshold:80},
+    fetchImpl:fake(narrate,(_,options)=>posts+=options.method==='POST'?1:0)}),/exceed the context budget/);
+  assert.equal(posts,0);
+});
