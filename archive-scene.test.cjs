@@ -132,3 +132,65 @@ test('model deltas cannot alter tracked state; compacted prompts retain the auth
   assert.match(posted.messages[0].content,/archiveScene is current authoritative state/);
   await assert.rejects(requestProposal({...req,fetchImpl:fetchFor({...reply,archiveBeat:'accept'})}),/unsupported mechanics/);
 });
+
+test('free narration catches explicit false changes but permits questions, options and old records', () => {
+  const snapshot = archive.context(play(play(setup(),'I follow Nessa.'),'I skip routine paperwork.'));
+  const bad = new Map([
+    ['Nessa ushers you straight into the listening room.','room'],
+    ['You sign the release; Vale folds it away.','signature'],
+    ['You agreed to the courtesy hold.','hold'],
+    ['The private hold is confirmed.','hold'],
+    ['Vale hands you the cassette.','custody'],
+    ['01:55. Nessa pulls up a chair.','clock'],
+    ['The clock now reads 01:10.','clock'],
+    ['“Magpie,” he says.','unseen-card']
+  ]);
+  for (const [prose,reason] of bad) assert.equal(archive.narrationConflict(snapshot,prose),reason,prose);
+  for (const prose of [
+    '01:35. Vale leans against the desk.',
+    'Friday’s register reads “RETURNED 01:10 – C-12.”',
+    '“The cassette stays in the listening room,” says Nessa.',
+    'Vale asks whether you accept the hold.',
+    '“If you accept the hold, it stays with the station.”',
+    '“Did you sign the form?” Vale asks.',
+    'You did not sign the form. The offer is still open.'
+  ]) assert.equal(archive.narrationConflict(snapshot,prose),'',prose);
+});
+
+test('one repair request rejects invented commitments without replaying the rejected prose', async () => {
+  const snapshot = archive.context(play(play(setup(),'I follow Nessa.'),'I skip routine paperwork.'));
+  const safe = {kind:'narrate',text:'Vale considers the counteroffer. “What would the public record say?”'};
+  const rejected = {kind:'narrate',text:'You sign the release. Vale agrees to hold the cassette.'};
+  const requests = [];
+  const reasons = [];
+  const fetchFor = (...results) => async (url,options) => {
+    if (url.endsWith('downloaded=true')) return Response.json({data:[{id:'local-model',downloaded:true,recipe:'llamacpp',labels:['chat']}]});
+    requests.push(JSON.parse(options.body));
+    return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(results.shift())}}]});
+  };
+  const options = {model:'local-model',action:'Would a neutral record work instead?',archiveScene:snapshot,
+    systemPrompt:'The sealed card reads A. Keir / Magpie / internal only.',
+    entries:[{kind:'narration',text:'Earlier, the GM guessed Magpie.'}],onRetry:reason=>reasons.push(reason)};
+  assert.deepEqual(await requestProposal({...options,fetchImpl:fetchFor(rejected,safe)}),safe);
+  assert.deepEqual(reasons,['continuity']);
+  assert.equal(requests.length,2);
+  assert.ok(requests.every(body=>!JSON.stringify(body).includes('Magpie') && !JSON.stringify(body).includes('A. Keir')));
+  assert.match(requests[1].messages[0].content,/archive scene \(signature\)/);
+  assert.doesNotMatch(JSON.stringify(requests[1]), /You sign the release/);
+  await assert.rejects(requestProposal({...options,fetchImpl:fetchFor(rejected,rejected)}),/archive scene \(signature\)/);
+});
+
+test('invalid graded branches are rejected before any roll; archive OOC does not roll', async () => {
+  const archiveScene = archive.context(play(play(setup(),'I follow Nessa.'),'I skip routine paperwork.'));
+  const good = {kind:'roll',attribute:'Manipulation',ability:'Subterfuge',difficulty:7,stakes:'Win agreement to discuss options',
+    outcomes:{botch:'Vale loses patience.',failure:'Vale does not budge.',marginal:'Vale hears you out.',solid:'Vale reads the draft.',strong:'Vale agrees to discuss a receipt.'}};
+  const bad = {...good,outcomes:{...good.outcomes,strong:'You now hold the cassette.'}};
+  const fetchFor = reply => async (url,options) => url.endsWith('downloaded=true')
+    ? Response.json({data:[{id:'local-model',downloaded:true,recipe:'llamacpp',labels:['chat']}]})
+    : Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(reply)}}]});
+  const options = {model:'local-model',action:'I try to persuade Vale to discuss the draft.',graded:true,archiveScene,
+    character:{name:'Eden',attributes:{Manipulation:3},abilities:{Subterfuge:2}}};
+  await assert.rejects(requestProposal({...options,fetchImpl:fetchFor(bad)}),/archive scene \(custody\)/);
+  await assert.rejects(requestProposal({...options,action:'OOC: What did I sign?',fetchImpl:fetchFor(good)}),/without a roll/);
+  assert.equal((await requestProposal({...options,fetchImpl:fetchFor(good)})).kind,'roll');
+});

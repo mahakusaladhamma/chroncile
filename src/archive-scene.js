@@ -122,6 +122,35 @@ const ArchiveScene = (() => {
     return null;
   }
 
-  return Object.freeze({scenarioId,version,context,state,beat});
+  // A bounded check for explicit claims we can compare to the ledger. It isn't
+  // a generic prose parser. Questions, historical records and offers are not mutations.
+  function narrationConflict(snapshot, text) {
+    if (!snapshot || typeof text !== 'string') return '';
+    const prose = text.normalize('NFKC').replace(/[’‘]/g,"'").toLowerCase();
+    if (!snapshot.knowsCard.includes('Eden') && /\b(?:a\.\s*keir|magpie)\b/u.test(prose)) return 'unseen-card';
+    const assertions = prose.split(/(?<=[.!?;])["”']?(?:\s+|$)|\n+/u).filter(clause =>
+      clause.trim() && !/\?\s*["”']?\s*$/.test(clause) &&
+      !/^\s*["“']?(?:if|unless|suppose|what if|had you|should you)\b/.test(clause) &&
+      !/\b(?:asks?|wants? to know) (?:you )?whether\b/.test(clause));
+    for (const clause of assertions) {
+      if (snapshot.location !== 'Listening room' &&
+          /\b(?:you (?:are|stand|find yourself) (?:now )?(?:in|inside)|you (?:enter|step (?:into|inside)|walk into)|nessa (?:leads|takes|ushers) you (?:straight )?(?:into|inside)) (?:the )?listening room\b/.test(clause)) return 'room';
+      if (/\b(?:you (?:sign(?:ed)?|have signed|put your signature on)|you (?:have )?already signed) (?:the |a |an |your |both )?(?:papers?|form|register|receipt|contract|release|paperwork|agreement)\b/.test(clause)) return 'signature';
+      if (snapshot.courtesyHold !== 'accepted' &&
+          /\b(?:you (?:accepted|accept|agreed to|agree to) (?:the |a )?(?:(?:private|courtesy|24-hour) )?hold|(?:the |a )(?:private |courtesy |24-hour )?hold (?:is|was|has been) (?:accepted|confirmed|finalized|in effect)|your acceptance (?:is|has been) recorded)\b/.test(clause)) return 'hold';
+      if (/\b(?:you (?:now (?:have|hold)|take(?: possession of)?|walk away with|leave with|pocket) (?:the |both |original )?(?:cassette|tape|(?:id |index |loose )?card|c-12)|(?:noor|nessa|vale) hands you (?:the |both |original )?(?:cassette|tape|(?:id |index |loose )?card|c-12))\b/.test(clause)) return 'custody';
+      const current = /^\s*(?:\*{1,2})?(?:at )?([012]?\d:[0-5]\d)(?:\*{1,2})?(?:[.,:—–-]|\s*$)|\b(?:the clock (?:now )?(?:reads|shows)|it is now) ([012]?\d:[0-5]\d)\b/u.exec(clause);
+      const time = current?.[1] ?? current?.[2];
+      if (time && time.padStart(5,'0') !== snapshot.time) return 'clock';
+    }
+    return '';
+  }
+
+  function redactUnknownCard(snapshot, text) {
+    if (typeof text !== 'string' || !snapshot || snapshot.knowsCard.includes('Eden')) return text;
+    return text.replace(/\ba\.\s*keir\b|\bmagpie\b/giu,'[sealed]');
+  }
+
+  return Object.freeze({scenarioId,version,context,state,beat,narrationConflict,redactUnknownCard});
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ArchiveScene;

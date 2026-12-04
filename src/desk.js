@@ -3747,6 +3747,7 @@ async function runStoryteller() {
         if (aiRun === run) $('storyteller-status').textContent = reason === 'length'
           ? 'The model hit its token limit. Retrying once with a larger budget.'
           : reason === 'tool' ? 'The model returned a tool call. Retrying once for plain JSON.'
+          : reason === 'continuity' ? 'The reply contradicted the saved scene. Retrying once.'
           : 'The proposal did not match this turn. Retrying once.';
       } });
     let proposal = await propose();
