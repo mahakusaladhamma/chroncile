@@ -951,3 +951,20 @@ test('host approval can reserve an unlisted sheet without exposing notes or doub
   assert.equal(run('host.seats[1].sheetId'), undefined);
   assert.equal(run('bus.outbox.some(x=>x.to===\"bob\" && x.packet.choices?.some(c=>c.id===freeId))'), true);
 });
+
+
+test('an unsupported Discipline saves the action but requests neither an AI reply nor an automatic roll', async () => {
+  const api=browser({page:'http://127.0.0.1:4173/'});
+  let network=0;
+  api.set('fetch',async ()=>{network++; throw Error('Unexpected request');});
+  await api.run('$("quick-playtest").onclick()');
+  // Wait for the shelf fetch, unrelated to the synthetic player action.
+  await setImmediate();
+  network=0;
+  api.run("aiSettings={model:'local-fixture'}; $('entry').value='I use Obfuscate to disappear.'; $('composer').submit({preventDefault(){}});");
+  await setImmediate();
+  assert.equal(api.run('host.turns[0].status'),'open');
+  assert.equal(api.run('host.entries.filter(e=>e.kind==="roll").length'),0);
+  assert.match(api.run("$('storyteller-status').textContent"),/No substitute roll/);
+  assert.equal(network,0);
+});

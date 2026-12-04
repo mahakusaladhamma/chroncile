@@ -301,7 +301,9 @@ const ChronicleStoryteller = (() => {
     const local = provider === 'local';
     const base = local ? normalizeEndpoint(endpoint) : bridgeBase(provider);
     if (typeof model !== 'string' || !model.trim() || model.trim() !== model || model.length > 160) throw Error('Choose a Storyteller model.');
-    const scope = graded && !reference && !correction && !receipt ? turnRules().actionScope(bounded(action,2000)) : null;
+    const declaration = graded && !reference && !correction ? turnRules().actionScope(bounded(action,2000)) : null;
+    if (declaration?.manualDiscipline) throw Error(turnRules().manualActionMessage(declaration));
+    const scope = receipt ? null : declaration;
     if (scope?.blocked) throw Error('Combat is not automated here. An ordinary check may only resolve a separate objective, not the attack.');
     const useCompaction = !reference && compaction != null && normalizeCompaction(compaction).threshold > 0;
     const context = buildContext({action:scope?.text ?? action, character, entries, receipt, canon, checkpoint, reference, correction, historyLimit, useCompaction});

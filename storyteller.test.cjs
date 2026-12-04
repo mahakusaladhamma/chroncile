@@ -281,3 +281,28 @@ test('German movement, reading and quoted dialogue do not trigger the combat gua
     'Ich schlage das Buch auf, dann attackiere ich den Wächter.', 'Ich trete näher, dann trete ich den Wächter.'])
     assert.equal(actionScope(action).blocked,true,action);
 });
+
+
+test('reported Disciplines stop before a model request or unrelated engine roll', async () => {
+  const turns = require('./src/chronicle-turns.js');
+  const attack = 'Ich knocke sie aus, mit einem gezielten Schlag unter der Verwendung von Potence.';
+  const vanish = 'Ich habe keinen Vorwand geäußert. Ich bin Nosferatu. Ich würde Obfuscate benutzen um zu verschwinden.';
+  assert.equal(turns.actionScope('Ich knocke sie aus.').blocked,true);
+  for (const action of [attack,vanish,'I use Obfuscate to disappear.','Ich schleiche mich heran und benutze Obfuscate.']) {
+    assert.equal(turns.actionScope(action).manualDiscipline,true,action);
+    let requests=0;
+    await assert.rejects(() => requestProposal({...req,action,graded:true,fetchImpl:fake(roll,()=>requests++)}),/requires a manual ruling/);
+    assert.equal(requests,0);
+    const table=turns.start({id:'table',rules:'v20@1',turns:[],entries:[],sheets:[{...req.character,id:'actor'}]},'actor',action,
+      {turn:'turn',action:'action',roll:'roll'},1);
+    let consulted=0;
+    assert.throws(() => turns.roll(table,{...roll,aiCheck:true},{derivePool:()=>{consulted++;}},2),/requires a manual ruling/);
+    assert.equal(consulted,0);
+    assert.equal(table.entries.length,1);
+  }
+  for(const action of ['Was kann Obfuscate?', 'Kann ich Obfuscate benutzen?', 'I ask how Obfuscate works.',
+    'Ich will Obfuscate nicht benutzen.', 'I do not use Obfuscate.', 'I look around without using Obfuscate.', '„Ich würde Obfuscate benutzen“, sage ich.']) {
+    assert.equal(turns.actionScope(action).blocked,false,action);
+  }
+  assert.equal(turns.actionScope('I sneak past the guard, then punch him.').deferredAttack,true);
+});

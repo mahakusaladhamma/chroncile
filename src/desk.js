@@ -3155,8 +3155,9 @@ submit($('composer'), () => {
   const style = mode === 'speech' ? 'speech' : '';
   if (handleNpcCommand($('entry'))) return;
   if (host?.rules === 'v20@1' && sessionMode === 'local' && mode === 'action') {
-    if (currentAI()?.model && currentAI().automatic !== false && ChronicleTurns.actionScope(text).blocked) {
-      $('send-state').textContent = 'The Storyteller cannot run combat yet. No roll was made. Declare a separate objective or switch to Storyteller for a manual ruling.';
+    const scope = ChronicleTurns.actionScope(text);
+    if (currentAI()?.model && currentAI().automatic !== false && scope.blocked && !scope.manualDiscipline) {
+      $('send-state').textContent = ChronicleTurns.manualActionMessage(scope);
       return;
     }
     const actor = activeCharacter();
@@ -3238,14 +3239,16 @@ function refreshTurnUI() {
   $('turn-panel').toggleAttribute('data-idle', !turn);
   $('turn-heading').hidden = !turn;
   const manual = mode === 'narration';
+  const actionText = turn && host.entries.find(entry => entry.id === turn.actionId)?.text;
+  const manualDiscipline = Boolean(actionText && ChronicleTurns.actionScope(actionText).manualDiscipline);
   $('turn-heading').textContent = manual ? 'Current turn' : 'Your action';
-  $('turn-summary').textContent = turn ? (manual ? 'Manual Storyteller controls.' : receipt ? 'Check recorded. The Storyteller handles the outcome.' : 'Action sent to the Storyteller.') : 'Write a player action to begin a turn.';
+  $('turn-summary').textContent = turn ? (manual ? 'Manual Storyteller controls.' : manualDiscipline ? 'This Discipline needs manual resolution. No automated check.' : receipt ? 'Check recorded. The Storyteller handles the outcome.' : 'Action sent to the Storyteller.') : 'Write a player action to begin a turn.';
   $('turn-roll').hidden = !manual || !turn?.actorId || Boolean(receipt);
   $('turn-finish').hidden = !manual || !turn;
   $('turn-abort').textContent = manual ? 'Abort turn' : 'Cancel action';
   $('turn-abort').hidden = !turn;
   $('turn-undo').hidden = !manual || Boolean(turn) || !ChronicleTurns.latest(host);
-  renderStoryteller(turn,receipt);
+  renderStoryteller(turn,receipt,manualDiscipline);
 }
 function refreshLocalJournal() {
   $('journal').replaceChildren();
@@ -3510,12 +3513,12 @@ function cancelStoryteller() {
   renderContextMeter();
   $('storyteller-status').textContent = '';
 }
-function renderStoryteller(turn, receipt) {
+function renderStoryteller(turn, receipt, manualDiscipline) {
   renderContextMeter();
   const cloud = currentAI()?.provider;
   $('storyteller-cloud-active').hidden = !cloud;
   $('storyteller-cloud-active').textContent = cloud ? 'Cloud Storyteller: ' + cloudProviderName[cloud] + ' · Scene context sent to provider' : '';
-  $('storyteller-ask').hidden = !turn || Boolean(aiRun) || aiDraft?.proposal.kind === 'roll';
+  $('storyteller-ask').hidden = !turn || manualDiscipline || Boolean(aiRun) || aiDraft?.proposal.kind === 'roll';
   $('storyteller-ask').disabled = Boolean(aiRun);
   $('storyteller-ask').textContent = receipt ? 'Ask AI for consequence' : 'Ask AI Storyteller';
   $('turn-roll').hidden ||= Boolean(aiRun);
@@ -3683,8 +3686,8 @@ async function runStoryteller() {
   let receipt = host.entries.find(entry => entry.id === turn.rollId)?.receipt;
   const character = tableSheets().find(sheet => sheet.id === turn.actorId);
   const scope = ChronicleTurns.actionScope(action.text);
-  if (scope.blocked && !receipt) {
-    $('storyteller-status').textContent = 'Combat needs manual resolution. No substitute roll was made.';
+  if (scope.blocked && (!receipt || scope.manualDiscipline)) {
+    $('storyteller-status').textContent = ChronicleTurns.manualActionMessage(scope);
     return;
   }
   const run = new AbortController();

@@ -109,12 +109,35 @@ const ChronicleTurns = (() => {
     social: {attributes:['Charisma','Manipulation','Appearance','Wits'], abilities:['Subterfuge','Etiquette','Intimidation','Empathy','Leadership','Expression','Performance','Streetwise']},
     perception: {attributes:['Perception','Wits','Intelligence'], abilities:['Alertness','Awareness','Investigation','Empathy']}
   };
+  // Match explicit declarations, not references to a power. Ambiguous names
+  // (e.g. Presence or Dominate) require the player to name them as a Discipline.
+  const powers = 'Potence|Obfuscate|Verdunkelung|Auspex|Animalism|Animalismus|Thaumaturgy|Thaumaturgie|Necromancy|Nekromantie|Protean|Gestaltwandeln';
+  const powerRef = '(?:(?:the\\s+|die\\s+)?(?:Discipline|Disziplin)\\s+[\\p{L}]+|(?:' + powers + '))';
+  const explicitUse = new RegExp(
+    '\\b(?:use|using|activate|invoke|trigger|employ|nutzen?|benutzen?|verwenden?|aktivieren?|Verwendung\\s+von)\\s+(?:(?:my|our|mein\\w*|unser\\w*)\\s+)?' + powerRef + '\\b' +
+    '|\\b' + powerRef + '\\s+(?:benutzen|nutzen|verwenden|aktivieren|einsetzen)\\b', 'iu');
+  function disciplineUse(prose) {
+    return prose.split(/(?<=[.!?;])\s*|\n+/u).some(clause => {
+      if (!/^\s*(?:i|we|ich|wir)\b/i.test(clause) || /\?\s*$/.test(clause)) return false;
+      const match = explicitUse.exec(clause);
+      if (!match) return false;
+      const before = clause.slice(0,match.index);
+      return !/\b(?:not|never|nicht|kein\w*|ohne|without)\s*(?:\w+\s+){0,3}$/i.test(before)
+        && !/^\s*(?:i|we|ich|wir)\s+(?:ask|frage|fragen|say|sage|sagen)\b/i.test(clause);
+    });
+  }
+  function manualActionMessage(scope) {
+    return scope.manualDiscipline
+      ? 'This Discipline requires a manual ruling. No substitute roll was made. Switch to Storyteller to resolve it, or cancel the action.'
+      : 'The Storyteller cannot run combat yet. No roll was made. Declare a separate objective or switch to Storyteller for a manual ruling.';
+  }
   function actionScope(raw) {
     const text = raw.trim();
     // Conservative EN/DE guard for direct declarations, not a general language classifier.
     // Commands spoken by the character and already-completed or negated acts are not checks.
     const prose = text.replace(/"[^"\n]*"|\u201c[^\u201d\n]*\u201d|\u201e[^\u201c\n]*\u201c/g, match=>' '.repeat(match.length));
-    const re = /\b(?:(?:i|we)\s+(?:(?:try|tries|attempt|attempts) to |(?:then|now|quickly|again)\s+)?|(?:then|and then|before)\s+(?:(?:i|we)\s+)?(?:(?:try|trying|attempt|attempting) to )?)(?:punch(?:es|ing)?|hit(?:s|ting)?|attack(?:s|ing)?|shoot(?:s|ing)?|stab(?:s|bing)?|strike(?:s|ing)?|kick(?:s|ing)?|knock(?:s|ing)?)\b(?!\s+(?:the road|the brakes|the lights|the switch|the button|a button|a photo|the shot|on (?:a|the) door|at the door|on wood|back a drink|a pose|a bargain))|\b(?:ich|dann(?:\s+ich)?|bevor\s+ich|und\s+ich)\s+(?:(?:versuche|will)\s+)?(?:schlage(?!\s+(?:(?:das|ein|mein|ihr|sein)\s+(?:buch|notizbuch|heft|register|tagebuch)|(?:die|eine|meine|ihre|seine)\s+(?:akte|mappe|zeitung))\s+auf\b)|trete(?!\s+(?:(?:einen|zwei|drei|ein(?:\s+paar)?)\s+schritt(?:e)?|zurück|näher|heran|beiseite|vorbei|ein\b|aus\b|hinaus|herein|hinein|hervor)\b)|schieße|steche|attackiere|greife\s+wen)\b(?!\s+(?:vor|alarm|nach|am|in)\b)/i;
+    if (disciplineUse(prose)) return {text,family:'ordinary',deferredAttack:false,blocked:true,manualDiscipline:true};
+    const re = /\b(?:(?:i|we)\s+(?:(?:try|tries|attempt|attempts) to |(?:then|now|quickly|again)\s+)?|(?:then|and then|before)\s+(?:(?:i|we)\s+)?(?:(?:try|trying|attempt|attempting) to )?)(?:punch(?:es|ing)?|hit(?:s|ting)?|attack(?:s|ing)?|shoot(?:s|ing)?|stab(?:s|bing)?|strike(?:s|ing)?|kick(?:s|ing)?|knock(?:s|ing)?)\b(?!\s+(?:the road|the brakes|the lights|the switch|the button|a button|a photo|the shot|on (?:a|the) door|at the door|on wood|back a drink|a pose|a bargain))|\b(?:ich|dann(?:\s+ich)?|bevor\s+ich|und\s+ich)\s+(?:(?:versuche|will)\s+)?(?:knocke\s+[\p{L} -]{1,45}?\s+aus|schlage(?!\s+(?:(?:das|ein|mein|ihr|sein)\s+(?:buch|notizbuch|heft|register|tagebuch)|(?:die|eine|meine|ihre|seine)\s+(?:akte|mappe|zeitung))\s+auf\b)|trete(?!\s+(?:(?:einen|zwei|drei|ein(?:\s+paar)?)\s+schritt(?:e)?|zurück|näher|heran|beiseite|vorbei|ein\b|aus\b|hinaus|herein|hinein|hervor)\b)|schieße|steche|attackiere|greife\s+wen)\b(?!\s+(?:vor|alarm|nach|am|in)\b)/iu;
     const combat = re.exec(prose) ?? /^(?:punch|hit|attack|shoot|stab|strike|kick)\s+(?:him|her|them|the\s+(?!(?:road|brakes|lights|switch)\b)\w+)\b/i.exec(prose);
     const prefix = combat ? text.slice(0,combat.index).replace(/[\s,;:.]+$/,'') : text;
     const stealth = /\b(?:sneak\w*|stealth|hide|hides|slip\w* (?:past|behind|by)|schleich\w*|versteck\w*)\b/i.test(prefix);
@@ -125,6 +148,7 @@ const ChronicleTurns = (() => {
     return {text:combat && stealth ? prefix : text, family, deferredAttack:Boolean(combat && stealth), blocked};
   }
   function validateAiPool(scope, request) {
+    if (scope.manualDiscipline) throw Error(manualActionMessage(scope));
     if (scope.blocked || ['Brawl','Melee','Firearms','Archery','Martial Arts'].includes(request.ability)) {
       throw Error('Combat is not automated here. An ordinary check may only resolve a separate objective, not the attack.');
     }
@@ -262,6 +286,6 @@ const ChronicleTurns = (() => {
     const paragraphs = visible(table).filter(entry => !entry.audience && shared(entry)).map(entry => "[" + entry.author + "]\n" + entry.text);
     return [...headings, ...paragraphs].join("\n\n") + "\n";
   }
-  return { publicTranscript, shared, resourceRules, resourceEntries, latestResource, resourceCapacity, previewResource, postResource, undoResource, active, latest, balance, visible, start, roll, finish, actionScope, validateAiPool, checkPlan, plannedOutcome, gmTurn, canCorrect, flagGm, correctGm, rollback };
+  return { publicTranscript, shared, resourceRules, resourceEntries, latestResource, resourceCapacity, previewResource, postResource, undoResource, active, latest, balance, visible, start, roll, finish, actionScope, manualActionMessage, validateAiPool, checkPlan, plannedOutcome, gmTurn, canCorrect, flagGm, correctGm, rollback };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ChronicleTurns;
