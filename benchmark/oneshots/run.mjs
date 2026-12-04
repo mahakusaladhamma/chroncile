@@ -11,7 +11,8 @@ export const historyLimit = 36;
 const timeoutMs = 180000;
 const load = path => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
 export function fixtures() {
-  const { scenarios } = load('../../scenarios/oneshots.json');
+  // The original full-session baseline remains reproducible with its original material.
+  const { legacy:scenarios } = load('../../scenarios/oneshots.json');
   const routes = load('./routes.json');
   assert.equal(scenarios.length, 2);
   assert.deepEqual(Object.keys(routes).sort(), scenarios.map(item => item.id).sort());

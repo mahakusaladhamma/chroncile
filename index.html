@@ -354,6 +354,15 @@
   </dialog>
   <dialog id="turn-settings" aria-labelledby="settings-heading">
     <h2 id="settings-heading">Settings</h2>
+    <div class="section-divider">
+      <label for="appearance-theme">Appearance</label>
+      <select id="appearance-theme" aria-describedby="appearance-note">
+        <option value="system">System</option>
+        <option value="light">Light journal</option>
+        <option value="dark">Dark</option>
+      </select>
+      <p class="hint" id="appearance-note" role="status">Only changes this browser.</p>
+    </div>
     <div id="metered-settings">
       <label for="metered-key">Metered Realtime Messaging publishable key</label>
       <input id="metered-key" maxlength="256" placeholder="pk_live_…" spellcheck="false" autocomplete="off">

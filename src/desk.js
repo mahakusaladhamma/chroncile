@@ -2,6 +2,27 @@
 
 const $ = id => document.getElementById(id);
 const key = 'chronicledesk-web-v1:';
+
+const theme = $('appearance-theme');
+const deviceTheme = globalThis.matchMedia?.('(prefers-color-scheme: dark)');
+let themePreference = 'system';
+const setTheme = value => {
+  themePreference = ['system', 'light', 'dark'].includes(value) ? value : 'system';
+  document.documentElement.dataset.theme = themePreference === 'system' ? (deviceTheme?.matches ? 'dark' : 'light') : themePreference;
+  theme.value = themePreference;
+};
+try { setTheme(localStorage.getItem(key + 'appearance')); } catch { setTheme('system'); }
+deviceTheme?.addEventListener?.('change', () => { if (themePreference === 'system') setTheme('system'); });
+theme.addEventListener('change', () => {
+  setTheme(theme.value);
+  try {
+    localStorage.setItem(key + 'appearance', themePreference);
+    $('appearance-note').textContent = 'Only changes this browser.';
+  } catch {
+    $('appearance-note').textContent = 'Applied for this tab. The browser could not save the choice.';
+  }
+});
+
 if (globalThis.location?.hostname === '127.0.0.1' || globalThis.location?.hostname === 'localhost') $('download-windows').hidden = true;
 const limits = { code: 32000, packet: 12000, entry: 2000, seats: 7 };
 const connectionTimeout = 65000;
@@ -91,7 +112,9 @@ function loadOneshots() {
       })();
       if (!Array.isArray(data?.scenarios) || data.scenarios.length < 1 || data.scenarios.length > 32) throw Error('Invalid Oneshot catalog.');
       const catalog = new Map();
-      for (const { id: scenarioId, title, premise, opening, player, world } of data.scenarios) {
+      const legacy = data.legacy ?? [];
+      if (!Array.isArray(legacy) || legacy.length > 32) throw Error('Invalid archived Oneshots.');
+      for (const [items,archived] of [[data.scenarios,false],[legacy,true]]) for (const { id: scenarioId, title, premise, opening, player, world, language } of items) {
         if (typeof scenarioId !== 'string' || !scenarioIdPattern.test(scenarioId) || catalog.has(scenarioId) ||
             !clean(title,80) || !clean(premise,600) || !clean(opening,limits.entry) ||
             !Array.isArray(world) || !world.length || world.some(section => typeof section !== 'string' || !section.trim())) {
@@ -99,7 +122,7 @@ function loadOneshots() {
         }
         const guide = world.join('\n\n');
         if (guide.length > 8000) throw Error('Oneshot guide exceeds the Storyteller prompt limit.');
-        catalog.set(scenarioId, { scenarioId, title, premise, opening, player:normalizeSheet(player), guide });
+        catalog.set(scenarioId, { scenarioId, title, premise, opening, player:normalizeSheet(player), guide, archived, language });
       }
       return catalog;
     })().catch(error => { oneshotsLoad = null; throw error; });
@@ -115,12 +138,12 @@ async function renderOneshots() {
   panel.textContent = 'Loading adventures...';
   try {
     const catalog = await loadOneshots();
-    $('oneshots-list').replaceChildren(...Array.from(catalog.values(), scenario => {
+    $('oneshots-list').replaceChildren(...[...catalog.values()].filter(scenario => !scenario.archived).map(scenario => {
       const card = element('article', '', 'oneshot-card');
-      card.lang = 'de';
-      const button = playerButton('Neues Spiel starten', () => startOneshot(scenario));
+      card.lang = 'en';
+      const button = playerButton('Start new game', () => startOneshot(scenario));
       button.dataset.scenario = scenario.scenarioId;
-      button.setAttribute('aria-label', scenario.title + ': Neues Spiel starten');
+      button.setAttribute('aria-label', scenario.title + ': Start new game');
       card.append(element('h3', scenario.title), element('p', scenario.premise, 'muted'), button);
       return card;
     }));
@@ -147,7 +170,7 @@ async function scenarioGuide(table) {
   if (!table?.scenarioId) return '';
   const scenario = (await loadOneshots().catch(() => null))?.get(table.scenarioId);
   if (!scenario) throw Error('This Oneshot guide is unavailable. Use a ChronicleDesk build that includes this scenario.');
-  return scenario.guide;
+  return scenario;
 }
 
 function assembleStorytellerPrompt(guide, custom) {
@@ -3634,7 +3657,7 @@ $('storyteller-save').onclick = async () => {
     if (prompt.length > 8000) throw Error('Custom system prompt exceeds 8000 characters.');
     const table = host;
     if (table?.scenarioId) {
-      assembleStorytellerPrompt(await scenarioGuide(table), prompt);
+      assembleStorytellerPrompt((await scenarioGuide(table)).guide, prompt);
       if (host?.id !== table.id || !$('storyteller-dialog').open) return;
     }
     if (!table || sessionMode !== 'local' || selectedProvider() !== provider) return;
@@ -3671,7 +3694,8 @@ async function runStoryteller() {
   const isCurrent = () => aiRun === run && !run.signal.aborted && ChronicleTurns.active(host)?.id === turn.id;
   try {
     const table = host;
-    const guide = table.scenarioId ? await scenarioGuide(table) : '';
+    const scenario = table.scenarioId ? await scenarioGuide(table) : null;
+    const guide = scenario?.guide;
     if (!isCurrent()) return;
     const canon = host.canon ? ChronicleCanon.lookup(ChronicleCanon.validate(host.canon),action.text,{forModel:true}) : null;
     const savedCheckpoint = host.canonCheckpoint && ChronicleCanon.checkpoint(host.canonCheckpoint);
@@ -3680,7 +3704,7 @@ async function runStoryteller() {
       const planned = ChronicleTurns.plannedOutcome(receipt);
       if (!planned) return false;
       let prose = planned.text;
-      if (scope.deferredAttack) prose += /\b(?:ich|wir)\b/i.test(action.text)
+      if (scope.deferredAttack) prose += scenario?.language !== 'en' && /\b(?:ich|wir)\b/i.test(action.text)
         ? '\n\nNur das Anschleichen wurde aufgelöst. Der Angriff bleibt offen.'
         : '\n\nOnly the approach was resolved. The attack remains unresolved.';
       setHost(ChronicleTurns.finish(host,prose,null,id(),Date.now(),'script',true));
@@ -3691,7 +3715,7 @@ async function runStoryteller() {
     };
     if (concludePlanned()) return;
     const propose = () => ChronicleStoryteller.requestProposal({ endpoint:config.endpoint, provider:config.provider, model:config.model, action: action.text, character, canon, checkpoint, graded:true,
-      profile:config.profiles?.[modelProfileKey(config.endpoint ?? defaultStorytellerEndpoint(),config.model)], systemPrompt:assembleStorytellerPrompt(guide, config.prompts?.[table.id]),
+      profile:config.profiles?.[modelProfileKey(config.endpoint ?? defaultStorytellerEndpoint(),config.model)], systemPrompt:assembleStorytellerPrompt(guide, config.prompts?.[table.id]), responseLanguage:scenario?.language,
       ...(guide ? { historyLimit: 36 } : {}),
       compaction:contextSettings(config),
       onContext: report => {
@@ -3717,7 +3741,7 @@ async function runStoryteller() {
       }
     }
     if (proposal.kind === 'narrate') {
-      const prose = proposal.text + (scope.deferredAttack ? /\b(?:ich|wir)\b/i.test(action.text) ? '\n\nNur das Anschleichen wurde aufgelöst. Der Angriff bleibt offen.' : '\n\nOnly the approach was resolved. The attack remains unresolved.' : '');
+      const prose = proposal.text + (scope.deferredAttack ? scenario?.language !== 'en' && /\b(?:ich|wir)\b/i.test(action.text) ? '\n\nNur das Anschleichen wurde aufgelöst. Der Angriff bleibt offen.' : '\n\nOnly the approach was resolved. The attack remains unresolved.' : '');
       setHost(ChronicleTurns.finish(host,prose,null,id(),Date.now(),'script',true,ChronicleCanon.evidence(canon,proposal.sourceIds)));
       aiDraft = null;
       showDice(false);
@@ -3801,7 +3825,8 @@ $('gm-flag-form').addEventListener('submit',async event => {
     feedback.textContent = 'Flag saved. The Storyteller is revisiting the reply...';
     const action = table.entries.find(row => row.id === turn.actionId);
     const receipt = table.entries.find(row => row.id === turn.rollId)?.receipt;
-    const guide = table.scenarioId ? await scenarioGuide(table) : '';
+    const scenario = table.scenarioId ? await scenarioGuide(table) : null;
+    const guide = scenario?.guide;
     if (gmRun !== run || gmReview !== review || host !== table) return;
     const query = [action.text,turn.gmFlag.note,prior.text].filter(Boolean).join(' ');
     const canon = table.canon ? ChronicleCanon.lookup(ChronicleCanon.validate(table.canon),query,{forModel:true}) : null;
@@ -3810,7 +3835,7 @@ $('gm-flag-form').addEventListener('submit',async event => {
       character:tableSheets().find(sheet => sheet.id === turn.actorId),canon,checkpoint,receipt,signal:run.signal,
       correction:{category:turn.gmFlag.category,note:turn.gmFlag.note,previous:prior.text},
       profile:config.profiles?.[modelProfileKey(config.endpoint ?? defaultStorytellerEndpoint(),config.model)],
-      systemPrompt:assembleStorytellerPrompt(guide, config.prompts?.[table.id]),
+      systemPrompt:assembleStorytellerPrompt(guide, config.prompts?.[table.id]), responseLanguage:scenario?.language,
       ...(guide ? { historyLimit: 36 } : {}),
       compaction:contextSettings(config),
       onContext: report => {

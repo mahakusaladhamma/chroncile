@@ -65,6 +65,7 @@ function browser({ page, WebSocket, saved, tabStorage = new Map() } = {}) {
     location: page ? new URL(page) : undefined,
     WebSocket,
     document: {
+      documentElement: {dataset:{}},
       createElement: element,
       createDocumentFragment: element,
       querySelectorAll: () => [],
@@ -640,11 +641,12 @@ test('Oneshot starts fresh, persists only its ID, and supplies private guidance 
   const scenario = {id:'rain-clock',title:'Rain clock',premise:'A spoiler-free premise.',
     opening:'The clock strikes.',player:{name:'Mina',attributes:{Perception:2},abilities:{Investigation:2}},
     world:['The named envelope contains a private secret.']};
+  const legacy = {...scenario,id:'rain-clock-original',title:'Original edition',world:['An earlier private guide.']};
   const page = 'https://example.github.io/chroncile/';
   const api = browser({page, WebSocket: class { constructor() { throw Error('Oneshots are solo.'); } }});
   const prompts = [];
   const mockFetch = async (url, opts) => {
-    if (url === './scenarios/oneshots.json') return Response.json({scenarios:[scenario]});
+    if (url === './scenarios/oneshots.json') return Response.json({scenarios:[scenario],legacy:[legacy]});
     if (url.endsWith('/models?downloaded=true')) return Response.json({data:[{id:'local-fixture',downloaded:true,recipe:'llamacpp'}]});
     prompts.push(JSON.parse(opts.body).messages[0].content);
     return Response.json({choices:[{message:{content:JSON.stringify({kind:'narrate',text:'Mina waits.'})},finish_reason:'stop'}]});
@@ -652,7 +654,9 @@ test('Oneshot starts fresh, persists only its ID, and supplies private guidance 
   api.set('fetch', mockFetch);
   await setImmediate(); // Let the simulated boot request settle before retrying.
   await api.run('renderOneshots()');
+  assert.equal(api.run("$('oneshots-list').children.length"),1);
   assert.equal(api.run("$('oneshots-list').children[0].children[1].textContent"),scenario.premise);
+  assert.equal((await api.run("scenarioGuide({scenarioId:'rain-clock-original'})")).guide,legacy.world[0]);
   await api.run("$('oneshots-list').children[0].children[2].onclick()");
   assert.equal(api.run('host.scenarioId'),scenario.id);
   assert.equal(api.run('activeCharacter().name'),'Mina');
