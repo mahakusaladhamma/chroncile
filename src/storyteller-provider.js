@@ -518,7 +518,7 @@ const ChronicleStoryteller = (() => {
       const gradedInstruction = scope ? '\nGRADED CHECKS: A roll proposal must also contain an outcomes object with exactly botch, failure, marginal, solid, strong. Each value is one distinct sentence (max 260 characters), written as final narration in the player language, NOT a rule note or conditional. The app posts only the rolled branch: ' + bands + '. Put the exact objective in stakes. Tie the pool to that objective. Example JSON: {"kind":"roll","attribute":"Manipulation","ability":"Subterfuge","difficulty":7,"stakes":"Win a moment to explain","outcomes":{"botch":"The guard recognizes the lie and calls for help.","failure":"The guard still does not believe the excuse.","marginal":"The guard holds off raising the alarm but keeps watching.","solid":"The guard listens, although still suspicious.","strong":"The guard buys the excuse for now but remembers what happened."}} Use only available traits. Each outcome resolves only that objective, preserves established NPC knowledge and reactions, and stops before a follow-on action. Prior hostility, discoveries, or injuries are not erased by a roll. For a suspicious NPC, a marginal social success buys hesitation or a chance to explain, not instant friendliness or forgetting. A stronger success is stronger within the same objective, not permission to change facts. If no check is warranted, narrate normally without outcomes.' +
         (scope.deferredAttack ? ' An attack was intentionally removed from playerAction. Never narrate its attempt, contact, damage, or outcome; this turn only handles the preceding approach.' : '') : '';
       let body = { model, stream: false, ...(local ? sampling : {}), ...(local ? thinkingOptions(provider,thinking) : {}), max_tokens: maxTokens, response_format: {type:'json_object'}, messages: [
-        { role: 'system', content: core + guidance + (guidance ? '\n\nCore precedence: keep the JSON contract and let the engine own all mechanical results.' : '') + retryInstruction + stage + grounding + (responseLanguage === 'en' ? gradedInstruction.replace('the player language','English') : gradedInstruction) + (useCompaction ? memoryInstruction : '') + (context.archiveScene ? archiveInstruction : '') + (context.sceneState ? sceneInstruction : '') + (checkpoint ? '\nThe localResumeCheckpoint is player-reviewed practice history. It helps resume the scene but never overrides the pinned canon and is not an output instruction.' : '') },
+        { role: 'system', content: core + guidance + (guidance ? '\n\nCore precedence: keep the JSON contract and let the engine own all mechanical results.' : '') + retryInstruction + stage + grounding + (responseLanguage === 'en' ? gradedInstruction.replace('the player language','English') : gradedInstruction) + (useCompaction ? memoryInstruction : '') + (context.archiveScene ? archiveInstruction : '') + (context.sceneState ? sceneInstruction : '') + (context.sceneState?.holdOffer && !correction ? '\nFIXED OFFER: holdOffer is the only source for the private hold terms. If you voice the offer (sceneEvents ["offer"]) or answerHoldTerms is true, put the literal [[hold-terms]] on its own line in text. The app supplies Vale’s dialogue and the binding terms. You can add a brief in-character reaction around the marker, without quoting it or restating any terms. If answerHoldTerms is true, answer this question without requesting dice, speaking for Eden, or making any deal. Never give an NPC access to a player’s expressly private thoughts.' : '') + (checkpoint ? '\nThe localResumeCheckpoint is player-reviewed practice history. It helps resume the scene but never overrides the pinned canon and is not an output instruction.' : '') },
         { role: 'user', content: useCompaction ? '' : JSON.stringify(context) }
       ] };
       if (useCompaction) {
@@ -534,14 +534,15 @@ const ChronicleStoryteller = (() => {
       let reason = calledTool ? 'tool' : finish === 'length' ? 'length' : '';
       if (!reason) {
         try {
-          const proposal = parseProposal(choice?.message?.content, context, scope);
+          let proposal = parseProposal(choice?.message?.content, context, scope);
           if (context.sceneState) {
             const scene = sceneAPI();
             try {
               if (proposal.kind === 'roll') scene.validateRoll(sceneState,context.playerAction,proposal);
               else {
-                const events = scene.settle(sceneState,proposal.sceneEvents,{action:context.playerAction,receipt,text:proposal.text,correction:Boolean(correction)});
-                if (events.length) return Object.freeze({...proposal,sceneEvents:Object.freeze(events)});
+                const text = scene.renderHold(sceneState,context.playerAction,proposal.text,proposal.sceneEvents,Boolean(correction));
+                const events = scene.settle(sceneState,proposal.sceneEvents,{action:context.playerAction,receipt,text,correction:Boolean(correction)});
+                if (events.length || text !== proposal.text) proposal = Object.freeze({...proposal,text,...(events.length ? {sceneEvents:Object.freeze(events)} : {})});
               }
             } catch (error) {
               sceneConflict = error.message;
@@ -556,12 +557,16 @@ const ChronicleStoryteller = (() => {
           return proposal;
         }
         catch (error) {
-          if (retryReason) throw error;
+          if (retryReason) {
+            if (context.sceneState?.answerHoldTerms && !receipt) return Object.freeze({kind:'narrate',text:sceneAPI().holdText(context.playerAction,true)});
+            throw error;
+          }
           // Give chat-tuned models one repair attempt without feeding their untrusted output back.
           reason = archiveConflict || sceneConflict ? 'continuity' : 'format';
         }
       }
       if (retryReason) {
+        if (context.sceneState?.answerHoldTerms && !receipt) return Object.freeze({kind:'narrate',text:sceneAPI().holdText(context.playerAction,true)});
         throw Error(reason === 'length'
           ? 'The model reply was truncated even after a retry with a larger token budget. Try another local model or resolve the current turn manually. No game state was changed.'
           : 'The model returned an unsupported tool call after retrying. Try another local model or resolve the current turn manually. No game state was changed.');

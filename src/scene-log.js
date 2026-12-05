@@ -4,6 +4,19 @@ const SceneLog = (() => {
   const scenarioId = 'the-last-carbon-copy-v2', version = 1;
   const rooms = {entrance:'Side entrance',desk:'Front desk',shaft:'Service anteroom',listening:'Listening room',closet:'Maintenance closet',outside:'Outside the station'};
   const ticks = [45,70,95,110,120];
+  // Versioned terms are reconstructed from the existing offer receipt, not model prose.
+  const offerTerms = Object.freeze({id:'vale-c12-private-hold@1',offeror:'Vale',item:'C-12',
+    durationHours:24,keptOff:'tonight’s handover',officialRecord:false,
+    condition:'Eden does not raise the papers with Nessa',
+    custody:'station',startsOnlyAfter:'Eden explicitly accepts and Vale confirms'});
+  const holdMarker = '[[hold-terms]]';
+  const holdText = (action, prior) => {
+    const {item,durationHours} = offerTerms;
+    const ooc = /^(?:ooc|out of character|out-of-character|meta)\s*[:,-]/iu.test(action.trim());
+    if (ooc) return 'Vale is offering to keep ' + item + ' off tonight’s handover for ' + durationHours + ' hours, off the record, if you don’t raise the papers with Nessa. Nothing changes hands. The offer is still open.';
+    return 'Vale: "I can keep ' + item + ' off tonight’s handover for ' + durationHours + ' hours, off the record. In return, you don’t take those papers to Nessa. The cassette stays with the station."' +
+      (prior ? '\n\nThe offer is still open.' : '');
+  };
   const clock = n => String(n / 60 | 0).padStart(2,'0') + ':' + String(n % 60).padStart(2,'0');
   const initial = () => ({room:'entrance',minute:45,door:'locked',access:'none',hold:'none',card:'boxed',discrepancy:false,cardKnown:false,called:false,heard:false,repair:'none',logs:'station',cassette:'station'});
   const proseAction = text => String(text ?? '').replace(/"[^"\n]*"|“[^”\n]*”|„[^“\n]*“/gu,' ').trim().toLowerCase();
@@ -36,6 +49,36 @@ const SceneLog = (() => {
     wait:/^\s*(?:(?:i|ich)\s+)?(?:wait|warte)\b/u
   };
   const ops = Object.keys(actionPatterns);
+  const asksTerms = line => /\?/u.test(line) &&
+    (/\b(?:hold|offer|deal)\b/iu.test(line) && /\b(?:cost|change|mean|terms|conditions?|price|give up|in return|how long|(?:how|would).{0,55}work)\b/iu.test(line) ||
+     /^(?:what (?:would|does) (?:it|that) (?:cost|mean|change)|what would (?:agreeing to|accepting) (?:it|that) cost(?: me)?|what (?:are|were) (?:the|your) terms)\b/iu.test(line.trim()));
+  // Quoted questions can come with dialogue and private asides, but not a declared action.
+  function holdInquiry(s,action) {
+    if (s?.hold !== 'offered' || s.room === 'outside') return false;
+    const line=String(action ?? '');
+    const prose=proseAction(line);
+    if (ops.some(event=>related(line,event))) return false;
+    const plain=line.replace(/^(?:ooc|out of character|out-of-character|meta)\s*[:,-]\s*/iu,'');
+    if ((question(line) || question(plain)) && asksTerms(plain)) return true;
+    const spoken=[...line.matchAll(/"([^"\n]*)"|“([^”\n]*)”/gu)].map(match=>match[1]??match[2]);
+    return spoken.some(asksTerms) && prose.split(/[.!?;\n]/u).map(clause=>clause.trim()).filter(Boolean)
+      .every(clause=>/^(?:i privately (?:suspect|think|wonder)\b.+|i (?:do not|don’t|don't) say (?:this|it|that)|i (?:tell|ask|say to) vale|to vale)\s*[:,]?$/u.test(clause));
+  }
+  const offerRelevant = (s,action) => s.hold === 'offered' || (s.hold === 'none' && s.minute >= 95 &&
+    s.minute < 120 && s.room !== 'outside' && !s.discrepancy && related(action,'offer'));
+  function renderHold(s,action,text,events,correction=false) {
+    const reply = !correction && holdInquiry(s,action) || events?.includes('offer');
+    if (!reply) {
+      if (text.includes(holdMarker)) throw Error('There are no hold terms to voice on this turn.');
+      return text;
+    }
+    const [before,after,...extra] = text.split(holdMarker);
+    if (after === undefined || extra.length) throw Error('Use exactly one [[hold-terms]] marker; the app supplies Vale’s fixed terms.');
+    const flavor = before + after;
+    if (flavor.length > 420 || /\b(?:custody|24 hours?|twenty[- ]four|signature|signed|receipt|accept(?:ed|s)?|agree(?:d|s)?|nessa|benefit|price|volunteer)\b/iu.test(flavor))
+      throw Error('Keep only a brief reaction around [[hold-terms]]. Do not invent, paraphrase or negotiate conditions.');
+    return (before + holdText(action,!events?.includes('offer')) + after).trim();
+  }
   const related = (action, event) => {
     const clean = proseAction(action);
     // Speculation and negation are not permission. "I open it. By force." is a declaration.
@@ -146,15 +189,18 @@ const SceneLog = (() => {
     return s;
   }
   function packet(s, action, correction=false) {
-    const events = correction || question(action) ? [] : ops.filter(e=>related(action,e));
+    const askHold = !correction && holdInquiry(s,action);
+    const events = correction || question(action) || askHold ? [] : ops.filter(e=>related(action,e));
     return {location:rooms[s.room],time:clock(s.minute),valeArrived:s.minute>=95,door:s.door,listeningAccess:s.access,
       hold:s.hold,discrepancyLogged:s.discrepancy,card:s.card,cardKnown:s.cardKnown,callerReached:s.called,
       tapeFullyHeard:s.heard,tapeRepair:s.repair,logs:s.logs,cassette:s.cassette,
-      readOnly:correction || question(action), eligibleEvents:events,
+      readOnly:correction || question(action) || askHold, eligibleEvents:events,
+      ...(offerRelevant(s,action) ? {holdOffer:offerTerms} : {}),
+      ...(askHold ? {answerHoldTerms:true} : {}),
       ...(s.minute===110 ? {deadline:'Ten minutes left. Warn before a final major action unless the player already chose to proceed or wait.'} : {})};
   }
   function validateRoll(s, action, proposal) {
-    if (question(action)) throw Error('A question cannot request a check.');
+    if (question(action) || holdInquiry(s,action)) throw Error('A question cannot request a check.');
     if (forceIntent(s,action) &&
         (proposal.attribute !== 'Strength' || !['Athletics',''].includes(proposal.ability)))
       throw Error('Forcing this door requires Strength (optionally with Athletics), not a different objective.');
@@ -190,7 +236,7 @@ const SceneLog = (() => {
   function settle(s, events, {action,receipt,text,correction=false,manual=false}={}) {
     if (!s) return [];
     let list=shape(events ?? []);
-    if ((correction || question(action)) && list.length) throw Error('Read-only replies cannot change the scene.');
+    if ((correction || question(action) || holdInquiry(s,action)) && list.length) throw Error('Read-only replies cannot change the scene.');
     if (manual && !list.length && !question(action)) list=inferManual(s,action,text);
     if (!correction && forceIntent(s,action) && success(receipt,'Strength',['Athletics',''])) {
       if (list.length && list[0]!=='force') throw Error('Resolve the checked door first; stepping through is a separate action.');
@@ -204,6 +250,6 @@ const SceneLog = (() => {
     return list;
   }
   const redact = (s,text) => s.cardKnown ? text : String(text).replace(/\bA\.\s*Keir\b/giu,'[sealed name]');
-  return Object.freeze({scenarioId,version,initial,state,packet,question,apply,settle,validateRoll,redact,conflict});
+  return Object.freeze({scenarioId,version,initial,state,packet,question,apply,settle,validateRoll,redact,conflict,renderHold,holdText});
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = SceneLog;

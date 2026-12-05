@@ -147,3 +147,72 @@ test('multiple pure questions remain read-only, while waiting until two is an ex
   assert.equal(Scene.state(t).minute,120);
   assert.equal(Scene.state(t).cassette,'buyer');
 });
+
+
+const pending = () => {
+  let t=step(onDesk(),'I wait a little.','01:10. The station settles.','wait');
+  t=step(t,'I wait a bit more.','01:35. Vale arrives.','wait');
+  return step(t,'I ask Vale for a private hold.','Vale offers a 24-hour hold.','offer');
+};
+const pivot = 'I privately suspect a volunteer copied the entry, but I do not say this. I tell Vale, "The mismatch between the signed intake and the unsigned summary might just be a duplicate entry. I am leaving it alone for now. Can we talk about what a courtesy hold would actually change?"';
+const offerRoll = {kind:'roll',attribute:'Manipulation',ability:'Subterfuge',difficulty:7,stakes:'Get a receipt for the hold',
+  outcomes:{botch:'Vale withdraws his offer.',failure:'Vale refuses.',marginal:'Vale makes a note.',solid:'Vale writes an entry.',strong:'Vale provides the receipt.'}};
+const mockOfferProvider = (table,action,replies,options={}) => Storyteller.requestProposal({model:'fixture',action,character:table.sheets[0],
+  sceneState:Scene.state(table),scenarioId:scenario.id,graded:true,responseLanguage:'en', ...options,
+  fetchImpl:async(url,request)=>{
+    if(url.includes('/models'))return Response.json({data:[{id:'fixture',recipe:'llamacpp',downloaded:true}]});
+    const body=JSON.parse(request.body),next=replies.shift();
+    assert(next,'Unexpected extra proposal request');
+    const packet=JSON.parse(body.messages[1].content).sceneState;
+    assert.equal(packet.holdOffer.durationHours,24);
+    assert.equal(packet.holdOffer.condition,'Eden does not raise the papers with Nessa');
+    assert.match(body.messages[0].content,/literal \[\[hold-terms\]\]/);
+    next.check?.(packet);
+    return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(next.answer)}}]});
+  }});
+
+test('recorded terms survive compaction and restore; a dialogue-only pivot cannot roll even through the turn engine',async()=>{
+  let t=Backup.restore(Backup.serialize(pending()),id());
+  const s=Scene.state(t);
+  const a=Scene.packet(s,pivot),neg=Scene.packet(s,'I go through the service shaft. "What would the hold cost?"');
+  assert.equal(neg.answerHoldTerms,undefined);
+  assert(neg.eligibleEvents.includes('shaft'));
+  assert.equal(a.answerHoldTerms,true);
+  assert.equal(a.readOnly,true);
+  assert.deepEqual(a.eligibleEvents,[]);
+  t=open(t,pivot);
+  assert.throws(()=>Turns.roll(t,offerRoll,mechanics,100),/question/);
+  const retries=[];
+  const answer=await mockOfferProvider(t,pivot,[
+    {answer:offerRoll,check:p=>assert.equal(p.answerHoldTerms,true)},
+    {answer:{kind:'narrate',text:'Vale considers the question.\n\n[[hold-terms]]'}}
+  ],{onRetry:r=>retries.push(r),profile:{max_tokens:512},compaction:{window:8192,threshold:65},historyLimit:30,entries:Array.from({length:32},()=>({kind:'narration',text:'An old rumor. '.repeat(95),author:'Storyteller',audience:''}))});
+  assert.deepEqual(retries,['continuity']);
+  assert.match(answer.text,/Vale considers the question/);
+  assert.match(answer.text,/24 hours, off the record/);
+  assert.match(answer.text,/don’t take those papers to Nessa/);
+  assert.match(answer.text,/offer is still open/);
+  assert.doesNotMatch(answer.text,/volunteer|\[\[hold-terms\]\]/);
+  t=done(t,answer.text,answer.sceneEvents);
+  assert.deepEqual(Scene.state(Backup.restore(Backup.serialize(t),id())),s);
+  assert.deepEqual(Scene.state(Turns.rollback(t,false)),s);
+  assert.equal(t.entries.filter(e=>e.kind==='roll').length,0);
+});
+
+test('offer narration uses versioned terms, while a second bad answer to a terms question has a safe in-character fallback',async()=>{
+  const existing=pending();
+  const preOffer=Turns.rollback(existing,false);
+  const action='I ask Vale for a private hold.';
+  const proposal=await mockOfferProvider(preOffer,action,[{answer:{kind:'narrate',text:'Vale pauses.\n\n[[hold-terms]]',sceneEvents:['offer']}}]);
+  assert.match(proposal.text,/don’t take those papers to Nessa/);
+  assert.deepEqual(proposal.sceneEvents,['offer']);
+  const offered=done(open(preOffer,action),proposal.text,proposal.sceneEvents);
+  const reply=await mockOfferProvider(offered,'OOC: What would it cost?',[
+    {answer:{kind:'narrate',text:'Vale wants no favors. The cassette goes into my custody.'}},
+    {answer:{kind:'narrate',text:'Vale accepts!\n[[hold-terms]]',sceneEvents:['accept']}}
+  ]);
+  assert.match(reply.text,/don’t raise the papers with Nessa/);
+  assert.match(reply.text,/Nothing changes hands/);
+  assert.equal(reply.sceneEvents,undefined);
+  assert.deepEqual(Scene.state(offered),Scene.state(done(open(offered,'OOC: What would it cost?'),reply.text)));
+});
