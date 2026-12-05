@@ -35,17 +35,17 @@ internal sealed partial class StorytellerBridge
     private static bool ValidModel(string provider, string? id) =>
         id is { Length: > 0 and <= 100 } && (provider == "openai" ? OpenAiChat() : AnthropicChat()).IsMatch(id);
 
-    internal Task HandleAsync(HttpContext context, int port) => HandleCoreAsync(context, port);
+    internal Task HandleAsync(HttpContext context, int port, string? pairedOrigin = null) => HandleCoreAsync(context, port, pairedOrigin);
 
-    private async Task HandleCoreAsync(HttpContext context, int port)
+    private async Task HandleCoreAsync(HttpContext context, int port, string? pairedOrigin = null)
     {
         var request = context.Request;
         var response = context.Response;
         response.Headers.CacheControl = "no-store";
         response.Headers["X-Content-Type-Options"] = "nosniff";
         response.Headers["Cross-Origin-Resource-Policy"] = "same-origin";
-        var exactHost = $"127.0.0.1:{port}";
-        var exactOrigin = $"http://{exactHost}";
+        var exactOrigin = pairedOrigin ?? $"http://127.0.0.1:{port}";
+        var exactHost = new Uri(exactOrigin).Authority;
         var origin = request.Headers.Origin;
         if (request.Host.Value != exactHost || request.Headers["Sec-Fetch-Site"] != "same-origin" ||
             request.Headers["X-ChronicleDesk-Bridge"] != "1" ||

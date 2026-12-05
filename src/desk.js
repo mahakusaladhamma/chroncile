@@ -3620,7 +3620,7 @@ function showProviderChoice({ reset = false } = {}) {
   for (const option of $('storyteller-provider').options) {
     if (!ChronicleStoryteller.isLocalProvider(option.value)) option.hidden = !bridgeStatus;
   }
-  $('storyteller-endpoint-row').hidden = cloud;
+  $('storyteller-endpoint-row').hidden = cloud || ChronicleStoryteller.pairedWifi;
   $('storyteller-profile-detail').hidden = cloud;
   $('storyteller-cloud-consent-row').hidden = !cloud;
   $('storyteller-refresh').disabled = Boolean(modelListRun) || (cloud && !bridgeStatus?.[provider]);
@@ -3628,12 +3628,14 @@ function showProviderChoice({ reset = false } = {}) {
   $('storyteller-provider-note').textContent = cloud
     ? 'Cloud: ' + cloudProviderName[provider] + ' receives the action, traits, recent public journal and relevant earlier public excerpts, selected canon, resume checkpoint and Storyteller instructions. API usage is billed separately. ' +
       (bridgeStatus?.[provider] ? 'The key is configured in the Windows tray.' : 'Add a key with API keys in the Windows tray, then reopen settings.')
+    : ChronicleStoryteller.pairedWifi
+      ? 'This model runs on the paired Windows PC. To change the llama.cpp port, restart Full access on Wi-Fi from its tray.'
     : provider === 'llamacpp'
       ? 'Start llama-server with a GGUF chat model on this computer, then load its models here. ChronicleDesk connects only to loopback.'
       : 'Lemonade runs on this computer. Your scene context is sent only to the local model server.';
   if (reset) {
     $('storyteller-cloud-consent').checked = false;
-    if (!cloud) $('storyteller-endpoint').value = localChoice(provider).endpoint ?? defaultStorytellerEndpoint(provider);
+    if (!cloud) $('storyteller-endpoint').value = ChronicleStoryteller.pairedWifi ? defaultStorytellerEndpoint(provider) : localChoice(provider).endpoint ?? defaultStorytellerEndpoint(provider);
     const remembered = cloud ? (cloudChoice?.provider === provider && cloudChoice.tableId === host?.id ? cloudChoice.model : '') : localChoice(provider).model;
     updateStorytellerModelPicker(remembered ? [remembered] : [], remembered);
     loadProfileSelection();

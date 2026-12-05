@@ -3,6 +3,9 @@ using System.Drawing.Drawing2D;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Reflection;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
 using System.Runtime.InteropServices;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -13,6 +16,7 @@ using Microsoft.Extensions.Logging;
 internal static class Program
 {
     internal const int Port = 4173;
+    internal const int WifiPort = 4443;
     internal const string Url = "http://127.0.0.1:4173/";
     internal const string HealthPath = "/__chronicle_health";
     internal const string Identity = "ChronicleDesk/2";
@@ -39,6 +43,25 @@ internal static class Program
             if (endpoint is null) return 2;
             using var lanTestHost = CreateHost(lanPort, endpoint);
             lanTestHost.Run();
+            return 0;
+        }
+        if (args is ["--serve-wifi-test", var testPort, var testIp, var backendPort, var outputDir] &&
+            int.TryParse(testPort,out var securePort) && securePort is >= 1024 and <= 65535 &&
+            int.TryParse(backendPort,out var testBackend) && testBackend is >= 1024 and <= 65535)
+        {
+            var endpoint = LanEndpoint.Available().FirstOrDefault(candidate => candidate.Address.ToString() == testIp);
+            if (endpoint is null) return 2;
+            var (certificate, root) = WifiCertificate.Create(endpoint.Address);
+            using (certificate)
+            {
+                var wifi = new WifiAccess(testBackend,Path.Combine(outputDir,"sessions.json"));
+                using var wifiTestHost = CreateHost(securePort,endpoint,certificate,wifi);
+                wifiTestHost.StartAsync().GetAwaiter().GetResult();
+                File.WriteAllBytes(Path.Combine(outputDir,"root.cer"),root);
+                File.WriteAllBytes(Path.Combine(outputDir,"leaf.cer"),certificate.Export(X509ContentType.Cert));
+                File.WriteAllText(Path.Combine(outputDir,"pair.txt"),wifi.NewCode());
+                wifiTestHost.WaitForShutdown();
+            }
             return 0;
         }
         if (args.Length != 0 && args is not ["--no-browser"]) return 2;
@@ -90,8 +113,10 @@ internal static class Program
         }
     }
 
-    internal static IHost CreateHost(int port, LanEndpoint? lan = null)
+    internal static IHost CreateHost(int port, LanEndpoint? lan = null, X509Certificate2? certificate = null, WifiAccess? wifi = null)
     {
+        if ((wifi is null) != (certificate is null) || (wifi is not null && lan is null))
+            throw new InvalidOperationException("Paired Wi-Fi requires a separate private HTTPS listener.");
         var assembly = Assembly.GetExecutingAssembly();
         var assets = assembly.GetManifestResourceNames()
             .Where(name => name.StartsWith("web/", StringComparison.Ordinal))
@@ -102,11 +127,13 @@ internal static class Program
                 stream.CopyTo(buffer);
                 return buffer.ToArray();
             }, StringComparer.Ordinal);
+        if (wifi is not null)
+            assets["/index.html"] = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(assets["/index.html"]).Replace("<html lang=\"en\">", "<html lang=\"en\" data-paired-wifi>"));
         return new HostBuilder().ConfigureLogging(logging => logging.ClearProviders()).ConfigureWebHost(builder =>
         {
             builder.UseKestrel(server =>
             {
-                server.Listen(lan?.Address ?? IPAddress.Loopback, port);
+                server.Listen(lan?.Address ?? IPAddress.Loopback, port, listener => { if (certificate is not null) listener.UseHttps(certificate); });
                 server.AddServerHeader = false;
             });
             builder.Configure(app => app.Run(async context =>
@@ -118,10 +145,18 @@ internal static class Program
                     response.StatusCode = 403;
                     return;
                 }
+                var wifiOrigin = wifi is null ? null : $"https://{lan!.Address}:{port}";
+                if (wifi is not null && !await wifi.AuthenticateAsync(context,wifiOrigin!)) return;
+                if (wifi is not null && context.Request.Path.Value?.StartsWith(WifiAccess.Prefix, StringComparison.Ordinal) == true)
+                {
+                    await wifi.ModelAsync(context,wifiOrigin!);
+                    return;
+                }
                 if (context.Request.Path.Value?.StartsWith(StorytellerBridge.Prefix, StringComparison.Ordinal) == true)
                 {
-                    if (lan is not null) { response.StatusCode = 404; return; }
-                    await Bridge.HandleAsync(context, port);
+                    if (lan is not null && wifi is null) { response.StatusCode = 404; return; }
+                    if (wifi is not null) WifiAccess.LimitBody(context,128 * 1024);
+                    await Bridge.HandleAsync(context, port, wifiOrigin);
                     return;
                 }
                 var head = HttpMethods.IsHead(context.Request.Method);
@@ -192,6 +227,13 @@ internal sealed class ChronicleTray : ApplicationContext
     private readonly System.Windows.Forms.Timer monitor = new() { Interval = 15000 };
     private readonly CancellationTokenSource lifetime = new();
     private readonly ToolStripMenuItem lanMenu = new("Share on local network");
+    private readonly ToolStripMenuItem wifiMenu = new("Full access on Wi-Fi");
+    private IHost? wifiHost;
+    private LanEndpoint? wifiEndpoint;
+    private WifiAccess? wifiAccess;
+    private X509Certificate2? wifiCertificate;
+    private string? wifiRootPath;
+    private int wifiLlamaPort = 9931;
     private IHost? lanHost;
     private LanEndpoint? lanEndpoint;
     private bool checking;
@@ -205,6 +247,9 @@ internal sealed class ChronicleTray : ApplicationContext
         menu.Items.Add(lanMenu);
         lanMenu.DropDownOpening += (_, _) => RenderLanMenu();
         RenderLanMenu();
+        menu.Items.Add(wifiMenu);
+        wifiMenu.DropDownOpening += (_, _) => RenderWifiMenu();
+        RenderWifiMenu();
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(status);
         menu.Items.Add("Open Lemonade", null, (_, _) => Program.Open(LemonadeUrl));
@@ -287,6 +332,108 @@ internal sealed class ChronicleTray : ApplicationContext
             lanHost = null;
             lanEndpoint = null;
             lanMenu.Text = "Share on local network";
+        }
+    }
+
+    private void RenderWifiMenu()
+    {
+        foreach (ToolStripItem item in wifiMenu.DropDownItems.Cast<ToolStripItem>().ToArray()) item.Dispose();
+        if (wifiEndpoint is { } active && wifiAccess is { } access)
+        {
+            var url = $"https://{active.Address}:{Program.WifiPort}/";
+            wifiMenu.DropDownItems.Add(new ToolStripMenuItem(url) { Enabled = false });
+            wifiMenu.DropDownItems.Add("Copy HTTPS address", null, (_, _) => CopyWifiText(url));
+            wifiMenu.DropDownItems.Add("Show public certificate file", null, (_, _) => {
+                if (wifiRootPath is { } path)
+                    Process.Start(new ProcessStartInfo("explorer.exe") { Arguments = "/select,\"" + path + "\"" });
+            });
+            wifiMenu.DropDownItems.Add("Copy one-time pairing code", null, (_, _) => CopyWifiText(access.NewCode()));
+            wifiMenu.DropDownItems.Add("Forget all paired browsers", null, (_, _) => {
+                if (MessageBox.Show("Sign every Wi-Fi browser out of ChronicleDesk?", "ChronicleDesk", MessageBoxButtons.YesNo) == DialogResult.Yes)
+                {
+                    try { access.Revoke(); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    { MessageBox.Show("The paired-browser list could not be saved. Stop Wi-Fi access and check Windows permissions before using it again.", "ChronicleDesk"); }
+                }
+            });
+            wifiMenu.DropDownItems.Add("Stop full Wi-Fi access", null, (_, _) => StopWifi());
+            return;
+        }
+        try
+        {
+            foreach (var endpoint in LanEndpoint.Available())
+                wifiMenu.DropDownItems.Add($"Enable on {endpoint.Name} ({endpoint.Address})", null, (_, _) => StartWifi(endpoint));
+        }
+        catch (NetworkInformationException) { }
+        if (wifiMenu.DropDownItems.Count == 0)
+            wifiMenu.DropDownItems.Add(new ToolStripMenuItem("No private IPv4 address found") { Enabled = false });
+    }
+
+    private static void CopyWifiText(string value)
+    {
+        try { Clipboard.SetText(value); }
+        catch (ExternalException) { MessageBox.Show("Copy this value: " + value, "ChronicleDesk"); }
+    }
+
+    private void StartWifi(LanEndpoint endpoint)
+    {
+        if (wifiHost is not null) return;
+        using var form = new Form {
+            Text = "Full access on Wi-Fi", StartPosition = FormStartPosition.CenterScreen, FormBorderStyle = FormBorderStyle.FixedDialog,
+            ClientSize = new Size(460, 185), MaximizeBox = false, MinimizeBox = false, TopMost = true
+        };
+        var intro = new Label { Location = new Point(14,12), Size = new Size(430,80),
+            Text = "Pair only your own devices or people you trust with this PC's model access. This shares the full app on a private HTTPS address. Transfer the public ChronicleDesk certificate to the device before pairing. If Windows Firewall asks, allow Private networks only." };
+        var caption = new Label { Location = new Point(14,101), Text = "llama.cpp port", AutoSize = true };
+        var llamaPort = new NumericUpDown { Location = new Point(130,98), Minimum = 1024, Maximum = 65535, Value = wifiLlamaPort, Width = 90 };
+        var ok = new Button { Location = new Point(280,142), Text = "Enable", DialogResult = DialogResult.OK };
+        var cancel = new Button { Location = new Point(366,142), Text = "Cancel", DialogResult = DialogResult.Cancel };
+        form.Controls.AddRange([intro,caption,llamaPort,ok,cancel]);
+        form.AcceptButton = ok;
+        form.CancelButton = cancel;
+        if (form.ShowDialog() != DialogResult.OK) return;
+        IHost? candidate = null;
+        X509Certificate2? certificate = null;
+        try
+        {
+            var (leaf, rootPath) = WifiCertificate.LoadOrCreate(endpoint.Address);
+            certificate = leaf;
+            var access = new WifiAccess((int)llamaPort.Value,Path.ChangeExtension(rootPath,".sessions.json"));
+            candidate = Program.CreateHost(Program.WifiPort,endpoint,certificate,access);
+            candidate.StartAsync().GetAwaiter().GetResult();
+            wifiEndpoint = endpoint;
+            wifiHost = candidate;
+            wifiCertificate = certificate;
+            wifiAccess = access;
+            wifiRootPath = rootPath;
+            wifiLlamaPort = (int)llamaPort.Value;
+            wifiMenu.Text = "Full Wi-Fi access on (" + endpoint.Address + ")";
+            MessageBox.Show($"HTTPS address: https://{endpoint.Address}:{Program.WifiPort}/\n\nUse the tray menu to find the public certificate, copy the address, and generate a one-use code after your device trusts the certificate.", "ChronicleDesk");
+        }
+        catch (Exception ex) when (ex is IOException or System.Net.Sockets.SocketException or CryptographicException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            candidate?.Dispose();
+            certificate?.Dispose();
+            MessageBox.Show("Could not start the private HTTPS listener. Check your Windows certificate store and that port " + Program.WifiPort + " is free. Local play is unaffected.", "ChronicleDesk");
+        }
+    }
+
+    private void StopWifi()
+    {
+        if (wifiHost is null) return;
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+        try { wifiHost.StopAsync(stop.Token).GetAwaiter().GetResult(); }
+        catch (OperationCanceledException) { }
+        finally
+        {
+            wifiHost.Dispose();
+            wifiCertificate?.Dispose();
+            wifiHost = null;
+            wifiCertificate = null;
+            wifiAccess = null;
+            wifiEndpoint = null;
+            wifiRootPath = null;
+            wifiMenu.Text = "Full access on Wi-Fi";
         }
     }
 
@@ -384,6 +531,7 @@ internal sealed class ChronicleTray : ApplicationContext
     {
         lifetime.Cancel();
         StopLan();
+        StopWifi();
         icon.Visible = false;
         base.ExitThreadCore();
     }
@@ -395,6 +543,7 @@ internal sealed class ChronicleTray : ApplicationContext
             disposed = true;
             lifetime.Cancel();
             StopLan();
+            StopWifi();
             startup.Dispose();
             monitor.Dispose();
             icon.Dispose();

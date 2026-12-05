@@ -69,7 +69,8 @@
     initialized = true;
     const saved = typeof aiSettings !== 'undefined' ? aiSettings : {};
     ui('lab-provider').value = saved.provider === 'llamacpp' ? 'llamacpp' : 'local';
-    ui('lab-endpoint').value = saved.endpoint || api.defaultEndpoint(provider());
+    ui('lab-endpoint').readOnly = api.pairedWifi;
+    ui('lab-endpoint').value = api.pairedWifi ? api.defaultEndpoint(provider()) : saved.endpoint || api.defaultEndpoint(provider());
     useModels([]);
     for (const [key,label,min,max,step] of api.profileFields) {
       const field = document.createElement('label'), input = document.createElement('input');

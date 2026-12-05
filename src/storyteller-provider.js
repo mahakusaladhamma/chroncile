@@ -5,13 +5,16 @@ const ChronicleStoryteller = (() => {
   const DEFAULT_ENDPOINT = 'http://127.0.0.1:13305/v1';
   const LLAMA_CPP_ENDPOINT = 'http://127.0.0.1:8080/v1';
   const isLocalProvider = provider => provider == null || provider === 'local' || provider === 'llamacpp';
-  const defaultEndpoint = provider => provider === 'llamacpp' ? LLAMA_CPP_ENDPOINT : DEFAULT_ENDPOINT;
+  const pairedWifi = Boolean(globalThis.isSecureContext && globalThis.location?.protocol === 'https:' && globalThis.document?.documentElement?.hasAttribute?.('data-paired-wifi'));
+  const wifiPrefix = '/api/wifi-model/';
+  const defaultEndpoint = provider => pairedWifi ? wifiPrefix + (provider === 'llamacpp' ? 'llamacpp' : 'local') + '/v1' : provider === 'llamacpp' ? LLAMA_CPP_ENDPOINT : DEFAULT_ENDPOINT;
   const LOCAL_RECIPES = new Set(['llamacpp', 'flm', 'ryzenai-llm', 'vllm', 'oga']);
   const NON_CHAT_LABELS = new Set(['embedding', 'embeddings', 'reranking', 'image', 'transcription', 'tts', 'audio-generation', 'classification', 'classifier', '3d', 'video', 'on-demand']);
   const bounded = (value, max) => typeof value === 'string' ? value.trim().slice(0, max) : '';
   const between = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
 
   function normalizeEndpoint(value, provider = 'local') {
+    if (pairedWifi) return defaultEndpoint(provider);
     value ??= defaultEndpoint(provider);
     const name = provider === 'llamacpp' ? 'llama.cpp' : 'Lemonade';
     const input = typeof value === 'string' ? value.trim() : '';
@@ -60,7 +63,7 @@ const ChronicleStoryteller = (() => {
   const bridgeRoot = '/api/storyteller';
   function bridgeBase(provider) {
     if (!Object.hasOwn(cloudProviders,provider)) throw Error('Unknown Storyteller provider.');
-    if (typeof location !== 'undefined' && !/^http:\/\/127\.0\.0\.1:[0-9]+$/.test(location.origin))
+    if (!pairedWifi && typeof location !== 'undefined' && !/^http:\/\/127\.0\.0\.1:[0-9]+$/.test(location.origin))
       throw Error('Cloud models require the ChronicleDesk Windows tray app.');
     return bridgeRoot + '/' + provider;
   }
@@ -78,16 +81,17 @@ const ChronicleStoryteller = (() => {
   async function fetchResponse(base, route, { body, signal, fetchImpl, provider, eventStream = false }) {
     signal?.throwIfAborted();
     const cloud = base.startsWith(bridgeRoot);
+    const wifi = pairedWifi && (cloud || base.startsWith(wifiPrefix));
     const llama = provider === 'llamacpp';
     const service = serviceName(base,provider);
     if (typeof fetchImpl !== 'function') throw Error('This browser cannot connect to ' + service + '.');
-    const headers = { Accept: eventStream ? 'text/event-stream, application/json' : 'application/json', ...(cloud ? {'X-ChronicleDesk-Bridge':'1'} : {}) };
+    const headers = { Accept: eventStream ? 'text/event-stream, application/json' : 'application/json', ...((cloud || wifi) ? {'X-ChronicleDesk-Bridge':'1'} : {}) };
     if (body) headers['Content-Type'] = 'application/json';
     let response;
     try {
       response = await fetchImpl(base + route, {
         method: body ? 'POST' : 'GET', headers, ...(body ? { body: JSON.stringify(body) } : {}),
-        credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', cache: 'no-store', signal
+        credentials: wifi ? 'same-origin' : 'omit', redirect: 'error', referrerPolicy: 'no-referrer', cache: 'no-store', signal
       });
     } catch (error) {
       signal?.throwIfAborted();
@@ -97,6 +101,7 @@ const ChronicleStoryteller = (() => {
       throw Error('Could not reach local Lemonade. Check that it is running, the browser allows local-network access, and Lemonade allows this site as an origin.');
     }
     signal?.throwIfAborted();
+    if (wifi && response.status === 401) throw Error('This browser is no longer paired. Reload ChronicleDesk and enter a new code from the Windows tray.');
     if (response.redirected) throw Error(service + ' tried to redirect. Requests never follow redirects.');
     if (cloud && !response.ok) {
       const hints = {400:'The bridge rejected this request.',401:'Set or replace the API key from the ChronicleDesk tray.',403:'The desktop bridge or provider refused the request.',404:'Windows cloud bridge unavailable or model not found.',409:'Cloud model not selected. Refresh the model list.',429:'The provider or bridge reached a usage limit.',503:'Configure the provider API key in the Windows tray first.'};
@@ -530,6 +535,6 @@ const ChronicleStoryteller = (() => {
     }
   }
 
-  return Object.freeze({ DEFAULT_ENDPOINT, LLAMA_CPP_ENDPOINT, defaultEndpoint, isLocalProvider, normalizeEndpoint, cloudStatus, listModels, requestProposal, runLab, presets, profileFields, normalizeProfile, defaultCompaction, normalizeCompaction, scenarioGuideLimit, SYSTEM_PROMPT:system });
+  return Object.freeze({ DEFAULT_ENDPOINT, LLAMA_CPP_ENDPOINT, defaultEndpoint, isLocalProvider, normalizeEndpoint, cloudStatus, listModels, requestProposal, runLab, presets, profileFields, normalizeProfile, defaultCompaction, normalizeCompaction, scenarioGuideLimit, pairedWifi, SYSTEM_PROMPT:system });
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ChronicleStoryteller;
