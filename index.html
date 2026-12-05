@@ -593,6 +593,7 @@
       <textarea id="lab-input" rows="4" maxlength="24000" required></textarea>
       <div class="lab-grid">
         <label>Thinking <select id="lab-thinking"><option value="">Server default</option><option value="on">On</option><option value="off">Off</option></select></label>
+        <label class="check"><input id="lab-stream" type="checkbox" checked> Stream live</label>
         <label class="check lab-json"><input id="lab-json" type="checkbox"> Request JSON mode</label>
       </div>
       <details>
@@ -611,7 +612,7 @@
       <h3>Model answer</h3><pre id="lab-answer"></pre>
       <details id="lab-reasoning-section"><summary>Reasoning returned by the model</summary><pre id="lab-reasoning"></pre></details>
       <details><summary>JSON sent to server</summary><pre id="lab-request"></pre></details>
-      <details><summary>Raw server response</summary><pre id="lab-response"></pre></details>
+      <details><summary>Raw server response / stream</summary><pre id="lab-response"></pre></details>
     </section>
   </dialog>
   <dialog id="storyteller-dialog" aria-labelledby="storyteller-title">

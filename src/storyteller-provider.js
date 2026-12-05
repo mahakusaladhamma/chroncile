@@ -71,13 +71,17 @@ const ChronicleStoryteller = (() => {
     return {openai:data.openai,anthropic:data.anthropic};
   }
 
-  async function getJSON(base, route, { body, signal, fetchImpl, provider }, maxBytes) {
+  async function getJSON(base, route, options, maxBytes) {
+    return await bodyJSON(await fetchResponse(base,route,options),maxBytes,options.signal,serviceName(base,options.provider));
+  }
+  const serviceName = (base, provider) => base.startsWith(bridgeRoot) ? 'Windows cloud bridge' : provider === 'llamacpp' ? 'llama.cpp' : 'Lemonade';
+  async function fetchResponse(base, route, { body, signal, fetchImpl, provider, eventStream = false }) {
     signal?.throwIfAborted();
     const cloud = base.startsWith(bridgeRoot);
     const llama = provider === 'llamacpp';
-    const service = cloud ? 'Windows cloud bridge' : llama ? 'llama.cpp' : 'Lemonade';
+    const service = serviceName(base,provider);
     if (typeof fetchImpl !== 'function') throw Error('This browser cannot connect to ' + service + '.');
-    const headers = { Accept: 'application/json', ...(cloud ? {'X-ChronicleDesk-Bridge':'1'} : {}) };
+    const headers = { Accept: eventStream ? 'text/event-stream, application/json' : 'application/json', ...(cloud ? {'X-ChronicleDesk-Bridge':'1'} : {}) };
     if (body) headers['Content-Type'] = 'application/json';
     let response;
     try {
@@ -103,7 +107,7 @@ const ChronicleStoryteller = (() => {
       ? 'llama-server denied the request. Check its CORS origin allowance. ChronicleDesk currently connects to local llama-server without an API key.'
       : 'Lemonade denied this request. Check the origin allowance or whether the local endpoint requires authentication.');
     if (!response.ok) throw Error(service + ' returned HTTP ' + response.status + '.');
-    return await bodyJSON(response, maxBytes, signal, service);
+    return response;
   }
 
   function isLocalChatModel(item) {
@@ -304,8 +308,91 @@ const ChronicleStoryteller = (() => {
     return provider === 'llamacpp' ? {chat_template_kwargs:{enable_thinking:thinking}} : {enable_thinking:thinking};
   }
 
+  function labText(content, explicit, pending = false) {
+    let answer = typeof content === 'string' ? content : '';
+    let reasoning = typeof explicit === 'string' ? explicit : '';
+    const trimmed = answer.trimStart();
+    const lower = trimmed.toLowerCase(), open = '<think>', close = '</think>';
+    if (pending && lower && open.startsWith(lower) && lower.length < open.length) return {answer:'',reasoning};
+    if (lower.startsWith(open)) {
+      const end = /<\/think>/iu.exec(trimmed)?.index ?? -1;
+      let inline = end < 0 ? trimmed.slice(open.length) : trimmed.slice(open.length,end);
+      if (end < 0 && pending) {
+        for (let len = close.length - 1; len > 0; len--) {
+          if (inline.toLowerCase().endsWith(close.slice(0,len))) { inline = inline.slice(0,-len); break; }
+        }
+      }
+      if (!reasoning.trim()) reasoning = inline.trim();
+      answer = end < 0 ? '' : trimmed.slice(end+close.length).trimStart();
+    }
+    return {answer,reasoning};
+  }
+  function reasoningField(message) {
+    return typeof message?.reasoning_content === 'string' && message.reasoning_content.length ? message.reasoning_content
+      : typeof message?.reasoning === 'string' ? message.reasoning : '';
+  }
+  async function readLabStream(response, {request,thinking,signal,onUpdate,started}) {
+    if (!response.body?.getReader) throw Error('This browser cannot read the local model stream.');
+    const limit = 2 * 1024 * 1024, reader = response.body.getReader(), decoder = new TextDecoder('utf-8',{fatal:true});
+    const abort = () => { void reader.cancel().catch(()=>{}); };
+    signal?.addEventListener('abort',abort,{once:true});
+    let raw = '', buffer = '', content = '', explicit = '', finish = '', usage = null, timings = null;
+    let size = 0, doneEvent = false, firstMs = null;
+    const snapshot = pending => ({request,response:raw,elapsedMs:Date.now()-started,firstMs,
+      ...labText(content,explicit,pending),finish,usage,timings,thinking,streamed:true});
+    const accept = event => {
+      const fields = event.split(/\r?\n/).filter(line=>line.startsWith('data:'));
+      if (!fields.length) return;
+      const data = fields.map(line=>line.slice(5).replace(/^ /,'')).join('\n').trim();
+      if (data === '[DONE]') { doneEvent = true; return; }
+      if (!data) return;
+      let frame;
+      try { frame = JSON.parse(data); } catch { throw Error('The local server sent an unreadable streaming event.'); }
+      if (frame?.error) throw Error('The local server reported a streaming error. Check its console or run without streaming.');
+      if (!frame || typeof frame !== 'object') throw Error('The local server sent an invalid streaming event.');
+      if (frame.usage) usage = frame.usage;
+      if (frame.timings) timings = frame.timings;
+      const choice = Array.isArray(frame.choices) && frame.choices.find(row=>row && (row.index === 0 || row.index === undefined));
+      if (!choice) return;
+      const delta = choice.delta ?? choice.message;
+      const chunk = typeof delta?.content === 'string' ? delta.content : '';
+      const trace = reasoningField(delta);
+      if (firstMs === null && (chunk || trace)) firstMs = Date.now()-started;
+      content += chunk;
+      explicit += trace;
+      if (typeof choice.finish_reason === 'string' && choice.finish_reason) finish = choice.finish_reason;
+    };
+    try {
+      while (!doneEvent) {
+        signal?.throwIfAborted();
+        const {done,value} = await reader.read();
+        signal?.throwIfAborted();
+        size += value?.byteLength ?? 0;
+        if (size > limit) throw Error('The local model stream exceeded 2 MiB. Use a smaller token limit.');
+        const part = done ? decoder.decode() : decoder.decode(value,{stream:true});
+        raw += part;
+        buffer += part;
+        let divider;
+        while (!doneEvent && (divider = /\r?\n\r?\n/.exec(buffer))) {
+          accept(buffer.slice(0,divider.index));
+          buffer = buffer.slice(divider.index + divider[0].length);
+        }
+        if (buffer.length > 128 * 1024) throw Error('A local model streaming event was too large.');
+        if (done && buffer && !doneEvent) accept(buffer);
+        if (firstMs !== null || finish) onUpdate?.(snapshot(true));
+        if (done) break;
+      }
+      if (!doneEvent && !finish) throw Error('The model stream ended before the server sent a finish signal. The partial result is shown.');
+      return snapshot(false);
+    } finally {
+      signal?.removeEventListener('abort',abort);
+      await reader.cancel().catch(()=>{});
+      reader.releaseLock();
+    }
+  }
+
   async function runLab({provider = 'local', endpoint, model, systemPrompt = '', prompt,
-      profile, json = false, signal, fetchImpl = (...args) => globalThis.fetch(...args)} = {}) {
+      profile, json = false, stream = false, onUpdate, signal, fetchImpl = (...args) => globalThis.fetch(...args)} = {}) {
     if (!isLocalProvider(provider)) throw Error('LLM Lab is local only.');
     const base = normalizeEndpoint(endpoint,provider);
     if (typeof systemPrompt !== 'string' || systemPrompt.length > 12000 ||
@@ -314,22 +401,19 @@ const ChronicleStoryteller = (() => {
     const models = await listModels({provider,endpoint:base,signal,fetchImpl});
     if (!models.includes(model)) throw Error('Choose a model reported by this local server.');
     const messages = [...(systemPrompt.trim() ? [{role:'system',content:systemPrompt}] : []), {role:'user',content:prompt}];
-    const request = {model, messages, stream:false, max_tokens,...sampling,...thinkingOptions(provider,thinking),
+    const request = {model, messages, stream:stream === true, max_tokens,...sampling,...thinkingOptions(provider,thinking),
       ...(json ? {response_format:{type:'json_object'}} : {})};
     const started = Date.now();
-    const response = await getJSON(base,'/chat/completions',{body:request,signal,fetchImpl,provider},512 * 1024);
-    const elapsedMs = Date.now() - started;
-    const choice = response?.choices?.[0], msg = choice?.message;
-    let answer = typeof msg?.content === 'string' ? msg.content : '';
-    let reasoning = typeof msg?.reasoning_content === 'string' && msg.reasoning_content.trim() ? msg.reasoning_content
-      : typeof msg?.reasoning === 'string' ? msg.reasoning : '';
-    const tagged = /^\s*<think>([\s\S]*?)(?:<\/think>|$)/iu.exec(answer);
-    if (tagged) {
-      if (!reasoning.trim()) reasoning = tagged[1].trim();
-      answer = answer.slice(tagged[0].length).trimStart();
+    const http = await fetchResponse(base,'/chat/completions',{body:request,signal,fetchImpl,provider,eventStream:request.stream});
+    if (request.stream && /^text\/event-stream(?:\s*;|$)/i.test(http.headers?.get('content-type') ?? '')) {
+      return await readLabStream(http,{request,thinking,signal,onUpdate,started});
     }
+    const response = await bodyJSON(http,512 * 1024,signal,serviceName(base,provider));
+    const elapsedMs = Date.now() - started;
+    const choice = response?.choices?.[0];
     const finish = typeof choice?.finish_reason === 'string' ? choice.finish_reason : '';
-    return {request,response,elapsedMs,answer,reasoning,finish,usage:response?.usage ?? null,timings:response?.timings ?? null,thinking};
+    return {request,response,elapsedMs,...labText(choice?.message?.content,reasoningField(choice?.message)),
+      finish,usage:response?.usage ?? null,timings:response?.timings ?? null,thinking,streamed:false};
   }
 
   const system = [

@@ -398,3 +398,89 @@ test('Lab refuses cloud and nonloopback endpoints without a request', async () =
   await assert.rejects(runLab({provider:'openai',prompt:'test',fetchImpl}),/local only/);
   await assert.rejects(runLab({provider:'llamacpp',endpoint:'http://192.168.1.1:8080',prompt:'test',fetchImpl}),/loopback/);
 });
+
+function labSSE(fetchBody, onRequest = ()=>{}) {
+  return async (url,options) => {
+    if (url.endsWith('downloaded=true')) return Response.json(models);
+    const sent = JSON.parse(options.body);
+    assert.equal(sent.stream,true);
+    assert.match(options.headers.Accept,/text\/event-stream/);
+    onRequest(sent);
+    return new Response(fetchBody(),{headers:{'Content-Type':'text/event-stream; charset=utf-8'}});
+  };
+}
+const eventFrame = (delta,finish_reason=null) => 'data: '+JSON.stringify({choices:[{index:0,delta,finish_reason}]})+'\r\n\r\n';
+test('Lab streams structured Reasoning before the answer and preserves raw events', async () => {
+  const {runLab} = require('./src/storyteller-provider');
+  const bytes = new TextEncoder();
+  const reason = eventFrame({reasoning_content:'Prüfung'});
+  const progress = [];
+  let feed;
+  const stream = new ReadableStream({start(controller){feed=controller;}});
+  let first;
+  const observed = new Promise(resolve=>{first=resolve;});
+  const result = runLab({model:model.id,prompt:'test',stream:true,fetchImpl:labSSE(()=>stream),onUpdate:x=>{
+    progress.push(x);
+    if (x.reasoning) first();
+  }});
+  const encoded = bytes.encode(reason);
+  for (const byte of encoded) feed.enqueue(Uint8Array.of(byte));
+  await observed;
+  assert.equal(progress.at(-1).answer,'');
+  assert.equal(progress.at(-1).reasoning,'Prüfung');
+  feed.enqueue(bytes.encode(eventFrame({content:'Antwort'},'stop')+'data: {"usage":{"completion_tokens":9},"choices":[]}\n\ndata: [DONE]\n\n'));
+  const final = await result;
+  assert.equal(final.answer,'Antwort');
+  assert.equal(final.finish,'stop');
+  assert.equal(final.usage.completion_tokens,9);
+  assert.ok(final.streamed && final.firstMs >= 0);
+  assert.match(final.response,/\[DONE\]/);
+});
+
+test('Lab never puts split think delimiters or inline reasoning into the answer', async () => {
+  const {runLab} = require('./src/storyteller-provider');
+  const chunks = ['<th','ink>One',' thought</th','ink>','Final answer'];
+  const bytes = new TextEncoder();
+  const updates = [];
+  const result = await runLab({model:model.id,prompt:'test',stream:true,onUpdate:x=>updates.push(x),
+    fetchImpl:labSSE(()=>new ReadableStream({start(c){
+      for (const part of chunks) c.enqueue(bytes.encode(eventFrame({content:part})));
+      c.enqueue(bytes.encode(eventFrame({},'length')));
+      c.close();
+    }}))});
+  assert.ok(updates.every(x=>!x.answer || x.answer === 'Final answer'));
+  assert.ok(updates.every(x=>!x.reasoning.includes('</th')));
+  assert.equal(result.reasoning,'One thought');
+  assert.equal(result.answer,'Final answer');
+  assert.equal(result.finish,'length');
+});
+
+test('Lab cancels an open stream and rejects a disconnected stream without losing its progress', async () => {
+  const {runLab} = require('./src/storyteller-provider');
+  const bytes = new TextEncoder();
+  let cancelled = false;
+  const abort = new AbortController();
+  const fetchImpl = labSSE(()=>new ReadableStream({
+    start(c){c.enqueue(bytes.encode(eventFrame({reasoning:'partial'})));},
+    cancel(){cancelled = true;}
+  }));
+  await assert.rejects(runLab({model:model.id,prompt:'test',stream:true,fetchImpl,signal:abort.signal,onUpdate:x=>{
+    assert.equal(x.reasoning,'partial');
+    abort.abort();
+  }}),{name:'AbortError'});
+  assert.equal(cancelled,true);
+  let progress;
+  await assert.rejects(runLab({model:model.id,prompt:'test',stream:true,onUpdate:x=>{progress=x;},
+    fetchImpl:labSSE(()=>new ReadableStream({start(c){c.enqueue(bytes.encode(eventFrame({content:'half'})));c.close();}}))}),/before the server sent a finish signal/);
+  assert.equal(progress.answer,'half');
+});
+
+test('Lab shows a compatible server single response without falsely labelling it as streamed', async () => {
+  const {runLab} = require('./src/storyteller-provider');
+  const r = await runLab({model:model.id,prompt:'test',stream:true,fetchImpl:async(url)=>url.endsWith('downloaded=true')
+    ? Response.json(models)
+    : Response.json({choices:[{message:{content:'Whole answer'},finish_reason:'stop'}]})});
+  assert.equal(r.request.stream,true);
+  assert.equal(r.streamed,false);
+  assert.equal(r.answer,'Whole answer');
+});
