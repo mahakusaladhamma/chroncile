@@ -4161,14 +4161,20 @@ acceptPairingFile('offer', () => host || guest || openingHost ? null : screen,
 acceptPairingFile('answer', () => host && !activeInvite?.applying ? activeInvite ?? null : null,
   currentAnswer, 'Answer loaded. Select Connect player.');
 
+let ruleLookup = null;
 function renderRules() {
+  ruleLookup?.abort();
+  ruleLookup = null;
+  $('rules-local-results').replaceChildren();
+  $('rules-search-local').hidden = !ChronicleStoryteller.canResearch();
+  $('rules-search-local').disabled = $('rules-query').value.trim().length < 3;
   const arena = $('rules-results');
   const matches = ChronicleReference.search($('rules-query').value);
   arena.replaceChildren();
   $('rules-count').textContent = matches.length ? matches.length + (matches.length === 1 ? ' rule' : ' rules') : 'No matches. Try a trait or mechanic name.';
-  for (const [category, title, pages, body] of matches) {
+  for (const [category, title, pages, body, , pdfPages] of matches) {
     const card = element('article', '', 'rule-reference');
-    card.append(element('h3', title), element('p', body), element('small', category + ' / V20 PDF p. ' + pages));
+    card.append(element('h3', title), element('p', body), element('small', category + ' / V20 book p. ' + pages + ' (PDF ' + pdfPages + ')'));
     arena.append(card);
   }
 }
@@ -4179,6 +4185,27 @@ $('tool-rules').onclick = () => {
   $('rules-dialog').showModal();
 };
 $('rules-query').oninput = renderRules;
+$('rules-search-local').onclick = async () => {
+  const box = $('rules-local-results');
+  const controller = new AbortController();
+  ruleLookup?.abort();
+  ruleLookup=controller;
+  box.replaceChildren(element('p','Searching the local V20 book…','hint'));
+  try {
+    const hits=await ChronicleStoryteller.research({source:'rules',query:$('rules-query').value.trim(),signal:controller.signal});
+    if (ruleLookup!==controller) return;
+    box.replaceChildren();
+    if (!hits.length) box.append(element('p','No local passage found. Try the exact name of the rule.','hint'));
+    for (const hit of hits) {
+      const row=element('article','','rule-reference');
+      row.append(element('h3',hit.title),element('p',hit.snippet));
+      box.append(row);
+    }
+  } catch (error) {
+    if (ruleLookup===controller) box.replaceChildren(element('p',error.message,'hint'));
+  } finally { if(ruleLookup===controller) ruleLookup=null; }
+};
+$('rules-dialog').addEventListener('close',()=>{ruleLookup?.abort();ruleLookup=null;});
 $('close-rules').onclick = () => $('rules-dialog').close();
 $('local-transcript').onclick = $('table-transcript').onclick = () => {
   if (!host) return;

@@ -1,4 +1,4 @@
-param([Parameter(Mandatory=$true)][string]$Executable)
+param([Parameter(Mandatory=$true)][string]$Executable,[switch]$Structured)
 $ErrorActionPreference='Stop'
 $tool=(Resolve-Path -LiteralPath $Executable).Path
 $sock=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,0)
@@ -32,6 +32,24 @@ try {
   $hits=($r.body | ConvertFrom-Json).results
   if($r.status -ne 200 -or !$hits.Count -or !($hits[0].title -match 'PDF page') -or $hits[0].url){throw 'Expected local PDF passages'}
   Write-Host ('PASS: real local rule search returned ' + $hits.Count + ' cited passages (no text exported).')
+  if ($Structured) {
+    $cases=@(
+      @{ Q='Forgetful Mind'; Title='The Forgetful Mind.*book p\. 154'; Snippet='Wits \+ Subterfuge|reconstruct entire periods' },
+      @{ Q='Beherrschung Gedächtnis verändern'; Title='The Forgetful Mind'; Snippet='Wits \+ Subterfuge|reconstruct entire periods' },
+      @{ Q='V20 eighth generation blood points per turn'; Title='Generation table.*book p\. 270'; Snippet='Eighth: 5 / 15 / 3' },
+      @{ Q='Obfuscate Unseen Presence'; Title='Unseen Presence.*book p\. 185'; Snippet='Wits \+ Stealth' },
+      @{ Q='Presence Awe'; Title='Presence.*book p\. 194'; Snippet='Charisma \+ Performance' }
+    )
+    foreach($check in $cases){
+      $result=Query 'rules' (@{query=$check.Q}|ConvertTo-Json -Compress)
+      if($result.status -ne 200){throw "Structured lookup failed: $($check.Q)"}
+      $items=($result.body|ConvertFrom-Json).results
+      if(!($items | Where-Object { $_.title -match $check.Title -and $_.snippet -match $check.Snippet })){
+        throw "Expected evidence missing for $($check.Q): $($items.title -join ', ')"
+      }
+    }
+    Write-Host 'PASS: original structured book pages, EN/DE aliases, generation table, and named power rules.'
+  }
   $env:CHRONICLE_DESK_PORT="$port"
   $check=@(
     '{"jsonrpc":"2.0","id":1,"method":"tools/list"}',

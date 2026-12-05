@@ -42,7 +42,7 @@ internal sealed partial class StorytellerBridge
         catch (BridgeError error) { if (!r.HasStarted) await Fail(r, error.Status, error.Message); }
         catch (OperationCanceledException) when (ctx.RequestAborted.IsCancellationRequested) { }
         catch (OperationCanceledException) { if (!r.HasStarted) await Fail(r, 504, "Research timed out."); }
-        catch (Exception error) when (error is HttpRequestException or JsonException or IOException or UnauthorizedAccessException)
+        catch (Exception error) when (error is HttpRequestException or JsonException or IOException or UnauthorizedAccessException or System.Text.DecoderFallbackException)
         { if (!r.HasStarted) await Fail(r, 502, web ? "SearXNG is not reachable at 127.0.0.1:8888. Start the local search container first." : "The local rule sources could not be read."); }
     }
 
@@ -82,6 +82,8 @@ internal sealed partial class StorytellerBridge
     private static async Task<List<ResearchHit>> SearchRules(string query, CancellationToken token)
     {
         var folder = RuleFolder;
+        var indexed = await RuleCorpus.Search(folder, query, token);
+        if (indexed is not null) return indexed.Select(hit => new ResearchHit(hit.Title, null, hit.Text)).ToList();
         var terms = Regex.Matches(query.ToLowerInvariant(), @"[\p{L}\d]{3,30}").Select(m => m.Value).Distinct().Take(8).ToArray();
         if (terms.Length == 0 || !Directory.Exists(folder)) return [];
         if (File.GetAttributes(folder).HasFlag(FileAttributes.ReparsePoint)) return [];

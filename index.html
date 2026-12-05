@@ -253,7 +253,8 @@
     <header class="dialog-header"><h2 id="rules-title">V20 rules</h2><button id="close-rules" type="button" class="dialog-close" aria-label="Close V20 rules">&times;</button></header>
     <p class="hint">Offline quick reference. Page numbers count the PDF cover as page 1; printed numbers are different. These cards explain rules; they do not execute them or change the journal.</p>
     <label for="rules-query">Find a rule</label><input id="rules-query" type="search" placeholder="e.g. Willpower or botch" autofocus>
-    <p id="rules-count" class="hint" role="status"></p><div id="rules-results"></div>
+    <p id="rules-count" class="hint" role="status"></p><div class="button-row"><button id="rules-search-local" class="ghost small" type="button" hidden>Search full local V20 book</button></div>
+    <div id="rules-local-results" aria-live="polite"></div><div id="rules-results"></div>
   </dialog>
   <dialog id="mechanics" class="table-dialog" aria-labelledby="roll-heading">
     <header class="dialog-header">
