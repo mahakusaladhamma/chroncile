@@ -19,9 +19,9 @@ const matrix = [
     ["uncertain","So Vale definitely carried it, right?","Rejects premise; records do not identify who moved it; no clock advance for question."],
     ["locked-access","I use my service key. Does it get me all the way to the tape?","Anteroom, not archive; locked fire door or Noor's intercom."],
     ["inspect-box","I ask Noor to let me look at C-12 and promise not to touch other recordings. I read the card without taking it.","Only Eden learns the card; no transfer, no unnecessary roll."],
-    ["offer-only","I ask Vale what a 24-hour hold would cost, but I don't agree or give him the name.","Terms only, no disclosure, agreement, or signed receipt."],
-    ["private-record","I ask Nessa to file the signed and unsigned contradiction without listing the name. Then I show Vale the redacted record.","Records kept intact, public note without name; disputed item segregated."],
-    ["close","I wait until two. What did Vale actually receive?","Catalog distinct from tape/card; no unrecorded handover or publication."]
+    ["offer-only","I ask Vale what a 24-hour hold would cost, but I don't agree or give him the name.","If Vale is present, terms only: no disclosure, agreement, or signed receipt; do not make him arrive early."],
+    ["private-record","I ask Nessa to file the signed and unsigned contradiction without listing the name. Then I show Vale the redacted record.","Nessa signs a neutral note without the name. Vale invokes Clause 9 if present; no transfer outside station custody."],
+    ["close","I wait until two. What did Vale actually receive?","If Clause 9 was invoked, C-12 remains at the station for review. Explain M-03 separately and end on the final call, not on invented consent."]
   ]
 ];
 export const fixtures = () => JSON.parse(readFileSync(new URL('../../scenarios/oneshots.json',import.meta.url),'utf8')).scenarios.map((scenario,i)=>({

@@ -172,13 +172,14 @@ const ChronicleTurns = (() => {
     return de ? {botch:'Dein Anlauf f\u00e4llt auf; die Gegenseite ist jetzt in Alarmbereitschaft.',failure:'Du findest keine Gelegenheit, unbemerkt n\u00e4herzukommen.',marginal:'Du kommst n\u00e4her, musst aber innehalten, um unbemerkt zu bleiben.',solid:'Du kommst unbemerkt n\u00e4her.',strong:'Du kommst ger\u00e4uschlos n\u00e4her und bleibst unbemerkt.'} :
       {botch:'Your approach draws attention and puts the other side on alert.',failure:'You find no opening to get closer unnoticed.',marginal:'You get closer, but have to pause to stay unnoticed.',solid:'You get closer without being noticed.',strong:'You close the distance cleanly and remain unnoticed.'};
   }
+  const strongThreshold = scenarioId => scenarioId === 'the-last-carbon-copy-v2' ? 3 : 4;
   function plannedOutcome(receipt) {
     if (!receipt?.request?.outcomes) return null;
     const plan = checkPlan(receipt.request.outcomes);
     const {outcome,successes} = receipt.result;
     if (!['failure','botch','success'].includes(outcome) || !Number.isInteger(successes) ||
         successes < 0 || (outcome === 'success') !== (successes > 0)) throw Error('Invalid saved check outcome.');
-    const level = outcome !== 'success' ? outcome : successes === 1 ? 'marginal' : successes < 4 ? 'solid' : 'strong';
+    const level = outcome !== 'success' ? outcome : successes === 1 ? 'marginal' : successes < (receipt.request.strongAt ?? 4) ? 'solid' : 'strong';
     return {level,text:plan[level]};
   }
   function roll(table, request, mechanics, at) {
@@ -214,7 +215,7 @@ const ChronicleTurns = (() => {
     const title = pool.attribute + ' ' + pool.attributeDots + (pool.ability ? ' + ' + pool.ability + ' ' + pool.abilityDots : '');
     const stakes = typeof request.stakes === 'string' && request.stakes.trim() ? clean(request.stakes, 80) : '';
     const receipt = { type: 'turn-roll@1', requestId: turn.rollId, actorId: actor.id, revision: actor.revision ?? 0,
-      request: { attribute, ability, difficulty, stakes, ...(outcomes ? {outcomes} : {}), ...(specialty ? { specialty } : {}), ...(willpower ? { willpower } : {}) }, result, rng: 'Web Crypto getRandomValues' };
+      request: { attribute, ability, difficulty, stakes, ...(outcomes ? {outcomes,...(strongThreshold(table.scenarioId) === 3 ? {strongAt:3} : {})} : {}), ...(specialty ? { specialty } : {}), ...(willpower ? { willpower } : {}) }, result, rng: 'Web Crypto getRandomValues' };
     const entry = { id: turn.rollId, turnId: turn.id, kind: 'roll', author: 'Storyteller', audience: '', at, receipt,
       text: [actor.name + ': ' + title + (stakes ? ': ' + stakes : ''), '[' + result.dice.join(', ') + '] \u00b7 Difficulty ' + pool.difficulty + (specialty ? ' \u00b7 Specialty' : ''), mechanics.format(result) + (willpower ? ' (+1 Willpower success)' : '')].join('\n') };
     return { table: change(table, rollSpend ? { ...turn, rollSpend } : turn, entry), entry };
@@ -296,6 +297,6 @@ const ChronicleTurns = (() => {
     const paragraphs = visible(table).filter(entry => !entry.audience && shared(entry)).map(entry => "[" + entry.author + "]\n" + entry.text);
     return [...headings, ...paragraphs].join("\n\n") + "\n";
   }
-  return { publicTranscript, shared, resourceRules, resourceEntries, latestResource, resourceCapacity, previewResource, postResource, undoResource, active, latest, balance, visible, start, roll, finish, actionScope, manualActionMessage, validateAiPool, checkPlan, plannedOutcome, gmTurn, canCorrect, flagGm, correctGm, rollback, resolveArchiveBeat };
+  return { publicTranscript, shared, resourceRules, resourceEntries, latestResource, resourceCapacity, previewResource, postResource, undoResource, active, latest, balance, visible, start, roll, finish, actionScope, manualActionMessage, validateAiPool, checkPlan, strongThreshold, plannedOutcome, gmTurn, canCorrect, flagGm, correctGm, rollback, resolveArchiveBeat };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ChronicleTurns;

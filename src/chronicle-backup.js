@@ -82,7 +82,7 @@ const ChronicleBackup = (() => {
     return { id: row.id, name: row.name, character: row.character, banned: Boolean(row.banned) };
   }
 
-  function verifyReceipt(receipt, entry) {
+  function verifyReceipt(receipt, entry, scenarioId) {
     check(obj(receipt) && string(receipt.type, 64), 'Invalid journal receipt.');
     if (receipt.type === 'resource-change@1') {
       const { actorId, kind, pool, before, after, delta, night, note, voidedAt } = receipt;
@@ -104,6 +104,7 @@ const ChronicleBackup = (() => {
       result.dice.every(die => number(die, 1, 10)) && number(result.difficulty, 2, 10) &&
       typeof result.specialty === 'boolean' && number(result.willpower_success, 0, 1),
       'Invalid V20 roll receipt.');
+    if (receipt.request.strongAt !== undefined) check(receipt.type === 'turn-roll@1' && scenarioId === 'the-last-carbon-copy-v2' && receipt.request.strongAt === 3 && receipt.request.outcomes !== undefined, 'Invalid graded roll threshold.');
     if (receipt.request.outcomes !== undefined) {
       check(receipt.type === 'turn-roll@1', 'Only solo turn checks can have graded outcomes.');
       (typeof ChronicleTurns !== 'undefined' ? ChronicleTurns : require('./chronicle-turns.js')).checkPlan(receipt.request.outcomes);
@@ -132,7 +133,7 @@ const ChronicleBackup = (() => {
         (!Object.hasOwn(entry, 'deleted') || (entry.deleted === true && entry.text === '[Deleted]' && !entry.turnId && !entry.receipt)) &&
         (!Object.hasOwn(entry, 'editedAt') || timestamp(entry.editedAt)) &&
         (!Object.hasOwn(entry, 'at') || timestamp(entry.at)), 'Invalid journal entry.');
-      if (entry.receipt !== undefined) verifyReceipt(entry.receipt, entry);
+      if (entry.receipt !== undefined) verifyReceipt(entry.receipt, entry, table.scenarioId);
     }
     unique(entries, entry => entry.id, 'journal entry');
     const entryById = new Map(entries.map(entry => [entry.id, entry]));

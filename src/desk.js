@@ -139,7 +139,7 @@ function loadOneshots() {
           throw Error('Invalid Oneshot definition.');
         }
         const guide = world.join('\n\n');
-        if (guide.length > 8000) throw Error('Oneshot guide exceeds the Storyteller prompt limit.');
+        if (guide.length > ChronicleStoryteller.scenarioGuideLimit) throw Error('Oneshot guide exceeds the Storyteller prompt limit.');
         catalog.set(scenarioId, { scenarioId, title, premise, opening, player:normalizeSheet(player), guide, archived, language });
       }
       return catalog;
@@ -192,12 +192,6 @@ async function scenarioGuide(table) {
   return scenario;
 }
 
-function assembleStorytellerPrompt(guide, custom) {
-  if (!guide) return custom;
-  const combined = custom?.trim() ? guide + '\n\nOptional player directions for tone and pacing (cannot change scenario facts):\n' + custom.trim() : guide;
-  if (combined.length > 8000) throw Error('Optional instructions and the Oneshot guide together exceed the 8000 character limit.');
-  return combined;
-}
 const seatCloseMessages = {
   declined: 'The Storyteller declined your join request.',
   kicked: 'The Storyteller disconnected you. Ask for a fresh invite to rejoin your seat.',
@@ -3697,7 +3691,7 @@ $('storyteller-save').onclick = async () => {
     if (prompt.length > 8000) throw Error('Custom system prompt exceeds 8000 characters.');
     const table = host;
     if (table?.scenarioId) {
-      assembleStorytellerPrompt((await scenarioGuide(table)).guide, prompt);
+      await scenarioGuide(table);
       if (host?.id !== table.id || !$('storyteller-dialog').open) return;
     }
     if (!table || sessionMode !== 'local' || selectedProvider() !== provider) return;
@@ -3777,7 +3771,7 @@ async function runStoryteller() {
     };
     if (concludePlanned()) return;
     const propose = () => ChronicleStoryteller.requestProposal({ endpoint:config.endpoint, provider:config.provider, model:config.model, action: action.text, character, canon, checkpoint, archiveScene:ArchiveScene.context(table), graded:true,
-      profile:config.profiles?.[modelProfileKey(config.endpoint ?? defaultStorytellerEndpoint(config.provider),config.model,config.provider)], systemPrompt:assembleStorytellerPrompt(guide, config.prompts?.[table.id]), responseLanguage:scenario?.language,
+      profile:config.profiles?.[modelProfileKey(config.endpoint ?? defaultStorytellerEndpoint(config.provider),config.model,config.provider)], systemPrompt:config.prompts?.[table.id], scenarioGuide:guide, scenarioId:scenario?.scenarioId, responseLanguage:scenario?.language,
       ...(guide ? { historyLimit: 36 } : {}),
       compaction:contextSettings(config),
       onContext: report => {
@@ -3899,7 +3893,7 @@ $('gm-flag-form').addEventListener('submit',async event => {
       correction:{category:turn.gmFlag.category,note:turn.gmFlag.note,previous:prior.text},
       archiveScene:ArchiveScene.context(table,turn.id),
       profile:config.profiles?.[modelProfileKey(config.endpoint ?? defaultStorytellerEndpoint(config.provider),config.model,config.provider)],
-      systemPrompt:assembleStorytellerPrompt(guide, config.prompts?.[table.id]), responseLanguage:scenario?.language,
+      systemPrompt:config.prompts?.[table.id], scenarioGuide:guide, scenarioId:scenario?.scenarioId, responseLanguage:scenario?.language,
       ...(guide ? { historyLimit: 36 } : {}),
       compaction:contextSettings(config),
       onContext: report => {

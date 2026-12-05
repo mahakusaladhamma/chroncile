@@ -43,6 +43,7 @@ export function newBackup(fixture) {
   const started = Date.UTC(2026, 0, 1);
   return Backup.serialize({
     id:id(), title:fixture.title, rules:'v20@1', seats:[], turns:[],
+    ...(fixture.language ? {scenarioId:fixture.id} : {}),
     sheets:[{...Sheets.normalizeSheet(fixture.player),id:id(),revision:1}],
     entries:[{id:id(),kind:'narration',style:'scene',author:'Storyteller',audience:'',at:started,text:fixture.opening}]
   });
@@ -77,7 +78,7 @@ export async function play(fixture, route, {model, profile = defaultProfile, his
       const turn = Turns.active(table);
       const entries = Turns.visible(table).filter(entry=>entry.turnId !== turn.id && Turns.shared(entry));
       const next = await propose({model, character, action:step.action, entries, graded:true, profile,
-        systemPrompt:guides(fixture), responseLanguage:fixture.language, historyLimit, signal:AbortSignal.timeout(timeoutMs),
+        ...(fixture.language ? { scenarioGuide:guides(fixture), scenarioId:fixture.id } : { systemPrompt:guides(fixture) }), responseLanguage:fixture.language, historyLimit, signal:AbortSignal.timeout(timeoutMs),
         onRetry:reason=>row.retries.push(reason)});
       if (next.kind === 'roll') {
         row.generatedCheck = {attribute:next.attribute,ability:next.ability,difficulty:next.difficulty,stakes:next.stakes};

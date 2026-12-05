@@ -12,8 +12,9 @@ const timeoutMs = 180000;
 const load = path => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
 export function fixtures() {
   // The original full-session baseline remains reproducible with its original material.
-  const { legacy:scenarios } = load('../../scenarios/oneshots.json');
+  const { legacy } = load('../../scenarios/oneshots.json');
   const routes = load('./routes.json');
+  const scenarios = legacy.filter(scenario => Object.hasOwn(routes,scenario.id));
   assert.equal(scenarios.length, 2);
   assert.deepEqual(Object.keys(routes).sort(), scenarios.map(item => item.id).sort());
   return scenarios.map(scenario => {
