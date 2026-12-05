@@ -192,6 +192,7 @@ async function startOneshot({scenarioId, title, opening, player}) {
   if (host || guest || openingHost) return;
   const table = { id:id(), title, scenarioId, rules:'v20@1', seats:[], turns:[],
     ...(scenarioId === ArchiveScene.scenarioId ? {archiveVersion:ArchiveScene.version} : {}),
+    ...(scenarioId === SceneLog.scenarioId ? {sceneProtocol:SceneLog.version} : {}),
     sheets:[{...player,id:id(),revision:1}],
     entries:[{id:id(),kind:'narration',style:'scene',author:'Storyteller',audience:'',at:Date.now(),text:opening}]
   };
@@ -3776,7 +3777,7 @@ async function runStoryteller() {
     const checkpoint = savedCheckpoint?.commit === (canon?.commit ?? null) ? savedCheckpoint : null;
     const concludePlanned = () => {
       const planned = ChronicleTurns.plannedOutcome(receipt);
-      if (!planned) return false;
+      if (table.sceneProtocol !== undefined || !planned) return false;
       let prose = planned.text;
       if (scope.deferredAttack) prose += scenario?.language !== 'en' && /\b(?:ich|wir)\b/i.test(action.text)
         ? '\n\nNur das Anschleichen wurde aufgelöst. Der Angriff bleibt offen.'
@@ -3788,7 +3789,7 @@ async function runStoryteller() {
       return true;
     };
     if (concludePlanned()) return;
-    const propose = () => ChronicleStoryteller.requestProposal({ endpoint:config.endpoint, provider:config.provider, model:config.model, action: action.text, character, canon, checkpoint, archiveScene:ArchiveScene.context(table), graded:true,
+    const propose = () => ChronicleStoryteller.requestProposal({ endpoint:config.endpoint, provider:config.provider, model:config.model, action: action.text, character, canon, checkpoint, archiveScene:ArchiveScene.context(table), sceneState:SceneLog.state(table), graded:true,
       profile:config.profiles?.[modelProfileKey(config.endpoint ?? defaultStorytellerEndpoint(config.provider),config.model,config.provider)], systemPrompt:config.prompts?.[table.id], scenarioGuide:guide, scenarioId:scenario?.scenarioId, responseLanguage:scenario?.language,
       ...(guide ? { historyLimit: 36 } : {}),
       compaction:contextSettings(config),
@@ -3817,7 +3818,7 @@ async function runStoryteller() {
     }
     if (proposal.kind === 'narrate') {
       const prose = proposal.text + (scope.deferredAttack ? scenario?.language !== 'en' && /\b(?:ich|wir)\b/i.test(action.text) ? '\n\nNur das Anschleichen wurde aufgelöst. Der Angriff bleibt offen.' : '\n\nOnly the approach was resolved. The attack remains unresolved.' : '');
-      setHost(ChronicleTurns.finish(host,prose,null,id(),Date.now(),'script',true,ChronicleCanon.evidence(canon,proposal.sourceIds)));
+      setHost(ChronicleTurns.finish(host,prose,null,id(),Date.now(),'script',true,ChronicleCanon.evidence(canon,proposal.sourceIds),proposal.sceneEvents));
       aiDraft = null;
       showDice(false);
       refreshLocalJournal();
@@ -3909,7 +3910,7 @@ $('gm-flag-form').addEventListener('submit',async event => {
     const proposal = await ChronicleStoryteller.requestProposal({endpoint:config.endpoint,provider:config.provider,model:config.model,action:action.text,
       character:tableSheets().find(sheet => sheet.id === turn.actorId),canon,checkpoint,receipt,signal:run.signal,
       correction:{category:turn.gmFlag.category,note:turn.gmFlag.note,previous:prior.text},
-      archiveScene:ArchiveScene.context(table,turn.id),
+      archiveScene:ArchiveScene.context(table,turn.id), sceneState:SceneLog.state(table),
       profile:config.profiles?.[modelProfileKey(config.endpoint ?? defaultStorytellerEndpoint(config.provider),config.model,config.provider)],
       systemPrompt:config.prompts?.[table.id], scenarioGuide:guide, scenarioId:scenario?.scenarioId, responseLanguage:scenario?.language,
       ...(guide ? { historyLimit: 36 } : {}),

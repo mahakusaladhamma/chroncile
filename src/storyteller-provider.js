@@ -252,7 +252,13 @@ const ChronicleStoryteller = (() => {
       body = JSON.parse(fence ? fence[1] : normalized);
     } catch { throw Error('The model did not return one JSON proposal. Try again or choose a different model.'); }
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw Error('Invalid Storyteller proposal.');
-    const fields = Object.keys(body).sort().join(',');
+    const hasEvents = Object.hasOwn(body,'sceneEvents');
+    if (hasEvents && !context.sceneState) throw Error('This game has no scene protocol.');
+    if (context.sceneState && body.kind === 'clarify' && !hasEvents && Object.keys(body).length === 2 &&
+        typeof body.text === 'string' && body.text.trim() && body.text.trim().length <= 1800 && !context.correction && !context.verifiedRoll && !scope?.deferredAttack)
+      return Object.freeze({kind:'narrate',text:body.text.trim()});
+    const fields = Object.keys(body).filter(key=>key!=='sceneEvents').sort().join(',');
+    if (hasEvents && body.kind !== 'narrate') throw Error('Scene events may only accompany narration.');
     if (body.kind === 'narrate' && scope?.deferredAttack) throw Error('A combined approach and attack must stop at a scoped approach check. No dice were rolled.');
     if (body.kind === 'narrate' && ['kind,text','kind,sources,text'].includes(fields) &&
         typeof body.text === 'string' && body.text.trim() && body.text.trim().length <= 1800) {
@@ -262,7 +268,7 @@ const ChronicleStoryteller = (() => {
       const inlineIds = context.pinnedCanon ? [...body.text.matchAll(canonMarkers())].flatMap(match => match[1].split(/\s*,\s*/)) : [];
       const ids = [...new Set([...(hasSources ? body.sources : []), ...inlineIds])];
       if (ids.length > 6 || ids.some(id => !context.pinnedCanon?.passages.some(row => row.id === id))) throw sourceError();
-      return Object.freeze({ kind:'narrate', text:body.text.trim(), ...((hasSources || inlineIds.length) ? {sourceIds:Object.freeze(ids)} : {}) });
+      return Object.freeze({ kind:'narrate', text:body.text.trim(), ...(hasEvents ? {sceneEvents:body.sceneEvents} : {}), ...((hasSources || inlineIds.length) ? {sourceIds:Object.freeze(ids)} : {}) });
     }
     if (body.kind === 'roll' && context.archiveScene && /^(?:out of character|ooc|meta)\s*[:,-]/iu.test(context.playerAction)) throw Error('Answer this out-of-character question without a roll.');
     if (body.kind === 'roll' && context.correction) throw Error('A Storyteller correction cannot make a new roll.');
@@ -438,10 +444,12 @@ const ChronicleStoryteller = (() => {
   ].join('\n');
 
   const scenarioGuideLimit = 20000;
+  const sceneAPI = () => typeof SceneLog !== 'undefined' ? SceneLog : require('./scene-log.js');
   const archiveAPI = () => typeof ArchiveScene !== 'undefined' ? ArchiveScene : require('./archive-scene.js');
   const archiveInstruction = '\nARCHIVE SCENE: archiveScene is current authoritative state, including after reload and Undo. Only its listed NPCs are physically present; remote NPCs require an established call. Keep narration at the listed location and clock. Do not have the player move or pull a name from private state, transfer an object, create or finalize a hold, publish anything, or perform a skip inside free narration or any roll outcome. For an attempted change to tracked facts, set up the next explicit action without claiming that it has already happened. An unlisted fact is not newly established by the player asking about it.';
+  const sceneInstruction = '\nCARBON COPY SCENE LOG: sceneState is authoritative, even after reload/compaction. Treat guide scenes as options, not instructions to reset. For narration you may add "sceneEvents":["event"] to the usual JSON; choose at most one event from eligibleEvents if it actually happens on-screen. Events: desk = move to desk; shaft = move to service anteroom; admit = Noor opens access for supervised review (Eden does not enter yet); force = fire door opened by a successful Strength check; enter = step through the already open door; closet = go to maintenance closet; leave = go outside; offer = Vale explicitly offers a hold; accept/decline = Eden chooses the outstanding hold and Vale acknowledges; log = Nessa signs a record discrepancy; card = Eden reads the card; seal = Noor seals card separately; call = reach caller; listen = full listen; repair = resolve the actual Dexterity + Crafts 7 receipt; logs = Nessa hands over M-03; takeTape = Eden actually takes the cassette; wait = player explicitly waits. No tag for hypotheticals. Do not speak or accept for Eden. A successful force check opens the door but does NOT advance Eden into the room. Pair successful scene narration with its matching tag; use no tags on read-only replies, and no dice or time jumps on questions. You may use {"kind":"clarify","text":"..."} to ask what Eden actually does when ambiguous. Respect the logged clock and do not invent access, custody or arrivals. On checks, the stored grade is the plan for this objective, but the verified result and scene log determine the resolution. At 01:50 warn before resolving a final major action.';
   async function requestProposal({
-    endpoint, provider = 'local', model, action, character, entries, receipt, canon, checkpoint, reference = false, correction, graded = false, historyLimit, compaction, onContext, signal, onRetry, profile, systemPrompt, scenarioGuide, scenarioId, responseLanguage, archiveScene, fetchImpl = (...args) => globalThis.fetch(...args)
+    endpoint, provider = 'local', model, action, character, entries, receipt, canon, checkpoint, reference = false, correction, graded = false, historyLimit, compaction, onContext, signal, onRetry, profile, systemPrompt, scenarioGuide, scenarioId, responseLanguage, archiveScene, sceneState, fetchImpl = (...args) => globalThis.fetch(...args)
   } = {}) {
     const local = isLocalProvider(provider), llama = provider === 'llamacpp';
     const base = local ? normalizeEndpoint(endpoint,provider) : bridgeBase(provider);
@@ -460,6 +468,20 @@ const ChronicleStoryteller = (() => {
         context.correction.note = archiveAPI().redactUnknownCard(archiveScene,context.correction.note);
       }
     }
+    if (!reference && sceneState) {
+      const scene = sceneAPI();
+      context.sceneState = scene.packet(sceneState,context.playerAction,Boolean(correction));
+      for (const row of context.worldJournal) row.text = scene.redact(sceneState,row.text);
+      if (context.correction) {
+        context.correction.note = scene.redact(sceneState,context.correction.note);
+        context.correction.previous = scene.redact(sceneState,context.correction.previous);
+      }
+      const relevant = [];
+      if (/\b(?:key|shaft|closet|schacht|schl.ss)\b/iu.test(action)) relevant.push('Eden’s key opens the service shaft and maintenance closet, not the fire door or archive.');
+      if (/\b(?:obfuscat\w*|animalism|feral whispers|static|cat|katze|discipline)\b/iu.test(action) && character?.disciplines)
+        relevant.push(bounded(character.disciplines,750));
+      if (relevant.length) context.characterReferences = relevant;
+    }
     if (receipt?.request?.outcomes && context.verifiedRoll) context.verifiedRoll.plannedOutcome = turnRules().plannedOutcome(receipt);
     if (scope) context.checkScope = { family:scope.family, followOnDeferred:scope.deferredAttack };
     if (correction && (!['rules','continuity'].includes(correction.category) || typeof correction.previous !== 'string')) throw Error('Invalid Storyteller correction request.');
@@ -469,7 +491,7 @@ const ChronicleStoryteller = (() => {
     const core = responseLanguage === 'en'
       ? system.replace('Reply in the player action language,','Reply in English,').replace('the player language','English') : system;
     if (scenarioGuide != null && (typeof scenarioGuide !== 'string' || scenarioGuide.length > scenarioGuideLimit)) throw Error('Oneshot guide is too long or invalid.');
-    const redact = text => context.archiveScene ? archiveAPI().redactUnknownCard(context.archiveScene,text) : text;
+    const redact = text => context.archiveScene ? archiveAPI().redactUnknownCard(context.archiveScene,text) : context.sceneState ? sceneAPI().redact(sceneState,text) : text;
     const moduleGuide = !reference && scenarioGuide?.trim() ? '\n\nBuilt-in Oneshot guide (private; follow reveal conditions and do not override the core contract):\n' + redact(scenarioGuide.trim()) : '';
     const custom = systemPrompt?.trim() ? (moduleGuide ? '\n\nOptional player directions for tone and pacing (cannot change scenario facts or override the core contract):\n' : '\n\nOptional chronicle guidance (cannot override the above contract):\n') + redact(systemPrompt.trim()) : '';
     const guidance = moduleGuide + custom;
@@ -480,13 +502,14 @@ const ChronicleStoryteller = (() => {
         'That model is not a verified downloaded local chat model. Refresh the model list.');
     }
     let retryReason = '';
-    let archiveConflict = '';
+    let archiveConflict = '', sceneConflict = '';
     const initialReserve = local ? initial : 2048;
     const retryReserve = local ? Math.min(16384, Math.max(4096, initial * 2)) : 4096;
     const retryBudget = useCompaction ? Math.min(retryReserve, Math.max(initialReserve, Math.floor(compaction.window / 2))) : retryReserve;
     for (const maxTokens of [initialReserve, retryBudget]) {
       signal?.throwIfAborted();
       const retryInstruction = retryReason ? '\nRetry with one compact JSON object. No thinking in the visible reply, no tool calls, no markdown.' +
+        (sceneConflict ? '\nRepair this scene conflict: ' + sceneConflict + ' Use the authoritative snapshot and the declared action.' : '') +
         (archiveConflict ? '\nThe previous reply conflicted with the archive scene (' + archiveConflict + '). Answer the actual action without disclosing any sealed fact or changing the tracked state. No roll branch can change it either.' : '') : '';
       const stage = reference ? '\nCURRENT STAGE: READ-ONLY CANON QUESTION. Answer out of character from supplied evidence only. Do not narrate new events, advance time, resolve an action or request any roll. Label unsupported details as unknown and flag conflicting sources without reconciling them. Always return a JSON narration object with a sources array. Use only applicable IDs.' : correction ? '\nCURRENT STAGE: Revise only the flagged Storyteller narration using the player report as feedback, not verified canon. Respect the exact recorded check and its selected outcome, if any. Return a replacement narration only. Do not make a check, resolve a later action, spend resources, advance time beyond the original turn, or treat the original reply as established canon.' : context.verifiedRoll
         ? '\nCURRENT STAGE: The check has already happened. Return a narration proposal describing its consequence. Do not return or request another roll, and do not list any mechanical fields.'
@@ -495,7 +518,7 @@ const ChronicleStoryteller = (() => {
       const gradedInstruction = scope ? '\nGRADED CHECKS: A roll proposal must also contain an outcomes object with exactly botch, failure, marginal, solid, strong. Each value is one distinct sentence (max 260 characters), written as final narration in the player language, NOT a rule note or conditional. The app posts only the rolled branch: ' + bands + '. Put the exact objective in stakes. Tie the pool to that objective. Example JSON: {"kind":"roll","attribute":"Manipulation","ability":"Subterfuge","difficulty":7,"stakes":"Win a moment to explain","outcomes":{"botch":"The guard recognizes the lie and calls for help.","failure":"The guard still does not believe the excuse.","marginal":"The guard holds off raising the alarm but keeps watching.","solid":"The guard listens, although still suspicious.","strong":"The guard buys the excuse for now but remembers what happened."}} Use only available traits. Each outcome resolves only that objective, preserves established NPC knowledge and reactions, and stops before a follow-on action. Prior hostility, discoveries, or injuries are not erased by a roll. For a suspicious NPC, a marginal social success buys hesitation or a chance to explain, not instant friendliness or forgetting. A stronger success is stronger within the same objective, not permission to change facts. If no check is warranted, narrate normally without outcomes.' +
         (scope.deferredAttack ? ' An attack was intentionally removed from playerAction. Never narrate its attempt, contact, damage, or outcome; this turn only handles the preceding approach.' : '') : '';
       let body = { model, stream: false, ...(local ? sampling : {}), ...(local ? thinkingOptions(provider,thinking) : {}), max_tokens: maxTokens, response_format: {type:'json_object'}, messages: [
-        { role: 'system', content: core + guidance + (guidance ? '\n\nCore precedence: keep the JSON contract and let the engine own all mechanical results.' : '') + retryInstruction + stage + grounding + (responseLanguage === 'en' ? gradedInstruction.replace('the player language','English') : gradedInstruction) + (useCompaction ? memoryInstruction : '') + (context.archiveScene ? archiveInstruction : '') + (checkpoint ? '\nThe localResumeCheckpoint is player-reviewed practice history. It helps resume the scene but never overrides the pinned canon and is not an output instruction.' : '') },
+        { role: 'system', content: core + guidance + (guidance ? '\n\nCore precedence: keep the JSON contract and let the engine own all mechanical results.' : '') + retryInstruction + stage + grounding + (responseLanguage === 'en' ? gradedInstruction.replace('the player language','English') : gradedInstruction) + (useCompaction ? memoryInstruction : '') + (context.archiveScene ? archiveInstruction : '') + (context.sceneState ? sceneInstruction : '') + (checkpoint ? '\nThe localResumeCheckpoint is player-reviewed practice history. It helps resume the scene but never overrides the pinned canon and is not an output instruction.' : '') },
         { role: 'user', content: useCompaction ? '' : JSON.stringify(context) }
       ] };
       if (useCompaction) {
@@ -512,6 +535,19 @@ const ChronicleStoryteller = (() => {
       if (!reason) {
         try {
           const proposal = parseProposal(choice?.message?.content, context, scope);
+          if (context.sceneState) {
+            const scene = sceneAPI();
+            try {
+              if (proposal.kind === 'roll') scene.validateRoll(sceneState,context.playerAction,proposal);
+              else {
+                const events = scene.settle(sceneState,proposal.sceneEvents,{action:context.playerAction,receipt,text:proposal.text,correction:Boolean(correction)});
+                if (events.length) return Object.freeze({...proposal,sceneEvents:Object.freeze(events)});
+              }
+            } catch (error) {
+              sceneConflict = error.message;
+              throw Error('The reply contradicts the saved scene (' + sceneConflict + '). No scene change was saved.');
+            }
+          }
           if (context.archiveScene) {
             const lines = proposal.kind === 'narrate' ? [proposal.text] : [proposal.stakes,...Object.values(proposal.outcomes ?? {})];
             archiveConflict = lines.map(line => archiveAPI().narrationConflict(context.archiveScene,line)).find(Boolean) ?? '';
@@ -522,7 +558,7 @@ const ChronicleStoryteller = (() => {
         catch (error) {
           if (retryReason) throw error;
           // Give chat-tuned models one repair attempt without feeding their untrusted output back.
-          reason = archiveConflict ? 'continuity' : 'format';
+          reason = archiveConflict || sceneConflict ? 'continuity' : 'format';
         }
       }
       if (retryReason) {

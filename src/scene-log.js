@@ -1,0 +1,209 @@
+// Carbon Copy (English revision): closed turns are authoritative, never the prose.
+// Keep this separate from archiveVersion 1 so existing runs replay unchanged.
+const SceneLog = (() => {
+  const scenarioId = 'the-last-carbon-copy-v2', version = 1;
+  const rooms = {entrance:'Side entrance',desk:'Front desk',shaft:'Service anteroom',listening:'Listening room',closet:'Maintenance closet',outside:'Outside the station'};
+  const ticks = [45,70,95,110,120];
+  const clock = n => String(n / 60 | 0).padStart(2,'0') + ':' + String(n % 60).padStart(2,'0');
+  const initial = () => ({room:'entrance',minute:45,door:'locked',access:'none',hold:'none',card:'boxed',discrepancy:false,cardKnown:false,called:false,heard:false,repair:'none',logs:'station',cassette:'station'});
+  const proseAction = text => String(text ?? '').replace(/"[^"\n]*"|“[^”\n]*”|„[^“\n]*“/gu,' ').trim().toLowerCase();
+  function question(action) {
+    const s = proseAction(action);
+    if (/^(?:ooc|out of character|meta|out-of-character|regel(?:frage)?)\s*[:,-]/u.test(s)) return true;
+    const interrogative = /^(?:what|when|who|where|why|how|which|is|was|are|does|do (?:i|we|you|they)|can (?:i|we|you)|could (?:i|we|you)|did|has|have (?:i|we)|was|wann|wo|wer|wie|warum|welch\w*|kann ich|ist|hat)\b/u;
+    return /\?\s*$/u.test(s) && s.split(/\?\s*/u).slice(0,-1).every(part=>interrogative.test(part.trim()));
+  }
+
+  const actionPatterns = {
+    desk:/\b(?:follow nessa|go (?:inside|in with nessa|back|to (?:the )?front desk)|return to (?:the )?(?:front desk|desk)|back to (?:the )?desk|folge nessa|zur.ck zum empfang)\b/u,
+    shaft:/\b(?:use|take|enter|go (?:through|via)|climb (?:into|through)|head (?:for|to)|nehme|gehe durch|benutze)\b.{0,45}\b(?:service[- ]shaft|maintenance shaft|anteroom|wartungsschacht)\b/u,
+    admit:/\b(?:ask noor|buzz noor|call noor|intercom|bitte noor|sprechanlage)\b/u,
+    enter:/\b(?:enter|step|walk|go|move|cross|gehe|trete|betrete)\b.{0,45}\b(?:inside|in|into|through|listening room|h.rraum|rein)\b/u,
+    force:/\b(?:force|break|pry|kick|shoulder|smash|aufbrechen|aufbreche|aufstemmen)\b.{0,45}\b(?:open|door|t.r)?/u,
+    closet:/\b(?:go|enter|visit|head|step|unlock|gehe|betrete)\b.{0,45}\b(?:closet|wartungsraum)\b/u,
+    leave:/\b(?:leave|walk out|go outside|exit|verlasse|gehe raus)\b/u,
+    offer:/\b(?:ask|request|negotiate|suggest|pitch|propose|offer|frage|bitte|schlage)\b.{0,150}\b(?:hold|sperrfrist|24[- ]hour)\b/u,
+    accept:/^\s*(?:(?:i|ich)\s+)?(?:accept|agree to|take|akzeptiere|nehme)\s+(?:the |that |die |das )?(?:(?:offer|deal|private|courtesy|24[- ]hour|24[- ]stunden)\s+)*(?:hold|offer|deal|sperrfrist|angebot)\b/u,
+    decline:/^\s*(?:(?:i|ich)\s+)?(?:decline|refuse|reject|lehne)\s+(?:the |that |die |das )?(?:(?:private|courtesy|24[- ]hour)\s+)?(?:hold|offer|deal|sperrfrist|angebot)\b/u,
+    log:/\b(?:show|present|compare|give|bring|lay|ask|zeige|vergleiche|bitte)\b.{0,140}\b(?:records|entries|discrepancy|contradiction|both papers|register|summary|unterlagen|widerspruch)\b/u,
+    card:/\b(?:read|inspect|examine|look at|lese|pr.fe)\b.{0,40}\b(?:card|karte)\b/u,
+    seal:/\b(?:separate|seal|file separately|envelope|trenne|versiegle)\b.{0,55}\b(?:card|karte|envelope)?/u,
+    call:/\b(?:call|phone|dial|rufe|w.hle)\b.{0,55}\b(?:caller|woman|extension 4|her|anruferin)\b/u,
+    listen:/\b(?:listen|play|h.re)\b.{0,55}\b(?:full|whole|entire|all the way|gesamte|komplett)\b/u,
+    repair:/\b(?:repair|splice|restore|repariere)\b.{0,60}\b(?:tape|cassette|band|segment|recording)\b/u,
+    logs:/\b(?:retrieve|take|collect|ask|hole|bitte)\b.{0,80}\b(?:m-03|logs|wartungsprotokolle)\b/u,
+    takeTape:/\b(?:take|grab|pocket|collect|nehme|stecke)\b.{0,45}\b(?:cassette|c-12|tape|kassette|band)\b/u,
+    wait:/^\s*(?:(?:i|ich)\s+)?(?:wait|warte)\b/u
+  };
+  const ops = Object.keys(actionPatterns);
+  const related = (action, event) => {
+    const clean = proseAction(action);
+    // Speculation and negation are not permission. "I open it. By force." is a declaration.
+    const clauses = clean.split(/[.!?;\n]/u).map(s=>s.trim());
+    return !question(action) && clauses.some(s => actionPatterns[event]?.test(s) &&
+      !/\b(?:maybe|not|never|won't|would|could|if|might|instead of|nicht|kein\w*|vielleicht|wenn)\b/u.test(s));
+  };
+  const success = (r,a,b) => r?.type === 'turn-roll@1' && r.request.attribute === a && (b.includes(r.request.ability)) && r.result.outcome === 'success';
+  const forceIntent = (state,action) => state?.room === 'shaft' && state?.door === 'locked' &&
+    related(action,'force') && /\b(?:door|open|by force|t.r|aufbrech\w*|aufstemmen)\b/iu.test(action) && !/\b(?:force(?:ful|fully)? (?:the issue|noor|nessa|vale)|break (?:the silence|the tape))\b/iu.test(action);
+  const shape = events => {
+    if (!Array.isArray(events) || events.length > 1 || events.some(e => !ops.includes(e))) throw Error('Use at most one supported scene event.');
+    return [...events];
+  };
+  function advance(s,action,event) {
+    if (s.minute === 110 && event !== 'wait' && !/\b(?:proceed|even if|take me to two|auch wenn|trotzdem)\b/iu.test(action))
+      throw Error('This reaches the handover. Warn Eden and let them decide whether to proceed.');
+    const skipToHandover = event === 'wait' && /\b(?:until|bis)\s+(?:0?2:00|two(?: o'clock)?|handover|closing|zur .bergabe)\b/iu.test(action);
+    const minute=skipToHandover ? 120 : ticks[Math.min(ticks.length-1,ticks.indexOf(s.minute)+1)];
+    const cassette = minute === 120 && s.cassette === 'station' && !s.discrepancy && s.hold !== 'accepted' ? 'buyer' : s.cassette;
+    return {...s,minute,cassette};
+  }
+  function apply(state,events,{action,receipt}={}) {
+    const [event] = shape(events);
+    if (!event) return state;
+    if (!related(action,event)) throw Error('The player did not declare the proposed scene change.');
+    const s = {...state};
+    const need = (valid,why) => {if (!valid) throw Error(why);};
+    const move = (room,major=true) => {
+      need(room !== s.room,'The character is already here.');
+      s.room=room;
+      return major ? advance(s,action,event) : s;
+    };
+    switch(event) {
+      case 'desk': return move('desk',s.room !== 'entrance');
+      case 'shaft': return move('shaft');
+      case 'admit':
+        need(s.room === 'shaft' || s.room === 'desk','Noor can admit Eden from the desk corridor or the intercom.');
+        need(!receipt,'Noor’s permission does not require a roll.');
+        s.door='open';s.access='supervised';return s;
+      case 'force':
+        need(forceIntent(s,action),'Only a declared attempt in the anteroom can force this door.');
+        need(success(receipt,'Strength',['Athletics','']),'Opening by force requires a matching successful check.');
+        s.door='open';return s;
+      case 'enter':
+        need(s.door === 'open' && ['shaft','desk'].includes(s.room),'The listening room cannot be entered from here.');
+        return move('listening',s.room !== 'shaft');
+      case 'closet': return move('closet');
+      case 'leave': return move('outside',false);
+      case 'offer':
+        need(s.minute >= 95 && s.minute < 120 && s.hold === 'none' && !s.discrepancy && s.room !== 'outside','Vale cannot offer a hold right now.');
+        s.hold='offered';return s;
+      case 'accept': case 'decline':
+        need(s.hold === 'offered' && s.minute < 120 && s.room !== 'outside','A hold has to be outstanding before Eden can respond.');
+        s.hold=event === 'accept' ? 'accepted' : 'declined';return advance(s,action,event);
+      case 'log':
+        need(/\b(?:both|signed|unsigned|contradiction|discrepancy|beide|widerspruch)\b/iu.test(action),'Show the conflicting records before Nessa can sign a discrepancy.');
+        need(s.room === 'desk' && s.minute < 120 && !s.discrepancy && s.hold !== 'accepted' && !receipt,'Only Nessa can sign the documented discrepancy at the desk.');
+        s.discrepancy=true;
+        if (s.hold === 'offered') s.hold='withdrawn';
+        return s;
+      case 'card':
+        need(s.room === 'listening','The card cannot be read from here.');
+        s.cardKnown=true;return s;
+      case 'seal':
+        need(s.room === 'listening' && s.access === 'supervised' && !receipt,'Separate the card only during Noor’s supervised review.');
+        s.card='sealed-with-noor';return s;
+      case 'call':
+        need(s.room === 'listening','The caller can be contacted from the listening-room phone.');
+        s.called=true;return advance(s,action,event);
+      case 'listen':
+        need(s.room === 'listening' && !s.heard && !receipt,'Only the first full listen advances the clock.');
+        s.heard=true;return advance(s,action,event);
+      case 'repair':
+        need(s.room === 'listening' && s.access === 'supervised' && s.repair !== 'lost' &&
+          receipt?.type === 'turn-roll@1' && receipt.request.attribute === 'Dexterity' &&
+          receipt.request.ability === 'Crafts' && receipt.request.difficulty === 7,'Splicing requires a supervised Dexterity + Crafts check at difficulty 7.');
+        s.repair=receipt.result.outcome === 'success' ? 'audible' : receipt.result.outcome === 'botch' ? 'lost' : 'none';
+        return advance(s,action,event);
+      case 'logs':
+        need(s.room === 'desk' && s.minute < 120 && s.logs === 'station' && !receipt,'Record this handoff only if Nessa actually gives Eden M-03 at the desk.');
+        s.logs='Eden';return advance(s,action,event);
+      case 'takeTape':
+        need(s.room === 'listening' && s.cassette === 'station' && !receipt,'Eden must be present at C-12 to take it; do not infer a handoff.');
+        s.cassette='Eden';return s;
+      case 'wait': return advance(s,action,event);
+    }
+  }
+  // Events are replayed from the action and dice receipt that were committed with them.
+  function state(table,beforeId) {
+    if (table.sceneProtocol === undefined) {
+      if (table.turns?.some(t=>t.sceneEvents !== undefined)) throw Error('Scene protocol is missing.');
+      return null;
+    }
+    if (table.sceneProtocol !== version || table.scenarioId !== scenarioId || table.archiveVersion !== undefined || table.rules !== 'v20@1')
+      throw Error('Unknown scene protocol version.');
+    const entries = new Map((table.entries ?? []).map(e=>[e.id,e]));
+    let s = initial();
+    for (const turn of table.turns ?? []) {
+      if (turn.id === beforeId) break;
+      if (turn.sceneEvents === undefined) continue;
+      if (!['closed','undone'].includes(turn.status) || !shape(turn.sceneEvents).length || !entries.has(turn.consequenceId))
+        throw Error('Invalid scene event receipt.');
+      const evidence = {action:entries.get(turn.actionId)?.text,receipt:entries.get(turn.rollId)?.receipt};
+      if (!related(evidence.action,turn.sceneEvents[0])) throw Error('Scene receipt lacks a matching action.');
+      if (turn.status === 'closed') s=apply(s,turn.sceneEvents,evidence);
+    }
+    return s;
+  }
+  function packet(s, action, correction=false) {
+    const events = correction || question(action) ? [] : ops.filter(e=>related(action,e));
+    return {location:rooms[s.room],time:clock(s.minute),valeArrived:s.minute>=95,door:s.door,listeningAccess:s.access,
+      hold:s.hold,discrepancyLogged:s.discrepancy,card:s.card,cardKnown:s.cardKnown,callerReached:s.called,
+      tapeFullyHeard:s.heard,tapeRepair:s.repair,logs:s.logs,cassette:s.cassette,
+      readOnly:correction || question(action), eligibleEvents:events,
+      ...(s.minute===110 ? {deadline:'Ten minutes left. Warn before a final major action unless the player already chose to proceed or wait.'} : {})};
+  }
+  function validateRoll(s, action, proposal) {
+    if (question(action)) throw Error('A question cannot request a check.');
+    if (forceIntent(s,action) &&
+        (proposal.attribute !== 'Strength' || !['Athletics',''].includes(proposal.ability)))
+      throw Error('Forcing this door requires Strength (optionally with Athletics), not a different objective.');
+  }
+  function conflict(s, text, before=s) {
+    const t=String(text ?? '').toLowerCase();
+    if (!s.cardKnown && /\ba\.\s*keir\b/u.test(t)) return 'the name on the unexamined card is sealed';
+    if (s.room !== 'entrance' && /\b(?:back|again|still)\s+(?:at|outside)\s+(?:the )?(?:side door|side entrance)\b/u.test(t)) return 'Eden is not back at the side entrance';
+    if (s.room !== 'listening' && (/\byou\s+(?:enter|step into|walk into|are now in|slip into)\s+(?:the )?listening room\b/u.test(t) || (before.room==='shaft' && /\byou\s+(?:step|walk|slip)\s+through\b.{0,35}\b(?:door|doorway)\b/u.test(t)))) return 'Eden has not entered the listening room';
+    const locked = /\b(?:the (?:fire |listening[- ]room )?door)\s+(?:is|still|remains|stays|holds)\s+(?:still\s+)?(?:firmly\s+)?(?:locked|shut|closed|sealed)\b/u.test(t);
+    const opened = /\b(?:the (?:fire |listening[- ]room )?door)\s+(?:is open|opens|cracks open|swings open|gives way|gives under|yields|stands open)\b/u.test(t);
+    if ((s.room==='shaft' || before.room==='shaft') && s.door === 'open' && locked) return 'the fire door is already open';
+    if ((s.room==='shaft' || before.room==='shaft') && s.door === 'locked' && opened) return 'the fire door has not been opened';
+    if (s.hold !== 'accepted' && (/(?:^|[.!?]\s+|\n)you (?:accept|agree to|sign)\b.{0,45}\b(?:hold|deal|offer|terms)\b/u.test(t) || /(?:^|[.!?]\s+|\n)(?:the (?:private )?hold (?:is agreed|is active|takes effect)|you and vale agree)\b/u.test(t))) return 'Eden has not accepted a hold';
+    if (s.cassette !== 'Eden' && /\b(?:hands|gives|passes)\s+(?:you|eden)\s+(?:the\s+)?(?:cassette|c-12|tape)\b|\byou (?:take|pocket|keep)\s+(?:the\s+)?(?:cassette|c-12|tape)\b/u.test(t)) return 'the cassette has not changed hands';
+    const now=/(?:the clock (?:reads|shows)|it is now)\s+(\d{1,2}:\d{2})|^(\d{1,2}:\d{2})\b/u.exec(t)?.slice(1).find(Boolean);
+    if (now && now.padStart(5,'0')!==clock(s.minute)) return 'the scene clock did not jump';
+    return '';
+  }
+  function inferManual(s,action,text) {
+    const t=proseAction(text);
+    const matches = [
+      ['desk',/\b(?:leads you|you (?:return|arrive|follow))\b.{0,70}\b(?:desk|reception|empfang)\b/u],
+      ['shaft',/\b(?:you|shaft)\b.{0,70}\b(?:service anteroom|anteroom|vorraum)\b/u],
+      ['admit',/\bnoor\b.{0,45}\b(?:opens?|unlocks?|.ffnet)\b.{0,40}\b(?:door|t.r)\b/u],
+      ['enter',/\byou\s+(?:enter|step|walk|slip)\b.{0,55}\b(?:listening room|the open door|the doorway)\b/u],
+      ['offer',/\bvale\b.{0,60}\b(?:offers|bietet)\b.{0,35}\b(?:hold|sperrfrist)\b/u],
+      ['accept',/\bvale\b.{0,60}\b(?:confirms|agrees|accepts|nods|nickt|best.tigt)\b/u],
+      ['takeTape',/\b(?:hands|gives|passes)\s+(?:you|eden)\s+(?:the\s+)?(?:cassette|c-12|tape)\b|\byou (?:take|pocket|keep)\s+(?:the\s+)?(?:cassette|c-12|tape)\b/u]
+    ];
+    return matches.filter(([event,pattern])=>related(action,event) && pattern.test(t)).slice(0,1).map(([event])=>event);
+  }
+  function settle(s, events, {action,receipt,text,correction=false,manual=false}={}) {
+    if (!s) return [];
+    let list=shape(events ?? []);
+    if ((correction || question(action)) && list.length) throw Error('Read-only replies cannot change the scene.');
+    if (manual && !list.length && !question(action)) list=inferManual(s,action,text);
+    if (!correction && forceIntent(s,action) && success(receipt,'Strength',['Athletics',''])) {
+      if (list.length && list[0]!=='force') throw Error('Resolve the checked door first; stepping through is a separate action.');
+      list=['force'];
+    }
+    const next=apply(s,list,{action,receipt});
+    if (list[0]==='offer' && !/\b(?:hold|24[- ]hours?|twenty-four hours|sperrfrist)\b/iu.test(text)) throw Error('Vale must actually voice the offer.');
+    if (list[0]==='accept' && !/\bvale\b.{0,90}\b(?:agrees|confirms|accepts|nods|nod|best.tigt|stimmt|nickt)\b/iu.test(text)) throw Error('Vale must visibly confirm the acceptance.');
+    const why=conflict(next,text,s);
+    if (why) throw Error(why);
+    return list;
+  }
+  const redact = (s,text) => s.cardKnown ? text : String(text).replace(/\bA\.\s*Keir\b/giu,'[sealed name]');
+  return Object.freeze({scenarioId,version,initial,state,packet,question,apply,settle,validateRoll,redact,conflict});
+})();
+if (typeof module !== 'undefined' && module.exports) module.exports = SceneLog;

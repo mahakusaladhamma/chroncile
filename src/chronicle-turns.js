@@ -3,6 +3,7 @@
 const ChronicleTurns = (() => {
   const turns = table => Array.isArray(table?.turns) ? table.turns : [];
   const active = table => turns(table).find(turn => turn.status === 'open');
+  const sceneAPI = () => typeof SceneLog !== 'undefined' ? SceneLog : require('./scene-log.js');
   const latest = table => [...turns(table)].reverse().find(turn => turn.status === 'closed');
   const who = (table, id) => table.sheets?.find(sheet => sheet.id === id);
   const known = n => Number.isInteger(n) && n >= 0;
@@ -190,6 +191,7 @@ const ChronicleTurns = (() => {
     const actor = who(table, turn.actorId);
     if (!actor) throw Error('Start a turn with a saved character to use sheet rolls.');
     const { attribute, ability, difficulty } = request;
+    if (table.sceneProtocol !== undefined) sceneAPI().validateRoll(sceneAPI().state(table),table.entries.find(e=>e.id===turn.actionId)?.text,request);
     let outcomes;
     if (request.aiCheck === true) {
       const action = table.entries.find(row=>row.id === turn.actionId);
@@ -220,7 +222,7 @@ const ChronicleTurns = (() => {
       text: [actor.name + ': ' + title + (stakes ? ': ' + stakes : ''), '[' + result.dice.join(', ') + '] \u00b7 Difficulty ' + pool.difficulty + (specialty ? ' \u00b7 Specialty' : ''), mechanics.format(result) + (willpower ? ' (+1 Willpower success)' : '')].join('\n') };
     return { table: change(table, rollSpend ? { ...turn, rollSpend } : turn, entry), entry };
   }
-  function finish(table, text, spend, id, at, style, ai = false, aiEvidence = null) {
+  function finish(table, text, spend, id, at, style, ai = false, aiEvidence = null, sceneEvents) {
     const turn = active(table);
     if (!turn) throw Error('There is no open turn.');
     if (ai && spend) throw Error('AI narration cannot spend resources.');
@@ -240,10 +242,13 @@ const ChronicleTurns = (() => {
       resource = { key, before: current, after: current - amount, amount };
     }
     const consequence = clean(text, 1850);
+    const scene = table.sceneProtocol !== undefined ? sceneAPI().state(table) : null;
+    if (!scene && sceneEvents !== undefined) throw Error("There is no scene protocol for this save.");
+    const events = scene ? sceneAPI().settle(scene,sceneEvents,{action:table.entries.find(e=>e.id===turn.actionId)?.text,receipt:table.entries.find(e=>e.id===turn.rollId)?.receipt,text:consequence,manual:!ai}) : [];
     const entry = { id, turnId: turn.id, kind: 'narration', author: 'Storyteller', audience: '', at,
       ...(style === 'script' ? { style } : {}),
       text: consequence + (resource ? '\nSpent ' + resource.amount + ' ' + resource.key + ' (' + resource.before + ' to ' + resource.after + ').' : '') };
-    return change(table, { ...turn, status: 'closed', consequenceId: id, ...(ai ? {ai:true,...(aiEvidence ? {aiEvidence} : {})} : {}), ...(resource ? { resource } : {}) }, entry);
+    return change(table, { ...turn, status: 'closed', consequenceId: id, ...(events.length ? {sceneEvents:events} : {}), ...(ai ? {ai:true,...(aiEvidence ? {aiEvidence} : {})} : {}), ...(resource ? { resource } : {}) }, entry);
   }
   function resolveArchiveBeat(table, id, at) {
     const turn = active(table);
@@ -272,6 +277,7 @@ const ChronicleTurns = (() => {
     if (!turn?.gmFlag || !canCorrect(table,entryId)) throw Error('Later play already depends on this turn. The report is saved, but narration was not changed.');
     const prior = table.entries.find(row => row.id === entryId);
     const text = clean(replacement,1800);
+    if (table.sceneProtocol !== undefined) sceneAPI().settle(sceneAPI().state(table),[],{text,correction:true});
     if (text === prior.text) throw Error('The Storyteller returned the same narration. The report is saved.');
     const update = {...prior,text,editedAt:at};
     const base = {...turn};

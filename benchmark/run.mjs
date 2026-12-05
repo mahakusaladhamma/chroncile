@@ -8,6 +8,7 @@ import Sheets from '../src/v20-sheets.js';
 import Turns from '../src/chronicle-turns.js';
 import Dice from '../src/v20-dice.js';
 import Storyteller from '../src/storyteller-provider.js';
+import SceneLog from '../src/scene-log.js';
 
 const dir = new URL('./chronicles/', import.meta.url);
 const mechanics = {derivePool:Sheets.derivePool, roll:Dice.rollV20, resolve:Dice.resolve, format:Dice.formatOutcome};
@@ -39,11 +40,12 @@ export function fixtures() {
     return fixture;
   });
 }
-export function newBackup(fixture) {
+export function newBackup(fixture,{sceneHarness=false}={}) {
   const started = Date.UTC(2026, 0, 1);
   return Backup.serialize({
     id:id(), title:fixture.title, rules:'v20@1', seats:[], turns:[],
     ...(fixture.language ? {scenarioId:fixture.id} : {}),
+    ...(sceneHarness ? {sceneProtocol:SceneLog.version} : {}),
     sheets:[{...Sheets.normalizeSheet(fixture.player),id:id(),revision:1}],
     entries:[{id:id(),kind:'narration',style:'scene',author:'Storyteller',audience:'',at:started,text:fixture.opening}]
   });
@@ -51,7 +53,7 @@ export function newBackup(fixture) {
 const roundTrip = table => Backup.restore(Backup.serialize(table), id());
 const now = (history, offset) => Date.UTC(2026,0,1) + history.length * 100 + offset;
 
-export async function play(fixture, route, {model, profile = defaultProfile, historyLimit, timeoutMs = 180000, propose = args => Storyteller.requestProposal(args)} = {}) {
+export async function play(fixture, route, {model, profile = defaultProfile, historyLimit, timeoutMs = 180000, sceneHarness=false, controlledRolls=false, receiptNarration=false, propose = args => Storyteller.requestProposal(args)} = {}) {
   if (!Object.hasOwn(fixture.routes,route)) throw Error('Unknown fixture route.');
   const scenario = fixture.routes[route];
   const result = {
@@ -59,7 +61,11 @@ export async function play(fixture, route, {model, profile = defaultProfile, his
     fixture:fixture.id, fixtureSha256:createHash('sha256').update(JSON.stringify(fixture)).digest('hex'),
     route, model, profile, opening:fixture.opening, turns:[]
   };
-  let table = Backup.restore(newBackup(fixture),id());
+  if (sceneHarness && fixture.id !== SceneLog.scenarioId) throw Error('This fixture has no scene protocol.');
+  if (controlledRolls) result.fixedTestDice = true;
+  if (receiptNarration) result.receiptNarration = true;
+  if (sceneHarness) result.sceneHarness = true;
+  let table = Backup.restore(newBackup(fixture,{sceneHarness}),id());
   for (const step of scenario.turns) {
     const row = {id:step.id, action:step.action, reload:Boolean(step.reload), retries:[]};
     const started = performance.now();
@@ -77,22 +83,27 @@ export async function play(fixture, route, {model, profile = defaultProfile, his
       table = Turns.start(table,character.id,step.action,{turn:id(),action:id(),roll:id()},now(result.turns,0));
       const turn = Turns.active(table);
       const entries = Turns.visible(table).filter(entry=>entry.turnId !== turn.id && Turns.shared(entry));
-      const next = await propose({model, character, action:step.action, entries, graded:true, profile,
+      const call = receipt => propose({model, character, action:step.action, entries, graded:true, profile, receipt,
+        ...(sceneHarness ? {sceneState:SceneLog.state(table)} : {}),
         ...(fixture.language ? { scenarioGuide:guides(fixture), scenarioId:fixture.id } : { systemPrompt:guides(fixture) }), responseLanguage:fixture.language, historyLimit, signal:AbortSignal.timeout(timeoutMs),
         onRetry:reason=>row.retries.push(reason)});
+      let next = await call();
       if (next.kind === 'roll') {
         row.generatedCheck = {attribute:next.attribute,ability:next.ability,difficulty:next.difficulty,stakes:next.stakes};
-        const rolled = Turns.roll(table,{...next,aiCheck:true},mechanics,now(result.turns,1));
+        const rolled = Turns.roll(table,{...next,aiCheck:true},controlledRolls ? {...mechanics,roll:(n,d)=>Dice.resolve(Array.from({length:n},(_,i)=>[9,7,5,8,2,6,4,10][i%8]),d)} : mechanics,now(result.turns,1));
         table = rolled.table;
         row.roll = rolled.entry.receipt;
         const outcome = Turns.plannedOutcome(row.roll);
         assert(outcome, 'Graded check did not produce an engine-selected branch.');
-        row.narration = outcome.text;
-      } else {
-        assert.equal(next.kind,'narrate');
-        row.narration = next.text;
+        if (receiptNarration || sceneHarness) {
+          next = await call(row.roll);
+          assert.equal(next.kind,'narrate');
+        } else next = {kind:'narrate',text:outcome.text};
       }
-      table = Turns.finish(table,row.narration,null,id(),now(result.turns,2),'script',true);
+      assert.equal(next.kind,'narrate');
+      row.narration=next.text;
+      table = Turns.finish(table,row.narration,null,id(),now(result.turns,2),'script',true,null,next.sceneEvents);
+      if (sceneHarness) row.sceneAfter = SceneLog.packet(SceneLog.state(table),'',true);
       row.closed = true;
     } catch (error) {
       row.error = error.message;

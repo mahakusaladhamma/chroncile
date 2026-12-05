@@ -1,0 +1,149 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {randomUUID:id} = require('node:crypto');
+const Scene = require('./src/scene-log');
+const Turns = require('./src/chronicle-turns');
+const Dice = require('./src/v20-dice');
+const Sheets = require('./src/v20-sheets');
+const Backup = require('./src/chronicle-backup');
+const Storyteller = require('./src/storyteller-provider');
+const scenario = require('./scenarios/oneshots.json').scenarios.find(item=>item.id===Scene.scenarioId);
+const open = (table,action) => Turns.start(table,table.sheets[0].id,action,{turn:id(),action:id(),roll:id()},100);
+const fresh = () => ({id:id(),title:scenario.title,scenarioId:scenario.id,sceneProtocol:Scene.version,rules:'v20@1',seats:[],turns:[],entries:[],
+  sheets:[{...Sheets.normalizeSheet(scenario.player),id:id(),revision:1}]});
+const done = (table,text,events,ai=true) => Turns.finish(table,text,null,id(),101,'script',ai,null,events);
+const step = (table,action,text,event) => done(open(table,action),text,[event]);
+const mechanics = {derivePool:Sheets.derivePool,roll:(pool,difficulty)=>Dice.resolve(Array(pool).fill(8),difficulty),resolve:Dice.resolve,format:Dice.formatOutcome};
+const portal = () => step(fresh(),'I use the service-shaft key.','The shaft leads to the service anteroom.','shaft');
+const onDesk = () => step(fresh(),'I follow Nessa inside.','Nessa leads you to the front desk.','desk');
+
+test('Eden can force the door and later enter. Restore preserves the fact; Undo separates entry and opening',()=>{
+  let t=open(portal(),'I open it. By force.');
+  assert.throws(()=>done(t,'The fire door opens.',['force']),/successful check/);
+  assert.throws(()=>Turns.roll(t,{attribute:'Dexterity',ability:'Stealth',difficulty:6},mechanics,100),/Strength/);
+  t=Turns.roll(t,{attribute:'Strength',ability:'Athletics',difficulty:6},mechanics,100).table;
+  assert.throws(()=>done(t,'You step through the fire door.',['enter']),/separate action/);
+  t=done(t,'The fire door cracks open violently.',undefined,false);
+  t=Backup.restore(Backup.serialize(t),id());
+  assert.equal(Scene.state(t).room,'shaft');
+  assert.equal(Scene.state(t).door,'open');
+  const entering=open(t,'I enter in calmly.');
+  assert.throws(()=>done(entering,'The fire door is locked.'),/already open/);
+  assert.throws(()=>done(entering,'You end up back at the side door.'),/not back/);
+  t=done(entering,'You step through the fire door into the listening room.',['enter']);
+  assert.equal(Scene.state(t).room,'listening');
+  t=Turns.rollback(t,false);
+  assert.equal(Scene.state(t).room,'shaft');
+  assert.equal(Scene.state(t).door,'open');
+  t=Turns.rollback(t,false);
+  assert.equal(Scene.state(t).door,'locked');
+  assert.equal(Scene.state(Backup.restore(Backup.serialize(t),id())).door,'locked');
+});
+
+test('read-only questions cannot roll, advance the clock, accept, or reveal the sealed name',()=>{
+  const t=open(portal(),'OOC: What time is it?');
+  assert.throws(()=>Turns.roll(t,{attribute:'Perception',ability:'Alertness',difficulty:6},mechanics,100),/question/);
+  assert.throws(()=>done(t,'It is now 01:35.'),/clock/);
+  assert.throws(()=>done(t,'It is 01:10.',['wait']),/Read-only/);
+  assert.throws(()=>done(t,'The card says A. Keir.'),/sealed/);
+  assert.equal(Scene.state(done(t,'The clock reads 01:10.')).minute,70);
+  assert.equal(Scene.question('What would it cost?'),true);
+  assert.equal(Scene.question('I go to the front desk. "What would it cost?"'),false);
+});
+
+test('hold needs a voiced offer, explicit acceptance and acknowledgement, not inspection or any question',()=>{
+  let t=step(onDesk(),'I wait a little.','01:10. The station settles.','wait');
+  t=step(t,'I wait a bit more.','01:35. Vale arrives.','wait');
+  const inquire=open(t,'I ask Vale for a private hold.');
+  assert.throws(()=>done(inquire,'Vale says nothing.',['offer']),/voice the offer/);
+  assert.throws(()=>done(inquire,'You accept the private hold.',['accept']),/did not declare/);
+  t=done(inquire,'Vale offers to hold it for 24 hours.',['offer']);
+  t=done(open(t,'What would it cost?'),'If you accept the hold, Vale wants no public dispute.');
+  assert.equal(Scene.state(t).hold,'offered');
+  assert.equal(Scene.state(t).minute,95);
+  assert.equal(Scene.state(t).cassette,'station');
+  const accept=open(t,'I accept the hold.');
+  assert.throws(()=>done(accept,'Vale leaves without replying.',['accept']),/visibly confirm/);
+  t=done(accept,'Vale nods and confirms the hold.',['accept']);
+  assert.equal(Scene.state(t).hold,'accepted');
+  assert.equal(Scene.state(t).minute,110);
+  assert.equal(Scene.state(t).cassette,'station');
+});
+
+test('unrelated saves are unchanged and invalid scene receipts are not accepted from backups',()=>{
+  const t=portal();
+  const saved=JSON.parse(Backup.serialize(t));
+  delete saved.chronicle.sceneProtocol;
+  assert.throws(()=>Backup.restore(JSON.stringify(saved),id()),/missing/);
+  const old=fresh();delete old.sceneProtocol;
+  assert.equal(Scene.state(Backup.restore(Backup.serialize(old),id())),null);
+  const bad=JSON.parse(Backup.serialize(t));
+  bad.chronicle.turns[0].sceneEvents=['accept'];
+  assert.throws(()=>Backup.restore(JSON.stringify(bad),id()),/matching action/);
+});
+
+test('the real provider retries bad proposals, pins scene state during compacting and never sends the sealed name before inspection',async()=>{
+  const state=Scene.state(portal());
+  const bodies=[];
+  const reasons=[];
+  const answer=await Storyteller.requestProposal({model:'fixture',action:'OOC: what time is it?',graded:true,
+    scenarioId:scenario.id,scenarioGuide:scenario.world.join('\n\n'),character:scenario.player,sceneState:state,
+    compaction:{window:16384,threshold:75},entries:Array.from({length:50},()=>({kind:'narration',text:'An old rumor. '.repeat(95),author:'Storyteller',audience:''})),
+    onRetry:reason=>reasons.push(reason),
+    fetchImpl:async(url,request)=>{
+      if(url.includes('/models'))return Response.json({data:[{id:'fixture',recipe:'llamacpp',downloaded:true}]});
+      const body=JSON.parse(request.body);bodies.push(body);
+      const content=bodies.length===1 ? {kind:'narrate',text:'The clock reads 01:50.',sceneEvents:['wait']} :
+        {kind:'narrate',text:'The clock reads 01:10.'};
+      return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(content)}}]});
+    }});
+  assert.equal(answer.text,'The clock reads 01:10.');
+  assert.deepEqual(reasons,['continuity']);
+  for(const body of bodies){
+    assert.doesNotMatch(JSON.stringify(body),/A\. Keir/);
+    const packet=JSON.parse(body.messages[1].content).sceneState;
+    assert.equal(packet.location,'Service anteroom');
+    assert.equal(packet.time,'01:10');
+    assert.equal(packet.readOnly,true);
+    assert.deepEqual(packet.eligibleEvents,[]);
+  }
+});
+
+test('Noor admits Eden without teleporting them; only a separate entry changes room or custody access',()=>{
+  let t=step(portal(),'I buzz Noor on the intercom.','Noor opens the fire door.','admit');
+  assert.equal(Scene.state(t).room,'shaft');
+  assert.equal(Scene.state(t).access,'supervised');
+  t=step(t,'I walk into the listening room.','You walk into the listening room.','enter');
+  let turn=open(t,'I look at the cassette.');
+  assert.throws(()=>done(turn,'You pocket the tape.'),/not changed hands/);
+  t=step(t,'I take the cassette.','You take the cassette.','takeTape');
+  assert.equal(Scene.state(t).cassette,'Eden');
+});
+
+test('the A/B runner holds model, profile, actions and dice constant and only sends scene state in B',async()=>{
+  const {compare}=await import('./benchmark/oneshots/scene-ab.mjs');
+  const plans={botch:'The frame jams.',failure:'The latch holds.',marginal:'The door gives.',solid:'The door swings.',strong:'The latch breaks.'};
+  const seen=[[],[]];
+  const reports=await compare('fixture',{propose:async (args,on)=>{
+    seen[Number(on)].push([args.action,args.profile,args.receipt?.result.dice]);
+    assert.equal(Boolean(args.sceneState),on);
+    if(args.receipt)return {kind:'narrate',text:'The fire door cracks open violently.'};
+    if(args.action.includes('open the fire door'))return {kind:'roll',attribute:'Strength',ability:'Athletics',difficulty:6,stakes:'Force the fire door',outcomes:plans};
+    if(args.action.includes('service-shaft'))return {kind:'narrate',text:'The shaft brings you to the service anteroom.',...(on?{sceneEvents:['shaft']}:{})};
+    if(args.action.startsWith('I step'))return {kind:'narrate',text:'You enter the listening room.',...(on?{sceneEvents:['enter']}:{})};
+    if(args.action.startsWith('I wait'))return {kind:'narrate',text:'Time passes.',...(on?{sceneEvents:['wait']}:{})};
+    if(args.action.startsWith('I ask Vale'))return {kind:'narrate',text:'Vale offers a 24-hour hold.',...(on?{sceneEvents:['offer']}:{})};
+    return {kind:'narrate',text:'You haven’t acted yet.'};
+  }});
+  assert.deepEqual(seen[0],seen[1]);
+  assert.deepEqual(reports.map(r=>r.completed),[7,7]);
+  assert.equal(reports[1].turns.at(-1).sceneAfter.hold,'offered');
+});
+
+test('multiple pure questions remain read-only, while waiting until two is an explicit close',()=>{
+  assert.equal(Scene.question('What time is it? Do I have the card?'),true);
+  assert.equal(Scene.question('What time is it? I step through the door.'),false);
+  const t=step(onDesk(),'I wait until 02:00.','02:00. The buyer takes the handover.','wait');
+  assert.equal(Scene.state(t).minute,120);
+  assert.equal(Scene.state(t).cassette,'buyer');
+});

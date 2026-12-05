@@ -91,6 +91,8 @@ AI settings also includes a chronicle-specific system prompt plus endpoint/model
 
 In **AI settings > Context & auto-compacting**, set the model's actual context window (default: 16,384 tokens) and the trigger (default: 80%, 0 disables). The meter estimates input and reserves space for the reply; it is not the model's exact token counter. Compacting keeps a recent tail and selects verbatim excerpts of older public entries matching the current action. It never writes to the original chat, save, or canon and does not send an extra request. Cloud providers may receive these older public excerpts when cloud use is explicitly enabled.
 
+New **The Last Carbon Copy** games use a replayable scene log for movement, the fire door, the clock and the tape/hold. Storyteller proposals can name a single scene event; the engine checks the declared action, consent and verified dice before saving it with narration. Questions cannot roll or change state. Older saves keep their original rules. For a same-model comparison with identical inputs and fixed test dice, run `node benchmark/oneshots/scene-ab.mjs <model-id> <new-report.json> [local|llamacpp] [endpoint]` and review the transcript against its criteria; completion does not score narrative quality.
+
 ## Windows tray app
 
 Download the portable Windows x64 executable from [GitHub Releases](https://github.com/mahakusaladhamma/chroncile/releases/latest). Double-click it to open ChronicleDesk in your default browser. Use the tray icon to reopen it, see local Lemonade status, or quit. Node, .NET setup, administrator rights and an installer are not required. Lemonade remains a separate optional app for AI.
