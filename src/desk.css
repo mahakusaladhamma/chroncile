@@ -6,6 +6,7 @@
     --paper: #e7e8e1; --ink: #1c2321;
     --oxblood: #7e1f30; --brass: #d6af66; --danger: #ffb0aa; --ok: #a5d9ac;
     --field: #11201d; --field-line: #4a665e;
+    --reading-font: system-ui, -apple-system, 'Segoe UI', sans-serif;
     --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'TeX Gyre Pagella', 'Book Antiqua', Georgia, serif;
     background: var(--desk); color: var(--text);
   }
@@ -747,6 +748,16 @@
 }
 
 /* Standalone local model workbench. */
+/* Reading preferences are independent of theme and do not load remote fonts. */
+:root[data-reading-font="humanist"] { --reading-font: 'Trebuchet MS', Candara, 'Segoe UI', sans-serif; }
+:root[data-reading-font="book"] { --reading-font: Georgia, 'Charter', serif; }
+:root[data-reading-font="classic"] { --reading-font: var(--serif); }
+:root[data-reading-font="typewriter"] { --reading-font: Consolas, 'Courier New', monospace; }
+.entry-body p, .entry-body :is(h1,h2,h3), #composer textarea, .reading-preview { font-family: var(--reading-font); }
+.entry-body .roll-meta { font-family: system-ui, sans-serif; }
+.reading-preview { border: 1px solid var(--field-line); border-radius: .35rem; padding: .6rem .75rem; background: var(--field); margin-block: .4rem; overflow-wrap: anywhere; }
+.reading-preview p { margin: 0; font-size: 1.075rem; line-height: 1.54; }
+
 #llm-lab { width: min(52rem, calc(100vw - 1.5rem)); max-width: none; }
 #llm-lab .lab-heading { display: flex; align-items: center; justify-content: space-between; gap: .55rem; }
 #llm-lab .lab-heading h2 { margin: 0; }

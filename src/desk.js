@@ -23,6 +23,24 @@ theme.addEventListener('change', () => {
   }
 });
 
+const readingFont = $('appearance-font');
+const setReadingFont = value => {
+  const valid = ['clear','humanist','book','classic','typewriter'].includes(value) ? value : 'clear';
+  document.documentElement.dataset.readingFont = valid;
+  readingFont.value = valid;
+};
+try { setReadingFont(localStorage.getItem(key + 'reading-font')); } catch { setReadingFont('clear'); }
+globalThis.addEventListener?.('pageshow', () => { readingFont.value = document.documentElement.dataset.readingFont; });
+readingFont.addEventListener('change', () => {
+  setReadingFont(readingFont.value);
+  try {
+    localStorage.setItem(key + 'reading-font', readingFont.value);
+    $('appearance-font-note').textContent = 'Applies to the journal and message box in this browser.';
+  } catch {
+    $('appearance-font-note').textContent = 'Applied for this tab. The browser could not save the choice.';
+  }
+});
+
 if (globalThis.location?.hostname === '127.0.0.1' || globalThis.location?.hostname === 'localhost') $('download-windows').hidden = true;
 const limits = { code: 32000, packet: 12000, entry: 2000, seats: 7 };
 const connectionTimeout = 65000;
