@@ -14,6 +14,7 @@
       <a id="download-windows" class="ghost" href="https://github.com/mahakusaladhamma/chroncile/releases/latest/download/ChronicleDesk-Windows-x64.exe">Download for Windows</a>
       <button id="leave" class="ghost" hidden>Back to library</button>
       <button id="nav-join" class="ghost" aria-haspopup="dialog">Join a table</button>
+      <button id="nav-llm-lab" class="ghost" aria-haspopup="dialog">LLM Lab</button>
       <button id="nav-settings" class="ghost" aria-haspopup="dialog">Settings</button>
     </nav>
   </div>
@@ -572,6 +573,47 @@
       </div>
     </form>
   </dialog>
+  <dialog id="llm-lab" aria-labelledby="llm-lab-title">
+    <div class="lab-heading">
+      <h2 id="llm-lab-title">LLM Lab</h2>
+      <button id="lab-close" type="button" class="ghost">Close</button>
+    </div>
+    <p class="hint">Only the prompts you enter go to your local server. No journal, tools, dice, or changes to your game.</p>
+    <form id="lab-form">
+      <div class="lab-grid">
+        <label>Local backend <select id="lab-provider"><option value="local">Lemonade</option><option value="llamacpp">llama.cpp</option></select></label>
+        <label>Endpoint <input id="lab-endpoint" type="url" required autocomplete="off"></label>
+        <label>Model <select id="lab-model" required></select></label>
+        <button id="lab-refresh" type="button" class="ghost">Load models</button>
+      </div>
+      <label for="lab-system">System prompt (optional)</label>
+      <textarea id="lab-system" rows="3" maxlength="12000"></textarea>
+      <button id="lab-core" type="button" class="ghost small">Load Storyteller core prompt</button>
+      <label for="lab-input">Test prompt</label>
+      <textarea id="lab-input" rows="4" maxlength="24000" required></textarea>
+      <div class="lab-grid">
+        <label>Thinking <select id="lab-thinking"><option value="">Server default</option><option value="on">On</option><option value="off">Off</option></select></label>
+        <label class="check lab-json"><input id="lab-json" type="checkbox"> Request JSON mode</label>
+      </div>
+      <details>
+        <summary>Sampling and token limit</summary>
+        <div id="lab-profile" class="lab-grid"></div>
+      </details>
+      <div class="button-row">
+        <button id="lab-run" class="primary" type="submit">Run test</button>
+        <button id="lab-stop" class="ghost" type="button" hidden>Stop</button>
+        <button id="lab-clear" class="ghost" type="button">Clear result</button>
+      </div>
+    </form>
+    <p id="lab-status" class="hint" role="status"></p>
+    <section id="lab-result" aria-label="Test result" hidden>
+      <p id="lab-metrics" class="hint"></p>
+      <h3>Model answer</h3><pre id="lab-answer"></pre>
+      <details id="lab-reasoning-section"><summary>Reasoning returned by the model</summary><pre id="lab-reasoning"></pre></details>
+      <details><summary>JSON sent to server</summary><pre id="lab-request"></pre></details>
+      <details><summary>Raw server response</summary><pre id="lab-response"></pre></details>
+    </section>
+  </dialog>
   <dialog id="storyteller-dialog" aria-labelledby="storyteller-title">
     <h2 id="storyteller-title">AI Storyteller</h2>
     <div id="storyteller-provider-control">
@@ -631,5 +673,6 @@
 <script src="./src/storyteller-provider.js?v=0.1.7" defer></script>
 <script src="./src/v20-reference.js?v=0.1.7" defer></script>
 <script src="./src/desk.js?v=0.1.7" defer></script>
+<script src="./src/llm-lab.js?v=0.1.7" defer></script>
 </body>
 </html>

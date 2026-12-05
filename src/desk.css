@@ -745,3 +745,18 @@
 :root[data-theme="dark"] #composer {
   --muted: #b6c4bb; --field: #111a16; --field-line: #557064; --raised: #20312a;
 }
+
+/* Standalone local model workbench. */
+#llm-lab { width: min(52rem, calc(100vw - 1.5rem)); max-width: none; }
+#llm-lab .lab-heading { display: flex; align-items: center; justify-content: space-between; gap: .55rem; }
+#llm-lab .lab-heading h2 { margin: 0; }
+#lab-form { display: grid; gap: .4rem; margin-block: .7rem; }
+#lab-form textarea { width: 100%; }
+#lab-form .lab-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,9.25rem),1fr)); gap: .35rem .55rem; align-items: end; }
+#lab-form .lab-grid > * { min-width: 0; }
+#lab-form .lab-grid input:not([type="checkbox"]), #lab-form .lab-grid select { display: block; width: 100%; margin-top: .2rem; }
+#lab-core { justify-self: start; }
+#lab-result { border-top: 1px solid var(--line); margin-block-start: .7rem; padding-block-start: .2rem; }
+#lab-result h3 { margin: .55rem 0 .25rem; }
+#lab-result details { margin: .32rem 0; }
+#lab-result pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 16rem; overflow: auto; margin: .25rem 0 .45rem; padding: .55rem .65rem; background: var(--field); border: 1px solid var(--field-line); border-radius: .35rem; }

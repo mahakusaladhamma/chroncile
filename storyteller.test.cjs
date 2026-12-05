@@ -346,3 +346,55 @@ test('llama.cpp gives its own auth and loading errors without trying another bac
   await assert.rejects(listModels({provider:'llamacpp',fetchImpl:fail(503)}),/still loading/);
   assert.equal(calls,2);
 });
+
+test('Lab uses only explicit messages, preserves raw data and shows returned reasoning', async () => {
+  const {runLab,LLAMA_CPP_ENDPOINT} = require('./src/storyteller-provider');
+  const model = 'gguf-alias';
+  const upstream = {choices:[{message:{content:'Final answer.',reasoning_content:'Local trace.'},finish_reason:'stop'}],
+    usage:{prompt_tokens:4,completion_tokens:10},timings:{predicted_per_second:12}};
+  const calls = [];
+  const out = await runLab({provider:'llamacpp',model,prompt:'My test',systemPrompt:'My system',json:true,
+    entries:[{text:'PRIVATE CHRONICLE'}],profile:{thinking:false,max_tokens:128,temperature:.1},fetchImpl:async(url,opts)=>{
+      calls.push(url);
+      if (url.endsWith('/models')) return Response.json({data:[{id:model}]});
+      const sent = JSON.parse(opts.body);
+      assert.deepEqual(sent.messages,[{role:'system',content:'My system'},{role:'user',content:'My test'}]);
+      assert.deepEqual(sent.chat_template_kwargs,{enable_thinking:false});
+      assert.deepEqual(sent.response_format,{type:'json_object'});
+      assert.ok(!sent.tools && !opts.body.includes('PRIVATE CHRONICLE'));
+      return Response.json(upstream);
+    }});
+  assert.deepEqual(calls,[LLAMA_CPP_ENDPOINT+'/models',LLAMA_CPP_ENDPOINT+'/chat/completions']);
+  assert.equal(out.answer,'Final answer.');
+  assert.equal(out.reasoning,'Local trace.');
+  assert.deepEqual(out.response,upstream);
+  assert.equal(out.finish,'stop');
+  assert.equal(out.usage.completion_tokens,10);
+});
+
+test('Lab displays inline and incomplete thinking without treating it as an answer', async () => {
+  const {runLab} = require('./src/storyteller-provider');
+  const attempt = (content,finish_reason,thinking) => runLab({model:model.id,prompt:'test',profile:thinking === undefined ? {} : {thinking},fetchImpl:async(url,opts)=>{
+    if (url.endsWith('downloaded=true')) return Response.json(models);
+    const sent = JSON.parse(opts.body);
+    assert.equal(sent.enable_thinking,thinking);
+    assert.ok(!Object.hasOwn(sent,'response_format'));
+    return Response.json({choices:[{message:{content},finish_reason}]});
+  }});
+  const tag = await attempt('<think>test reasoning</think>\nDone.','stop',true);
+  assert.equal(tag.reasoning,'test reasoning');
+  assert.equal(tag.answer,'Done.');
+  const partial = await attempt('<think>partial','length',false);
+  assert.equal(partial.reasoning,'partial');
+  assert.equal(partial.answer,'');
+  assert.equal(partial.finish,'length');
+  const normal = await attempt('Only an answer.','stop',undefined);
+  assert.equal(normal.reasoning,'');
+});
+
+test('Lab refuses cloud and nonloopback endpoints without a request', async () => {
+  const {runLab} = require('./src/storyteller-provider');
+  const fetchImpl = () => { throw Error('Unexpected request'); };
+  await assert.rejects(runLab({provider:'openai',prompt:'test',fetchImpl}),/local only/);
+  await assert.rejects(runLab({provider:'llamacpp',endpoint:'http://192.168.1.1:8080',prompt:'test',fetchImpl}),/loopback/);
+});
