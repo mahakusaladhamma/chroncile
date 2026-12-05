@@ -56,6 +56,11 @@ internal sealed partial class StorytellerBridge
         }
 
         string path = request.Path.Value ?? "";
+        if (path == Prefix + "research/web" || path == Prefix + "research/rules")
+        {
+            await ResearchAsync(context, exactOrigin, path.EndsWith("/web", StringComparison.Ordinal));
+            return;
+        }
         if (path == Prefix + "status")
         {
             if (!HttpMethods.IsGet(request.Method)) { await Fail(response, 405, "Method not allowed."); return; }

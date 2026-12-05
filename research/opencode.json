@@ -1,0 +1,18 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "chronicle_research": {
+      "type": "local",
+      "command": [
+        "node",
+        "research/mcp.mjs"
+      ],
+      "enabled": true
+    }
+  },
+  "permission": {
+    "chronicle_research_public_search": "ask",
+    "chronicle_research_local_rules": "ask",
+    "websearch": "deny"
+  }
+}

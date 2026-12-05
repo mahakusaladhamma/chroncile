@@ -3520,6 +3520,7 @@ $('canon-approve').onclick = () => {
 
 try { aiSettings = read('storyteller-local') ?? {}; } catch { /* Optional configuration. */ }
 let aiRun = null, aiDraft = null, modelListRun = null, aiContextReport = null;
+let researchedTurn = null;
 const contextSettings = config => config?.compaction ?? ChronicleStoryteller.defaultCompaction;
 function showContextSettings(config) {
   const {window,threshold} = contextSettings(config);
@@ -3540,6 +3541,8 @@ function cancelStoryteller() {
   aiRun = null;
   aiDraft = null;
   aiContextReport = null;
+  $('research-sources').hidden = true;
+  $('research-links').replaceChildren();
   renderContextMeter();
   $('storyteller-status').textContent = '';
 }
@@ -3548,7 +3551,7 @@ function renderStoryteller(turn, receipt, manualDiscipline) {
   const cloud = cloudChoice === currentAI() ? cloudChoice.provider : null;
   $('storyteller-cloud-active').hidden = !cloud;
   $('storyteller-cloud-active').textContent = cloud ? 'Cloud Storyteller: ' + cloudProviderName[cloud] + ' · Scene context sent to provider' : '';
-  $('storyteller-ask').hidden = !turn || manualDiscipline || Boolean(aiRun) || aiDraft?.proposal.kind === 'roll';
+  $('storyteller-ask').hidden = !turn || manualDiscipline || Boolean(aiRun) || ['roll','research'].includes(aiDraft?.proposal.kind);
   $('storyteller-ask').disabled = Boolean(aiRun);
   $('storyteller-ask').textContent = receipt ? 'Ask AI for consequence' : 'Ask AI Storyteller';
   $('turn-roll').hidden ||= Boolean(aiRun);
@@ -3557,7 +3560,9 @@ function renderStoryteller(turn, receipt, manualDiscipline) {
   if ($('storyteller-proposal').hidden) return;
   const proposed = aiDraft.proposal;
   $('storyteller-draft').textContent = proposed.kind === 'roll' ? 'Proposed check: ' + proposed.attribute + (proposed.ability ? ' + ' + proposed.ability : '') + ', difficulty ' + proposed.difficulty + (proposed.stakes ? '. ' + proposed.stakes : '.') : proposed.text;
-  $('storyteller-apply').textContent = 'Roll check';
+  if (proposed.kind === 'research') $('storyteller-draft').textContent =
+    (proposed.source === 'web' ? 'Send this query to public search engines via local SearXNG? ' : 'Search your local rule files for: ') + proposed.query;
+  $('storyteller-apply').textContent = proposed.kind === 'research' ? 'Approve lookup' : 'Roll check';
 }
 function updateStorytellerModelPicker(models, selected = currentAI()?.model) {
   const picker = $('storyteller-model');
@@ -3732,7 +3737,7 @@ $('storyteller-save').onclick = async () => {
     refreshTurnUI();
   } catch (error) { $('storyteller-settings-feedback').textContent = error.message; }
 };
-async function runStoryteller() {
+async function runStoryteller(_event, researchApproval) {
   const turn = ChronicleTurns.active(host);
   if (sessionMode !== 'local' || !turn || aiRun) return;
   const config = currentAI();
@@ -3746,6 +3751,10 @@ async function runStoryteller() {
   }
   if (!receipt && !scope.blocked && tableArchiveBeat()) return;
   if (!config?.model) return $('storyteller-settings').onclick();
+  if (researchApproval && !ChronicleStoryteller.isLocalProvider(config.provider)) {
+    $('storyteller-status').textContent = 'Select a local model for research.';
+    return;
+  }
   const run = new AbortController();
   aiRun = run;
   aiDraft = null;
@@ -3789,7 +3798,27 @@ async function runStoryteller() {
       return true;
     };
     if (concludePlanned()) return;
-    const propose = () => ChronicleStoryteller.requestProposal({ endpoint:config.endpoint, provider:config.provider, model:config.model, action: action.text, character, canon, checkpoint, archiveScene:ArchiveScene.context(table), sceneState:SceneLog.state(table), graded:true,
+    let reviewedResearch;
+    if (researchApproval) {
+      $('storyteller-status').textContent = 'Looking up approved sources…';
+      const results = await ChronicleStoryteller.research({...researchApproval,signal:run.signal});
+      if (!isCurrent()) return;
+      const list = $('research-links');
+      list.replaceChildren();
+      for (const hit of results) {
+        const li = document.createElement('li');
+        if (hit.url) {
+          const a = document.createElement('a');
+          Object.assign(a,{href:hit.url,textContent:hit.title,target:'_blank',rel:'noopener noreferrer'});
+          li.append(a);
+        } else li.textContent = hit.title;
+        list.append(li);
+      }
+      $('research-sources').hidden = results.length === 0;
+      if (!results.length) { $('storyteller-status').textContent = 'No matching sources. The turn is still open.'; return; }
+      reviewedResearch = {source:researchApproval.source,results};
+    }
+    const propose = () => ChronicleStoryteller.requestProposal({ allowResearch:ChronicleStoryteller.canResearch() && researchedTurn !== turn.id, reviewedResearch, endpoint:config.endpoint, provider:config.provider, model:config.model, action: action.text, character, canon, checkpoint, archiveScene:ArchiveScene.context(table), sceneState:SceneLog.state(table), graded:true,
       profile:config.profiles?.[modelProfileKey(config.endpoint ?? defaultStorytellerEndpoint(config.provider),config.model,config.provider)], systemPrompt:config.prompts?.[table.id], scenarioGuide:guide, scenarioId:scenario?.scenarioId, responseLanguage:scenario?.language,
       ...(guide ? { historyLimit: 36 } : {}),
       compaction:contextSettings(config),
@@ -3806,6 +3835,19 @@ async function runStoryteller() {
       } });
     let proposal = await propose();
     if (!isCurrent()) return;
+    if (proposal.kind === 'research') {
+      aiDraft = {turnId:turn.id,proposal};
+      $('storyteller-status').textContent = 'The Storyteller asked to look something up. No search has run.';
+      return;
+    }
+    if (reviewedResearch) {
+      $('storyteller-status').textContent = 'Research only. The turn is still open.';
+      const li = document.createElement('li');
+      li.textContent = proposal.text;
+      $('research-links').prepend(li);
+      $('research-sources').open = true;
+      return;
+    }
     if (proposal.kind === 'roll') {
       derivePool(character,proposal.attribute,proposal.ability,proposal.difficulty);
       if (!receipt && config.rollMode !== 'ask') {
@@ -3837,12 +3879,18 @@ async function runStoryteller() {
 }
 $('storyteller-ask').onclick = runStoryteller;
 $('storyteller-stop').onclick = () => { cancelStoryteller(); $('storyteller-status').textContent = 'AI stopped. Any recorded roll stays in the journal.'; refreshTurnUI(); };
-$('storyteller-discard').onclick = () => { cancelStoryteller(); refreshTurnUI(); };
+$('storyteller-discard').onclick = () => {
+  if (aiDraft?.proposal.kind === 'research') researchedTurn = aiDraft.turnId;
+  cancelStoryteller(); refreshTurnUI();
+};
 $('storyteller-apply').onclick = () => {
   const draft = aiDraft;
   if (!draft || draft.turnId !== ChronicleTurns.active(host)?.id) return;
   try {
-    if (draft.proposal.kind === 'roll') {
+    if (draft.proposal.kind === 'research') {
+      researchedTurn = draft.turnId;
+      void runStoryteller(null,{source:draft.proposal.source,query:draft.proposal.query});
+    } else if (draft.proposal.kind === 'roll') {
       localTurnRoll(draft.proposal);
       $('storyteller-status').textContent = 'Roll saved. Waiting for the consequence...';
       void runStoryteller();
