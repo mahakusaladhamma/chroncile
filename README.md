@@ -97,7 +97,9 @@ Download the portable Windows x64 executable from [GitHub Releases](https://gith
 
 The app uses http://127.0.0.1:4173/ so saves made at that address in the same browser profile are preserved. Export from the web edition and import locally to move a GitHub Pages save. The tray app does not open your browser saves directly or stop Lemonade.
 
-Build on Windows with .NET 10: dotnet publish desktop/ChronicleDesk.csproj -c Release -o artifacts/desktop. Test the result with desktop/Smoke-Test.ps1 -Executable artifacts/desktop/ChronicleDesk.exe. Tags matching desktop-v* run the Windows release workflow. The first release is portable and unsigned.
+**LAN guest access (opt-in):** In the tray choose **Share on local network** and select your private Wi-Fi or Ethernet address. If Windows Firewall prompts, allow only **Private networks**; ChronicleDesk does not change firewall rules or configure your router. Copy the address from the tray and open it on a guest device on the same subnet. Do not forward the port or use this HTTP mode on an untrusted network. On your host PC, stay at the usual loopback URL and enable **Settings > Manual pairing codes (fallback)**, then use **Invite > Pairing code** at the table. Games and saves remain on the host. Guests choose **Join a table** on the LAN page and exchange the offer and answer with the host. A LAN address is not itself a seat invitation. Metered invite links still require HTTPS for guests; the Windows AI bridge is not served on the LAN. Use **Stop LAN sharing** or quit the tray app to close the listener. Sharing is off the next time ChronicleDesk starts.
+
+Build on Windows with .NET 10: dotnet publish desktop/ChronicleDesk.csproj -c Release -o artifacts/desktop. Test the result with desktop/Smoke-Test.ps1 -Executable artifacts/desktop/ChronicleDesk.exe. For the optional LAN smoke test, run desktop/Smoke-Test-Lan.ps1 with the executable and a private IPv4 address assigned to this PC. Tags matching desktop-v* run the Windows release workflow. The first release is portable and unsigned.
 
 ## Solo continuity: pin and resume
 

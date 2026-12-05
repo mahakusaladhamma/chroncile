@@ -771,3 +771,7 @@
 #lab-result h3 { margin: .55rem 0 .25rem; }
 #lab-result details { margin: .32rem 0; }
 #lab-result pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 16rem; overflow: auto; margin: .25rem 0 .45rem; padding: .55rem .65rem; background: var(--field); border: 1px solid var(--field-line); border-radius: .35rem; }
+
+/* Private IPv4 HTTP is for guest pairing; hosting requires a secure browser context. */
+html[data-lan-guest] :is(#new-chronicle, #library-view, #nav-llm-lab) { display:none !important; }
+body:has(#table:not([hidden])) #lan-guest-notice { display:none; }

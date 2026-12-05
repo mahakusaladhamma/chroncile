@@ -968,3 +968,15 @@ test('an unsupported Discipline saves the action but requests neither an AI repl
   assert.match(api.run("$('storyteller-status').textContent"),/No substitute roll/);
   assert.equal(network,0);
 });
+
+test('private IPv4 HTTP starts in guest pairing mode and uses secure random bytes for IDs', () => {
+  const guest = browser({page:'http://192.168.10.2:4173/'});
+  assert.equal(guest.run('lanGuestPage && pairingEnabled'),true);
+  assert.equal(guest.run("document.getElementById('lan-guest-notice').hidden"),false);
+  assert.equal(guest.run('canShareMeteredLink()'),false);
+  guest.set('crypto',{getRandomValues: bytes => bytes.fill(255)});
+  assert.equal(guest.run('id()'),'ffffffff-ffff-4fff-bfff-ffffffffffff');
+  const host = browser({page:'http://127.0.0.1:4173/'});
+  assert.equal(host.run('lanGuestPage'),false);
+  assert.equal(host.run('canShareMeteredLink()'),true);
+});

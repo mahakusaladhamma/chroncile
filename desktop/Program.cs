@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Drawing.Drawing2D;
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using Microsoft.AspNetCore.Builder;
@@ -30,6 +31,14 @@ internal static class Program
         {
             using var testHost = CreateHost(port);
             testHost.Run();
+            return 0;
+        }
+        if (args is ["--serve-lan-only", var portText, var ipText] && int.TryParse(portText, out var lanPort) && lanPort is >= 1024 and <= 65535)
+        {
+            var endpoint = LanEndpoint.Available().FirstOrDefault(candidate => candidate.Address.ToString() == ipText);
+            if (endpoint is null) return 2;
+            using var lanTestHost = CreateHost(lanPort, endpoint);
+            lanTestHost.Run();
             return 0;
         }
         if (args.Length != 0 && args is not ["--no-browser"]) return 2;
@@ -81,7 +90,7 @@ internal static class Program
         }
     }
 
-    private static IHost CreateHost(int port)
+    internal static IHost CreateHost(int port, LanEndpoint? lan = null)
     {
         var assembly = Assembly.GetExecutingAssembly();
         var assets = assembly.GetManifestResourceNames()
@@ -97,19 +106,21 @@ internal static class Program
         {
             builder.UseKestrel(server =>
             {
-                server.Listen(IPAddress.Loopback, port);
+                server.Listen(lan?.Address ?? IPAddress.Loopback, port);
                 server.AddServerHeader = false;
             });
             builder.Configure(app => app.Run(async context =>
             {
                 var response = context.Response;
-                if (context.Request.Host.Host != "127.0.0.1" || context.Request.Host.Port != port)
+                if (context.Request.Host.Host != (lan?.Address.ToString() ?? "127.0.0.1") || context.Request.Host.Port != port ||
+                    (lan is not null && (!lan.Address.Equals(context.Connection.LocalIpAddress) || !lan.Accepts(context.Connection.RemoteIpAddress))))
                 {
                     response.StatusCode = 403;
                     return;
                 }
                 if (context.Request.Path.Value?.StartsWith(StorytellerBridge.Prefix, StringComparison.Ordinal) == true)
                 {
+                    if (lan is not null) { response.StatusCode = 404; return; }
                     await Bridge.HandleAsync(context, port);
                     return;
                 }
@@ -124,7 +135,7 @@ internal static class Program
                 response.Headers["X-Content-Type-Options"] = "nosniff";
                 response.Headers["Cross-Origin-Resource-Policy"] = "same-origin";
                 response.Headers["X-Frame-Options"] = "DENY";
-                if (context.Request.Path == HealthPath)
+                if (lan is null && context.Request.Path == HealthPath)
                 {
                     response.ContentType = "text/plain; charset=utf-8";
                     if (!head) await response.WriteAsync(Identity);
@@ -180,6 +191,9 @@ internal sealed class ChronicleTray : ApplicationContext
     private readonly System.Windows.Forms.Timer startup = new() { Interval = 200 };
     private readonly System.Windows.Forms.Timer monitor = new() { Interval = 15000 };
     private readonly CancellationTokenSource lifetime = new();
+    private readonly ToolStripMenuItem lanMenu = new("Share on local network");
+    private IHost? lanHost;
+    private LanEndpoint? lanEndpoint;
     private bool checking;
     private bool disposed;
     private const string LemonadeUrl = "http://127.0.0.1:13305/";
@@ -188,6 +202,9 @@ internal sealed class ChronicleTray : ApplicationContext
     {
         artwork = MakeIcon();
         menu.Items.Add("Open ChronicleDesk", null, (_, _) => Program.Open(Program.Url));
+        menu.Items.Add(lanMenu);
+        lanMenu.DropDownOpening += (_, _) => RenderLanMenu();
+        RenderLanMenu();
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(status);
         menu.Items.Add("Open Lemonade", null, (_, _) => Program.Open(LemonadeUrl));
@@ -206,6 +223,71 @@ internal sealed class ChronicleTray : ApplicationContext
         };
         startup.Start();
         monitor.Start();
+    }
+
+    private void RenderLanMenu()
+    {
+        foreach (ToolStripItem item in lanMenu.DropDownItems.Cast<ToolStripItem>().ToArray()) item.Dispose();
+        if (lanEndpoint is { } active)
+        {
+            var url = active.Url(Program.Port);
+            lanMenu.DropDownItems.Add(new ToolStripMenuItem(url) { Enabled = false });
+            lanMenu.DropDownItems.Add("Copy LAN address", null, (_, _) =>
+            {
+                try { Clipboard.SetText(url); }
+                catch (ExternalException) { MessageBox.Show("Copy this address: " + url, "ChronicleDesk"); }
+            });
+            lanMenu.DropDownItems.Add("Stop LAN sharing", null, (_, _) => StopLan());
+            return;
+        }
+        try
+        {
+            foreach (var endpoint in LanEndpoint.Available())
+                lanMenu.DropDownItems.Add($"Share on {endpoint.Name} ({endpoint.Address})", null, (_, _) => StartLan(endpoint));
+        }
+        catch (NetworkInformationException) { }
+        if (lanMenu.DropDownItems.Count == 0)
+            lanMenu.DropDownItems.Add(new ToolStripMenuItem("No private IPv4 address found") { Enabled = false });
+    }
+
+    private void StartLan(LanEndpoint endpoint)
+    {
+        if (lanHost is not null) return;
+        var url = endpoint.Url(Program.Port);
+        if (MessageBox.Show("Share the guest page at " + url + " until sharing stops or ChronicleDesk quits? " +
+            "Enable only on a trusted private network. The page uses HTTP; no AI bridge or saved tables are served. " +
+            "If Windows Firewall asks, allow Private networks only.", "Share ChronicleDesk on LAN",
+            MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        IHost? candidate = null;
+        try
+        {
+            candidate = Program.CreateHost(Program.Port, endpoint);
+            candidate.StartAsync().GetAwaiter().GetResult();
+            lanEndpoint = endpoint;
+            lanHost = candidate;
+            lanMenu.Text = "LAN sharing on (" + endpoint.Address + ")";
+        }
+        catch (Exception ex) when (ex is IOException or System.Net.Sockets.SocketException)
+        {
+            candidate?.Dispose();
+            MessageBox.Show("The LAN address or port is unavailable. Check your connection and try again. Local play is still available.",
+                "ChronicleDesk", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
+    private void StopLan()
+    {
+        if (lanHost is null) return;
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+        try { lanHost.StopAsync(stop.Token).GetAwaiter().GetResult(); }
+        catch (OperationCanceledException) { }
+        finally
+        {
+            lanHost.Dispose();
+            lanHost = null;
+            lanEndpoint = null;
+            lanMenu.Text = "Share on local network";
+        }
     }
 
     private static ToolStripMenuItem ApiKeyMenu()
@@ -301,6 +383,7 @@ internal sealed class ChronicleTray : ApplicationContext
     protected override void ExitThreadCore()
     {
         lifetime.Cancel();
+        StopLan();
         icon.Visible = false;
         base.ExitThreadCore();
     }
@@ -311,6 +394,7 @@ internal sealed class ChronicleTray : ApplicationContext
         {
             disposed = true;
             lifetime.Cancel();
+            StopLan();
             startup.Dispose();
             monitor.Dispose();
             icon.Dispose();

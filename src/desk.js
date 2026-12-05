@@ -41,7 +41,15 @@ readingFont.addEventListener('change', () => {
   }
 });
 
-if (globalThis.location?.hostname === '127.0.0.1' || globalThis.location?.hostname === 'localhost') $('download-windows').hidden = true;
+// Private IPv4 over plain HTTP has no Web Locks or Web Crypto subtle API.
+const lanGuestPage = globalThis.location?.protocol === 'http:' && /^(?:10\.|172\.(?:1[6-9]|2[0-9]|3[01])\.|192\.168\.)\d/.test(location.hostname);
+if (lanGuestPage) {
+  document.documentElement.dataset.lanGuest = '';
+  $('heading').textContent = 'Join a LAN table';
+  $('subtitle').textContent = 'Guest access on your local network';
+}
+$('lan-guest-notice').hidden = !lanGuestPage;
+if (lanGuestPage || globalThis.location?.hostname === '127.0.0.1' || globalThis.location?.hostname === 'localhost') $('download-windows').hidden = true;
 const limits = { code: 32000, packet: 12000, entry: 2000, seats: 7 };
 const connectionTimeout = 65000;
 const discoveryServer = { urls: 'stun:stun.cloudflare.com:3478' };
@@ -51,7 +59,15 @@ const addressLabels = new Map([
   ['prflx', 'address found during connection checks'],
   ['relay', 'relay address']
 ]);
-const id = () => crypto.randomUUID();
+const id = () => {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  // getRandomValues is also available on HTTP LAN origins. Never downgrade to Math.random.
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  const hex = Array.from(bytes, b => b.toString(16).padStart(2,'0')).join('');
+  return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-');
+};
 const validId = value => typeof value === 'string' && /^[a-f0-9-]{36}$/.test(value);
 const read = name => JSON.parse(localStorage.getItem(key + name) ?? 'null');
 const write = (name, value) => {
@@ -201,8 +217,8 @@ const seatCloseMessages = {
 let screen = 0;
 let mode = 'narration';
 const pairingSetting = key + 'pairing-fallback';
-let pairingEnabled = false;
-try { pairingEnabled = localStorage.getItem(pairingSetting) === 'on'; } catch { /* Stays off without storage. */ }
+let pairingEnabled = lanGuestPage;
+try { pairingEnabled = lanGuestPage || localStorage.getItem(pairingSetting) === 'on'; } catch { /* Keep the default without storage. */ }
 
 
 
@@ -4051,6 +4067,7 @@ $('tool-private').onclick = () => {
   saveComposerDraft();
 };
 $('pairing-fallback').checked = pairingEnabled;
+$('pairing-fallback').disabled = lanGuestPage;
 $('pairing-fallback').onchange = () => {
   pairingEnabled = $('pairing-fallback').checked;
   try { localStorage.setItem(pairingSetting, pairingEnabled ? 'on' : 'off'); } catch { /* Applies to this tab only. */ }
@@ -4360,9 +4377,9 @@ function leaveTable() {
   $('relay-share').hidden = true;
   $('relay-link').value = '';
   $('rejoin-metered').hidden = true;
-  $('heading').textContent = relayInvite || meteredInvite ? 'Join a table' : 'Chronicles';
+  $('heading').textContent = relayInvite || meteredInvite ? 'Join a table' : lanGuestPage ? 'Join a LAN table' : 'Chronicles';
   $('heading').focus();
-  $('subtitle').textContent = relayInvite || meteredInvite ? 'Enter a display name to request a seat.' : 'Saved on this device';
+  $('subtitle').textContent = relayInvite || meteredInvite ? 'Enter a display name to request a seat.' : lanGuestPage ? 'Guest access on your local network' : 'Saved on this device';
   $('offer').value = '';
   $('offer-file-label').textContent = 'Choose offer file';
   $('offer-paste').open = false;
