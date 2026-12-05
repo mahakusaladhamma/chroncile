@@ -571,12 +571,13 @@
   </dialog>
   <dialog id="storyteller-dialog" aria-labelledby="storyteller-title">
     <h2 id="storyteller-title">AI Storyteller</h2>
-    <div id="storyteller-provider-control" hidden>
+    <div id="storyteller-provider-control">
       <label for="storyteller-provider">Provider</label>
       <select id="storyteller-provider">
         <option value="local">Lemonade (local)</option>
-        <option value="openai">OpenAI (cloud)</option>
-        <option value="anthropic">Claude (cloud)</option>
+        <option value="llamacpp">llama.cpp (local)</option>
+        <option value="openai" hidden>OpenAI (cloud)</option>
+        <option value="anthropic" hidden>Claude (cloud)</option>
       </select>
     </div>
     <p id="storyteller-provider-note" class="hint">Lemonade runs on this computer. Your scene context is sent only to the local model server.</p>
@@ -612,7 +613,7 @@
       <label for="storyteller-preset">Load preset</label>
       <select id="storyteller-preset"></select>
       <div id="storyteller-profile"></div>
-      <p class="hint">Blank sampling fields use Lemonade defaults. If unset, ChronicleDesk uses its standard reply budget. Overrides are saved per endpoint and model.</p>
+      <p class="hint">Blank sampling fields use the local server defaults. If unset, ChronicleDesk uses its standard reply budget. Overrides are saved per endpoint and model.</p>
     </details>
     <p id="storyteller-settings-feedback" class="hint" role="status"></p>
     <div class="button-row"><button type="button" class="ghost" id="storyteller-cancel">Close</button><button type="button" class="primary" id="storyteller-save">Use model</button></div>

@@ -132,3 +132,11 @@ Use the small flag on an AI reply for a rules or continuity mistake. The Storyte
 For solo AI turns the Storyteller submits the exact check objective and five distinct outcomes before any dice roll. ChronicleDesk stores that plan with the roll and posts the one branch selected by the engine (botch, failure, 1 net success, 2–3, or 4+). These are app narration bands, not new V20 resolution rules. The player does not need to approve a consequence. The GM should keep prior facts and NPC knowledge across all branches. Free-form planning is still model-generated; arbitrary offensive intent or continuity cannot be inferred reliably from natural language.
 
 Recognized ordinary intents get a fit check (Stealth, social, or perception). Clear attack declarations cannot be resolved by a substitute generic roll. A separately declared approach can still be resolved with Stealth, using only the app's approach outcomes; applying damage or resolving the attack is not part of this harness. Older rolls and manual / co-op play retain their existing handling.
+
+### Local Storyteller with llama.cpp
+
+Use the [llama.cpp server](https://github.com/ggml-org/llama.cpp/tree/master/tools/server) with a local GGUF **Instruct** model. In PowerShell, from the folder with the server binary:
+
+    .\llama-server.exe -m "C:\Models\your-instruct-model.gguf" --host 127.0.0.1 --port 8080 -c 8192 --cors-origins http://127.0.0.1:4173
+
+Open the ChronicleDesk Windows tray app, then **AI Storyteller → llama.cpp (local) → Load models → Use model**. The prefilled address is http://127.0.0.1:8080/v1. Match the context setting in ChronicleDesk to the server's -c value. If your llama-server build predates --cors-origins, update the server if the browser blocks it. Do not bind the server to your LAN or widen CORS to fix local connectivity. This connection expects no llama-server API key; ChronicleDesk does not launch or download llama.cpp or the model for you.

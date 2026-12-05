@@ -3322,7 +3322,7 @@ function canonPanel() {
   $('canon-current').textContent = snapshot ? 'Pinned locally: ' + canonRevision(snapshot) : 'No canon pinned. Import a reviewed snapshot to use history independently of the journal.';
   $('canon-search-form').hidden = !snapshot;
   $('canon-ask').disabled = !aiSettings.model;
-  $('canon-ask').title = aiSettings.model ? 'Answer from the snapshot without playing a turn' : 'This read-only canon tool uses Lemonade. Set up a local model in AI settings.';
+  $('canon-ask').title = aiSettings.model ? 'Answer from the snapshot without playing a turn' : 'Set up a local model in AI settings to ask a read-only canon question.';
   $('canon-query').value = '';
   $('canon-results').replaceChildren();
   $('canon-result-status').textContent = '';
@@ -3432,9 +3432,9 @@ $('canon-ask').onclick = async () => {
     if (!packet.queryMatched) { message.textContent = 'Unknown: no matching evidence in this snapshot. No question was sent to the model.'; return; }
     $('canon-ai-stop').hidden = false;
     message.textContent = 'Reading the snapshot with the local model...';
-    const proposal = await ChronicleStoryteller.requestProposal({endpoint:aiSettings.endpoint,model:aiSettings.model,
+    const proposal = await ChronicleStoryteller.requestProposal({endpoint:aiSettings.endpoint,provider:aiSettings.provider,model:aiSettings.model,
       action:query,canon:packet,reference:true,signal:run.signal,
-      profile:aiSettings.profiles?.[modelProfileKey(aiSettings.endpoint ?? defaultStorytellerEndpoint(),aiSettings.model)]});
+      profile:aiSettings.profiles?.[modelProfileKey(aiSettings.endpoint ?? defaultStorytellerEndpoint(aiSettings.provider),aiSettings.model,aiSettings.provider)]});
     if (canonAnswerRun !== run || host !== table || !$('canon-dialog').open) return;
     $('canon-ai-answer').textContent = proposal.text;
     showSourceStatus('canon-ai-source-status','canon-ai-sources',proposal,packet);
@@ -3505,7 +3505,7 @@ function renderContextMeter() {
     ? 'Estimated context: ' + report.before + '% → ' + report.used + '% · ' + report.recent + ' recent entries, ' + report.older + ' older excerpts'
     : 'Estimated context: ' + report.used + '% · auto-compacting at ' + report.threshold + '%';
 }
-const defaultStorytellerEndpoint = () => ChronicleStoryteller.DEFAULT_ENDPOINT;
+const defaultStorytellerEndpoint = ChronicleStoryteller.defaultEndpoint;
 function cancelStoryteller() {
   aiRun?.abort();
   aiRun = null;
@@ -3516,7 +3516,7 @@ function cancelStoryteller() {
 }
 function renderStoryteller(turn, receipt, manualDiscipline) {
   renderContextMeter();
-  const cloud = currentAI()?.provider;
+  const cloud = cloudChoice === currentAI() ? cloudChoice.provider : null;
   $('storyteller-cloud-active').hidden = !cloud;
   $('storyteller-cloud-active').textContent = cloud ? 'Cloud Storyteller: ' + cloudProviderName[cloud] + ' · Scene context sent to provider' : '';
   $('storyteller-ask').hidden = !turn || manualDiscipline || Boolean(aiRun) || aiDraft?.proposal.kind === 'roll';
@@ -3537,7 +3537,7 @@ function updateStorytellerModelPicker(models, selected = currentAI()?.model) {
   for (const model of models) option(picker,model,model);
   picker.value = models.includes(selected) ? selected : '';
 }
-const modelProfileKey = (endpoint,model) => JSON.stringify([endpoint,model]);
+const modelProfileKey = (endpoint,model,provider) => JSON.stringify(provider === 'llamacpp' ? [provider,endpoint,model] : [endpoint,model]);
 const profileValues = new Map();
 const profileGroup = $('storyteller-profile');
 for (const [key,label,min,max,step] of ChronicleStoryteller.profileFields) {
@@ -3568,20 +3568,30 @@ function readProfile() {
 function loadProfileSelection() {
   presetPicker.value = '';
   try {
-    const key = modelProfileKey(ChronicleStoryteller.normalizeEndpoint($('storyteller-endpoint').value),$('storyteller-model').value);
+    const provider = selectedProvider();
+    const key = modelProfileKey(ChronicleStoryteller.normalizeEndpoint($('storyteller-endpoint').value,provider),$('storyteller-model').value,provider);
     showProfile(aiSettings.profiles?.[key]);
   } catch { showProfile(); }
 }
 $('storyteller-model').onchange = loadProfileSelection;
-$('storyteller-endpoint').onchange = loadProfileSelection;
+$('storyteller-endpoint').onchange = () => {
+  modelListRun?.abort();
+  modelListRun = null;
+  updateStorytellerModelPicker([], '');
+  showProviderChoice();
+  loadProfileSelection();
+};
 presetPicker.onchange = () => { if (presetPicker.value) showProfile(ChronicleStoryteller.presets[presetPicker.value]); };
 profileGroup.addEventListener('input', () => { presetPicker.value = ''; });
 const cloudProviderName = {openai:'OpenAI',anthropic:'Claude'};
 let bridgeStatus = null, bridgeProbe = null;
 const selectedProvider = () => $('storyteller-provider').value || 'local';
+const localChoice = provider => (aiSettings.provider || 'local') === provider ? aiSettings : aiSettings.localChoices?.[provider] ?? {};
 function showProviderChoice({ reset = false } = {}) {
-  const provider = selectedProvider(), cloud = provider !== 'local';
-  $('storyteller-provider-control').hidden = !bridgeStatus;
+  const provider = selectedProvider(), cloud = !ChronicleStoryteller.isLocalProvider(provider);
+  for (const option of $('storyteller-provider').options) {
+    if (!ChronicleStoryteller.isLocalProvider(option.value)) option.hidden = !bridgeStatus;
+  }
   $('storyteller-endpoint-row').hidden = cloud;
   $('storyteller-profile-detail').hidden = cloud;
   $('storyteller-cloud-consent-row').hidden = !cloud;
@@ -3590,10 +3600,13 @@ function showProviderChoice({ reset = false } = {}) {
   $('storyteller-provider-note').textContent = cloud
     ? 'Cloud: ' + cloudProviderName[provider] + ' receives the action, traits, recent public journal and relevant earlier public excerpts, selected canon, resume checkpoint and Storyteller instructions. API usage is billed separately. ' +
       (bridgeStatus?.[provider] ? 'The key is configured in the Windows tray.' : 'Add a key with API keys in the Windows tray, then reopen settings.')
-    : 'Lemonade runs on this computer. Your scene context is sent only to the local model server.';
+    : provider === 'llamacpp'
+      ? 'Start llama-server with a GGUF chat model on this computer, then load its models here. ChronicleDesk connects only to loopback.'
+      : 'Lemonade runs on this computer. Your scene context is sent only to the local model server.';
   if (reset) {
     $('storyteller-cloud-consent').checked = false;
-    const remembered = cloud ? (cloudChoice?.provider === provider && cloudChoice.tableId === host?.id ? cloudChoice.model : '') : aiSettings.model;
+    if (!cloud) $('storyteller-endpoint').value = localChoice(provider).endpoint ?? defaultStorytellerEndpoint(provider);
+    const remembered = cloud ? (cloudChoice?.provider === provider && cloudChoice.tableId === host?.id ? cloudChoice.model : '') : localChoice(provider).model;
     updateStorytellerModelPicker(remembered ? [remembered] : [], remembered);
     loadProfileSelection();
     showContextSettings(cloud ? (cloudChoice?.provider === provider ? cloudChoice : null) : aiSettings);
@@ -3607,12 +3620,12 @@ $('storyteller-provider').onchange = () => {
 };
 $('storyteller-settings').onclick = () => {
   $('table-more').hidePopover?.();
-  $('storyteller-endpoint').value = aiSettings.endpoint ?? defaultStorytellerEndpoint();
+  $('storyteller-endpoint').value = aiSettings.endpoint ?? defaultStorytellerEndpoint(aiSettings.provider);
   const config = currentAI() || aiSettings;
   showContextSettings(config);
   $('storyteller-provider').value = config.provider || 'local';
   updateStorytellerModelPicker(config.model ? [config.model] : [], config.model);
-  $('storyteller-cloud-consent').checked = Boolean(config.provider);
+  $('storyteller-cloud-consent').checked = !ChronicleStoryteller.isLocalProvider(config.provider);
   $('storyteller-auto').checked = config.automatic !== false;
   $('storyteller-roll-mode').value = config.rollMode === 'ask' ? 'ask' : 'auto';
   $('storyteller-prompt').value = config.prompts?.[host?.id] ?? '';
@@ -3636,16 +3649,18 @@ $('storyteller-cancel').onclick = () => $('storyteller-dialog').close();
 $('storyteller-dialog').addEventListener('close', () => { modelListRun?.abort(); bridgeProbe?.abort(); bridgeProbe = null; modelListRun = null; });
 $('storyteller-refresh').onclick = async () => {
   const provider = selectedProvider();
-  if (modelListRun || provider !== 'local' && !bridgeStatus?.[provider]) return;
+  const local = ChronicleStoryteller.isLocalProvider(provider);
+  if (modelListRun || !local && !bridgeStatus?.[provider]) return;
   const run = new AbortController();
   modelListRun = run;
   $('storyteller-refresh').disabled = true;
-  $('storyteller-settings-feedback').textContent = provider === 'local' ? 'Looking for installed local chat models...' : 'Loading models from ' + cloudProviderName[provider] + '...';
+  $('storyteller-settings-feedback').textContent = local ? 'Looking for local chat models...' : 'Loading models from ' + cloudProviderName[provider] + '...';
   const timeout = setTimeout(() => run.abort(), 15000);
   try {
-    const models = await ChronicleStoryteller.listModels({endpoint:$('storyteller-endpoint').value,provider,signal:run.signal});
-    if (modelListRun !== run) return;
-    updateStorytellerModelPicker(models, provider === 'local' ? aiSettings.model : (currentAI()?.provider === provider ? currentAI().model : ''));
+    const endpoint = $('storyteller-endpoint').value;
+    const models = await ChronicleStoryteller.listModels({endpoint,provider,signal:run.signal});
+    if (modelListRun !== run || (local && endpoint !== $('storyteller-endpoint').value)) return;
+    updateStorytellerModelPicker(models, local ? localChoice(provider).model : (currentAI()?.provider === provider ? currentAI().model : ''));
     loadProfileSelection();
     $('storyteller-settings-feedback').textContent = models.length ? models.length + ' chat models available.' : 'No supported chat models available for this provider.';
   } catch (error) { if (modelListRun === run) $('storyteller-settings-feedback').textContent = run.signal.aborted ? 'Model lookup timed out.' : error.message; }
@@ -3654,8 +3669,8 @@ $('storyteller-refresh').onclick = async () => {
 $('storyteller-save').onclick = async () => {
   try {
     const provider = selectedProvider();
-    const cloud = provider !== 'local';
-    const endpoint = cloud ? undefined : ChronicleStoryteller.normalizeEndpoint($('storyteller-endpoint').value);
+    const cloud = !ChronicleStoryteller.isLocalProvider(provider);
+    const endpoint = cloud ? undefined : ChronicleStoryteller.normalizeEndpoint($('storyteller-endpoint').value,provider);
     const model = $('storyteller-model').value;
     if (!model) throw Error('Load models and select a chat model first.');
     if (cloud && (!bridgeStatus?.[provider] || !$('storyteller-cloud-consent').checked)) throw Error('Confirm cloud use for this solo game first.');
@@ -3669,10 +3684,18 @@ $('storyteller-save').onclick = async () => {
     }
     if (!table || sessionMode !== 'local' || selectedProvider() !== provider) return;
     const next = { endpoint, model, compaction, automatic: $('storyteller-auto').checked, rollMode: $('storyteller-roll-mode').value === 'ask' ? 'ask' : 'auto',
-      profiles: cloud ? {} : { ...(aiSettings.profiles ?? {}), [modelProfileKey(endpoint,model)]:readProfile() },
+      profiles: cloud ? {} : { ...(aiSettings.profiles ?? {}), [modelProfileKey(endpoint,model,provider)]:readProfile() },
       prompts: { ...(aiSettings.prompts ?? {}), ...(host ? {[host.id]:prompt} : {}) } };
     if (cloud) cloudChoice = {...next,provider,tableId:table.id};
-    else { write('storyteller-local',next); aiSettings = next; cloudChoice = null; }
+    else {
+      const previous = aiSettings.provider || 'local';
+      next.localChoices = { ...aiSettings.localChoices, [previous]:{endpoint:aiSettings.endpoint,model:aiSettings.model},
+        [provider]:{endpoint,model} };
+      if (provider === 'llamacpp') next.provider = provider;
+      write('storyteller-local',next);
+      aiSettings = next;
+      cloudChoice = null;
+    }
     cancelStoryteller();
     $('storyteller-dialog').close();
     refreshTurnUI();
@@ -3736,7 +3759,7 @@ async function runStoryteller() {
     };
     if (concludePlanned()) return;
     const propose = () => ChronicleStoryteller.requestProposal({ endpoint:config.endpoint, provider:config.provider, model:config.model, action: action.text, character, canon, checkpoint, archiveScene:ArchiveScene.context(table), graded:true,
-      profile:config.profiles?.[modelProfileKey(config.endpoint ?? defaultStorytellerEndpoint(),config.model)], systemPrompt:assembleStorytellerPrompt(guide, config.prompts?.[table.id]), responseLanguage:scenario?.language,
+      profile:config.profiles?.[modelProfileKey(config.endpoint ?? defaultStorytellerEndpoint(config.provider),config.model,config.provider)], systemPrompt:assembleStorytellerPrompt(guide, config.prompts?.[table.id]), responseLanguage:scenario?.language,
       ...(guide ? { historyLimit: 36 } : {}),
       compaction:contextSettings(config),
       onContext: report => {
@@ -3857,7 +3880,7 @@ $('gm-flag-form').addEventListener('submit',async event => {
       character:tableSheets().find(sheet => sheet.id === turn.actorId),canon,checkpoint,receipt,signal:run.signal,
       correction:{category:turn.gmFlag.category,note:turn.gmFlag.note,previous:prior.text},
       archiveScene:ArchiveScene.context(table,turn.id),
-      profile:config.profiles?.[modelProfileKey(config.endpoint ?? defaultStorytellerEndpoint(),config.model)],
+      profile:config.profiles?.[modelProfileKey(config.endpoint ?? defaultStorytellerEndpoint(config.provider),config.model,config.provider)],
       systemPrompt:assembleStorytellerPrompt(guide, config.prompts?.[table.id]), responseLanguage:scenario?.language,
       ...(guide ? { historyLimit: 36 } : {}),
       compaction:contextSettings(config),

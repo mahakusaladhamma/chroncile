@@ -306,3 +306,43 @@ test('reported Disciplines stop before a model request or unrelated engine roll'
   }
   assert.equal(turns.actionScope('I sneak past the guard, then punch him.').deferredAttack,true);
 });
+
+test('llama.cpp uses the standard model list, text filtering, and native JSON chat', async () => {
+  const {LLAMA_CPP_ENDPOINT} = require('./src/storyteller-provider.js');
+  const model = 'local-gguf';
+  const calls = [];
+  const fetchImpl = async (url,options) => {
+    calls.push(url);
+    assert.equal(options.credentials,'omit');
+    assert.equal(options.redirect,'error');
+    assert.equal(options.headers.Authorization,undefined);
+    if (url.endsWith('/models')) return Response.json({data:[
+      {id:model,object:'model',architecture:{output_modalities:['text']}},
+      {id:'older-gguf',object:'model'},
+      {id:'image-only',architecture:{output_modalities:['image']}},
+      {id:'embed',capabilities:['embedding']},
+      {id:'failed',status:{failed:true}},
+      {id:'cloud',cloud_provider:'external'}]});
+    const body = JSON.parse(options.body);
+    assert.equal(body.model,model);
+    assert.deepEqual(body.response_format,{type:'json_object'});
+    assert.deepEqual(body.chat_template_kwargs,{enable_thinking:false});
+    assert.equal(body.enable_thinking,undefined);
+    assert.equal(body.temperature,.2);
+    return Response.json({choices:[{message:{content:JSON.stringify(narrate)},finish_reason:'stop'}]});
+  };
+  assert.deepEqual(await listModels({provider:'llamacpp',fetchImpl}),[model,'older-gguf']);
+  assert.deepEqual(await requestProposal({...req,endpoint:undefined,model,provider:'llamacpp',profile:{thinking:false,temperature:.2},fetchImpl}),narrate);
+  assert.deepEqual(calls,[LLAMA_CPP_ENDPOINT+'/models',LLAMA_CPP_ENDPOINT+'/models',LLAMA_CPP_ENDPOINT+'/chat/completions']);
+  await assert.rejects(requestProposal({...req,endpoint:'http://192.168.1.1:8080',provider:'llamacpp',model,fetchImpl}),/loopback llama\.cpp/);
+  await assert.rejects(requestProposal({...req,endpoint:undefined,provider:'llamacpp',model:'unlisted',fetchImpl}),/not listed by llama-server/);
+  assert.equal(calls.at(-1),LLAMA_CPP_ENDPOINT+'/models');
+});
+
+test('llama.cpp gives its own auth and loading errors without trying another backend', async () => {
+  let calls = 0;
+  const fail = status => async () => { calls++; return new Response('',{status}); };
+  await assert.rejects(listModels({provider:'llamacpp',fetchImpl:fail(401)}),/without an API key/);
+  await assert.rejects(listModels({provider:'llamacpp',fetchImpl:fail(503)}),/still loading/);
+  assert.equal(calls,2);
+});
