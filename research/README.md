@@ -8,6 +8,17 @@ Place only approved UTF-8 text sources in `%LOCALAPPDATA%\ChronicleDesk\Rules`. 
 
 ## SearXNG
 
+### Podman on Windows
+
+With Podman and WSL 2 installed, run from the repository root in PowerShell:
+
+    podman machine init --cpus 2 --memory 2048 --disk-size 12 chronicledesk-search
+    .\research\Start-SearxNG-Podman.ps1
+
+Run the script again after a reboot to start the machine and container. It uses a dedicated rootless Podman connection and publishes only 127.0.0.1. To stop the dedicated machine: `podman machine stop chronicledesk-search`.
+
+### Docker-compatible Compose alternative
+
 Install and start a Docker-compatible runtime first. From the repository root in PowerShell:
 
     $env:SEARXNG_SECRET = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
