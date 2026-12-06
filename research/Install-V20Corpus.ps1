@@ -58,5 +58,6 @@ $dest=Join-Path $folder 'VTM20_LLM.chunks.jsonl'
 if ((Test-Path -LiteralPath $dest) -and ((Get-Item -LiteralPath $dest).Attributes -band [IO.FileAttributes]::ReparsePoint)) {throw 'Cannot replace a linked corpus.'}
 $temp=Join-Path $folder ('v20-import-'+[Guid]::NewGuid().ToString('N')+'.part')
 [IO.File]::WriteAllLines($temp,$prepared,$enc)
-[IO.File]::Move($temp,$dest,$true)
+# Windows PowerShell 5.1 (.NET Framework) has no overwriting Move; Replace swaps an existing copy atomically.
+if (Test-Path -LiteralPath $dest) { [IO.File]::Replace($temp,$dest,[NullString]::Value) } else { [IO.File]::Move($temp,$dest) }
 Write-Output ("Installed $($ids.Count) V20 passages for local use. Corrected $corrected starting-page labels from the matching source text. Original and older TXT fallback were not modified.")

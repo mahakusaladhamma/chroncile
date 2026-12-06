@@ -42,7 +42,7 @@ try {
       @{ Q='Obfuscate Unseen Presence'; Title='Unseen Presence.*book p\. 185'; Snippet='Wits \+ Stealth' },
       @{ Q='Presence Awe'; Title='Presence.*book p\. 194'; Snippet='Charisma \+ Performance' },
       # General mechanics outrank Discipline powers that merely mention them.
-      @{ Q='frenzy difficulty'; Title='(Roleplaying Frenzy|Soak Difficulty).*book p\. 29[89]'; Snippet='[Ff]renzy' },
+      @{ Q='frenzy difficulty'; Title='(Roleplaying Frenzy|Nature of the Beast).*book p\. 29[89]'; Snippet='[Ff]renzy' },
       @{ Q='botch'; Title='Botches.*book p\. 250'; Snippet='botch' },
       @{ Q='wound penalties'; Title='Health.*book p\. (121|282)'; Snippet='[Ww]ound' }
     )
