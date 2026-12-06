@@ -151,6 +151,19 @@ const ArchiveScene = (() => {
     return text.replace(/\ba\.\s*keir\b|\bmagpie\b/giu,'[sealed]');
   }
 
-  return Object.freeze({scenarioId,version,context,state,beat,narrationConflict,redactUnknownCard});
+  // The public side of a replayed state, for the table's scene panel.
+  function view(s) {
+    const facts = [];
+    if (s.permission) facts.push(['Listening room','Supervised review allowed']);
+    if (s.recordsRead) facts.push(['Records','Compared at the desk']);
+    if (s.discrepancy) facts.push(['Discrepancy','Logged']);
+    if (s.hold !== 'none') facts.push(['Vale’s hold', {pending:'Offered, not answered',accepted:'Accepted',refused:'Refused',withdrawn:'Withdrawn'}[s.hold] ?? s.hold]);
+    if (s.knowsCard.includes('Eden')) facts.push(['Index card','Read']);
+    const here = present(s);
+    if (here.length) facts.push(['Present', here.join(', ')]);
+    return {location:rooms[s.room].replace(/\s*\(.*\)$/u,''), time:clock(s.minute), deadline:{label:'Handover', at:'02:00', minutesLeft:Math.max(0,120 - s.minute)},
+      facts:facts.map(([label,value])=>({label,value})), carried:[]};
+  }
+  return Object.freeze({scenarioId,version,context,state,view,beat,narrationConflict,redactUnknownCard});
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ArchiveScene;

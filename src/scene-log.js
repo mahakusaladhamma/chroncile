@@ -366,6 +366,24 @@ const SceneLog = (() => {
   // What the model may see on this turn: a declared, possible reveal lifts its own redaction, so the reveal is
   // narrated from the real text instead of a "[sealed name]" placeholder turned into a physically redacted card.
   const revealing = (s,action) => !s.cardKnown && related(action,'card') && !obstacle(s,action,'card') ? {...s,cardKnown:true} : s;
-  return Object.freeze({scenarioId,version,initial,state,packet,question,apply,settle,validateRoll,redact,revealing,conflict,renderHold,holdText,retime,clockConflict,misplaced});
+  // What the player can see of the scene: where Eden is, the clock, and what play has already established.
+  // Nothing from the private guide appears here; a fact shows only after the turn that made it true.
+  const holdLabel = {offered:'Offered, not answered',accepted:'Accepted',declined:'Declined',withdrawn:'Withdrawn after the discrepancy'};
+  function view(s) {
+    const facts = [['Listening-room door', s.door === 'open' ? 'Open' : 'Locked']];
+    if (s.access === 'supervised') facts.push(['Access','Supervised by Noor']);
+    if (s.hold !== 'none') facts.push(['Vale’s hold', holdLabel[s.hold] ?? s.hold]);
+    if (s.discrepancy) facts.push(['Discrepancy','Signed by Nessa']);
+    if (s.card === 'sealed-with-noor') facts.push(['Index card','Filed separately with Noor']);
+    else if (s.cardKnown) facts.push(['Index card','Read']);
+    if (s.called) facts.push(['Caller','Reached']);
+    if (s.heard) facts.push(['C-12 recording','Heard in full']);
+    if (s.repair !== 'none') facts.push(['Splice', s.repair === 'audible' ? 'Audible' : 'Lost']);
+    if (s.cassette === 'buyer') facts.push(['C-12','Went to the buyer at the handover']);
+    return {location:rooms[s.room], time:clock(s.minute), deadline:{label:'Handover', at:clock(120), minutesLeft:Math.max(0,120 - s.minute)},
+      facts:facts.map(([label,value])=>({label,value})),
+      carried:[s.logs === 'Eden' && 'M-03 maintenance logs', s.cassette === 'Eden' && 'Cassette C-12'].filter(Boolean)};
+  }
+return Object.freeze({scenarioId,version,initial,state,view,packet,question,apply,settle,validateRoll,redact,revealing,conflict,renderHold,holdText,retime,clockConflict,misplaced});
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = SceneLog;

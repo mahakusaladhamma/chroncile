@@ -92,10 +92,13 @@
           <button type="button" id="tool-dice" class="table-tool" aria-haspopup="dialog" aria-controls="mechanics" aria-label="Roll dice" title="Roll dice"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 8.5h.01M15.5 15.5h.01M12 12h.01M15.5 8.5h.01M8.5 15.5h.01"/></svg><span>Roll dice</span></button>
           <button id="character-shortcut" type="button" class="table-tool" aria-haspopup="dialog" aria-controls="character-panel guest-character-dialog sheet-dialog" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 19v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m1-14a3 3 0 0 1 0 6m5 8v-2a4 4 0 0 0-3-4"/></svg><span>Characters</span></button>
           <button id="invite-toggle" type="button" class="table-tool" popovertarget="invite-popover" aria-haspopup="dialog" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 19v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m4-12v8m-4-4h8"/></svg><span>Invite</span></button>
+          <select id="scene-jump" class="table-tool scene-jump" aria-label="Jump to a place in the journal" hidden></select>
+          <button id="reading-mode" type="button" class="table-tool" aria-pressed="false" title="Reading mode: hide tools and widen the journal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h6a3 3 0 0 1 3 3v12a3 3 0 0 0-3-2H3zM21 5h-6a3 3 0 0 0-3 3v12a3 3 0 0 1 3-2h6z"/></svg><span>Read</span></button>
           <button id="table-more-toggle" type="button" class="table-tool" popovertarget="table-more" aria-haspopup="dialog" hidden>More</button>
           <button id="sidebar-toggle" type="button" class="table-tool" aria-label="Toggle table sidebar" aria-controls="table-sidebar" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M15 5v14"/></svg><span id="sidebar-label">Table</span></button>
         </div>
       </div>
+      <button id="scene-strip" type="button" class="scene-strip" aria-controls="table-sidebar" hidden></button>
       <div id="guest-connection-bar" hidden>
         <p id="guest-connection" role="status"></p>
         <button id="rejoin-metered" type="button" class="table-tool" hidden>Rejoin table</button>
@@ -119,6 +122,7 @@
           <div class="turn-labels">
             <p id="turn-summary" class="hint" role="status"></p>
             <p id="storyteller-status" class="hint" role="status"></p>
+            <p id="storyteller-elapsed" class="hint" hidden></p>
           </div>
           <div class="turn-controls" role="group" aria-label="Turn controls">
             <button id="turn-roll" type="button" class="ghost small">Roll for action</button>
@@ -169,6 +173,15 @@
     </div>
     <aside id="table-sidebar" class="panel" aria-label="Table sidebar" hidden>
       <div class="sidebar-head"><span>Table controls</span><button type="button" class="ghost" id="close-sidebar" aria-label="Collapse sidebar" title="Collapse sidebar">&times;</button></div>
+      <section id="scene-panel" aria-labelledby="scene-panel-heading" hidden>
+        <p class="scene-kicker">Scene</p>
+        <h2 id="scene-panel-heading" tabindex="-1"></h2>
+        <p id="scene-clock" class="scene-clock"></p>
+        <dl id="scene-facts" class="scene-facts"></dl>
+        <ul id="scene-carried" class="scene-carried" aria-label="Carried by your character" hidden></ul>
+        <p id="scene-last-change" class="hint" hidden></p>
+      </section>
+      <section id="actor-card" class="actor-card" aria-label="Active character" hidden></section>
       <section id="local-controls" aria-labelledby="local-heading" hidden>
         <h2 id="local-heading">Local play</h2>
         <p class="hint">Only this browser is playing. No connection or key is needed.</p>

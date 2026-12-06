@@ -329,3 +329,18 @@ test('a change the scene forbids is announced to the model and cannot be bought 
   assert.equal(Scene.packet(shaft,'I open the fire door by force.').notPossibleNow,undefined);
   Scene.validateRoll({...desk,door:'open'},'I walk into the listening room.',{attribute:'Dexterity',ability:'Stealth'});
 });
+
+test('the public scene view shows place, clock and established facts, never guide-only facts',()=>{
+  const start = Scene.view(Scene.initial());
+  assert.deepEqual([start.location,start.time,start.deadline.minutesLeft],['Side entrance','00:45',75]);
+  assert.deepEqual(start.facts,[{label:'Listening-room door',value:'Locked'}]);
+  assert.deepEqual(start.carried,[]);
+  const later = Scene.view(Scene.state(portal()));
+  assert.equal(later.location,'Service anteroom');
+  // The card's name is never part of the view, even after it is read.
+  const read = Scene.view({...Scene.initial(),room:'listening',cardKnown:true,logs:'Eden',hold:'offered'});
+  assert.ok(read.facts.some(f=>f.label==='Index card' && f.value==='Read'));
+  assert.ok(!JSON.stringify(read).includes('Keir'));
+  assert.deepEqual(read.carried,['M-03 maintenance logs']);
+  assert.ok(read.facts.some(f=>f.value==='Offered, not answered'));
+});

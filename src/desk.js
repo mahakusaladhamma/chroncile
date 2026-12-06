@@ -1092,6 +1092,9 @@ function showTable(title, caption, asHost) {
   let sidebarSaved;
   try { sidebarSaved = read('table-sidebar'); } catch { /* Optional preference. */ }
   setTableSidebar(typeof sidebarSaved === 'boolean' ? sidebarSaved : asHost && !local && !globalThis.matchMedia?.('(max-width: 760px)').matches);
+  let reading = false;
+  try { reading = read('reading-mode') === true; } catch { /* Optional preference. */ }
+  setReadingMode(reading, false);
   $('rejoin-metered').hidden = true;
   $('guest-connection').textContent = 'Pairing in progress.';
   updateInviteControls();
@@ -1165,7 +1168,7 @@ function scriptView(text) {
   let prose = [];
   const flush = () => {
     const passage = prose.join('\n').trim();
-    if (passage) block.append(element('p', passage));
+    if (passage) block.append(proseParagraph(passage));
     prose = [];
   };
   for (const line of text.split(/\r?\n/)) {
@@ -1214,10 +1217,73 @@ function entryAuthor(entry) {
   const sheet = receipt?.actorId && host?.sheets?.find(candidate => candidate.id === receipt.actorId);
   return clean(sheet?.name ?? receipt?.character?.name ?? '', 48) || entry.author;
 }
+// Scene engines replay closed turns into a public view. The desk knows this interface, not any scenario.
+const sceneEngines = () => [typeof SceneLog !== 'undefined' ? SceneLog : null, typeof ArchiveScene !== 'undefined' ? ArchiveScene : null]
+  .filter(engine => typeof engine?.view === 'function');
+function sceneView(table, beforeId) {
+  if (!table) return null;
+  for (const engine of sceneEngines()) {
+    try {
+      const state = engine.state(table, beforeId);
+      if (state) return engine.view(state);
+    } catch { return null; }
+  }
+  return null;
+}
+const clockMinutes = hhmm => { const [h, m] = String(hhmm).split(':').map(Number); return h * 60 + m; };
+// What a closed turn changed in the public view, as short plain lines.
+function sceneChanges(before, after) {
+  if (!before || !after) return [];
+  const lines = [];
+  if (after.location !== before.location) lines.push('Now at ' + after.location);
+  const minutes = clockMinutes(after.time) - clockMinutes(before.time);
+  if (minutes > 0) lines.push('+' + minutes + ' min, now ' + after.time);
+  const was = new Map(before.facts.map(fact => [fact.label, fact.value]));
+  for (const fact of after.facts) if (was.get(fact.label) !== fact.value) lines.push(fact.label + ': ' + fact.value);
+  for (const item of after.carried) if (!before.carried.includes(item)) lines.push('Now carrying ' + item);
+  for (const item of before.carried) if (!after.carried.includes(item)) lines.push('No longer carrying ' + item);
+  return lines;
+}
+// For one table snapshot: which entries open a new place, and what each closed turn changed.
+let sceneTimelineCache = { table: null, marks: new Map() };
+function sceneTimeline(table) {
+  if (sceneTimelineCache.table === table) return sceneTimelineCache.marks;
+  const marks = new Map();
+  const turns = table?.turns ?? [];
+  const start = sceneView(table, turns[0]?.id);
+  const opening = table?.entries?.[0];
+  if (start && opening) marks.set(opening.id, { divider: start.location + ' · ' + start.time, changes: [] });
+  if (start) turns.forEach((turn, index) => {
+    if (turn.status !== 'closed' || !turn.consequenceId || (turn.sceneEvents === undefined && turn.archiveBeat === undefined)) return;
+    const before = sceneView(table, turn.id), after = sceneView(table, turns[index + 1]?.id);
+    const moved = before && after && after.location !== before.location;
+    marks.set(turn.consequenceId, { divider: moved ? after.location + ' · ' + after.time : '', changes: sceneChanges(before, after) });
+  });
+  sceneTimelineCache = { table, marks };
+  return marks;
+}
+// Quoted speech inside prose is set apart where the page can build text nodes.
+function proseParagraph(text) {
+  const p = element('p', text);
+  const quotes = /“[^”\n]*”|"[^"\n]*"/gu;
+  if (typeof document.createTextNode !== 'function' || !quotes.test(text)) return p;
+  p.textContent = '';
+  quotes.lastIndex = 0;
+  let at = 0;
+  for (const match of text.matchAll(quotes)) {
+    p.append(document.createTextNode(text.slice(at, match.index)), element('span', match[0], 'dialogue'));
+    at = match.index + match[0].length;
+  }
+  p.append(document.createTextNode(text.slice(at)));
+  return p;
+}
 function makeEntry(entry) {
   const item = document.createElement('li');
   item.dataset.kind = entry.kind;
   item.dataset.entryId = entry.id;
+  const mark = host ? sceneTimeline(host).get(entry.id) : null;
+  const divider = mark?.divider || (entry.style === 'scene' && !(host && sceneTimeline(host).size) ? 'Scene' : '');
+  if (divider) item.dataset.sceneMark = divider;
   if (entry.style === 'scene' || entry.style === 'speech' || (entry.kind === 'narration' && entry.style === 'script')) item.dataset.style = entry.style;
   const margin = element('div', '', 'entry-margin');
   margin.append(element('strong', entryAuthor(entry)));
@@ -1235,7 +1301,13 @@ function makeEntry(entry) {
   }
   const body = element('div', '', 'entry-body');
   body.append(item.dataset.style === 'script' ? scriptView(entry.text) :
-    (entry.kind === 'roll' && rollView(entry.text)) || element('p', entry.text));
+    (entry.kind === 'roll' && rollView(entry.text)) || proseParagraph(entry.text));
+  if (mark?.changes.length) {
+    const changes = element('ul', '', 'scene-changes');
+    changes.setAttribute('aria-label', 'What changed');
+    for (const line of mark.changes) changes.append(element('li', line));
+    body.append(changes);
+  }
   if (Number.isFinite(entry.editedAt)) margin.append(element("small", "Edited", "entry-edited"));
   item.append(margin, body);
   const aiTurn = sessionMode === 'local' && ChronicleTurns.gmTurn(host,entry.id);
@@ -1277,7 +1349,22 @@ function appendEntry(entry) {
   const follow = journal.scrollHeight - journal.scrollTop - journal.clientHeight < 60;
   journal.append(item);
   if (follow) journal.scrollTop = journal.scrollHeight;
+  if (item.dataset.sceneMark) refreshSceneJump();
 }
+function refreshSceneJump() {
+  const marks = [...$('journal').children].filter(row => row.dataset?.sceneMark);
+  const picker = $('scene-jump');
+  picker.replaceChildren();
+  picker.hidden = marks.length < 2;
+  option(picker, '', 'Jump to…');
+  for (const row of marks) option(picker, row.dataset.entryId, row.dataset.sceneMark);
+  picker.value = '';
+}
+$('scene-jump').onchange = () => {
+  const row = [...$('journal').children].find(item => item.dataset.entryId === $('scene-jump').value);
+  row?.scrollIntoView?.({ block: 'start' });
+  $('scene-jump').value = '';
+};
 function replaceJournalEntry(entry) {
   const row = [...$('journal').children].find(item => item.dataset.entryId === entry.id);
   if (!row) return;
@@ -1497,7 +1584,7 @@ function refreshActiveCharacter() {
   const local = sessionMode === 'local' && host?.rules === 'v20@1';
   $('actor-field').hidden = !local || !tableSheets().length;
   $('actor-resources').hidden = true;
-  if (!local) return;
+  if (!local) { renderActorCard(null); return; }
   const picker = $('active-character');
   picker.replaceChildren();
   option(picker, '', 'Choose a character');
@@ -1517,10 +1604,58 @@ function refreshActiveCharacter() {
     $('actor-resources').hidden = false;
     $('actor-resources').textContent = resourceSummary(actor, host);
   }
+  renderActorCard(actor);
 }
 function resourceSummary(sheet, table) {
-  return ['blood', 'willpower'].map((pool, i) => (i ? 'WP ' : 'Blood ') +
-    ((table ? ChronicleTurns.balance(table, sheet.id, pool) : sheet.resources?.[pool]) ?? '?')).join(' / ');
+  const health = healthState(sheet);
+  return [...(health ? [health.label] : []), ...['blood', 'willpower'].map((pool, i) => (i ? 'WP ' : 'Blood ') +
+    ((table ? ChronicleTurns.balance(table, sheet.id, pool) : sheet.resources?.[pool]) ?? '?'))].join(' · ');
+}
+// V20 health levels in damage order. A sheet's health text leads with the current level.
+const healthLevels = ['Bruised', 'Hurt', 'Injured', 'Wounded', 'Mauled', 'Crippled', 'Incapacitated'];
+function healthState(sheet) {
+  const text = String(sheet?.health ?? '').trim();
+  if (!text) return null;
+  const head = text.split(/[(\n·,;]/u)[0].trim();
+  if (/^(?:uninjured|unhurt|healthy|unverletzt)$/iu.test(head)) return { level: 0, label: 'Uninjured', text };
+  const level = healthLevels.findIndex(name => head.toLowerCase().startsWith(name.toLowerCase()));
+  return level < 0 ? { level: null, label: head || text, text } : { level: level + 1, label: healthLevels[level], text };
+}
+function trackBoxes(filled, total, kind, titles = []) {
+  const row = element('span', '', 'track track-' + kind);
+  row.setAttribute('aria-hidden', 'true');
+  for (let n = 0; n < total; n++) {
+    const box = element('i', '', n < filled ? 'filled' : '');
+    if (titles[n]) box.title = titles[n];
+    row.append(box);
+  }
+  return row;
+}
+const healthTrack = level => trackBoxes(level, healthLevels.length, 'health', healthLevels);
+function poolState(sheet, key) {
+  const now = host ? ChronicleTurns.balance(host, sheet.id, key) : sheet.resources?.[key];
+  return { now, cap: ChronicleTurns.resourceCapacity(sheet, key) };
+}
+function renderActorCard(actor) {
+  const card = $('actor-card');
+  card.replaceChildren();
+  card.hidden = !actor;
+  if (!actor) return;
+  const line = (label, value, track) => {
+    const row = element('div', '', 'actor-track');
+    row.append(element('span', label, 'actor-track-label'), track ?? element('span', ''), element('span', value, 'actor-track-value'));
+    return row;
+  };
+  const health = healthState(actor);
+  const open = playerButton('', () => openSheetEditor(actor, true), 'ghost small actor-card-open');
+  open.setAttribute('aria-label', 'Open the sheet for ' + actor.name);
+  open.append(element('strong', actor.name), element('span', 'Sheet', 'actor-card-hint'));
+  card.append(open, line('Health', health?.label ?? 'Not recorded', Number.isInteger(health?.level) ? healthTrack(health.level) : null));
+  for (const [key, label] of [['blood', 'Blood'], ['willpower', 'Willpower']]) {
+    const { now, cap } = poolState(actor, key);
+    card.append(line(label, now == null ? '?' : cap ? now + ' / ' + cap : String(now),
+      Number.isInteger(now) && cap ? trackBoxes(Math.min(now, 20), Math.min(cap, 20), key) : null));
+  }
 }
 $('active-character').onchange = () => {
   if (!host) return;
@@ -1799,15 +1934,21 @@ function renderSheetRead(sheet) {
     stat.append(element('dt', label), element('dd', value == null ? 'Unknown' : String(value), value == null ? 'sheet-unknown' : ''));
     if (value != null && capacity != null) stat.lastChild.append(element('span', ' / ' + capacity, 'sheet-capacity'));
     status.append(stat);
+    return stat;
   };
-  if (sheet.resources?.blood != null || sheet.resources?.bloodMax != null || sheet.clan) {
-    metric('Blood', host ? ChronicleTurns.balance(host, sheet.id, 'blood') : sheet.resources?.blood,
-      ChronicleTurns.resourceCapacity(sheet, 'blood'), 'sheet-blood');
-  }
-  metric('Willpower', host ? ChronicleTurns.balance(host, sheet.id, 'willpower') : sheet.resources?.willpower,
-    ChronicleTurns.resourceCapacity(sheet, 'willpower'));
+  const pool = (label, key, style = '') => {
+    const { now, cap } = poolState(sheet, key);
+    const stat = metric(label, now, cap, style);
+    if (Number.isInteger(now) && cap) stat.append(trackBoxes(Math.min(now, 20), Math.min(cap, 20), key));
+  };
+  if (sheet.resources?.blood != null || sheet.resources?.bloodMax != null || sheet.clan) pool('Blood', 'blood', 'sheet-blood');
+  pool('Willpower', 'willpower');
   metric(sheet.path || 'Humanity', sheet.humanity);
-  metric('Health', sheet.health, null, 'sheet-health');
+  const health = healthState(sheet);
+  const healthStat = metric('Health', health?.label ?? null, null, 'sheet-health');
+  if (Number.isInteger(health?.level)) healthStat.append(healthTrack(health.level));
+  // Free notes beyond the level and its legend stay readable.
+  if (health && !/^[^(]*\((?:[^()]*\bBruised\b[^()]*)\)\s*$/u.test(health.text) && health.text !== health.label) healthStat.append(element('p', health.text, 'sheet-health-note'));
   view.append(status);
 
   const traits = element('div', '', 'sheet-trait-page');
@@ -3280,7 +3421,48 @@ function executeSheetV20Roll(requestId, sheetId, values, stakes = '', audience =
   return storeV20Roll('sheet-v20@1', requestId, request, { ...resolved, specialty: false }, { name: sheet.name, revision: sheet.revision });
 }
 
+const formatMinutes = minutes => minutes >= 60 ? (minutes / 60 | 0) + ' h' + (minutes % 60 ? ' ' + minutes % 60 + ' min' : '') : minutes + ' min';
+function refreshScenePanel() {
+  const view = sessionMode === 'local' && host?.rules === 'v20@1' ? sceneView(host) : null;
+  $('scene-panel').hidden = !view;
+  $('scene-strip').hidden = !view;
+  if (!view) return;
+  const left = view.deadline?.minutesLeft;
+  const countdown = !view.deadline ? '' : left > 0 ? formatMinutes(left) + ' to the ' + view.deadline.label.toLowerCase() + ' at ' + view.deadline.at : view.deadline.label + ' reached';
+  const urgent = Number.isInteger(left) && left <= 15;
+  $('scene-panel-heading').textContent = view.location;
+  $('scene-clock').textContent = [view.time, countdown].filter(Boolean).join(' · ');
+  $('scene-clock').toggleAttribute('data-urgent', urgent);
+  $('scene-strip').textContent = [view.location, view.time, countdown].filter(Boolean).join(' · ');
+  $('scene-strip').toggleAttribute('data-urgent', urgent);
+  $('scene-strip').setAttribute('aria-label', 'Scene: ' + $('scene-strip').textContent + '. Show scene details.');
+  const facts = $('scene-facts');
+  facts.replaceChildren();
+  for (const fact of view.facts) {
+    const row = element('div');
+    row.append(element('dt', fact.label), element('dd', fact.value));
+    facts.append(row);
+  }
+  $('scene-carried').replaceChildren(...view.carried.map(item => element('li', item)));
+  $('scene-carried').hidden = !view.carried.length;
+  const last = [...sceneTimeline(host).values()].reverse().find(mark => mark.changes.length);
+  $('scene-last-change').hidden = !last;
+  $('scene-last-change').textContent = last ? 'Last change: ' + last.changes.join('; ') + '.' : '';
+}
+$('scene-strip').onclick = () => {
+  if ($('table').hasAttribute?.('data-reading')) setReadingMode(false);
+  toggleTableSidebar(true);
+  $('scene-panel-heading').focus();
+};
+// Reading mode hides tools around the journal; it is a per-browser preference.
+function setReadingMode(on, save = true) {
+  $('table').toggleAttribute('data-reading', on);
+  $('reading-mode').setAttribute('aria-pressed', String(on));
+  if (save) try { write('reading-mode', on); } catch { /* This session still uses the chosen layout. */ }
+}
+$('reading-mode').onclick = () => setReadingMode($('reading-mode').getAttribute('aria-pressed') !== 'true');
 function refreshTurnUI() {
+  refreshScenePanel();
   const localV20 = sessionMode === 'local' && host?.rules === 'v20@1';
   $('turn-panel').hidden = !localV20;
   if (!localV20) { $('storyteller-cloud-active').hidden = true; $('storyteller-context-meter').hidden = true; return; }
@@ -3303,6 +3485,7 @@ function refreshTurnUI() {
 }
 function refreshLocalJournal() {
   $('journal').replaceChildren();
+  refreshSceneJump();
   $('empty').hidden = false;
   ChronicleTurns.visible(host).forEach(appendEntry);
   $('journal').scrollTop = $('journal').scrollHeight;
@@ -3566,6 +3749,7 @@ function cancelStoryteller() {
   $('research-links').replaceChildren();
   renderContextMeter();
   $('storyteller-status').textContent = '';
+  $('storyteller-elapsed').hidden = true;
 }
 function renderStoryteller(turn, receipt, manualDiscipline) {
   renderContextMeter();
@@ -3783,6 +3967,15 @@ async function runStoryteller(_event, researchApproval) {
   $('storyteller-status').textContent = 'Waiting for ' + config.model + '...';
   refreshTurnUI();
   const timeout = setTimeout(() => run.abort(), 180000);
+  const started = Date.now();
+  const tick = () => {
+    const live = aiRun === run && !run.signal.aborted;
+    $('storyteller-elapsed').hidden = !live;
+    if (!live) return;
+    $('storyteller-elapsed').textContent = Math.round((Date.now() - started) / 1000) + ' s of 180 s. Stop AI cancels without changing the turn.';
+    setTimeout(tick, 1000);
+  };
+  tick();
   const isCurrent = () => aiRun === run && !run.signal.aborted && ChronicleTurns.active(host)?.id === turn.id;
   function tableArchiveBeat() {
     try {

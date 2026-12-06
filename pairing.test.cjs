@@ -313,6 +313,17 @@ test('the library features the last opened chronicle and routes setup through di
   assert.equal(run('entryAuthor({kind:"roll",author:"Storyteller",receipt:{character:{name:"Eden Shaw"}}})'), 'Eden Shaw');
   assert.equal(run('entryAuthor({kind:"roll",author:"Storyteller"})'), 'Storyteller');
   assert.equal(run('entryAuthor({kind:"narration",author:"Storyteller",receipt:{character:{name:"Eden Shaw"}}})'), 'Storyteller');
+  // Health reads as a level from the sheet text; free notes keep their own label.
+  assert.equal(run('JSON.stringify(healthState({health:"Uninjured (Bruised · Hurt −1 · Injured −1)"}))'), JSON.stringify({level:0,label:'Uninjured',text:'Uninjured (Bruised · Hurt −1 · Injured −1)'}));
+  assert.equal(run('healthState({health:"Injured, bitten by a dog"}).level'), 3);
+  assert.equal(run('healthState({health:"Torpor"}).level'), null);
+  assert.equal(run('healthState({})'), null);
+  // A turn's changes are listed from the public views before and after it.
+  assert.equal(run(String.raw`JSON.stringify(sceneChanges(
+    {location:'Front desk',time:'01:10',facts:[{label:'Door',value:'Locked'}],carried:[]},
+    {location:'Listening room',time:'01:35',facts:[{label:'Door',value:'Open'}],carried:['C-12']}))`),
+    JSON.stringify(['Now at Listening room','+25 min, now 01:35','Door: Open','Now carrying C-12']));
+  assert.equal(run('sceneView({rules:"v20@1",turns:[],entries:[]})'), null);
   await run('$("resume").onclick()');
   assert.equal(run('host.id === recent.id'), true);
   assert.equal(run('$("lobby").hidden'), true);
