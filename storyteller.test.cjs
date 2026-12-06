@@ -484,3 +484,17 @@ test('Lab shows a compatible server single response without falsely labelling it
   assert.equal(r.streamed,false);
   assert.equal(r.answer,'Whole answer');
 });
+
+test('a reasoning model that spends the whole budget thinking retries with thinking off, unless thinking was requested', async () => {
+  for (const [profile, expected] of [[undefined, [undefined, false]], [{thinking:true}, [true, true]]]) {
+    const bodies = [];
+    const fetchImpl = async (url, opts) => {
+      if (url.includes('/models')) return Response.json(models);
+      bodies.push(JSON.parse(opts.body));
+      return bodies.length === 1 ? Response.json({choices:[{finish_reason:'length',message:{content:'',reasoning_content:'Thinking about the scene...'}}]})
+        : Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(roll)}}]});
+    };
+    assert.deepEqual(await requestProposal({...req,profile,fetchImpl}),roll);
+    assert.deepEqual(bodies.map(body=>body.enable_thinking),expected);
+  }
+});

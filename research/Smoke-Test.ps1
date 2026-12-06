@@ -1,5 +1,7 @@
-param([Parameter(Mandatory=$true)][string]$Executable,[switch]$Structured)
+﻿param([Parameter(Mandatory=$true)][string]$Executable,[switch]$Structured)
 $ErrorActionPreference='Stop'
+# Windows PowerShell 5.1 does not load HttpClient by default; PowerShell 7 ignores this.
+Add-Type -AssemblyName System.Net.Http
 $tool=(Resolve-Path -LiteralPath $Executable).Path
 $sock=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,0)
 $sock.Start()
@@ -38,7 +40,11 @@ try {
       @{ Q='Beherrschung Gedächtnis verändern'; Title='The Forgetful Mind'; Snippet='Wits \+ Subterfuge|reconstruct entire periods' },
       @{ Q='V20 eighth generation blood points per turn'; Title='Generation table.*book p\. 270'; Snippet='Eighth: 5 / 15 / 3' },
       @{ Q='Obfuscate Unseen Presence'; Title='Unseen Presence.*book p\. 185'; Snippet='Wits \+ Stealth' },
-      @{ Q='Presence Awe'; Title='Presence.*book p\. 194'; Snippet='Charisma \+ Performance' }
+      @{ Q='Presence Awe'; Title='Presence.*book p\. 194'; Snippet='Charisma \+ Performance' },
+      # General mechanics outrank Discipline powers that merely mention them.
+      @{ Q='frenzy difficulty'; Title='(Roleplaying Frenzy|Soak Difficulty).*book p\. 29[89]'; Snippet='[Ff]renzy' },
+      @{ Q='botch'; Title='Botches.*book p\. 250'; Snippet='botch' },
+      @{ Q='wound penalties'; Title='Health.*book p\. (121|282)'; Snippet='[Ww]ound' }
     )
     foreach($check in $cases){
       $result=Query 'rules' (@{query=$check.Q}|ConvertTo-Json -Compress)

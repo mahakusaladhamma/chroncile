@@ -30,6 +30,7 @@ async function handle(request){
 for await (const line of createInterface({input:process.stdin,crlfDelay:Infinity})) {
   if (line.length>8192) continue;
   let request;
-  try {request=JSON.parse(line);} catch {continue;}
+  // Windows PowerShell 5.1 prefixes piped input with a byte order mark.
+  try {request=JSON.parse(line.replace(/^﻿/u,''));} catch {continue;}
   if (request && typeof request==='object' && request.jsonrpc==='2.0') await handle(request);
 }

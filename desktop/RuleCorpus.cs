@@ -23,7 +23,7 @@ internal static class RuleCorpus
         ("spezialisierung", "specialties"), ("mehrfachaktionen", "multiple actions"),
         ("ungeubt", "untrained"), ("heilen", "healing"), ("schlagschaden", "bashing"),
         ("todlicher schaden", "lethal damage"), ("schwerer schaden", "aggravated damage"),
-        ("achte generation", "8th generation"), ("pro runde", "per turn")
+        ("achte generation", "8th generation"), ("pro runde", "per turn"), ("rotschreck", "rotschreck red fear")
     ];
     private static readonly Regex Breaks = new(@"<!--\s*Seite\s+(-?\d+)\s*\(PDF\s+\d+\)\s*-->\s*|\[S\.\s*(-?\d+)\]", RegexOptions.CultureInvariant);
     private static readonly Regex GenerationTable = new(@"Blood Points/Turn[\s\S]{0,800}?Eighth\s+5\s+15\s+3",RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
@@ -68,7 +68,13 @@ internal static class RuleCorpus
     private static string Normalize(string s) => string.Join(' ', Terms.Matches(string.Concat(s.ToLowerInvariant().Normalize(NormalizationForm.FormD)
         .Where(c=>CharUnicodeInfo.GetUnicodeCategory(c)!=UnicodeCategory.NonSpacingMark))).Select(m=>m.Value));
     private static string Stem(string word) => word.Length > 5 && word.EndsWith("ies") ? word[..^3] + "y" :
+        word.Length > 5 && (word.EndsWith("ches") || word.EndsWith("shes") || word.EndsWith("sses") || word.EndsWith("xes") || word.EndsWith("zes")) ? word[..^2] :
         word.Length > 4 && word.EndsWith('s') && !word.EndsWith("ss") ? word[..^1] : word;
+    private static int Chapter(string document) => document.Length > 3 && int.TryParse(document[..3], out var n) ? n : -1;
+    // Traits (039–049), Rules and Systems (068–086) and Morality (087–090) hold the general mechanics.
+    private static bool CoreRules(string document) => Chapter(document) is (>= 39 and <= 49) or (>= 68 and <= 90);
+    // Clan Disciplines (050–067) and the bloodline Disciplines at the end of the book.
+    private static bool PowerChapter(string document) => Chapter(document) is (>= 50 and <= 67) or (>= 150 and <= 160);
     private static HashSet<string> Words(string text) => Normalize(text).Split(' ',StringSplitOptions.RemoveEmptyEntries).Select(Stem).ToHashSet();
     private static bool ContainsPhrase(string text, string phrase) => (" " + text + " ").Contains(" " + phrase + " ", StringComparison.Ordinal);
     private static IReadOnlyList<Passage> Rank(List<Chunk> chunks, string query, CancellationToken token)
@@ -78,15 +84,24 @@ internal static class RuleCorpus
             normalized = (" " + normalized + " ").Replace(" " + from + " "," " + to + " ",StringComparison.Ordinal).Trim();
         var queryWords = normalized.Split(' ',StringSplitOptions.RemoveEmptyEntries).Where(word=>!Stop.Contains(word)).Select(Stem).Distinct().Take(14).ToArray();
         if (queryWords.Length == 0) return [];
-        var staged = new List<(Chunk Chunk, string Heading, HashSet<string> Scope, HashSet<string> Body)>();
+        var wanted = queryWords.ToHashSet();
+        var staged = new List<(Chunk Chunk, string Heading, HashSet<string> Scope, HashSet<string> Body, Dictionary<string,int> Counts)>();
         foreach (var chunk in chunks)
         {
             token.ThrowIfCancellationRequested();
             var heading = Normalize(chunk.Topic);
             var scope = Words(chunk.Topic + " " + chunk.Document);
+            var counts = new Dictionary<string,int>();
+            foreach (var word in Normalize(chunk.Text).Split(' ',StringSplitOptions.RemoveEmptyEntries).Select(Stem))
+                if (wanted.Contains(word)) counts[word] = counts.GetValueOrDefault(word) + 1;
             var body = Words(chunk.Text);
-            staged.Add((chunk,heading,scope,body));
+            staged.Add((chunk,heading,scope,body,counts));
         }
+        // A query that names a Discipline or one of its powers keeps the power chapters; otherwise prefer the core rules,
+        // so "frenzy" or "botch" finds the rule rather than a power that mentions it.
+        bool powerQuery = staged.Any(x => PowerChapter(x.Chunk.Document) &&
+            (wanted.Contains(Stem(Normalize(x.Chunk.Document.Length > 4 ? x.Chunk.Document[4..] : "").Replace(' ','-'))) ||
+             Words(x.Chunk.Topic).Where(w => w.Length >= 4 && !Stop.Contains(w)).ToArray() is { Length: > 0 } named && named.All(wanted.Contains)));
         var weights = queryWords.ToDictionary(w=>w,w=>1.0+Math.Log(1.0+chunks.Count/(1.0+staged.Count(x=>x.Scope.Contains(w)||x.Body.Contains(w)))));
         bool generationQuery = queryWords.Contains("generation") &&
             (queryWords.Contains("blood") || queryWords.Contains("trait") || queryWords.Any(w=>w is "eighth" or "8th"));
@@ -100,7 +115,9 @@ internal static class RuleCorpus
             if (generationQuery && x.Chunk.Document.StartsWith("081_Using-Blood-Pool",StringComparison.Ordinal) && GenerationTable.IsMatch(x.Chunk.Text)) focus+=55;
             if (bloodBondQuery && x.Chunk.Document.StartsWith("085_States-of-Being",StringComparison.Ordinal)) focus+=15;
             if (basePotence && x.Heading=="potence") focus+=17;
-            return (Entry:x.Chunk, Rank:5*head+1.3*body+phrase+focus);
+            if (!powerQuery && CoreRules(x.Chunk.Document) && head+body > 0) focus+=14;
+            var density = queryWords.Sum(w => weights[w] * 1.5 * Math.Log(1 + x.Counts.GetValueOrDefault(w)));
+            return (Entry:x.Chunk, Rank:5*head+1.3*body+phrase+focus+density);
         }).Where(x=>x.Rank>0).OrderByDescending(x=>x.Rank).Take(22);
         var hits = new List<Passage>();
         foreach (var (chunk,rank) in chunkRanks)
@@ -157,7 +174,9 @@ internal static class RuleCorpus
                     bool rules=RankHint.IsMatch(passage);
                     bool system=passage.Contains("System:",StringComparison.Ordinal);
                     bool thresholds= Regex.IsMatch(passage,@"\b[1-5]\s+success(?:es)?\b.*\b[2-5]\s+success(?:es)?\b",RegexOptions.IgnoreCase);
-                    double score=rank+spanScore*3+(rules?4:0)+(system?(named?48:18):0)+(thresholds?(named?54:15):0)+
+                    // Power write-ups all carry "System:" and success tables; that only signals relevance when a power was asked for.
+                    double score=rank+spanScore*3+(rules?4:0)+(system?(named?48:powerQuery?18:4):0)+(thresholds?(named?54:powerQuery?15:4):0)+
+                        (!powerQuery && CoreRules(chunk.Document)?16:0)+
                         (ContainsPhrase(Normalize(passage),normalized)?6:0)-pos*0.06;
                     if (spanScore>0 || rules || pos==0)
                     {
