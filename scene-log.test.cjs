@@ -302,4 +302,19 @@ test('prose claims are reconciled with the log for any tracked change, not one p
   assert.match(Audit.disclosure('A van pulls up at 01:35.',{now:70,publicText:'02:00'}),/future time \(01:35\)/);
   assert.equal(Audit.disclosure('The handover is at 02:00.',{now:70,publicText:'"handoverAt":"02:00"'}),'');
   assert.equal(Audit.disclosure('It is 01:10. You are in the anteroom.',{readOnly:true,now:70}),'');
+  // Using or producing one's own key is not a grant; receiving one is.
+  assert.deepEqual(Scene.settle(desk,[],{action:'I use the service-shaft key.',text:'You produce the old service-shaft key. It turns, granting you access to the shaft.'}),['shaft']);
+  assert.deepEqual(Audit.grantsAccess('You take your key from your pocket.'),[]);
+  assert.deepEqual(Audit.grantsAccess('You take the pass from Nessa.'),['you take the pass from nessa']);
+});
+
+test('a change the scene forbids is announced to the model and cannot be bought with a roll',()=>{
+  const desk = Scene.state(onDesk());
+  assert.match(Scene.packet(desk,'I walk into the listening room.').notPossibleNow.enter,/still locked/);
+  assert.deepEqual(Scene.packet(desk,'I walk into the listening room.').eligibleEvents,[]);
+  assert.throws(()=>Scene.validateRoll(desk,'I walk into the listening room.',{attribute:'Dexterity',ability:'Stealth'}),/without a roll/);
+  // A checked event stays open to its roll, and an open door can still be approached carefully.
+  const shaft = Scene.state(portal());
+  assert.equal(Scene.packet(shaft,'I open the fire door by force.').notPossibleNow,undefined);
+  Scene.validateRoll({...desk,door:'open'},'I walk into the listening room.',{attribute:'Dexterity',ability:'Stealth'});
 });

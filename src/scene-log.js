@@ -125,7 +125,8 @@ const SceneLog = (() => {
         need(success(receipt,'Strength',['Athletics','']),'Opening by force requires a matching successful check.');
         s.door='open';return s;
       case 'enter':
-        need(s.door === 'open' && ['shaft','desk'].includes(s.room),'The listening room cannot be entered from here.');
+        need(s.door === 'open','The listening-room door is still locked; Noor has to open it, or it has to be forced from the anteroom.');
+        need(['shaft','desk'].includes(s.room),'The listening room cannot be entered from here.');
         return move('listening',s.room !== 'shaft');
       case 'closet': return move('closet');
       case 'leave': return move('outside',false);
@@ -189,13 +190,27 @@ const SceneLog = (() => {
     }
     return s;
   }
+  // Why a declared change cannot happen in the current state, or '' if it can. Checked events (force, repair)
+  // are decided by their roll, and the handover warning is a choice, not an obstacle.
+  const gated = ['force','repair'];
+  function obstacle(s,action,event) {
+    if (gated.includes(event)) return '';
+    try { apply(s,[event],{action}); return ''; }
+    catch (error) { return /reaches the handover/u.test(error.message) ? '' : error.message; }
+  }
+  function blockedEvents(s,action) {
+    if (question(action) || holdInquiry(s,action)) return {};
+    return Object.fromEntries(ops.filter(e=>related(action,e)).map(e=>[e,obstacle(s,action,e)]).filter(([,why])=>why));
+  }
   function packet(s, action, correction=false) {
     const askHold = !correction && holdInquiry(s,action);
-    const events = correction || question(action) || askHold ? [] : ops.filter(e=>related(action,e));
+    const blocked = correction ? {} : blockedEvents(s,action);
+    const events = correction || question(action) || askHold ? [] : ops.filter(e=>related(action,e) && !blocked[e]);
     return {location:rooms[s.room],time:clock(s.minute),valeArrived:s.minute>=95,door:s.door,listeningAccess:s.access,
       hold:s.hold,discrepancyLogged:s.discrepancy,card:s.card,cardKnown:s.cardKnown,callerReached:s.called,
       tapeFullyHeard:s.heard,tapeRepair:s.repair,logs:s.logs,cassette:s.cassette,
       handoverAt:'02:00',readOnly:correction || question(action) || askHold, eligibleEvents:events,
+      ...(Object.keys(blocked).length ? {notPossibleNow:blocked} : {}),
       ...(offerRelevant(s,action) ? {holdOffer:offerTerms} : {}),
       ...(askHold ? {answerHoldTerms:true} : {}),
       ...(s.minute===110 ? {deadline:'Ten minutes left. Warn before a final major action unless the player already chose to proceed or wait.'} : {})};
@@ -205,6 +220,10 @@ const SceneLog = (() => {
     if (forceIntent(s,action) &&
         (proposal.attribute !== 'Strength' || !['Athletics',''].includes(proposal.ability)))
       throw Error('Forcing this door requires Strength (optionally with Athletics), not a different objective.');
+    // A roll cannot make a forbidden change possible. If everything the player declared is blocked, narrate the obstacle.
+    const declared = ops.filter(e=>related(action,e)), blocked = blockedEvents(s,action);
+    if (declared.length && declared.every(e=>blocked[e]))
+      throw Error('that cannot happen in the current scene (' + Object.values(blocked).join(' ') + ') Narrate the obstacle and stop at the next choice, without a roll');
   }
   function conflict(s, text, before=s) {
     const t=String(text ?? '').toLowerCase();

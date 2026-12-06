@@ -50,7 +50,9 @@ const NarrationAudit = (() => {
   const accessItem = /\b(?:keys?|keycard|key card|pass(?:es|card)?|badge|access card|code|combination|permission|clearance|schl.ssel|erlaubnis)\b/u;
   // The verb itself ("passes", "hands") is not the item; test only what follows it.
   const lead = new RegExp('^(?:' + giveVerb + '|' + takeVerb + ')\\s*', 'u');
-  const grants = span => accessItem.test(String(span).replace(lead,''));
+  // A grant needs a recipient: "hands you a key", "takes the pass from Nessa". Producing or using one's own key is not one.
+  const recipient = /^(?:(?:hands?|handing|gives?|giving|passes?|passing|slides?|sliding|tosses?|tossing|presses?|pressing|holds? out|holding out|produces?|producing|reich\w*|gibt|.berreicht)\b[^.!?]{0,40}\b(?:you|eden|dir|ihr)\b(?!r)|.*\bfrom (?!your\b|his own|her own)[\p{L}]+)/u;
+  const grants = span => accessItem.test(String(span).replace(lead,'')) && (recipient.test(String(span).trim()) || !lead.test(String(span)));
   const grantsAccess = text => handed(text).filter(grants);
 
   // Private guide disclosure. A guide's future, schedules and branches stay hidden unless play reached them.
