@@ -265,11 +265,25 @@ const SceneLog = (() => {
     ];
     return matches.filter(([event,pattern])=>related(action,event) && pattern.test(t)).slice(0,1).map(([event])=>event);
   }
+  // Models sometimes narrate a declared, unobstructed move but forget its tag. Record it only when the player declared
+  // exactly one simple move, the prose arrives at that destination and nothing in it blocks the move.
+  const destinations = {desk:/\b(?:front desk|desk|office|lobby|reception|empfang)\b/u,shaft:/\b(?:anteroom|service shaft|shaft|vorraum|schacht)\b/u,
+    closet:/\b(?:closet|wartungsraum)\b/u,leave:/\b(?:outside|street|night air|parking lot|drau.en)\b/u};
+  const blocked = /\b(?:cannot|can't|can not|won't|refuses?|blocks?|blocked|stops? you|holds? you back|locked|not yet|before you can|kannst nicht|verschlossen)\b/u;
+  function inferMove(s,action,text) {
+    const moves=Object.keys(destinations).filter(event=>related(action,event));
+    if (moves.length!==1) return [];
+    const t=proseAction(text);
+    if (!destinations[moves[0]].test(t) || blocked.test(t)) return [];
+    try { apply(s,moves,{action}); } catch { return []; }
+    return moves;
+  }
   function settle(s, events, {action,receipt,text,correction=false,manual=false}={}) {
     if (!s) return [];
     let list=shape(events ?? []);
     if ((correction || question(action) || holdInquiry(s,action)) && list.length) throw Error('Read-only replies cannot change the scene.');
     if (manual && !list.length && !question(action)) list=inferManual(s,action,text);
+    else if (!manual && !correction && !receipt && !list.length && !question(action) && !holdInquiry(s,action)) list=inferMove(s,action,text);
     if (!correction && forceIntent(s,action) && success(receipt,'Strength',['Athletics',''])) {
       if (list.length && list[0]!=='force') throw Error('Resolve the checked door first; stepping through is a separate action.');
       list=['force'];

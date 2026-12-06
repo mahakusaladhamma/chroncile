@@ -265,3 +265,15 @@ test('a wrong clock gets its own repair attempt after a length retry, then the e
   assert.deepEqual(retries,['length','continuity']);
   assert.deepEqual(fixed.sceneEvents,['desk']);
 });
+
+test('an untagged but declared and unobstructed move is recorded; blocked or unrelated prose is not',()=>{
+  const s=Scene.initial();
+  const prose='You step past Nessa into the main office. The front desk is cluttered with archive folders.';
+  assert.deepEqual(Scene.settle(s,[],{action:'I follow Nessa inside.',text:prose}),['desk']);
+  assert.deepEqual(Scene.settle(s,[],{action:'I follow Nessa inside.',text:'Nessa stops you at the door. The front desk is closed for now.'}),[]);
+  assert.deepEqual(Scene.settle(s,[],{action:'I look around.',text:prose}),[]);
+  assert.deepEqual(Scene.settle(s,[],{action:'Can I follow Nessa inside?',text:prose}),[]);
+  const t=done(open(fresh(),'I follow Nessa inside.'),prose,undefined);
+  assert.equal(Scene.state(t).room,'desk');
+  assert.equal(Scene.state(t).minute,45);
+});
