@@ -38,7 +38,7 @@
           <p id="featured-rules" class="muted"></p>
           <div class="button-row">
             <button id="resume" class="primary">Play locally</button>
-            <button id="delete-featured" class="ghost">Delete</button>
+            <button id="featured-actions" class="ghost chronicle-actions" type="button" aria-haspopup="dialog" aria-controls="chronicle-menu">&#x22EF;</button>
           </div>
         </div>
         <div id="library-empty" class="feature-copy">
@@ -54,7 +54,7 @@
       </div>
       <section id="oneshots" class="oneshots" aria-labelledby="oneshots-heading" aria-describedby="oneshots-description">
         <h2 id="oneshots-heading">V20 Oneshots</h2>
-        <p id="oneshots-description" class="muted">Standalone solo adventures in German, 3&ndash;4 hours each. Start with a ready character and your local AI Storyteller.</p>
+        <p id="oneshots-description" class="muted">Standalone solo adventures, 3&ndash;4 hours each. Start with a ready character and your local AI Storyteller.</p>
         <p id="oneshots-status" class="hint" role="status">Loading adventures&hellip;</p>
         <button id="oneshots-retry" type="button" class="ghost" hidden>Retry loading adventures</button>
         <div id="oneshots-list" class="oneshots-grid"></div>
@@ -206,6 +206,7 @@
     <button id="storyteller-settings" type="button" aria-haspopup="dialog" hidden>AI settings</button>
   </section>
   <section id="entry-menu" role="dialog" aria-label="Message actions" popover></section>
+  <section id="chronicle-menu" role="dialog" aria-label="Chronicle actions" popover></section>
   <section id="invite-popover" popover aria-labelledby="invite-title" role="dialog">
     <header class="dialog-header">
       <h2 id="invite-title">Invite a player</h2>

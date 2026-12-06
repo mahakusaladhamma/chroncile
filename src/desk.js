@@ -174,7 +174,7 @@ async function renderOneshots() {
     const catalog = await loadOneshots();
     $('oneshots-list').replaceChildren(...[...catalog.values()].filter(scenario => !scenario.archived).map(scenario => {
       const card = element('article', '', 'oneshot-card');
-      card.lang = 'en';
+      card.lang = scenario.language || 'en';
       const button = playerButton('Start new game', () => startOneshot(scenario));
       button.dataset.scenario = scenario.scenarioId;
       button.setAttribute('aria-label', scenario.title + ': Start new game');
@@ -1207,13 +1207,20 @@ function showEntryTools(entry, button) {
   panel.children[0]?.focus();
 }
 $('table-more-toggle').onclick = () => positionMenu($('table-more'), $('table-more-toggle'), 168);
+// Rolls are stored under the Storyteller, who executes them; the journal names the character whose dice they are.
+function entryAuthor(entry) {
+  if (entry.kind !== 'roll') return entry.author;
+  const receipt = entry.receipt;
+  const sheet = receipt?.actorId && host?.sheets?.find(candidate => candidate.id === receipt.actorId);
+  return clean(sheet?.name ?? receipt?.character?.name ?? '', 48) || entry.author;
+}
 function makeEntry(entry) {
   const item = document.createElement('li');
   item.dataset.kind = entry.kind;
   item.dataset.entryId = entry.id;
   if (entry.style === 'scene' || entry.style === 'speech' || (entry.kind === 'narration' && entry.style === 'script')) item.dataset.style = entry.style;
   const margin = element('div', '', 'entry-margin');
-  margin.append(element('strong', entry.author));
+  margin.append(element('strong', entryAuthor(entry)));
   if (entry.kind === 'roll') margin.append(element('small', 'Dice roll'));
   if (!ChronicleTurns.shared(entry)) margin.append(element('small', 'Storyteller only', 'private-mark'));
   if (item.dataset.style) margin.append(element('small', entry.style === 'speech' ? 'Says' : 'Scene'));
@@ -1256,7 +1263,7 @@ function makeEntry(entry) {
   }
   if (canDeleteEntry(entry)) {
     const button = playerButton('\u22ef', () => showEntryTools(entry, button), 'ghost entry-tools-toggle');
-    button.setAttribute('aria-label', 'Message actions for ' + entry.author);
+    button.setAttribute('aria-label', 'Message actions for ' + entryAuthor(entry));
     button.setAttribute('aria-haspopup', 'dialog');
     button.setAttribute('aria-controls', 'entry-menu');
     margin.append(button);
@@ -1303,7 +1310,7 @@ function refreshSaved() {
     $('featured-title').textContent = featuredChronicle.title;
     $('featured-rules').textContent = describeChronicle(featuredChronicle);
     $('resume').setAttribute('aria-label', 'Play ' + featuredChronicle.title + ' locally');
-    $('delete-featured').setAttribute('aria-label', 'Delete ' + featuredChronicle.title);
+    $('featured-actions').setAttribute('aria-label', 'More actions for ' + featuredChronicle.title);
   }
   $('shelf').hidden = !chronicles.length;
   $('shelf-list').replaceChildren();
@@ -1316,9 +1323,11 @@ function refreshSaved() {
     const button = playerButton('', () => resumeChronicle(table), 'shelf-link');
     button.setAttribute('aria-label', 'Resume ' + table.title);
     button.append(title, detail);
-    const remove = playerButton('Delete', () => reviewDelete(table), 'ghost');
-    remove.setAttribute('aria-label', 'Delete ' + table.title);
-    row.append(button, remove);
+    const more = playerButton('⋯', () => showChronicleMenu(table, more), 'ghost chronicle-actions');
+    more.setAttribute('aria-label', 'More actions for ' + table.title);
+    more.setAttribute('aria-haspopup', 'dialog');
+    more.setAttribute('aria-controls', 'chronicle-menu');
+    row.append(button, more);
     $('shelf-list').append(row);
   }
   if (unreadable) status(`${unreadable} saved chronicle${unreadable === 1 ? ' is' : 's are'} damaged and not listed. The stored data has not been changed.`);
@@ -1326,7 +1335,17 @@ function refreshSaved() {
 
 function describeChronicle(table) {
   const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-  return `${rulesets[table.rules].label}, ${count(table.entries.length, 'entry', 'entries')}, ${count(table.seats.length, 'player seat', 'player seats')}`;
+  const players = table.seats.length ? count(table.seats.length, 'co-op player', 'co-op players') : 'solo';
+  return `${rulesets[table.rules].label}, ${players}, ${count(table.entries.length, 'entry', 'entries')}`;
+}
+// Destructive chronicle actions open from a menu, never beside Play; Delete still asks for confirmation.
+function showChronicleMenu(table, anchor) {
+  const panel = $('chronicle-menu');
+  if (panel.matches?.(':popover-open')) panel.hidePopover();
+  panel.replaceChildren(playerButton('Delete chronicle…', () => { panel.hidePopover(); reviewDelete(table); }, 'ghost'));
+  positionMenu(panel, anchor, 168);
+  panel.showPopover({ source: anchor });
+  panel.children[0]?.focus();
 }
 
 function openConfirm(next, title, description, action) {
@@ -1400,7 +1419,7 @@ async function openHost(table, create = false, playMode = 'local') {
           restoreComposerDraft();
           renderCharacterRoster();
           status(sessionMode === 'local'
-            ? (host.scenarioId && !aiSettings.model ? 'To play this Oneshot, choose a local model under More > AI Storyteller.' : '')
+            ? (host.scenarioId && !aiSettings.model ? 'To play this Oneshot, choose a local model under More > AI settings.' : '')
             : 'Use Invite above the journal to add a player.');
         } catch (error) { host = null; reject(error); return; }
         return new Promise(unlock => { releaseHost = unlock; resolve(); });
@@ -1793,11 +1812,12 @@ function renderSheetRead(sheet) {
 
   const traits = element('div', '', 'sheet-trait-page');
   const toolbar = element('div', '', 'sheet-trait-toolbar');
-  const help = element('p', 'Only recorded ratings are shown.', 'hint');
+  const compactHelp = 'Showing traits rated 1 or higher.';
+  const help = element('p', compactHelp, 'hint');
   const toggle = playerButton('Show all traits', () => {
     const all = toggle.getAttribute('aria-pressed') !== 'true';
     toggle.setAttribute('aria-pressed', String(all));
-    help.textContent = all ? 'A dash means unknown. Zero is a recorded rating.' : 'Only recorded ratings are shown.';
+    help.textContent = all ? 'All traits. A dash means unknown.' : compactHelp;
     renderTraits(all);
   }, 'ghost small');
   toggle.setAttribute('aria-pressed', 'false');
@@ -1813,14 +1833,15 @@ function renderSheetRead(sheet) {
       group.append(element('h3', kind === 'attributes' ? 'Attributes' : 'Abilities'));
       const columns = element('div', '', 'sheet-columns');
       for (const [category, names] of Object.entries(categories)) {
-        if (!all && !names.some(name => Number.isInteger(sheet[kind]?.[name]))) continue;
+        const shown = name => all || sheet[kind]?.[name] > 0;
+        if (!names.some(shown)) continue;
         const card = element('section', '', 'sheet-trait-card');
         card.append(element('h4', category));
         const list = element('dl', '', 'sheet-read-list');
         for (const name of names) {
           const points = sheet[kind]?.[name];
           const known = Number.isInteger(points);
-          if (!known && !all) continue;
+          if (!shown(name)) continue;
           const value = element('dd', '', known ? '' : 'sheet-unknown');
           if (known) {
             const dots = element('span', '', 'sheet-dots');
@@ -1837,7 +1858,7 @@ function renderSheetRead(sheet) {
         card.append(list);
         columns.append(card);
       }
-      group.append(columns.children.length ? columns : element('p', 'No ratings recorded.', 'hint'));
+      group.append(columns.children.length ? columns : element('p', all ? 'No ratings recorded.' : 'No ratings above zero.', 'hint'));
       ratingGroups.append(group);
     }
   }
@@ -2889,7 +2910,7 @@ $('confirm-moderation').onclick = async () => {
     $('moderation-error').hidden = false;
   }
 };
-$('delete-featured').onclick = () => { if (featuredChronicle) reviewDelete(featuredChronicle); };
+$('featured-actions').onclick = () => { if (featuredChronicle) showChronicleMenu(featuredChronicle, $('featured-actions')); };
 
 for (const [value, rules] of Object.entries(rulesets)) option($('rules'), value, rules.label);
 try { refreshSaved(); } catch (error) { status('Browser storage is unavailable. Try opening the file in Chrome or Edge.'); }

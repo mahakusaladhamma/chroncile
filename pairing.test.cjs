@@ -303,8 +303,16 @@ test('the library features the last opened chronicle and routes setup through di
     refreshSaved();
   `);
   assert.equal(run('$("featured-title").textContent'), 'Glasgow by Night');
-  assert.equal(run('$("featured-rules").textContent'), 'Vampire V20, 0 entries, 0 player seats');
+  assert.equal(run('$("featured-rules").textContent'), 'Vampire V20, solo, 0 entries');
   assert.equal(run('$("shelf-list").children.length'), 1);
+  // Delete is behind a menu, not beside Play; seats read as solo or co-op players.
+  assert.equal(run('$("featured-actions")["aria-label"]'), 'More actions for Glasgow by Night');
+  assert.equal(run('$("shelf-list").children[0].children[1]["aria-label"]'), 'More actions for Ashglass');
+  assert.equal(run('describeChronicle({rules:"v20@1",seats:[{},{}],entries:[{}]})'), 'Vampire V20, 2 co-op players, 1 entry');
+  // A roll is shown under the character whose dice they are.
+  assert.equal(run('entryAuthor({kind:"roll",author:"Storyteller",receipt:{character:{name:"Eden Shaw"}}})'), 'Eden Shaw');
+  assert.equal(run('entryAuthor({kind:"roll",author:"Storyteller"})'), 'Storyteller');
+  assert.equal(run('entryAuthor({kind:"narration",author:"Storyteller",receipt:{character:{name:"Eden Shaw"}}})'), 'Storyteller');
   await run('$("resume").onclick()');
   assert.equal(run('host.id === recent.id'), true);
   assert.equal(run('$("lobby").hidden'), true);

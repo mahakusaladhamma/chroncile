@@ -54,7 +54,7 @@ In **Settings > Appearance**, choose **System**, **Light**, or **Dark**. System 
 
 ## V20 Oneshots
 
-On the library screen under **V20 Oneshots**, pick **Start new game**. Each click creates an independent solo chronicle with a character and an English opening. The Storyteller plays these editions in English. Existing German saves keep their original guides and are not rewritten. Under **More > AI Storyteller**, pick a downloaded local model and send your first action. No Storyteller prompt needs to be pasted. Backups preserve the scenario ID; restore in a build that includes Oneshots. The Storyteller notes are not copied into the journal or backup. This is a local solo playtest, not a way to hide spoilers from someone inspecting the bundled source.
+On the library screen under **V20 Oneshots**, pick **Start new game**. Each click creates an independent solo chronicle with a character and an English opening. The Storyteller plays these editions in English. Existing German saves keep their original guides and are not rewritten. Under **More > AI settings**, pick a downloaded local model and send your first action. No Storyteller prompt needs to be pasted. Backups preserve the scenario ID; restore in a build that includes Oneshots. The Storyteller notes are not copied into the journal or backup. This is a local solo playtest, not a way to hide spoilers from someone inspecting the bundled source.
 
 For the reproducible local-model playtest see [benchmark/oneshots/README.md](benchmark/oneshots/README.md).
 

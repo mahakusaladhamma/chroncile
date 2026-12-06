@@ -480,8 +480,8 @@
 #send-state:empty, #storyteller-status:empty, #sheet-feedback:empty { display: none; }
 #turn-panel[data-idle] .turn-labels { display: none; }
 .entry-tools-toggle { min-width: 2rem; min-height: 1.8rem; margin-inline-start: auto; padding: 0 .35rem; font-weight: 750; }
-#entry-menu, #table-more { position: fixed; inset: auto; margin: 0; width: 168px; padding: .35rem; border: 1px solid var(--line); border-radius: .45rem; color: var(--text); background: var(--surface); box-shadow: 0 .6rem 1.6rem #0008; }
-#entry-menu button, #table-more button { display: block; width: 100%; text-align: start; font-size: .86rem; padding: .4rem .55rem; }
+#entry-menu, #table-more, #chronicle-menu { position: fixed; inset: auto; margin: 0; width: 168px; padding: .35rem; border: 1px solid var(--line); border-radius: .45rem; color: var(--text); background: var(--surface); box-shadow: 0 .6rem 1.6rem #0008; }
+#entry-menu button, #table-more button, #chronicle-menu button { display: block; width: 100%; text-align: start; font-size: .86rem; padding: .4rem .55rem; }
 #sheet-dialog[open], #mechanics[open] { display: flex; flex-direction: column; overflow: hidden; }
 #sheet-form, #roll { min-height: 0; display: flex; flex-direction: column; }
 #sheet-fields, #sheet-read, #roll-body { overflow: auto; min-height: 0; padding-inline-end: .25rem; }
@@ -649,7 +649,10 @@
 .sheet-view-switch {
   display: flex; gap: .6rem; border-bottom: 1px solid var(--sheet-edge);
   margin: .68rem 0 0;
+  /* The section switch stays reachable while a long trait list scrolls under it. */
+  position: sticky; top: 0; z-index: 2; background: var(--sheet-paper);
 }
+.chronicle-actions { min-width: 2.75rem; font-size: 1.2rem; line-height: 1; }
 #sheet-dialog button.ghost { color: var(--sheet-muted); }
 #sheet-dialog button.ghost:hover { background: var(--sheet-card); color: #fff3ef; }
 .sheet-view-switch button { min-height: 2.75rem; min-width: 5.2rem; }
