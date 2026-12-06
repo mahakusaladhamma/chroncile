@@ -217,8 +217,40 @@ const SceneLog = (() => {
     if (s.hold !== 'accepted' && (/(?:^|[.!?]\s+|\n)you (?:accept|agree to|sign)\b.{0,45}\b(?:hold|deal|offer|terms)\b/u.test(t) || /(?:^|[.!?]\s+|\n)(?:the (?:private )?hold (?:is agreed|is active|takes effect)|you and vale agree)\b/u.test(t))) return 'Eden has not accepted a hold';
     if (s.cassette !== 'Eden' && /\b(?:hands|gives|passes)\s+(?:you|eden)\s+(?:the\s+)?(?:cassette|c-12|tape)\b|\byou (?:take|pocket|keep)\s+(?:the\s+)?(?:cassette|c-12|tape)\b/u.test(t)) return 'the cassette has not changed hands';
     const now=/(?:the clock (?:reads|shows)|it is now)\s+(\d{1,2}:\d{2})|^(\d{1,2}:\d{2})\b/u.exec(t)?.slice(1).find(Boolean);
-    if (now && now.padStart(5,'0')!==clock(s.minute)) return 'the scene clock did not jump';
+    if (now && now.padStart(5,'0')!==clock(s.minute)) return clockConflict;
     return '';
+  }
+  const clockConflict = 'the scene clock did not jump';
+  // Things that exist in one room. Custody that moved to Eden travels with them.
+  const placed = [
+    // From 01:35 Vale carries the handover form to wherever Eden is.
+    {room:'desk',thing:'paperwork',pattern:/\b(?:paperwork|register|transfer summary|sale contract|slip folder|formular\w*)\b/u,carried:s=>s.minute>=95},
+    {room:'desk',thing:'maintenance logs',pattern:/\b(?:m-03|maintenance logs|wartungsprotokolle)\b/u,carried:s=>s.logs==='Eden'},
+    {room:'listening',thing:'cassette',pattern:/\b(?:cassette|c-12|tape|kassette|tonband)\b/u,carried:s=>s.cassette==='Eden'},
+    {room:'listening',thing:'card',pattern:/\b(?:index card|id card|the card|karte)\b/u}
+  ];
+  // Only hands-on clauses count; talking about an object elsewhere is fine.
+  const handling = /\b(?:read|inspect|examine|look (?:at|through|over)|take|grab|pick up|pocket|play|sign|fill (?:in|out)|skip|file|stamp|search|open|flip|leaf|go through|lese|nehme|spiele|unterschreibe|pr.fe|durchsuche|.berspringe|.ffne)\b/u;
+  const talking = /\b(?:ask|tell|talk|mention|say|explain|wonder|think|frage|sage|erz.hle|erw.hne)\b/u;
+  // Hands-on events only; spoken ones (log, logs, call) may involve NPCs or phones elsewhere.
+  const roomOps = {card:'listening',seal:'listening',listen:'listening',repair:'listening',takeTape:'listening'};
+  const movement = ['desk','shaft','enter','closet','leave','admit','force','wait'];
+  function misplaced(s, action) {
+    if (!s || question(action) || holdInquiry(s,action) || movement.some(event=>related(action,event))) return '';
+    const clauses = proseAction(action).split(/[.!?;\n]/u).map(c=>c.trim()).filter(Boolean)
+      .filter(c=>!/\b(?:maybe|not|never|won't|would|could|if|might|later|first|nicht|kein\w*|vielleicht|wenn|sp.ter)\b/u.test(c));
+    const op = Object.keys(roomOps).find(event=>related(action,event) && s.room !== roomOps[event] && !(event==='takeTape' && s.cassette !== 'station'));
+    const hit = op ? {room:roomOps[op],thing:null} : placed.find(p=>s.room !== p.room && !p.carried?.(s) && clauses.some(c=>p.pattern.test(c) && handling.test(c) && !talking.test(c)));
+    if (!hit) return '';
+    const where = {entrance:'at the side entrance',desk:'at the front desk',shaft:'in the service anteroom',listening:'in the listening room',closet:'in the maintenance closet',outside:'outside the station'};
+    return '(OOC) Eden is ' + where[s.room] + '. ' + (hit.thing ? 'The ' + hit.thing + ' is ' + where[hit.room] : 'That can only happen ' + where[hit.room]) +
+      ', so nothing happens yet. The scene, clock and resources are unchanged. Declare the move there first.';
+  }
+  // Replace a stated clock time with the engine time after the declared event, e.g. "01:10. Nessa leads you…".
+  function retime(s, events, {action,receipt}={}, text) {
+    const next = apply(s,shape(events ?? []),{action,receipt});
+    return String(text ?? '').replace(/((?:the clock (?:reads|shows)|it is now)\s+)\d{1,2}:\d{2}/giu,(_,lead)=>lead+clock(next.minute))
+      .replace(/^(\s*)\d{1,2}:\d{2}\b/u,(_,lead)=>lead+clock(next.minute));
   }
   function inferManual(s,action,text) {
     const t=proseAction(text);
@@ -250,6 +282,6 @@ const SceneLog = (() => {
     return list;
   }
   const redact = (s,text) => s.cardKnown ? text : String(text).replace(/\bA\.\s*Keir\b/giu,'[sealed name]');
-  return Object.freeze({scenarioId,version,initial,state,packet,question,apply,settle,validateRoll,redact,conflict,renderHold,holdText});
+  return Object.freeze({scenarioId,version,initial,state,packet,question,apply,settle,validateRoll,redact,conflict,renderHold,holdText,retime,clockConflict,misplaced});
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = SceneLog;

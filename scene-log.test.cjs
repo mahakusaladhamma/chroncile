@@ -216,3 +216,52 @@ test('offer narration uses versioned terms, while a second bad answer to a terms
   assert.equal(reply.sceneEvents,undefined);
   assert.deepEqual(Scene.state(offered),Scene.state(done(open(offered,'OOC: What would it cost?'),reply.text)));
 });
+
+test('room-bound actions outside their room get a fixed read-only reply, without a model call',async()=>{
+  const s=Scene.initial();
+  assert.match(Scene.misplaced(s,'I skip the routine paperwork.'),/side entrance\. The paperwork is at the front desk/);
+  assert.match(Scene.misplaced(s,'I read the card.'),/only happen in the listening room/);
+  assert.equal(Scene.misplaced(s,'I follow Nessa inside.'),'');
+  assert.equal(Scene.misplaced(s,'I ask Nessa about the tape.'),'');
+  assert.equal(Scene.misplaced(s,'Where is the paperwork?'),'');
+  assert.equal(Scene.misplaced(Scene.state(onDesk()),'I skip the routine paperwork.'),'');
+  assert.equal(Scene.misplaced({...s,minute:95},'I sign the handover paperwork.'),'');
+  assert.equal(Scene.misplaced({...s,room:'desk',cassette:'Eden'},'I play the tape.'),'');
+  const table=fresh();
+  const answer=await Storyteller.requestProposal({model:'fixture',action:'I skip the routine paperwork.',character:table.sheets[0],
+    sceneState:Scene.state(table),scenarioId:scenario.id,graded:true,responseLanguage:'en',
+    fetchImpl:async url=>{ if(url.includes('/models'))return Response.json({data:[{id:'fixture',recipe:'llamacpp',downloaded:true}]}); throw Error('No model call expected'); }});
+  const t=done(open(table,'I skip the routine paperwork.'),answer.text,answer.sceneEvents);
+  assert.deepEqual(Scene.state(t),Scene.initial());
+});
+
+test('a wrong clock gets its own repair attempt after a length retry, then the engine restamps it',async()=>{
+  const table=fresh(), reasons=[], bodies=[];
+  const replies=[
+    {finish_reason:'length',message:{content:''}},
+    {finish_reason:'stop',message:{content:JSON.stringify({kind:'narrate',text:'01:10. Nessa leads you to the front desk.',sceneEvents:['desk']})}},
+    {finish_reason:'stop',message:{content:JSON.stringify({kind:'narrate',text:'01:10. Nessa leads you to the front desk.',sceneEvents:['desk']})}}
+  ];
+  const answer=await Storyteller.requestProposal({model:'fixture',action:'I follow Nessa inside.',character:table.sheets[0],
+    sceneState:Scene.state(table),scenarioId:scenario.id,graded:true,responseLanguage:'en',onRetry:r=>reasons.push(r),
+    fetchImpl:async(url,request)=>{
+      if(url.includes('/models'))return Response.json({data:[{id:'fixture',recipe:'llamacpp',downloaded:true}]});
+      bodies.push(JSON.parse(request.body));
+      return Response.json({choices:[replies.shift()]});
+    }});
+  assert.deepEqual(reasons,['length']);
+  assert.equal(bodies.length,2);
+  assert.equal(answer.text,'00:45. Nessa leads you to the front desk.');
+  assert.deepEqual(answer.sceneEvents,['desk']);
+  const other=[
+    {finish_reason:'length',message:{content:''}},
+    {finish_reason:'stop',message:{content:JSON.stringify({kind:'narrate',text:'You pocket the tape.'})}},
+    {finish_reason:'stop',message:{content:JSON.stringify({kind:'narrate',text:'Nessa leads you to the front desk.',sceneEvents:['desk']})}}
+  ];
+  const retries=[];
+  const fixed=await Storyteller.requestProposal({model:'fixture',action:'I follow Nessa inside.',character:table.sheets[0],
+    sceneState:Scene.state(table),scenarioId:scenario.id,graded:true,responseLanguage:'en',onRetry:r=>retries.push(r),
+    fetchImpl:async url=>url.includes('/models')?Response.json({data:[{id:'fixture',recipe:'llamacpp',downloaded:true}]}):Response.json({choices:[other.shift()]})});
+  assert.deepEqual(retries,['length','continuity']);
+  assert.deepEqual(fixed.sceneEvents,['desk']);
+});

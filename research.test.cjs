@@ -44,3 +44,10 @@ test('approved browser lookup sends only the displayed query, not other state',a
     await assert.rejects(S.research(options),/Windows app/);
   } finally {delete global.location;}
 });
+test('plain V20 rules questions get a short local lookup query; scene questions do not',()=>{
+  assert.equal(S.rulesLookup('What can two successes on The Forgetful Mind do, what are the dice pool and difficulty, and what printed page supports it?'),'two successes forgetful mind dice pool difficulty');
+  assert.match(S.rulesLookup('Rules question, out of character: how many blood points per turn can an eighth-generation vampire spend?'),/^blood points per turn eighth-generation/);
+  assert.equal(S.rulesLookup('Wie viele Blutpunkte darf ich pro Runde ausgeben?'),'blutpunkte darf ich pro runde ausgeben');
+  for (const action of ['What would accepting the hold cost?','Can I sneak past Vale?','What is the difficulty to pick the lock?','I follow Nessa inside.','I ask Vale: "Do you know Dominate?"'])
+    assert.equal(S.rulesLookup(action),null,action);
+});

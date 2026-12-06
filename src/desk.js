@@ -3799,6 +3799,14 @@ async function runStoryteller(_event, researchApproval) {
     };
     if (concludePlanned()) return;
     let reviewedResearch;
+    const rulesQuery = !receipt && !researchApproval && researchedTurn !== turn.id && ChronicleStoryteller.canResearch() &&
+      ChronicleStoryteller.isLocalProvider(config.provider) ? ChronicleStoryteller.rulesLookup(action.text) : null;
+    if (rulesQuery) {
+      // Offer the local book first; nothing is searched until the player approves.
+      aiDraft = {turnId:turn.id,proposal:{kind:'research',source:'rules',query:rulesQuery}};
+      $('storyteller-status').textContent = 'Rules question. Approve the local rulebook lookup, or discard it to ask the Storyteller directly.';
+      return;
+    }
     if (researchApproval) {
       $('storyteller-status').textContent = 'Looking up approved sources…';
       const results = await ChronicleStoryteller.research({...researchApproval,signal:run.signal});
@@ -3838,6 +3846,17 @@ async function runStoryteller(_event, researchApproval) {
     if (proposal.kind === 'research') {
       aiDraft = {turnId:turn.id,proposal};
       $('storyteller-status').textContent = 'The Storyteller asked to look something up. No search has run.';
+      return;
+    }
+    if (reviewedResearch && reviewedResearch.source === 'rules' && ChronicleStoryteller.rulesLookup(action.text)) {
+      // A pure rules question closes as a read-only OOC answer, so play can continue without aborting.
+      const cited = [...new Set(reviewedResearch.results.map(hit => hit.title))].slice(0,2);
+      const prose = proposal.text + (cited.length ? '\n\nSource: ' + cited.join('; ') : '');
+      setHost(ChronicleTurns.finish(host,prose,null,id(),Date.now(),'script',true));
+      aiDraft = null;
+      showDice(false);
+      refreshLocalJournal();
+      $('storyteller-status').textContent = 'Rules answer saved. The scene, clock and resources are unchanged.';
       return;
     }
     if (reviewedResearch) {
