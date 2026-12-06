@@ -4,6 +4,7 @@ const ChronicleBackup = (() => {
   const version = 1;
   const maxChars = 2_000_000;
   const canonAPI = () => typeof ChronicleCanon !== 'undefined' ? ChronicleCanon : require('./chronicle-canon.js');
+  const turnsAPI = () => typeof ChronicleTurns !== 'undefined' ? ChronicleTurns : require('./chronicle-turns.js');
   const idPattern = /^[a-f0-9-]{36}$/;
   const entryIdPattern = /^[a-f0-9-]{36}(?::[a-f0-9-]{36})?$/;
   const isId = value => typeof value === 'string' && idPattern.test(value);
@@ -174,6 +175,10 @@ const ChronicleBackup = (() => {
         check(turn.ai === true,'AI evidence must belong to AI narration.');
         canonAPI().validateEvidence(turn.aiEvidence);
       }
+      if (turn.sceneNote !== undefined) {
+        check(['closed','undone'].includes(turn.status) && table.sceneProtocol === undefined && table.archiveVersion === undefined, 'Invalid scene note.');
+        turnsAPI().sceneNote(turn.sceneNote);
+      }
       if (turn.gmFlag !== undefined) {
         const flag = turn.gmFlag;
         check(turn.ai === true && obj(flag) && Object.keys(flag).every(key => ['category','note','at','correctedAt','original'].includes(key)) &&
@@ -213,6 +218,12 @@ const ChronicleBackup = (() => {
     (typeof SceneLog !== "undefined" ? SceneLog : require("./scene-log.js")).state(table);
     check(turns.every(turn => turn.archiveBeat === undefined || !entryById.has(turn.rollId)), 'An archive scene beat cannot have a roll.');
     check(openTurns <= 1, 'A chronicle cannot have more than one open turn.');
+    if (table.sceneBaseline !== undefined) {
+      const base = table.sceneBaseline;
+      check(obj(base) && Object.keys(base).every(key => ['note','at','afterTurnId'].includes(key)) && timestamp(base.at) &&
+        (base.afterTurnId == null || turns.some(turn => turn.id === base.afterTurnId)) && table.sceneProtocol === undefined && table.archiveVersion === undefined, 'Invalid scene baseline.');
+      turnsAPI().sceneNote(base.note);
+    }
     const turnIds = unique(turns, turn => turn.id, 'turn');
     check(entries.every(entry => !entry.turnId || turnIds.has(entry.turnId)), 'A journal entry refers to a missing turn.');
     const balances = new Map();
@@ -260,7 +271,8 @@ const ChronicleBackup = (() => {
       ...(table.archiveVersion === undefined ? {} : {archiveVersion:table.archiveVersion}),
       ...(table.sceneProtocol === undefined ? {} : {sceneProtocol:table.sceneProtocol}),
       ...(table.canon === undefined ? {} : {canon:canonAPI().validate(table.canon)}),
-      ...(table.canonCheckpoint === undefined ? {} : {canonCheckpoint:canonAPI().checkpoint(table.canonCheckpoint)}) };
+      ...(table.canonCheckpoint === undefined ? {} : {canonCheckpoint:canonAPI().checkpoint(table.canonCheckpoint)}),
+      ...(table.sceneBaseline === undefined ? {} : {sceneBaseline:{note:turnsAPI().sceneNote(table.sceneBaseline.note),at:table.sceneBaseline.at,afterTurnId:table.sceneBaseline.afterTurnId ?? null}}) };
   }
 
   function serialize(table) {
@@ -268,7 +280,7 @@ const ChronicleBackup = (() => {
     // credentials must never leave the browser as part of this document.
     const normalized = prepare({
       id: table?.id, title: table?.title, rules: table?.rules, entries: table?.entries,
-      sheets: table?.sheets, turns: table?.turns, seats: table?.seats, archivedSeats: table?.archivedSeats, sceneNpcs: table?.sceneNpcs, canon:table?.canon, canonCheckpoint:table?.canonCheckpoint, scenarioId:table?.scenarioId, archiveVersion:table?.archiveVersion, sceneProtocol:table?.sceneProtocol
+      sheets: table?.sheets, turns: table?.turns, seats: table?.seats, archivedSeats: table?.archivedSeats, sceneNpcs: table?.sceneNpcs, canon:table?.canon, canonCheckpoint:table?.canonCheckpoint, scenarioId:table?.scenarioId, archiveVersion:table?.archiveVersion, sceneProtocol:table?.sceneProtocol, sceneBaseline:table?.sceneBaseline
     });
     const text = JSON.stringify({ format, version, chronicle: boundedData(normalized, true) }, null, 2);
     check(text.length <= maxChars, 'The chronicle backup is too large.');
@@ -285,7 +297,7 @@ const ChronicleBackup = (() => {
     check(envelope.version === version, 'This ChronicleDesk backup version is not supported.');
     check(Object.keys(envelope).every(key => ['format','version','chronicle'].includes(key)), 'Unexpected fields in backup envelope.');
     const source = boundedData(envelope.chronicle, false);
-    check(obj(source) && Object.keys(source).every(key => ['id','title','rules','entries','sheets','turns','archivedSeats','sceneNpcs','canon','canonCheckpoint','scenarioId','archiveVersion','sceneProtocol'].includes(key)),
+    check(obj(source) && Object.keys(source).every(key => ['id','title','rules','entries','sheets','turns','archivedSeats','sceneNpcs','canon','canonCheckpoint','scenarioId','archiveVersion','sceneProtocol','sceneBaseline'].includes(key)),
       'Unexpected data in the chronicle backup.');
     const parsed = prepare(source);
     check(parsed.id !== newId, 'Restore must create a separate chronicle.');

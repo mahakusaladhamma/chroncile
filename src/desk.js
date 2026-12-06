@@ -1220,6 +1220,7 @@ function entryAuthor(entry) {
 // Scene engines replay closed turns into a public view. The desk knows this interface, not any scenario.
 const sceneEngines = () => [typeof SceneLog !== 'undefined' ? SceneLog : null, typeof ArchiveScene !== 'undefined' ? ArchiveScene : null]
   .filter(engine => typeof engine?.view === 'function');
+const engineScene = table => sceneEngines().some(engine => { try { return Boolean(engine.state(table)); } catch { return true; } });
 function sceneView(table, beforeId) {
   if (!table) return null;
   for (const engine of sceneEngines()) {
@@ -1228,16 +1229,22 @@ function sceneView(table, beforeId) {
       if (state) return engine.view(state);
     } catch { return null; }
   }
-  return null;
+  // A free chronicle shows the scene notes the Storyteller or the journal summary recorded.
+  try {
+    const note = ChronicleTurns.sceneNotes(table, beforeId);
+    return note ? { location: note.location || 'Unknown place', time: note.time, deadline: null, facts: note.facts, carried: note.carried, notes: true } : null;
+  } catch { return null; }
 }
 const clockMinutes = hhmm => { const [h, m] = String(hhmm).split(':').map(Number); return h * 60 + m; };
 // What a closed turn changed in the public view, as short plain lines.
 function sceneChanges(before, after) {
-  if (!before || !after) return [];
+  if (!after) return [];
+  before ??= { location: '', time: '', facts: [], carried: [] };
   const lines = [];
   if (after.location !== before.location) lines.push('Now at ' + after.location);
   const minutes = clockMinutes(after.time) - clockMinutes(before.time);
   if (minutes > 0) lines.push('+' + minutes + ' min, now ' + after.time);
+  else if (after.time && after.time !== before.time && !(minutes <= 0)) lines.push('Time: ' + after.time);
   const was = new Map(before.facts.map(fact => [fact.label, fact.value]));
   for (const fact of after.facts) if (was.get(fact.label) !== fact.value) lines.push(fact.label + ': ' + fact.value);
   for (const item of after.carried) if (!before.carried.includes(item)) lines.push('Now carrying ' + item);
@@ -1253,10 +1260,10 @@ function sceneTimeline(table) {
   const start = sceneView(table, turns[0]?.id);
   const opening = table?.entries?.[0];
   if (start && opening) marks.set(opening.id, { divider: start.location + ' · ' + start.time, changes: [] });
-  if (start) turns.forEach((turn, index) => {
-    if (turn.status !== 'closed' || !turn.consequenceId || (turn.sceneEvents === undefined && turn.archiveBeat === undefined)) return;
+  turns.forEach((turn, index) => {
+    if (turn.status !== 'closed' || !turn.consequenceId || (turn.sceneEvents === undefined && turn.archiveBeat === undefined && turn.sceneNote === undefined)) return;
     const before = sceneView(table, turn.id), after = sceneView(table, turns[index + 1]?.id);
-    const moved = before && after && after.location !== before.location;
+    const moved = after && after.location !== before?.location;
     marks.set(turn.consequenceId, { divider: moved ? after.location + ' · ' + after.time : '', changes: sceneChanges(before, after) });
   });
   sceneTimelineCache = { table, marks };
@@ -3423,10 +3430,22 @@ function executeSheetV20Roll(requestId, sheetId, values, stakes = '', audience =
 
 const formatMinutes = minutes => minutes >= 60 ? (minutes / 60 | 0) + ' h' + (minutes % 60 ? ' ' + minutes % 60 + ' min' : '') : minutes + ' min';
 function refreshScenePanel() {
-  const view = sessionMode === 'local' && host?.rules === 'v20@1' ? sceneView(host) : null;
-  $('scene-panel').hidden = !view;
+  const local = sessionMode === 'local' && host?.rules === 'v20@1';
+  const view = local ? sceneView(host) : null;
+  const notes = local && !engineScene(host);
+  $('scene-panel').hidden = !view && !notes;
   $('scene-strip').hidden = !view;
-  if (!view) return;
+  $('scene-empty').hidden = Boolean(view) || !notes;
+  $('scene-fill').hidden = !notes;
+  $('scene-fill').textContent = view ? 'Refresh from journal' : 'Fill from journal';
+  if (!view) {
+    $('scene-panel-heading').textContent = 'Not recorded yet';
+    for (const key of ['scene-clock', 'scene-last-change']) $(key).textContent = '';
+    $('scene-facts').replaceChildren();
+    $('scene-carried').hidden = true;
+    $('scene-last-change').hidden = true;
+    return;
+  }
   const left = view.deadline?.minutesLeft;
   const countdown = !view.deadline ? '' : left > 0 ? formatMinutes(left) + ' to the ' + view.deadline.label.toLowerCase() + ' at ' + view.deadline.at : view.deadline.label + ' reached';
   const urgent = Number.isInteger(left) && left <= 15;
@@ -3449,6 +3468,35 @@ function refreshScenePanel() {
   $('scene-last-change').hidden = !last;
   $('scene-last-change').textContent = last ? 'Last change: ' + last.changes.join('; ') + '.' : '';
 }
+// Fill or refresh a free chronicle's scene notes from its journal: one read-only request, saved only if it validates.
+let sceneFillRun = null;
+$('scene-fill').onclick = async () => {
+  if (!host || sceneFillRun || engineScene(host)) return;
+  const config = currentAI();
+  if (!config?.model) return $('storyteller-settings').onclick();
+  const table = host, run = new AbortController();
+  sceneFillRun = run;
+  $('scene-fill').disabled = true;
+  $('scene-fill-status').textContent = 'Reading the journal…';
+  const timeout = setTimeout(() => run.abort(), 180000);
+  try {
+    const scenario = table.scenarioId ? await scenarioGuide(table).catch(() => null) : null;
+    const actor = activeCharacter();
+    const note = await ChronicleStoryteller.summarizeScene({ endpoint: config.endpoint, provider: config.provider, model: config.model,
+      character: actor, entries: ChronicleTurns.visible(table), scenarioGuide: scenario?.guide, signal: run.signal });
+    if (host !== table) throw Error('The chronicle changed while the summary was written. Nothing was saved.');
+    const afterTurnId = [...(table.turns ?? [])].reverse().find(turn => turn.status === 'closed')?.id ?? null;
+    setHost({ ...table, sceneBaseline: { note, at: Date.now(), afterTurnId } });
+    refreshLocalJournal();
+    $('scene-fill-status').textContent = 'Scene notes filled from the journal.';
+  } catch (error) {
+    $('scene-fill-status').textContent = run.signal.aborted ? 'The summary timed out. Nothing was saved.' : error.message;
+  } finally {
+    clearTimeout(timeout);
+    if (sceneFillRun === run) sceneFillRun = null;
+    $('scene-fill').disabled = false;
+  }
+};
 $('scene-strip').onclick = () => {
   if ($('table').hasAttribute?.('data-reading')) setReadingMode(false);
   toggleTableSidebar(true);
@@ -4040,7 +4088,7 @@ async function runStoryteller(_event, researchApproval) {
       if (!results.length) { $('storyteller-status').textContent = 'No matching sources. The turn is still open.'; return; }
       reviewedResearch = {source:researchApproval.source,results};
     }
-    const propose = () => ChronicleStoryteller.requestProposal({ allowResearch:ChronicleStoryteller.canResearch() && researchedTurn !== turn.id, reviewedResearch, endpoint:config.endpoint, provider:config.provider, model:config.model, action: action.text, character, canon, checkpoint, archiveScene:ArchiveScene.context(table), sceneState:SceneLog.state(table), graded:true,
+    const propose = () => ChronicleStoryteller.requestProposal({ allowResearch:ChronicleStoryteller.canResearch() && researchedTurn !== turn.id, reviewedResearch, endpoint:config.endpoint, provider:config.provider, model:config.model, action: action.text, character, canon, checkpoint, archiveScene:ArchiveScene.context(table), sceneState:SceneLog.state(table), sceneNotes:ChronicleTurns.sceneNotes(table), graded:true,
       profile:config.profiles?.[modelProfileKey(config.endpoint ?? defaultStorytellerEndpoint(config.provider),config.model,config.provider)], systemPrompt:config.prompts?.[table.id], scenarioGuide:guide, scenarioId:scenario?.scenarioId, responseLanguage:scenario?.language,
       ...(guide ? { historyLimit: 36 } : {}),
       compaction:contextSettings(config),
@@ -4093,7 +4141,7 @@ async function runStoryteller(_event, researchApproval) {
     }
     if (proposal.kind === 'narrate') {
       const prose = proposal.text + (scope.deferredAttack ? scenario?.language !== 'en' && /\b(?:ich|wir)\b/i.test(action.text) ? '\n\nNur das Anschleichen wurde aufgelöst. Der Angriff bleibt offen.' : '\n\nOnly the approach was resolved. The attack remains unresolved.' : '');
-      setHost(ChronicleTurns.finish(host,prose,null,id(),Date.now(),'script',true,ChronicleCanon.evidence(canon,proposal.sourceIds),proposal.sceneEvents));
+      setHost(ChronicleTurns.finish(host,prose,null,id(),Date.now(),'script',true,ChronicleCanon.evidence(canon,proposal.sourceIds),proposal.sceneEvents,proposal.sceneNote));
       aiDraft = null;
       showDice(false);
       refreshLocalJournal();

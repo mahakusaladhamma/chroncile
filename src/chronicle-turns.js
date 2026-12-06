@@ -35,6 +35,47 @@ const ChronicleTurns = (() => {
     if (typeof text !== 'string' || text.length > max || !text.trim()) throw Error('Enter text of 1 to ' + max + ' characters.');
     return text.trim();
   };
+  // Scene notes: a free chronicle's public ledger of place, time, conditions and belongings, as the character
+  // perceives them. Plain bounded text; it never changes mechanics. A note lists only what it sets: an omitted
+  // key keeps the previous value, a given list replaces the previous list.
+  const noteKeys = ['location','time','facts','carried'];
+  function sceneNote(raw) {
+    const fail = () => { throw Error('Invalid scene note.'); };
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw) || Object.keys(raw).some(key => !noteKeys.includes(key))) fail();
+    const line = (value, max) => typeof value === 'string' && value.trim() && value.trim().length <= max && !/[\r\n]/u.test(value) ? value.trim().replace(/\s+/gu,' ') : fail();
+    const note = {};
+    if (raw.location !== undefined) note.location = line(raw.location, 80);
+    if (raw.time !== undefined) note.time = line(raw.time, 40);
+    if (raw.facts !== undefined) {
+      const rows = Array.isArray(raw.facts) ? raw.facts : raw.facts && typeof raw.facts === 'object' ? Object.entries(raw.facts).map(([label, value]) => ({label, value})) : fail();
+      if (rows.length > 8) fail();
+      const facts = rows.map(row => row && typeof row === 'object' && !Array.isArray(row) && Object.keys(row).every(key => ['label','value'].includes(key))
+        ? Object.freeze({label:line(row.label, 40), value:line(row.value, 80)}) : fail());
+      if (new Set(facts.map(fact => fact.label.toLowerCase())).size !== facts.length) fail();
+      note.facts = Object.freeze(facts);
+    }
+    if (raw.carried !== undefined) {
+      if (!Array.isArray(raw.carried) || raw.carried.length > 10) fail();
+      note.carried = Object.freeze([...new Set(raw.carried.map(item => line(item, 60)))]);
+    }
+    if (!Object.keys(note).length) fail();
+    return Object.freeze(note);
+  }
+  const mergeNote = (prev, note) => Object.freeze({
+    location: note.location ?? prev?.location ?? '', time: note.time ?? prev?.time ?? '',
+    facts: note.facts ?? prev?.facts ?? Object.freeze([]), carried: note.carried ?? prev?.carried ?? Object.freeze([])
+  });
+  // The ledger as of a turn (exclusive), from closed turns and an optional baseline filled from the journal.
+  function sceneNotes(table, beforeId) {
+    const base = table?.sceneBaseline;
+    let note = base && base.afterTurnId == null ? mergeNote(null, sceneNote(base.note)) : null;
+    for (const turn of turns(table)) {
+      if (turn.id === beforeId) break;
+      if (turn.status === 'closed' && turn.sceneNote) note = mergeNote(note, sceneNote(turn.sceneNote));
+      if (base && turn.id === base.afterTurnId) note = mergeNote(null, sceneNote(base.note));
+    }
+    return note;
+  }
   function resourceCapacity(sheet, pool) {
     if (pool === 'willpower') return known(sheet?.resources?.willpowerMax) ? sheet.resources.willpowerMax : null;
     const sheetCap = sheet?.resources?.bloodMax;
@@ -222,7 +263,7 @@ const ChronicleTurns = (() => {
       text: [actor.name + ': ' + title + (stakes ? ': ' + stakes : ''), '[' + result.dice.join(', ') + '] \u00b7 Difficulty ' + pool.difficulty + (specialty ? ' \u00b7 Specialty' : ''), mechanics.format(result) + (willpower ? ' (+1 Willpower success)' : '')].join('\n') };
     return { table: change(table, rollSpend ? { ...turn, rollSpend } : turn, entry), entry };
   }
-  function finish(table, text, spend, id, at, style, ai = false, aiEvidence = null, sceneEvents) {
+  function finish(table, text, spend, id, at, style, ai = false, aiEvidence = null, sceneEvents, note) {
     const turn = active(table);
     if (!turn) throw Error('There is no open turn.');
     if (ai && spend) throw Error('AI narration cannot spend resources.');
@@ -244,11 +285,13 @@ const ChronicleTurns = (() => {
     const consequence = clean(text, 1850);
     const scene = table.sceneProtocol !== undefined ? sceneAPI().state(table) : null;
     if (!scene && sceneEvents !== undefined) throw Error("There is no scene protocol for this save.");
+    const ledger = note == null ? null : sceneNote(note);
+    if (ledger && (scene || table.archiveVersion !== undefined)) throw Error('This game keeps its own scene log.');
     const events = scene ? sceneAPI().settle(scene,sceneEvents,{action:table.entries.find(e=>e.id===turn.actionId)?.text,receipt:table.entries.find(e=>e.id===turn.rollId)?.receipt,text:consequence,manual:!ai}) : [];
     const entry = { id, turnId: turn.id, kind: 'narration', author: 'Storyteller', audience: '', at,
       ...(style === 'script' ? { style } : {}),
       text: consequence + (resource ? '\nSpent ' + resource.amount + ' ' + resource.key + ' (' + resource.before + ' to ' + resource.after + ').' : '') };
-    return change(table, { ...turn, status: 'closed', consequenceId: id, ...(events.length ? {sceneEvents:events} : {}), ...(ai ? {ai:true,...(aiEvidence ? {aiEvidence} : {})} : {}), ...(resource ? { resource } : {}) }, entry);
+    return change(table, { ...turn, status: 'closed', consequenceId: id, ...(events.length ? {sceneEvents:events} : {}), ...(ledger ? {sceneNote:ledger} : {}), ...(ai ? {ai:true,...(aiEvidence ? {aiEvidence} : {})} : {}), ...(resource ? { resource } : {}) }, entry);
   }
   function resolveArchiveBeat(table, id, at) {
     const turn = active(table);
@@ -303,6 +346,6 @@ const ChronicleTurns = (() => {
     const paragraphs = visible(table).filter(entry => !entry.audience && shared(entry)).map(entry => "[" + entry.author + "]\n" + entry.text);
     return [...headings, ...paragraphs].join("\n\n") + "\n";
   }
-  return { publicTranscript, shared, resourceRules, resourceEntries, latestResource, resourceCapacity, previewResource, postResource, undoResource, active, latest, balance, visible, start, roll, finish, actionScope, manualActionMessage, validateAiPool, checkPlan, strongThreshold, plannedOutcome, gmTurn, canCorrect, flagGm, correctGm, rollback, resolveArchiveBeat };
+  return { sceneNote, sceneNotes, publicTranscript, shared, resourceRules, resourceEntries, latestResource, resourceCapacity, previewResource, postResource, undoResource, active, latest, balance, visible, start, roll, finish, actionScope, manualActionMessage, validateAiPool, checkPlan, strongThreshold, plannedOutcome, gmTurn, canCorrect, flagGm, correctGm, rollback, resolveArchiveBeat };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ChronicleTurns;
