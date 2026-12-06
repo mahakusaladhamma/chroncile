@@ -86,6 +86,22 @@ const NarrationAudit = (() => {
       ? '(OOC) Das ist im Spiel noch nicht entschieden, und der private Leitfaden bleibt verdeckt. Frag gern nach dem, was bisher passiert ist oder was deine Figur weiß.'
       : '(OOC) That hasn’t been decided in play yet, and the private guide stays hidden. Ask about what has happened so far or what your character knows.';
   }
-  return Object.freeze({narration,dialogue,opened,handed,strongHandover,grants,grantsAccess,accessItem,disclosure,readOnlyAction,sealedAnswer});
+  // A decision the player character supposedly made: "since you've declined Vale's offer", "you agree to the deal".
+  const deciding = /\b(?:you(?:'ve| have)?|eden(?: has)?)\s+(?:already\s+)?(declined|decline|refused|refuse|rejected|reject|turned down|turn down|accepted|accept|agreed to|agree to|signed|sign)\b[^.!?]{0,40}?\b(offer|deal|hold|terms|agreement|contract)\b/u;
+  function decisions(text) {
+    const out = [];
+    for (const s of sentences(narration(text)).filter(s => !/\b(?:if|whether|would|could|might|unless|before|not|never|n't)\b/u.test(s))) {
+      const m = deciding.exec(s);
+      if (m) out.push({kind:/^(?:accept|agree|sign)/u.test(m[1]) ? 'accept' : 'decline', span:m[0]});
+    }
+    return out;
+  }
+  // Fixed facts of a scene with the phrasing that contradicts them. Narration and dialogue both count:
+  // an NPC misstating an established fact is still a continuity error unless the scene marks them as lying.
+  function contradiction(text, facts = []) {
+    const t = String(text ?? '').toLowerCase();
+    return facts.find(fact => fact.contradicts.test(t))?.text ?? '';
+  }
+  return Object.freeze({narration,dialogue,decisions,contradiction,opened,handed,strongHandover,grants,grantsAccess,accessItem,disclosure,readOnlyAction,sealedAnswer});
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = NarrationAudit;

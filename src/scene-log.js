@@ -202,6 +202,11 @@ const SceneLog = (() => {
     if (question(action) || holdInquiry(s,action)) return {};
     return Object.fromEntries(ops.filter(e=>related(action,e)).map(e=>[e,obstacle(s,action,e)]).filter(([,why])=>why));
   }
+  // Facts every reply has to respect, sent to the model and checked in its prose.
+  const keyFacts = Object.freeze([
+    {text:'The sale is executed tonight at the 02:00 handover, not on a later day.',
+     contradicts:/\b(?:sale|handover|auction|transfer)\b[^.!?]{0,50}\b(?:tomorrow|next (?:week|day|month|night)|in (?:a|two|three|several|a few) days|later this week|in the morning)\b|\b(?:tomorrow|next week)\b[^.!?]{0,40}\b(?:sale|handover|auction)\b/u}
+  ]);
   function packet(s, action, correction=false) {
     const askHold = !correction && holdInquiry(s,action);
     const blocked = correction ? {} : blockedEvents(s,action);
@@ -209,7 +214,7 @@ const SceneLog = (() => {
     return {location:rooms[s.room],time:clock(s.minute),valeArrived:s.minute>=95,door:s.door,listeningAccess:s.access,
       hold:s.hold,discrepancyLogged:s.discrepancy,card:s.card,cardKnown:s.cardKnown,callerReached:s.called,
       tapeFullyHeard:s.heard,tapeRepair:s.repair,logs:s.logs,cassette:s.cassette,
-      handoverAt:'02:00',readOnly:correction || question(action) || askHold, eligibleEvents:events,
+      handoverAt:'02:00',keyFacts:keyFacts.map(f=>f.text),readOnly:correction || question(action) || askHold, eligibleEvents:events,
       ...(Object.keys(blocked).length ? {notPossibleNow:blocked} : {}),
       ...(offerRelevant(s,action) ? {holdOffer:offerTerms} : {}),
       ...(askHold ? {answerHoldTerms:true} : {}),
@@ -317,6 +322,12 @@ const SceneLog = (() => {
     const A=audit(), claims=[];
     if (s.room==='shaft' && s.door!=='open' && !list.some(e=>e==='admit' || e==='force') && A.opened(text).length)
       claims.push({events:['admit','force'],why:'the narration opens the fire door, but no admit or force event was recorded'});
+    const fact=A.contradiction(text,keyFacts);
+    if (fact) throw Error('the narration contradicts a fixed scene fact: ' + fact);
+    for (const {kind,span} of A.decisions(text)) {
+      const done = kind==='accept' ? s.hold==='accepted' : ['declined','withdrawn'].includes(s.hold);
+      if (!done && !list.includes(kind)) claims.push({events:[kind],why:'the narration says Eden ' + (kind==='accept' ? 'accepted' : 'declined') + ' an offer ("' + span + '"), but no ' + kind + ' event was recorded'});
+    }
     for (const span of A.handed(text)) {
       const item=custody.find(c=>c.object.test(span));
       if (item && A.strongHandover(span)) {

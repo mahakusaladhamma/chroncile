@@ -485,8 +485,8 @@ test('Lab shows a compatible server single response without falsely labelling it
   assert.equal(r.answer,'Whole answer');
 });
 
-test('a reasoning model that spends the whole budget thinking retries with thinking off, unless thinking was requested', async () => {
-  for (const [profile, expected] of [[undefined, [undefined, false]], [{thinking:true}, [true, true]]]) {
+test('local models start without thinking by default; an explicit thinking profile keeps it on through the length retry', async () => {
+  for (const [profile, expected] of [[undefined, [false, false]], [{thinking:true}, [true, true]]]) {
     const bodies = [];
     const fetchImpl = async (url, opts) => {
       if (url.includes('/models')) return Response.json(models);

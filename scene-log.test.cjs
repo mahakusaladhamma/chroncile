@@ -306,6 +306,12 @@ test('prose claims are reconciled with the log for any tracked change, not one p
   assert.deepEqual(Scene.settle(desk,[],{action:'I use the service-shaft key.',text:'You produce the old service-shaft key. It turns, granting you access to the shaft.'}),['shaft']);
   assert.deepEqual(Audit.grantsAccess('You take your key from your pocket.'),[]);
   assert.deepEqual(Audit.grantsAccess('You take the pass from Nessa.'),['you take the pass from nessa']);
+  // Fixed facts and claimed decisions are checked like any other tracked change.
+  assert.throws(()=>Scene.settle(desk,[],{action:'I follow Nessa.',text:'She says, "The sale is tomorrow morning."'}),/fixed scene fact/);
+  assert.deepEqual(Scene.settle(desk,[],{action:'I look at the register.',text:'Nessa says the handover happens at two tonight.'}),[]);
+  assert.throws(()=>Scene.settle(shaft,[],{action:'I decline the hold.',text:'Since you have declined Vale’s offer, you stand alone.'}),/declined an offer/);
+  assert.deepEqual(Scene.settle(shaft,[],{action:'I wait.',text:'You wonder whether you would accept the deal.'}),[]);
+  assert.ok(Scene.packet(desk,'I look around.').keyFacts[0].includes('02:00'));
 });
 
 test('a change the scene forbids is announced to the model and cannot be bought with a roll',()=>{
