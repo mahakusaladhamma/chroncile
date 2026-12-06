@@ -312,6 +312,11 @@ test('prose claims are reconciled with the log for any tracked change, not one p
   assert.throws(()=>Scene.settle(shaft,[],{action:'I decline the hold.',text:'Since you have declined Vale’s offer, you stand alone.'}),/declined an offer/);
   assert.deepEqual(Scene.settle(shaft,[],{action:'I wait.',text:'You wonder whether you would accept the deal.'}),[]);
   assert.ok(Scene.packet(desk,'I look around.').keyFacts[0].includes('02:00'));
+  // A declared, possible reveal shows the real text on its own turn; elsewhere it stays sealed.
+  const inside = {...desk,room:'listening'};
+  assert.equal(Scene.redact(Scene.revealing(inside,'I read the card.'),'A. Keir / Magpie'),'A. Keir / Magpie');
+  assert.equal(Scene.redact(Scene.revealing(desk,'I read the card.'),'A. Keir / Magpie'),'[sealed name] / Magpie');
+  assert.equal(Scene.redact(Scene.revealing(inside,'I look at the desk.'),'A. Keir'),'[sealed name]');
 });
 
 test('a change the scene forbids is announced to the model and cannot be bought with a roll',()=>{

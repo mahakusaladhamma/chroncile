@@ -363,6 +363,9 @@ const SceneLog = (() => {
     return list;
   }
   const redact = (s,text) => s.cardKnown ? text : String(text).replace(/\bA\.\s*Keir\b/giu,'[sealed name]');
-  return Object.freeze({scenarioId,version,initial,state,packet,question,apply,settle,validateRoll,redact,conflict,renderHold,holdText,retime,clockConflict,misplaced});
+  // What the model may see on this turn: a declared, possible reveal lifts its own redaction, so the reveal is
+  // narrated from the real text instead of a "[sealed name]" placeholder turned into a physically redacted card.
+  const revealing = (s,action) => !s.cardKnown && related(action,'card') && !obstacle(s,action,'card') ? {...s,cardKnown:true} : s;
+  return Object.freeze({scenarioId,version,initial,state,packet,question,apply,settle,validateRoll,redact,revealing,conflict,renderHold,holdText,retime,clockConflict,misplaced});
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = SceneLog;

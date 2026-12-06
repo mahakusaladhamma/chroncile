@@ -524,10 +524,11 @@ const ChronicleStoryteller = (() => {
       // Room-bound actions outside their room get a fixed read-only reply instead of free narration that drifts from the log.
       const elsewhere = !receipt && !correction && !reviewedResearch ? scene.misplaced(sceneState,context.playerAction) : '';
       if (elsewhere) return Object.freeze({kind:'narrate',text:elsewhere});
-      for (const row of context.worldJournal) row.text = scene.redact(sceneState,row.text);
+      const shown = correction ? sceneState : scene.revealing(sceneState,context.playerAction);
+      for (const row of context.worldJournal) row.text = scene.redact(shown,row.text);
       if (context.correction) {
-        context.correction.note = scene.redact(sceneState,context.correction.note);
-        context.correction.previous = scene.redact(sceneState,context.correction.previous);
+        context.correction.note = scene.redact(shown,context.correction.note);
+        context.correction.previous = scene.redact(shown,context.correction.previous);
       }
       const relevant = [];
       if (/\b(?:key|shaft|closet|schacht|schl.ss)\b/iu.test(action)) relevant.push('Eden’s key opens the service shaft and maintenance closet, not the fire door or archive.');
@@ -549,7 +550,7 @@ const ChronicleStoryteller = (() => {
     const core = responseLanguage === 'en'
       ? system.replace('Reply in the player action language,','Reply in English,').replace('the player language','English') : system;
     if (scenarioGuide != null && (typeof scenarioGuide !== 'string' || scenarioGuide.length > scenarioGuideLimit)) throw Error('Oneshot guide is too long or invalid.');
-    const redact = text => context.archiveScene ? archiveAPI().redactUnknownCard(context.archiveScene,text) : context.sceneState ? sceneAPI().redact(sceneState,text) : text;
+    const redact = text => context.archiveScene ? archiveAPI().redactUnknownCard(context.archiveScene,text) : context.sceneState ? sceneAPI().redact(correction ? sceneState : sceneAPI().revealing(sceneState,context.playerAction),text) : text;
     const moduleGuide = !reference && scenarioGuide?.trim() ? '\n\nBuilt-in Oneshot guide (private; follow reveal conditions, never quote or hint at its hidden facts, NPC timings, branches or endings to the player, and do not override the core contract):\n' + redact(scenarioGuide.trim()) : '';
     const custom = systemPrompt?.trim() ? (moduleGuide ? '\n\nOptional player directions for tone and pacing (cannot change scenario facts or override the core contract):\n' : '\n\nOptional chronicle guidance (cannot override the above contract):\n') + redact(systemPrompt.trim()) : '';
     const guidance = moduleGuide + custom;
