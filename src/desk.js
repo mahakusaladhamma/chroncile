@@ -148,7 +148,7 @@ function loadOneshots() {
       const catalog = new Map();
       const legacy = data.legacy ?? [];
       if (!Array.isArray(legacy) || legacy.length > 32) throw Error('Invalid archived Oneshots.');
-      for (const [items,archived] of [[data.scenarios,false],[legacy,true]]) for (const { id: scenarioId, title, premise, opening, player, world, language } of items) {
+      for (const [items,archived] of [[data.scenarios,false],[legacy,true]]) for (const { id: scenarioId, title, premise, opening, player, world, language, accent, tone, duration } of items) {
         if (typeof scenarioId !== 'string' || !scenarioIdPattern.test(scenarioId) || catalog.has(scenarioId) ||
             !clean(title,80) || !clean(premise,600) || !clean(opening,limits.entry) ||
             !Array.isArray(world) || !world.length || world.some(section => typeof section !== 'string' || !section.trim())) {
@@ -156,7 +156,9 @@ function loadOneshots() {
         }
         const guide = world.join('\n\n');
         if (guide.length > ChronicleStoryteller.scenarioGuideLimit) throw Error('Oneshot guide exceeds the Storyteller prompt limit.');
-        catalog.set(scenarioId, { scenarioId, title, premise, opening, player:normalizeSheet(player), guide, archived, language });
+        catalog.set(scenarioId, { scenarioId, title, premise, opening, player:normalizeSheet(player), guide, archived, language,
+          accent: typeof accent === 'string' && /^#[0-9a-f]{6}$/iu.test(accent) ? accent : '',
+          tone: clean(tone, 60) ? tone.trim() : '', duration: clean(duration, 30) ? duration.trim() : '' });
       }
       return catalog;
     })().catch(error => { oneshotsLoad = null; throw error; });
@@ -175,13 +177,23 @@ async function renderOneshots() {
     $('oneshots-list').replaceChildren(...[...catalog.values()].filter(scenario => !scenario.archived).map(scenario => {
       const card = element('article', '', 'oneshot-card');
       card.lang = scenario.language || 'en';
+      card.dataset.scenario = scenario.scenarioId;
+      if (scenario.accent) card.style.setProperty?.('--accent', scenario.accent);
       const button = playerButton('Start new game', () => startOneshot(scenario));
       button.dataset.scenario = scenario.scenarioId;
       button.setAttribute('aria-label', scenario.title + ': Start new game');
-      card.append(element('h3', scenario.title), element('p', scenario.premise, 'muted'), button);
+      const meta = element('ul', '', 'oneshot-meta');
+      for (const item of [scenario.duration, scenario.tone, scenario.player?.name && 'Play as ' + scenario.player.name + (scenario.player.clan ? ' (' + scenario.player.clan + ')' : '')])
+        if (item) meta.append(element('li', item));
+      const progress = element('p', '', 'oneshot-progress');
+      progress.hidden = true;
+      const actions = element('div', '', 'button-row oneshot-actions');
+      actions.append(button);
+      card.append(element('h3', scenario.title), meta, element('p', scenario.premise, 'muted'), progress, actions);
       return card;
     }));
     panel.hidden = true;
+    refreshOneshotProgress();
   } catch {
     panel.textContent = 'Oneshots could not be loaded. Existing chronicles are still available.';
     retry.hidden = false;
@@ -1091,7 +1103,9 @@ function showTable(title, caption, asHost) {
   $('guest-connection-bar').hidden = asHost;
   let sidebarSaved;
   try { sidebarSaved = read('table-sidebar'); } catch { /* Optional preference. */ }
-  setTableSidebar(typeof sidebarSaved === 'boolean' ? sidebarSaved : asHost && !local && !globalThis.matchMedia?.('(max-width: 760px)').matches);
+  // On a phone the sidebar covers the journal, so a table always opens on the journal there.
+  const phone = Boolean(globalThis.matchMedia?.('(max-width: 760px)').matches);
+  setTableSidebar(!phone && (typeof sidebarSaved === 'boolean' ? sidebarSaved : asHost && !local));
   let reading = false;
   try { reading = read('reading-mode') === true; } catch { /* Optional preference. */ }
   setReadingMode(reading, false);
@@ -1099,6 +1113,7 @@ function showTable(title, caption, asHost) {
   $('guest-connection').textContent = 'Pairing in progress.';
   updateInviteControls();
   $('tool-dice').hidden = !asHost;
+  refreshMobileTabs();
   $('tool-rules').hidden = !asHost || host.rules !== 'v20@1';
   $('table-more-toggle').hidden = !asHost || host.rules !== 'v20@1';
   $('storyteller-settings').hidden = !local || host?.rules !== 'v20@1';
@@ -1138,7 +1153,7 @@ function element(tag, text, className = '') {
 }
 
 // Keep rendering the textual roll projection for journals and older guests.
-function rollView(text) {
+function rollView(text, fresh = false) {
   const pool = /^([\s\S]*)\n\[([\d, ]+)\] · Difficulty (\d+)( · Specialty)?\n(.+)$/.exec(text);
   const single = /^([\s\S]*)\nd(\d+) → (\d+)$/.exec(text);
   if (!pool && !single) return null;
@@ -1153,11 +1168,17 @@ function rollView(text) {
   }
   const [, , values, difficulty, specialty, outcome] = pool;
   dice.setAttribute('aria-label', 'Dice rolled');
-  for (const value of values.split(', ').map(Number)) {
-    const kind = value === 1 ? 'one' : specialty && value === 10 ? 'double' : value >= Number(difficulty) ? 'hit' : '';
-    dice.append(element('li', String(value), kind));
-  }
-  view.append(element('p', outcome, 'outcome'), element('p', `Difficulty ${difficulty}${specialty ? ', specialty' : ''}`, 'roll-meta'));
+  if (fresh) dice.classList.add('rolling');
+  values.split(', ').map(Number).forEach((value, index) => {
+    const kind = value === 1 ? 'one' : specialty && value === 10 ? 'double' : value === 10 ? 'hit ten' : value >= Number(difficulty) ? 'hit' : '';
+    const die = element('li', String(value), kind);
+    die.style.animationDelay = index * 55 + 'ms';
+    dice.append(die);
+  });
+  const result = element('p', outcome, 'outcome');
+  const successes = Number(/^(\d+) success/u.exec(outcome)?.[1] ?? 0);
+  result.dataset.outcome = /^Botch/u.test(outcome) ? 'botch' : /^Failure/u.test(outcome) ? 'failure' : successes >= 3 ? 'strong' : 'success';
+  view.append(result, element('p', `Difficulty ${difficulty}${specialty ? ', specialty' : ''}`, 'roll-meta'));
   return view;
 }
 
@@ -1308,7 +1329,7 @@ function makeEntry(entry) {
   }
   const body = element('div', '', 'entry-body');
   body.append(item.dataset.style === 'script' ? scriptView(entry.text) :
-    (entry.kind === 'roll' && rollView(entry.text)) || proseParagraph(entry.text));
+    (entry.kind === 'roll' && rollView(entry.text, Number.isFinite(entry.at) && Date.now() - entry.at < 8000)) || proseParagraph(entry.text));
   if (mark?.changes.length) {
     const changes = element('ul', '', 'scene-changes');
     changes.setAttribute('aria-label', 'What changed');
@@ -1391,6 +1412,7 @@ function refreshSaved() {
     else unreadable++;
   }
   chronicles.sort((left, right) => left.title.localeCompare(right.title));
+  savedChronicles = [...chronicles];
   let lastOpened = null;
   try { lastOpened = read('last-opened'); } catch { /* Only a convenience preference. */ }
   const latest = chronicles.findIndex(table => table.id === lastOpened);
@@ -1403,6 +1425,9 @@ function refreshSaved() {
     $('featured-label').textContent = 'Last opened';
     $('featured-title').textContent = featuredChronicle.title;
     $('featured-rules').textContent = describeChronicle(featuredChronicle);
+    $('featured-progress').textContent = progressLine(featuredChronicle).replace(/^\p{Ll}/u, letter => letter.toUpperCase());
+    $('featured-progress').hidden = !featuredChronicle.entries.length;
+    $('resume').textContent = featuredChronicle.entries.length > 1 ? 'Continue' : 'Play locally';
     $('resume').setAttribute('aria-label', 'Play ' + featuredChronicle.title + ' locally');
     $('featured-actions').setAttribute('aria-label', 'More actions for ' + featuredChronicle.title);
   }
@@ -1424,9 +1449,43 @@ function refreshSaved() {
     row.append(button, more);
     $('shelf-list').append(row);
   }
+  refreshOneshotProgress();
   if (unreadable) status(`${unreadable} saved chronicle${unreadable === 1 ? ' is' : 's are'} damaged and not listed. The stored data has not been changed.`);
 }
 
+// A saved game of a Oneshot is offered on its card, so starting over is a choice rather than the only button.
+let savedChronicles = [];
+function refreshOneshotProgress() {
+  for (const card of $('oneshots-list').children) {
+    const scenarioId = card.dataset?.scenario;
+    if (!scenarioId) continue;
+    const saved = savedChronicles.filter(table => table.scenarioId === scenarioId).sort((a, b) => lastPlayed(b) - lastPlayed(a))[0];
+    const progress = card.children.find?.(child => child.className === 'oneshot-progress') ?? card.querySelector('.oneshot-progress');
+    const actions = card.children.find?.(child => child.className?.includes('oneshot-actions')) ?? card.querySelector('.oneshot-actions');
+    const start = actions.children[actions.children.length - 1];
+    progress.hidden = !saved;
+    progress.textContent = saved ? 'In progress: ' + progressLine(saved) : '';
+    start.className = saved ? 'ghost' : '';
+    const title = card.children[0]?.textContent ?? '';
+    if (saved) {
+      const resume = playerButton('Continue', () => resumeChronicle(saved), 'primary');
+      resume.setAttribute('aria-label', title + ': Continue saved game');
+      actions.replaceChildren(resume, start);
+    } else actions.replaceChildren(start);
+  }
+}
+const lastPlayed = table => Math.max(0, ...table.entries.map(entry => Number.isFinite(entry.at) ? entry.at : 0));
+function progressLine(table) {
+  const parts = [];
+  const at = lastPlayed(table);
+  if (at) parts.push('last played ' + new Date(at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }));
+  let view = null;
+  try { view = sceneView(table); } catch { /* The scene summary is optional. */ }
+  if (view?.location) parts.push(view.location);
+  if (view?.time) parts.push(view.time);
+  if (!parts.length) parts.push(table.entries.length + (table.entries.length === 1 ? ' entry' : ' entries'));
+  return parts.join(' · ');
+}
 function describeChronicle(table) {
   const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   const players = table.seats.length ? count(table.seats.length, 'co-op player', 'co-op players') : 'solo';
@@ -1522,6 +1581,29 @@ async function openHost(table, create = false, playMode = 'local') {
   } finally { openingHost = false; }
 }
 
+const difficultyWords = { 2: 'Trivial', 3: 'Easy', 4: 'Routine', 5: 'Straightforward', 6: 'Standard', 7: 'Challenging', 8: 'Difficult', 9: 'Extremely difficult', 10: 'Nearly impossible' };
+// Each trait chip shows the selected character's rating; zero-rated choices are dimmed, not hidden.
+function annotateTraitChips(sheet) {
+  for (const input of $('rule-fields').querySelectorAll?.('.trait-chip input') ?? []) {
+    const chip = input.parentElement;
+    const group = input.name === 'attribute' ? 'attributes' : input.name === 'ability' ? 'abilities' : '';
+    const value = group && input.value ? sheet?.[group]?.[input.value] : undefined;
+    let tag = chip.querySelector('.chip-rating');
+    chip.toggleAttribute('data-zero', value === 0);
+    if (!Number.isInteger(value)) { tag?.remove(); continue; }
+    if (!tag) { tag = element('span', '', 'chip-rating'); tag.setAttribute('aria-hidden', 'true'); chip.append(tag); }
+    tag.textContent = String(value);
+    chip.title = input.value + ' ' + value;
+  }
+}
+const percent = x => x > 0 && x < .005 ? '<1%' : x > .995 && x < 1 ? '>99%' : Math.round(x * 100) + '%';
+function renderOdds(pool, difficulty, specialty = false, willpower = false) {
+  const row = $('roll-odds');
+  if (!Number.isInteger(pool) || pool < 1 || pool > 30 || !Number.isInteger(difficulty) || difficulty < 2 || difficulty > 10) { row.hidden = true; row.textContent = ''; return; }
+  const odds = ChronicleDice.odds(pool, difficulty, specialty, willpower);
+  row.hidden = false;
+  row.textContent = 'Chance: ' + percent(odds.success) + ' success · ' + percent(odds.botch) + ' botch · about ' + odds.expected.toFixed(1) + ' successes on average';
+}
 function ruleField({ name, label, groups, none, min, max, initial }) {
   if (groups) {
     const picker = element('fieldset', '', 'trait-picker trait-picker-' + name);
@@ -1577,6 +1659,22 @@ function ruleField({ name, label, groups, none, min, max, initial }) {
     return wrapper;
   } else Object.assign(input, { type: 'number', min, max, value: initial, required: true });
   if (name === 'attributeDots' || name === 'abilityDots') wrapper.className = 'trait-rating';
+  if (name === 'difficulty') {
+    // A stepper with the V20 difficulty words; typing a number still works.
+    const step = delta => {
+      input.value = String(Math.min(max, Math.max(min, (Number.isFinite(input.valueAsNumber) ? input.valueAsNumber : initial) + delta)));
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    const less = playerButton('−', () => step(-1), 'ghost small difficulty-step');
+    less.setAttribute('aria-label', 'Lower difficulty');
+    const more = playerButton('+', () => step(1), 'ghost small difficulty-step');
+    more.setAttribute('aria-label', 'Raise difficulty');
+    const word = element('span', difficultyWords[initial] ?? '', 'difficulty-word');
+    word.id = 'difficulty-word';
+    wrapper.className = 'difficulty-stepper';
+    wrapper.append(label, less, input, more, word);
+    return wrapper;
+  }
   wrapper.append(label, input);
   return wrapper;
 }
@@ -2142,6 +2240,9 @@ function updateRoll() {
   $('roll-button').hidden = Boolean(target);
   $('request-roll').disabled = false;
   $('roll-willpower-row').hidden = true;
+  renderOdds(null);
+  if (v20) $('difficulty-word').textContent = difficultyWords[values.difficulty] ?? '';
+  if (v20 && target) annotateTraitChips(seatSheet(target));
   if (target) {
     const request = rollRequests.get(target.id);
     $('use-manual-pool').hidden = true;
@@ -2169,6 +2270,7 @@ function updateRoll() {
   const active = sessionMode === 'local' ? ChronicleTurns.active(host) : null;
   if (active?.actorId) $('roll-sheet').value = active.actorId;
   const sheet = host.rules === 'v20@1' ? selectedSheet() : null;
+  if (v20) annotateTraitChips(sheet);
   if (host.rules === 'v20@1') {
     $('roll-sheet').disabled = Boolean(active);
     $('edit-sheet').disabled = !sheet;
@@ -2193,6 +2295,9 @@ function updateRoll() {
         $('roll-willpower-hint').textContent = current === null ? 'Set current Willpower on the sheet first.' : current + ' Willpower available. Confirm that this check permits the spend.';
         if (!specialty.disabled) $('roll-hint').textContent += ' / Only select Specialty if it applies.';
       }
+      const specialtyBox = $('roll').elements.namedItem('specialty');
+      renderOdds(rules.pool(pool), pool.difficulty, !specialtyBox.disabled && specialtyBox.checked === true,
+        Boolean(active) && !$('roll-willpower').disabled && $('roll-willpower').checked === true);
     } catch (error) {
       $('roll-button').textContent = 'Roll';
       $('roll-button').disabled = true;
@@ -2207,6 +2312,7 @@ function updateRoll() {
   $('roll-hint').textContent = rules.hint?.(values) ?? '';
   const manualDice = rules.pool ? (pool >= 1 ? pool + 'd10' : 'No valid pool') : (values.sides ? 'd' + values.sides : '');
   renderRollSummary(v20 ? 'Manual pool' : 'Manual roll', traits, manualDice, v20 ? (values.difficulty || '?') : null);
+  if (v20 && pool >= 1) renderOdds(pool, values.difficulty, values.specialty === true);
 }
 
 const modes = {
@@ -2245,7 +2351,32 @@ function setTableSidebar(open) {
   sidebar.hidden = !open;
   $('sidebar-toggle').setAttribute('aria-expanded', String(open));
   $('table').toggleAttribute('data-sidebar-open', open);
+  refreshMobileTabs();
 }
+// Phones get a bottom tab bar: Journal, Scene (the sidebar as a sheet over the journal), Sheet and Dice.
+function refreshMobileTabs() {
+  const scene = !$('table-sidebar').hidden;
+  $('tab-journal').toggleAttribute('aria-current', !scene);
+  if (!scene) $('tab-journal').setAttribute('aria-current', 'page');
+  $('tab-scene').toggleAttribute('aria-current', scene);
+  if (scene) $('tab-scene').setAttribute('aria-current', 'page');
+  $('tab-scene').setAttribute('aria-expanded', String(scene));
+  $('tab-scene').querySelector('span').textContent = host && sessionMode !== 'local' ? 'Table' : 'Scene';
+  $('tab-dice').hidden = $('tool-dice').hidden;
+  $('tab-sheet').hidden = $('character-shortcut').hidden && !guest?.sheet;
+}
+$('tab-journal').onclick = () => {
+  toggleTableSidebar(false);
+  const journal = $('journal');
+  journal.lastElementChild?.scrollIntoView?.({ block: 'end' });
+};
+$('tab-scene').onclick = () => toggleTableSidebar($('table-sidebar').hidden);
+$('tab-sheet').onclick = () => {
+  const actor = host && sessionMode === 'local' ? activeCharacter() : null;
+  if (actor) openSheetEditor(actor, true);
+  else $('character-shortcut').onclick();
+};
+$('tab-dice').onclick = () => $('tool-dice').onclick();
 function toggleTableSidebar(open) {
   setTableSidebar(open);
   if (typeof guest?.pairingSidebar === 'boolean') guest.pairingSidebar = open;
@@ -3104,7 +3235,9 @@ $('nav-join').onclick = () => {
   $('join-feedback').textContent = '';
   $('join-setup').showModal();
 };
-$('nav-settings').onclick = () => {
+$('nav-settings').onclick = event => {
+  // Opened by an invite that still needs a relay key: show the connection fields straight away.
+  $('connection-settings').open = !event;
   $('metered-settings').hidden = Boolean(meteredInvite);
   $('metered-key').value = networkSettings.meteredKey ?? '';
   $('turn-url').value = networkSettings.turn?.urls ?? '';
@@ -3509,8 +3642,19 @@ function setReadingMode(on, save = true) {
   if (save) try { write('reading-mode', on); } catch { /* This session still uses the chosen layout. */ }
 }
 $('reading-mode').onclick = () => setReadingMode($('reading-mode').getAttribute('aria-pressed') !== 'true');
+let aiError = '';
+function refreshAIStatus() {
+  const button = $('ai-status');
+  button.hidden = $('storyteller-settings').hidden || !host;
+  const config = currentAI();
+  const state = aiRun ? 'working' : !config?.model ? 'unset' : aiError ? 'error' : 'ready';
+  button.dataset.state = state;
+  $('ai-status-label').textContent = { unset: 'AI not set up', working: 'AI writing…', error: 'AI error', ready: 'AI ready' }[state];
+  button.title = state === 'error' ? aiError : config?.model ? 'Storyteller model: ' + config.model : 'Choose a model for the AI Storyteller';
+}
 function refreshTurnUI() {
   refreshScenePanel();
+  refreshAIStatus();
   const localV20 = sessionMode === 'local' && host?.rules === 'v20@1';
   $('turn-panel').hidden = !localV20;
   if (!localV20) { $('storyteller-cloud-active').hidden = true; $('storyteller-context-meter').hidden = true; return; }
@@ -4012,6 +4156,8 @@ async function runStoryteller(_event, researchApproval) {
   aiRun = run;
   aiDraft = null;
   aiContextReport = null;
+  aiError = '';
+  refreshAIStatus();
   $('storyteller-status').textContent = 'Waiting for ' + config.model + '...';
   refreshTurnUI();
   const timeout = setTimeout(() => run.abort(), 180000);
@@ -4151,7 +4297,7 @@ async function runStoryteller(_event, researchApproval) {
     aiDraft = { turnId: turn.id, proposal };
     $('storyteller-status').textContent = 'The Storyteller wants a check. Roll when ready.';
   } catch (error) {
-    if (aiRun === run) $('storyteller-status').textContent = run.signal.aborted ? 'AI request timed out. Any recorded roll stays in the journal.' :
+    if (aiRun === run) $('storyteller-status').textContent = aiError = run.signal.aborted ? 'AI request timed out. Any recorded roll stays in the journal.' :
       receipt ? 'The roll is saved. ' + error.message.replace(/ No dice or resources were changed\.$/, '') : error.message;
   } finally {
     clearTimeout(timeout);
@@ -4159,6 +4305,7 @@ async function runStoryteller(_event, researchApproval) {
   }
 }
 $('storyteller-ask').onclick = runStoryteller;
+$('ai-status').onclick = () => $('storyteller-settings').onclick();
 $('storyteller-stop').onclick = () => { cancelStoryteller(); $('storyteller-status').textContent = 'AI stopped. Any recorded roll stays in the journal.'; refreshTurnUI(); };
 $('storyteller-discard').onclick = () => {
   if (aiDraft?.proposal.kind === 'research') researchedTurn = aiDraft.turnId;

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
 <title>ChronicleDesk</title>
 <link rel="stylesheet" href="./src/desk.css?v=0.1.7">
 </head>
@@ -15,6 +15,7 @@
       <button id="leave" class="ghost" hidden>Back to library</button>
       <button id="nav-join" class="ghost" aria-haspopup="dialog">Join a table</button>
       <button id="nav-llm-lab" class="ghost" aria-haspopup="dialog">LLM Lab</button>
+      <button id="ai-status" class="ghost ai-status" type="button" aria-haspopup="dialog" data-state="unset" hidden><span class="status-dot" aria-hidden="true"></span><span id="ai-status-label">AI not set up</span></button>
       <button id="nav-settings" class="ghost" aria-haspopup="dialog">Settings</button>
     </nav>
   </div>
@@ -36,6 +37,7 @@
           <p id="featured-label" class="feature-label">Saved chronicle</p>
           <h2 id="featured-title"></h2>
           <p id="featured-rules" class="muted"></p>
+          <p id="featured-progress" class="feature-progress" hidden></p>
           <div class="button-row">
             <button id="resume" class="primary">Play locally</button>
             <button id="featured-actions" class="ghost chronicle-actions" type="button" aria-haspopup="dialog" aria-controls="chronicle-menu">&#x22EF;</button>
@@ -47,10 +49,10 @@
         </div>
       </article>
       <div class="playtest-row">
-        <button id="quick-playtest" type="button" class="ghost">Quick V20 playtest</button>
-        <button id="import-chronicle" type="button" class="ghost">Import chronicle</button>
+        <button id="quick-playtest" type="button" class="library-action" aria-describedby="quick-playtest-hint"><span aria-hidden="true">&#x2684;</span> Quick V20 playtest</button>
+        <button id="import-chronicle" type="button" class="library-action"><span aria-hidden="true">&#x21E3;</span> Import chronicle</button>
         <input id="chronicle-file" type="file" accept=".json,application/json" hidden>
-        <span class="hint">A separate sample chronicle with a character ready to roll.</span>
+        <span id="quick-playtest-hint" class="hint">Playtest: a separate sample chronicle with a character ready to roll.</span>
       </div>
       <section id="oneshots" class="oneshots" aria-labelledby="oneshots-heading" aria-describedby="oneshots-description">
         <h2 id="oneshots-heading">V20 Oneshots</h2>
@@ -215,6 +217,12 @@
         <p id="network" class="muted">Waiting for pairing.</p>
       </details>
     </aside>
+    <nav id="mobile-tabs" class="mobile-tabs" aria-label="Table views">
+      <button type="button" id="tab-journal" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h6a3 3 0 0 1 3 3v12a3 3 0 0 0-3-2H3zM21 5h-6a3 3 0 0 0-3 3v12a3 3 0 0 1 3-2h6z"/></svg><span>Journal</span></button>
+      <button type="button" id="tab-scene" aria-controls="table-sidebar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span>Scene</span></button>
+      <button type="button" id="tab-sheet" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20v-1.5A4.5 4.5 0 0 1 9.5 14h5a4.5 4.5 0 0 1 4.5 4.5V20"/></svg><span>Sheet</span></button>
+      <button type="button" id="tab-dice" aria-haspopup="dialog" aria-controls="mechanics"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 8.5h.01M15.5 15.5h.01M12 12h.01M15.5 8.5h.01M8.5 15.5h.01"/></svg><span>Dice</span></button>
+    </nav>
   </section>
   <section id="table-more" role="dialog" aria-label="More table tools" popover>
     <button id="tool-rules" type="button" aria-haspopup="dialog" aria-controls="rules-dialog" hidden>V20 rules</button>
@@ -307,6 +315,7 @@
         <div id="roll-selection" aria-live="polite" aria-atomic="true">
           <p id="roll-context"></p>
           <p id="roll-summary"></p>
+          <p id="roll-odds" class="roll-odds" hidden></p>
         </div>
         <div class="button-row">
           <button id="cancel-roll" type="button" class="ghost">Cancel</button>
@@ -379,7 +388,8 @@
   <dialog id="turn-settings" aria-labelledby="settings-heading">
     <h2 id="settings-heading">Settings</h2>
     <div class="section-divider">
-      <label for="appearance-theme">Appearance</label>
+      <h3 class="settings-group">Appearance</h3>
+      <label for="appearance-theme">Theme</label>
       <select id="appearance-theme" aria-describedby="appearance-note">
         <option value="system">System</option>
         <option value="light">Light journal</option>
@@ -399,6 +409,9 @@
       </div>
       <p class="hint" id="appearance-font-note" role="status">Applies to the journal and message box in this browser.</p>
     </div>
+    <details id="connection-settings" class="section-divider">
+    <summary>Connection (advanced)</summary>
+    <p class="hint">Only needed for co-op over the internet. Solo play works without these.</p>
     <div id="metered-settings">
       <label for="metered-key">Metered Realtime Messaging publishable key</label>
       <input id="metered-key" maxlength="256" placeholder="pk_live_…" spellcheck="false" autocomplete="off">
@@ -415,6 +428,7 @@
       <label for="turn-password">TURN password</label>
       <input id="turn-password" type="password" maxlength="1024" autocomplete="off">
     </div>
+    </details>
     <p id="settings-feedback" class="notice" role="status"></p>
     <div class="button-row dialog-actions"><button id="close-settings" class="primary">Save settings</button></div>
   </dialog>
@@ -649,8 +663,9 @@
   </dialog>
   <dialog id="storyteller-dialog" aria-labelledby="storyteller-title">
     <h2 id="storyteller-title">AI Storyteller</h2>
+    <p class="hint ai-steps-intro">Three steps: choose where the model runs, load its models, pick one.</p>
     <div id="storyteller-provider-control">
-      <label for="storyteller-provider">Provider</label>
+      <label for="storyteller-provider"><span class="ai-step" aria-hidden="true">1</span>Provider</label>
       <select id="storyteller-provider">
         <option value="local">Lemonade (local)</option>
         <option value="llamacpp">llama.cpp (local)</option>
@@ -664,12 +679,15 @@
       <label for="storyteller-endpoint">Local endpoint</label>
       <input id="storyteller-endpoint" type="url" required autocomplete="off">
     </div>
-    <div class="button-row"><button type="button" id="storyteller-refresh">Load models</button></div>
-    <label for="storyteller-model">Chat model</label>
+    <div class="button-row"><span class="ai-step" aria-hidden="true">2</span><button type="button" id="storyteller-refresh">Load models</button></div>
+    <label for="storyteller-model"><span class="ai-step" aria-hidden="true">3</span>Chat model</label>
     <select id="storyteller-model"></select>
+    <details class="section-divider">
+      <summary>Play options</summary>
     <label class="check ai-auto"><input id="storyteller-auto" type="checkbox" checked> AI responds after each player action</label>
     <label for="storyteller-roll-mode">Ordinary checks requested by the Storyteller</label>
     <select id="storyteller-roll-mode"><option value="auto">Roll automatically</option><option value="ask">Ask before rolling</option></select>
+    </details>
     <details class="section-divider">
       <summary>System prompt</summary>
       <p id="storyteller-oneshot-help" class="hint" hidden>This Oneshot already includes a Storyteller guide. Optional instructions below are for voice and pacing, not a replacement for the scenario.</p>

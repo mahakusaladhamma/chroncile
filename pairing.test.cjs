@@ -674,9 +674,13 @@ test('Oneshot starts fresh, persists only its ID, and supplies private guidance 
   await setImmediate(); // Let the simulated boot request settle before retrying.
   await api.run('renderOneshots()');
   assert.equal(api.run("$('oneshots-list').children.length"),1);
-  assert.equal(api.run("$('oneshots-list').children[0].children[1].textContent"),scenario.premise);
+  assert.equal(api.run("$('oneshots-list').children[0].children[2].textContent"),scenario.premise);
+  // The card names who you play; without a saved game the only action is a fresh start.
+  assert.match(api.run("$('oneshots-list').children[0].children[1].children.at(-1).textContent"),/^Play as Mina/);
+  assert.equal(api.run("$('oneshots-list').children[0].children[3].hidden"),true);
+  assert.equal(api.run("$('oneshots-list').children[0].children[4].children.length"),1);
   assert.equal((await api.run("scenarioGuide({scenarioId:'rain-clock-original'})")).guide,legacy.world[0]);
-  await api.run("$('oneshots-list').children[0].children[2].onclick()");
+  await api.run("$('oneshots-list').children[0].children[4].children[0].onclick()");
   assert.equal(api.run('host.scenarioId'),scenario.id);
   assert.equal(api.run('activeCharacter().name'),'Mina');
   assert.equal(api.run('host.entries[0].text'),scenario.opening);
@@ -689,7 +693,10 @@ test('Oneshot starts fresh, persists only its ID, and supplies private guidance 
   assert.doesNotMatch(save,/private secret/);
   const oldId = api.run('host.id');
   api.run('leaveTable()');
-  await api.run("$('oneshots-list').children[0].children[2].onclick()");
+  // Back in the library the saved game is offered first; starting over stays possible.
+  assert.equal(api.run("$('oneshots-list').children[0].children[3].hidden"),false);
+  assert.equal(api.run("$('oneshots-list').children[0].children[4].children[0].textContent"),'Continue');
+  await api.run("$('oneshots-list').children[0].children[4].children[1].onclick()");
   assert.notEqual(api.run('host.id'),oldId);
   assert.equal(api.run('Boolean(readTable(' + JSON.stringify(oldId) + '))'),true);
 

@@ -70,7 +70,25 @@
   .oneshot-card { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; padding: 1.05rem 1.15rem; background: var(--surface); border: 1px solid var(--line); border-left: .3rem solid var(--brass); border-radius: .35rem; }
   .oneshot-card h3 { font-size: 1.25rem; }
   .oneshot-card p { margin: .55rem 0 .85rem; overflow-wrap: anywhere; }
-  .oneshot-card button { margin-top: auto; }
+  .oneshot-card { border-left-color: var(--accent, var(--brass)); border-left-width: .45rem; }
+  .oneshot-meta { list-style: none; display: flex; flex-wrap: wrap; gap: .3rem; margin: .45rem 0 0; padding: 0; }
+  .oneshot-meta li { padding: .1rem .55rem; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); font-size: .78rem; }
+  .oneshot-progress { margin: -.35rem 0 .75rem !important; font-size: .85rem; color: var(--text); }
+  .oneshot-progress::before { content: '\25CF'; color: var(--accent, var(--brass)); margin-inline-end: .4rem; }
+  .oneshot-actions { margin-top: auto; }
+  .feature-progress { margin: -.9rem 0 1.3rem; color: #f0d29a; font-size: .92rem; }
+  .playtest-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
+  button.library-action { background: var(--surface); border-color: var(--line); }
+  button.library-action span { color: var(--brass); margin-inline-end: .25rem; }
+  .ai-status { display: inline-flex; align-items: center; gap: .4rem; }
+  .status-dot { width: .6rem; height: .6rem; border-radius: 50%; background: #9a9a90; flex: none; }
+  .ai-status[data-state="ready"] .status-dot { background: #3f9c5a; }
+  .ai-status[data-state="working"] .status-dot { background: var(--brass); animation: pulse 1s ease-in-out infinite alternate; }
+  .ai-status[data-state="error"] .status-dot { background: #c0394f; }
+  @keyframes pulse { to { opacity: .35; } }
+  @media (prefers-reduced-motion: reduce) { .ai-status[data-state="working"] .status-dot { animation: none; } }
+  .ai-step { display: inline-grid; place-items: center; width: 1.3rem; height: 1.3rem; margin-inline-end: .45rem; border-radius: 50%; background: var(--brass); color: #22190a; font: 700 .75rem/1 system-ui, sans-serif; }
+  .settings-group { margin: 0 0 .3rem; font-size: 1rem; }
 
   /* Table: a paper journal beside the Storyteller's controls */
   .grid { display: grid; gap: 1.25rem; }
@@ -376,6 +394,35 @@
 .table-grid[data-reading] #journal > li { max-width: 46rem; margin-inline: auto; }
 .table-grid[data-reading] .entry-body p { font-size: 1.17rem; line-height: 1.7; }
 #reading-mode[aria-pressed="true"] { border-color: #b7c0b7; background: #dde4db; }
+/* Roll dialog: difficulty stepper, trait ratings and odds. */
+.difficulty-stepper { display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; }
+.difficulty-stepper input { width: 3.4rem !important; text-align: center; }
+.difficulty-step { min-width: 2.25rem; min-height: 2.25rem; padding: 0; font-size: 1.1rem; }
+.difficulty-word { color: var(--muted); font-size: .84rem; }
+@media (max-width: 460px) {
+  #rule-fields .trait-chip span:first-of-type { overflow-wrap: normal; word-break: normal; hyphens: auto; font-size: .78rem; }
+  .chip-rating { padding-inline-start: .2rem; font-size: .78rem; }
+}
+#rule-fields .trait-chip { position: relative; }
+.chip-rating { margin-inline-start: auto; padding-inline-start: .35rem; font-variant-numeric: tabular-nums; font-weight: 700; color: var(--brass); }
+#rule-fields .trait-chip[data-zero] { opacity: .55; }
+#rule-fields .trait-chip[data-zero] .chip-rating { color: var(--muted); }
+.roll-odds { margin: .15rem 0 0; color: var(--muted); font-size: .8rem; font-variant-numeric: tabular-nums; }
+/* Roll results. */
+#journal .dice li.ten { background: linear-gradient(160deg, #e9cf86, #b8902f); color: #22190a; }
+#journal .dice.rolling li { animation: die-in .55s cubic-bezier(.2,.8,.3,1.25) both; }
+@keyframes die-in { from { opacity: 0; transform: translateY(-.7rem) rotate(-30deg) scale(.55); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { #journal .dice.rolling li { animation: none; } }
+.entry-body .outcome[data-outcome] { display: inline-block; margin: .1rem 0 .2rem; padding: .12rem .65rem; border-radius: 999px; font: 700 .9rem/1.4 system-ui, sans-serif; }
+.entry-body .outcome[data-outcome="success"] { background: #d9e8da; color: #1f4d2e; }
+.entry-body .outcome[data-outcome="strong"] { background: #1f4d2e; color: #f0fff3; }
+.entry-body .outcome[data-outcome="failure"] { background: #e3dfd6; color: #4a4a44; }
+.entry-body .outcome[data-outcome="botch"] { background: #7e1f30; color: #fff2f4; }
+:root[data-theme="dark"] .entry-body .outcome[data-outcome="success"] { background: #284a33; color: #d8f3df; }
+:root[data-theme="dark"] .entry-body .outcome[data-outcome="strong"] { background: #b9d1c1; color: #17301f; }
+:root[data-theme="dark"] .entry-body .outcome[data-outcome="failure"] { background: #3a3d38; color: #d9dbd4; }
+:root[data-theme="dark"] .entry-body .outcome[data-outcome="botch"] { background: #9b4254; color: #fff; }
+:root[data-theme="dark"] #journal .dice li.ten { background: linear-gradient(160deg, #e9cf86, #b8902f); color: #22190a; }
 #composer { border-top: 1px solid #597068; padding: .65rem .82rem .8rem; }
 #composer textarea { min-height: 3.35rem; max-height: 9rem; }
 #turn-panel { max-height: 31dvh; overflow-y: auto; }
@@ -592,6 +639,22 @@
   .trait-picker-ability[data-ability-group="Knowledges"] .trait-group:not([aria-label="Knowledges"]) { display: none; }
 }
 
+/* Bottom tab bar on phones. */
+.mobile-tabs { display: none; }
+@media (max-width: 760px) {
+  .at-table .mobile-tabs { display: flex; order: 9; align-self: stretch; position: sticky; bottom: 0; z-index: 6; gap: .15rem; margin: 0 -.1rem; padding: .2rem .25rem calc(.2rem + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--line); }
+  .mobile-tabs button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: .1rem; min-height: 3rem; padding: .25rem .1rem; border: 0; border-radius: .4rem; background: transparent; color: var(--muted); font-size: .7rem; }
+  .mobile-tabs button[hidden] { display: none; }
+  .mobile-tabs svg { width: 1.3rem; height: 1.3rem; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .mobile-tabs button[aria-current] { color: var(--text); background: var(--raised); }
+  .mobile-tabs button[aria-current] svg { stroke: var(--brass); }
+  /* The tab bar replaces the sidebar and dice buttons in the journal header. */
+  .at-table .table-tools #sidebar-toggle, .at-table .table-tools #tool-dice { display: none; }
+  .at-table .table-tools #scene-jump { margin-inline-start: auto; }
+  /* Scene opens as a sheet over the journal instead of squeezing it. */
+  .at-table #table-sidebar:not([hidden]) { position: fixed; inset: auto .4rem calc(4.1rem + env(safe-area-inset-bottom)) .4rem; z-index: 5; max-height: 68dvh; overflow: auto; overscroll-behavior: contain; box-shadow: 0 -.6rem 2rem #0006; border-radius: .7rem; }
+}
+
 /* A role is a label, a panel treatment and a color, never color alone. */
 .writing-role { display: inline-flex; align-items: center; gap: .32rem; font: 700 .7rem/1.1 system-ui, sans-serif; letter-spacing: .045em; text-transform: uppercase; padding: .35rem .48rem; border-radius: .24rem; background: #294239; color: #e0f0e5; border: 1px solid #55786b; }
 .writing-role::before { content: ""; width: .44rem; height: .44rem; border-radius: 50%; background: currentColor; flex: none; }
@@ -757,7 +820,10 @@
 #sheet-dialog #sheet-footer { border-color: var(--sheet-edge); justify-content: flex-end; gap: .2rem; }
 #sheet-dialog #sheet-footer button { min-height: 2.3rem; padding: .36rem .62rem; }
 @media (max-width: 650px) {
-  .sheet-columns, .sheet-edit-ratings { grid-template-columns: 1fr; }
+  .sheet-edit-ratings { grid-template-columns: 1fr; }
+  /* Sheet cards swipe sideways, one category at a time. */
+  .sheet-columns { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 88%; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; padding-bottom: .35rem; }
+  .sheet-columns > * { scroll-snap-align: start; }
   .sheet-read-list { font-size: .9rem; }
   .sheet-status { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sheet-metric { padding: .4rem .55rem; }

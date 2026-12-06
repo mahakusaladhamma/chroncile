@@ -40,3 +40,19 @@ test('sheet pools distinguish unset from untrained and enforce the untrained cat
   assert.throws(() => derivePool(sheet,'Dexterity','Etiquette',6), /missing trait rating/);
   assert.throws(() => normalizeSheet({ name: 'Bad', abilities: { Stealth: 11 } }), /Invalid rating/);
 });
+
+test('odds match every possible roll of small pools', () => {
+  const { odds, resolve: settle } = require('./src/v20-dice.js');
+  for (const [pool, difficulty, specialty, willpower] of [[1, 6, false, false], [3, 6, false, false], [4, 8, true, false], [3, 3, false, true], [2, 10, true, false]]) {
+    const tally = { success: 0, botch: 0, failure: 0 };
+    const dice = Array(pool).fill(1);
+    for (let n = 0; n < 10 ** pool; n++) {
+      for (let i = 0, rest = n; i < pool; i++, rest = Math.floor(rest / 10)) dice[i] = rest % 10 + 1;
+      tally[settle(dice, difficulty, specialty, willpower).outcome] += 1 / 10 ** pool;
+    }
+    const result = odds(pool, difficulty, specialty, willpower);
+    for (const key of ['success', 'botch', 'failure']) assert.ok(Math.abs(result[key] - tally[key]) < 1e-9, `${key} for ${pool}d10 at ${difficulty}`);
+  }
+  assert.ok(Math.abs(odds(1, 6).success - .5) < 1e-12);
+  assert.throws(() => odds(0, 6), RangeError);
+});

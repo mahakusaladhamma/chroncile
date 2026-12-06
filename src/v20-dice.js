@@ -38,6 +38,25 @@ const ChronicleDice = (() => {
     if (result.outcome === 'failure') return 'Failure';
     return result.successes + (result.successes === 1 ? ' success' : ' successes');
   }
-  return Object.freeze({ drawDie, resolve, rollV20, formatOutcome });
+  // Exact outcome odds for a V20 pool, by the same rules as resolve(): 1s cancel successes, a pool with no
+  // successes and at least one 1 botches, a specialty counts 10s twice, Willpower adds one success.
+  const factorials = [1];
+  for (let n = 1; n <= 30; n++) factorials[n] = factorials[n - 1] * n;
+  function odds(pool, difficulty, specialty = false, willpower = false) {
+    if (!integer(pool, 1, 30) || !integer(difficulty, 2, 10)) throw new RangeError('Invalid pool or difficulty.');
+    const p = { one: .1, ten: .1, mid: (10 - difficulty) / 10, blank: (difficulty - 2) / 10 };
+    let success = 0, botch = 0, expected = 0;
+    for (let ones = 0; ones <= pool; ones++) for (let tens = 0; ones + tens <= pool; tens++) for (let mid = 0; ones + tens + mid <= pool; mid++) {
+      const blank = pool - ones - tens - mid;
+      if ((mid && !p.mid) || (blank && !p.blank)) continue;
+      const chance = factorials[pool] / (factorials[ones] * factorials[tens] * factorials[mid] * factorials[blank]) *
+        p.one ** ones * p.ten ** tens * p.mid ** mid * p.blank ** blank;
+      const successes = Math.max(0, mid + tens + (specialty ? tens : 0) - ones) + Number(willpower);
+      if (successes) { success += chance; expected += chance * successes; }
+      else if (mid + tens === 0 && ones) botch += chance;
+    }
+    return Object.freeze({ success, botch, failure: Math.max(0, 1 - success - botch), expected });
+  }
+  return Object.freeze({ drawDie, resolve, rollV20, formatOutcome, odds });
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ChronicleDice;
