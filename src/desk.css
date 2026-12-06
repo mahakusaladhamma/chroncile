@@ -427,10 +427,31 @@
 #composer textarea { min-height: 3.35rem; max-height: 9rem; }
 #turn-panel { max-height: 31dvh; overflow-y: auto; }
 .table-dialog { width: min(33rem, calc(100% - 1.5rem)); max-height: calc(100dvh - 1.5rem); padding: clamp(1rem, 4vw, 1.6rem); }
-.table-dialog .dialog-header { display: flex; align-items: flex-start; justify-content: space-between; gap: .65rem; margin-bottom: .85rem; }
+/* One dialog header for every dialog: the close button sits on the title's line, also below a kicker or role label. */
+.dialog-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: .75rem; margin: 0 0 .9rem; }
+.dialog-header > div { display: contents; }
+.dialog-header > div > *, .dialog-header > h2 { grid-column: 1; }
+.dialog-header > .dialog-close { grid-column: 2; grid-row: 1; align-self: center; }
+.dialog-header:has(> div > h2:not(:first-child)) > .dialog-close { grid-row: 2; }
+.dialog-header h2, dialog .dialog-header h2 { margin: 0; }
+.dialog-header > div > :not(h2) { margin-block: 0; }
+.dialog-header > div > .dialog-kicker { margin-bottom: .25rem; }
+.dialog-header > div > h2 + * { margin-top: .3rem; }
+.dialog-header .writing-role { justify-self: start; margin-bottom: .45rem; }
 .table-dialog .dialog-kicker { color: var(--brass); margin: 0 0 .25rem; font-size: .68rem; font-weight: 650; letter-spacing: .12em; text-transform: uppercase; }
 .table-dialog h2 { margin: 0; font-size: 1.65rem; }
-.dialog-close { flex: none; min-height: 2.5rem; min-width: 2.5rem; padding: 0; color: var(--text); font-size: 1.4rem; }
+.dialog-close { flex: none; min-height: 2.5rem; min-width: 2.5rem; padding: 0; color: var(--text); font-size: 1.4rem; line-height: 1; }
+/* Shared spacing in dialogs: headings and hints never touch the control before or after them. */
+dialog h3:not(.dialog-header *) { margin: 1.25rem 0 .5rem; }
+dialog h3:first-child { margin-top: 0; }
+dialog .hint { margin-bottom: .6rem; }
+dialog form > button:last-child, dialog form > .button-row:last-child { margin-bottom: .4rem; }
+dialog .button-row + :is(p, div, section, details, ul, ol, form) { margin-top: .75rem; }
+dialog p:not(:empty) + :is(form, .button-row) { margin-top: .75rem; }
+dialog label.check { margin-block: .55rem; }
+dialog > .button-row:last-child, dialog > form > .button-row:last-child { justify-content: flex-end; margin-top: 1.15rem; }
+dialog label.check + label { display: block; margin-top: .85rem; }
+dialog .notice:empty { margin: 0; padding: 0; border: 0; }
 .roll-audience { color: var(--muted); font-size: .8rem; border-bottom: 1px solid var(--line); padding-bottom: .65rem; margin: 0 0 .8rem; }
 #roll { border: 0; padding: 0; background: none; }
 #roll-sheet-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: .2rem .65rem; }

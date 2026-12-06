@@ -407,7 +407,7 @@
     </div>
   </dialog>
   <dialog id="create-setup" aria-labelledby="create-heading">
-    <h2 id="create-heading">New chronicle</h2>
+    <header class="dialog-header"><h2 id="create-heading">New chronicle</h2><button type="button" class="dialog-close" data-dismiss="cancel-create" aria-label="Close new chronicle" title="Close (Esc)">&times;</button></header>
     <form id="create">
       <label for="title">Chronicle name</label>
       <input id="title" maxlength="80" required autofocus placeholder="Glasgow by Night">
@@ -422,7 +422,7 @@
     </form>
   </dialog>
   <dialog id="join-setup" aria-labelledby="join-heading">
-    <h2 id="join-heading">Join a table</h2>
+    <header class="dialog-header"><h2 id="join-heading">Join a table</h2><button type="button" class="dialog-close" data-dismiss="cancel-join" aria-label="Close join a table" title="Close (Esc)">&times;</button></header>
     <form id="join">
       <label for="name">Your display name</label>
       <input id="name" maxlength="48" required autofocus autocomplete="nickname">
@@ -440,7 +440,7 @@
     </form>
   </dialog>
   <dialog id="turn-settings" aria-labelledby="settings-heading">
-    <h2 id="settings-heading">Settings</h2>
+    <header class="dialog-header"><h2 id="settings-heading">Settings</h2><button type="button" class="dialog-close" data-dismiss aria-label="Close settings without saving" title="Close (Esc)">&times;</button></header>
     <div class="section-divider">
       <h3 class="settings-group">Appearance</h3>
       <label for="appearance-theme">Theme</label>
@@ -452,8 +452,8 @@
         <option value="midnight">Midnight</option>
         <option value="neon">Neon noir</option>
       </select>
-      <label class="check"><input id="appearance-scenario" type="checkbox" checked> Use each Oneshot's own colors at the table</label>
       <p class="hint" id="appearance-note" role="status">Only changes this browser.</p>
+      <label class="check"><input id="appearance-scenario" type="checkbox" checked> Use each Oneshot's own colors at the table</label>
       <label for="appearance-font">Reading font</label>
       <select id="appearance-font" autocomplete="off" aria-describedby="appearance-font-note">
         <option value="clear">Clear (System Sans)</option>
@@ -498,7 +498,7 @@
     </div>
   </section>
   <dialog id="join-dialog" aria-labelledby="join-dialog-title">
-    <h2 id="join-dialog-title">Join request</h2>
+    <header class="dialog-header"><h2 id="join-dialog-title">Join request</h2><button type="button" class="dialog-close" data-dismiss="close-request" aria-label="Close join request for later" title="Close (Esc)">&times;</button></header>
     <p id="join-dialog-name"></p>
     <form id="approve-form">
       <fieldset id="approve-options" class="approve-options" hidden>
@@ -524,7 +524,7 @@
     </form>
   </dialog>
   <dialog id="entry-edit-dialog" class="table-dialog" aria-labelledby="entry-edit-title">
-    <h2 id="entry-edit-title">Edit message</h2>
+    <header class="dialog-header"><h2 id="entry-edit-title">Edit message</h2><button type="button" class="dialog-close" data-dismiss="entry-edit-cancel" aria-label="Close edit message" title="Close (Esc)">&times;</button></header>
     <form id="entry-edit-form">
       <p class="hint" id="entry-edit-audience"></p>
       <label for="entry-edit-text">Message</label>
@@ -537,7 +537,7 @@
     </form>
   </dialog>
   <dialog id="moderation-dialog" aria-labelledby="moderation-title" aria-describedby="moderation-description">
-    <h2 id="moderation-title"></h2>
+    <header class="dialog-header"><h2 id="moderation-title"></h2><button type="button" class="dialog-close" data-dismiss="cancel-moderation" aria-label="Cancel" title="Close (Esc)">&times;</button></header>
     <p id="moderation-description"></p>
     <p id="moderation-error" role="alert" hidden></p>
     <div class="button-row">
@@ -546,7 +546,7 @@
     </div>
   </dialog>
   <dialog id="guest-character-dialog" class="table-dialog" aria-labelledby="guest-character-title">
-    <h2 id="guest-character-title">Choose your character</h2>
+    <header class="dialog-header"><h2 id="guest-character-title">Choose your character</h2><button type="button" class="dialog-close" data-dismiss="guest-character-later" aria-label="Back to chat" title="Close (Esc)">&times;</button></header>
     <p id="guest-character-help" class="hint" role="status"></p>
     <ul id="guest-character-list"></ul>
     <button id="guest-character-later" type="button" class="ghost">Back to chat</button>
@@ -598,8 +598,7 @@
     </form>
   </dialog>
   <dialog id="turn-dialog" aria-labelledby="turn-dialog-title">
-    <p class="writing-role">Storyteller</p>
-    <h2 id="turn-dialog-title">Resolve turn</h2>
+    <header class="dialog-header"><div><p class="writing-role">Storyteller</p><h2 id="turn-dialog-title">Resolve turn</h2></div><button type="button" class="dialog-close" data-dismiss="turn-cancel" aria-label="Cancel resolving the turn" title="Close (Esc)">&times;</button></header>
     <form id="turn-form">
       <label for="turn-consequence">What happened?</label>
       <div class="npc-editor">
@@ -618,7 +617,7 @@
   </dialog>
 
   <dialog id="canon-dialog" class="table-dialog" aria-labelledby="canon-title">
-    <h2 id="canon-title">Chronicle canon</h2>
+    <header class="dialog-header"><h2 id="canon-title">Chronicle canon</h2><button type="button" class="dialog-close" data-dismiss="canon-close" aria-label="Close chronicle canon" title="Close (Esc)">&times;</button></header>
     <p id="canon-current" class="hint"></p>
     <p class="hint">A reviewed snapshot stays fixed until you replace it. Selected excerpts go to your local AI. Snapshots are private to this save and included in full backups, not shared at a table.</p>
     <form id="canon-search-form">
@@ -663,7 +662,7 @@
   </dialog>
 
   <dialog id="gm-flag-dialog" class="table-dialog" aria-labelledby="gm-flag-title">
-    <h2 id="gm-flag-title">Flag a Storyteller mistake</h2>
+    <header class="dialog-header"><h2 id="gm-flag-title">Flag a Storyteller mistake</h2><button type="button" class="dialog-close" data-dismiss="gm-flag-close" aria-label="Close flag dialog" title="Close (Esc)">&times;</button></header>
     <p id="gm-flag-help" class="hint"></p>
     <form id="gm-flag-form">
       <label for="gm-flag-category">What went wrong?</label>
@@ -678,10 +677,10 @@
     </form>
   </dialog>
   <dialog id="llm-lab" aria-labelledby="llm-lab-title">
-    <div class="lab-heading">
+    <header class="dialog-header lab-heading">
       <h2 id="llm-lab-title">LLM Lab</h2>
-      <button id="lab-close" type="button" class="ghost">Close</button>
-    </div>
+      <button id="lab-close" type="button" class="dialog-close" aria-label="Close LLM Lab" title="Close (Esc)">&times;</button>
+    </header>
     <p class="hint">Only the prompts you enter go to your local server. No journal, tools, dice, or changes to your game.</p>
     <form id="lab-form">
       <div class="lab-grid">
@@ -720,7 +719,7 @@
     </section>
   </dialog>
   <dialog id="storyteller-dialog" aria-labelledby="storyteller-title">
-    <h2 id="storyteller-title">AI Storyteller</h2>
+    <header class="dialog-header"><h2 id="storyteller-title">AI Storyteller</h2><button type="button" class="dialog-close" data-dismiss="storyteller-cancel" aria-label="Close AI Storyteller" title="Close (Esc)">&times;</button></header>
     <p class="hint ai-steps-intro">Three steps: choose where the model runs, load its models, pick one.</p>
     <div id="storyteller-provider-control">
       <label for="storyteller-provider"><span class="ai-step" aria-hidden="true">1</span>Provider</label>

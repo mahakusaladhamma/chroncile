@@ -264,6 +264,14 @@ async function showCharacterIntro(table, then = null) {
   return true;
 }
 $('intro-done').onclick = $('close-intro').onclick = () => $('intro-dialog').close();
+// A header close button uses the dialog's own Cancel or Close action when it has one, so its cleanup runs.
+document.addEventListener?.('click', event => {
+  const button = event.target?.closest?.('[data-dismiss]');
+  if (!button) return;
+  const action = button.dataset.dismiss && $(button.dataset.dismiss);
+  if (action && !action.disabled) action.click();
+  else button.closest('dialog')?.close();
+});
 $('intro-dialog').addEventListener('close', () => { const next = introThen; introThen = null; next?.(); });
 $('tool-intro').onclick = () => void showCharacterIntro(host);
 async function startOneshot({scenarioId, title, opening, player}) {

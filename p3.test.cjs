@@ -49,3 +49,17 @@ test('each prebuilt character has a short, spoiler-free introduction',()=>{
     assert.ok(scenario.intro.some(part => part.text.includes(scenario.player.clan)), scenario.id + ' names the clan');
   }
 });
+
+test('every dialog opens with the shared header: its title and a close button on one line',()=>{
+  const html = require('node:fs').readFileSync(require('node:path').join(__dirname,'index.html'),'utf8');
+  const dialogs = [...html.matchAll(/<dialog id="([^"]+)"[\s\S]*?<\/dialog>/g)];
+  assert.ok(dialogs.length >= 20);
+  for (const [body, name] of dialogs) {
+    const header = /<header class="dialog-header[^"]*">([\s\S]*?)<\/header>/.exec(body);
+    assert.ok(header, name + ' has a dialog header');
+    assert.match(header[1], /<h2 id=/, name + ' header holds the title');
+    assert.match(header[1], /class="dialog-close"/, name + ' header holds the close button');
+    const target = /data-dismiss="([^"]+)"/.exec(header[1])?.[1];
+    if (target) assert.match(html, new RegExp('id="' + target + '"'), name + ' close button points at an existing action');
+  }
+});
