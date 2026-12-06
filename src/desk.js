@@ -6,9 +6,13 @@ const key = 'chronicledesk-web-v1:';
 const theme = $('appearance-theme');
 const deviceTheme = globalThis.matchMedia?.('(prefers-color-scheme: dark)');
 let themePreference = 'system';
+const themes = { system: null, light: ['light'], dark: ['dark'], sepia: ['light', 'sepia'], midnight: ['dark', 'midnight'], neon: ['dark', 'neon'] };
 const setTheme = value => {
-  themePreference = ['system', 'light', 'dark'].includes(value) ? value : 'system';
-  document.documentElement.dataset.theme = themePreference === 'system' ? (deviceTheme?.matches ? 'dark' : 'light') : themePreference;
+  themePreference = Object.hasOwn(themes, value) ? value : 'system';
+  const [base, palette] = themes[themePreference] ?? [deviceTheme?.matches ? 'dark' : 'light'];
+  document.documentElement.dataset.theme = base;
+  if (palette) document.documentElement.dataset.palette = palette;
+  else delete document.documentElement.dataset.palette;
   theme.value = themePreference;
 };
 try { setTheme(localStorage.getItem(key + 'appearance')); } catch { setTheme('system'); }
@@ -22,6 +26,30 @@ theme.addEventListener('change', () => {
     $('appearance-note').textContent = 'Applied for this tab. The browser could not save the choice.';
   }
 });
+
+// A Oneshot may bring its own accent and texture to the table; players can turn that off.
+let scenarioThemes = true;
+try { scenarioThemes = localStorage.getItem(key + 'scenario-theme') !== 'off'; } catch { /* Default on. */ }
+$('appearance-scenario').checked = scenarioThemes;
+$('appearance-scenario').addEventListener('change', () => {
+  scenarioThemes = $('appearance-scenario').checked;
+  try { localStorage.setItem(key + 'scenario-theme', scenarioThemes ? 'on' : 'off'); } catch { /* Applies to this tab. */ }
+  void applyScenarioTheme(host);
+});
+async function applyScenarioTheme(table) {
+  const root = document.documentElement;
+  const scenario = table?.scenarioId && scenarioThemes ? (await loadOneshots().catch(() => null))?.get(table.scenarioId) : null;
+  if (table && host !== table) return;
+  if (scenario?.accent) {
+    root.style?.setProperty?.('--scene-accent', scenario.accent);
+    root.dataset.scenarioTheme = scenario.scenarioId;
+    if (scenario.texture) root.dataset.texture = scenario.texture; else delete root.dataset.texture;
+  } else {
+    root.style?.removeProperty?.('--scene-accent');
+    delete root.dataset.scenarioTheme;
+    delete root.dataset.texture;
+  }
+}
 
 const readingFont = $('appearance-font');
 const setReadingFont = value => {
@@ -148,7 +176,7 @@ function loadOneshots() {
       const catalog = new Map();
       const legacy = data.legacy ?? [];
       if (!Array.isArray(legacy) || legacy.length > 32) throw Error('Invalid archived Oneshots.');
-      for (const [items,archived] of [[data.scenarios,false],[legacy,true]]) for (const { id: scenarioId, title, premise, opening, player, world, language, accent, tone, duration } of items) {
+      for (const [items,archived] of [[data.scenarios,false],[legacy,true]]) for (const { id: scenarioId, title, premise, opening, player, world, language, accent, tone, duration, texture } of items) {
         if (typeof scenarioId !== 'string' || !scenarioIdPattern.test(scenarioId) || catalog.has(scenarioId) ||
             !clean(title,80) || !clean(premise,600) || !clean(opening,limits.entry) ||
             !Array.isArray(world) || !world.length || world.some(section => typeof section !== 'string' || !section.trim())) {
@@ -158,7 +186,8 @@ function loadOneshots() {
         if (guide.length > ChronicleStoryteller.scenarioGuideLimit) throw Error('Oneshot guide exceeds the Storyteller prompt limit.');
         catalog.set(scenarioId, { scenarioId, title, premise, opening, player:normalizeSheet(player), guide, archived, language,
           accent: typeof accent === 'string' && /^#[0-9a-f]{6}$/iu.test(accent) ? accent : '',
-          tone: clean(tone, 60) ? tone.trim() : '', duration: clean(duration, 30) ? duration.trim() : '' });
+          tone: clean(tone, 60) ? tone.trim() : '', duration: clean(duration, 30) ? duration.trim() : '',
+          texture: ['paper', 'neon'].includes(texture) ? texture : '' });
       }
       return catalog;
     })().catch(error => { oneshotsLoad = null; throw error; });
@@ -1130,6 +1159,9 @@ function showTable(title, caption, asHost) {
   $('send-state').textContent = '';
   $('composer').removeAttribute('data-private');
   document.body.classList.add('at-table');
+  void applyScenarioTheme(host);
+  $('recap-offer').hidden = !(host?.rules === 'v20@1' && sessionMode === 'local' && host.entries.length >= 6);
+  closeJournalFind(false);
   if (asHost) $('host-pairing').prepend?.($('outgoing'));
   else $('guest-pairing').append($('outgoing'));
   $('invite-popover').hidePopover?.();
@@ -1314,7 +1346,11 @@ function makeEntry(entry) {
   if (divider) item.dataset.sceneMark = divider;
   if (entry.style === 'scene' || entry.style === 'speech' || (entry.kind === 'narration' && entry.style === 'script')) item.dataset.style = entry.style;
   const margin = element('div', '', 'entry-margin');
-  margin.append(element('strong', entryAuthor(entry)));
+  const author = element('strong', entryAuthor(entry));
+  const authorSheet = ['action', 'roll'].includes(entry.kind) ? (host?.sheets ?? []).find(sheet => sheet.name === author.textContent) : null;
+  const authorGlyph = authorSheet ? clanGlyph(authorSheet) : null;
+  if (authorGlyph) margin.append(authorGlyph);
+  margin.append(author);
   if (entry.kind === 'roll') margin.append(element('small', 'Dice roll'));
   if (!ChronicleTurns.shared(entry)) margin.append(element('small', 'Storyteller only', 'private-mark'));
   if (item.dataset.style) margin.append(element('small', entry.style === 'speech' ? 'Says' : 'Scene'));
@@ -1741,6 +1777,17 @@ function poolState(sheet, key) {
   const now = host ? ChronicleTurns.balance(host, sheet.id, key) : sheet.resources?.[key];
   return { now, cap: ChronicleTurns.resourceCapacity(sheet, key) };
 }
+function clanGlyph(sheet) {
+  const clan = clean(sheet?.clan, 48);
+  if (!clan) return null;
+  let hue = 0;
+  for (const char of clan.toLowerCase()) hue = (hue * 31 + char.codePointAt(0)) % 360;
+  const glyph = element('span', clan[0].toUpperCase(), 'clan-glyph');
+  glyph.style.setProperty?.('--glyph-hue', String(hue));
+  glyph.title = clan;
+  glyph.setAttribute('aria-hidden', 'true');
+  return glyph;
+}
 function renderActorCard(actor) {
   const card = $('actor-card');
   card.replaceChildren();
@@ -1754,7 +1801,11 @@ function renderActorCard(actor) {
   const health = healthState(actor);
   const open = playerButton('', () => openSheetEditor(actor, true), 'ghost small actor-card-open');
   open.setAttribute('aria-label', 'Open the sheet for ' + actor.name);
-  open.append(element('strong', actor.name), element('span', 'Sheet', 'actor-card-hint'));
+  const who = element('span', '', 'actor-card-name');
+  const glyph = clanGlyph(actor);
+  if (glyph) who.append(glyph);
+  who.append(element('strong', actor.name));
+  open.append(who, element('span', actor.clan ? clean(actor.clan, 48) + ' · Sheet' : 'Sheet', 'actor-card-hint'));
   card.append(open, line('Health', health?.label ?? 'Not recorded', Number.isInteger(health?.level) ? healthTrack(health.level) : null));
   for (const [key, label] of [['blood', 'Blood'], ['willpower', 'Willpower']]) {
     const { now, cap } = poolState(actor, key);
@@ -3562,7 +3613,69 @@ function executeSheetV20Roll(requestId, sheetId, values, stakes = '', audience =
 }
 
 const formatMinutes = minutes => minutes >= 60 ? (minutes / 60 | 0) + ' h' + (minutes % 60 ? ' ' + minutes % 60 + ' min' : '') : minutes + ' min';
+// People met: speakers from the journal plus the scene NPC list, with private notes per name.
+function npcIndex(table) {
+  const players = new Set((table?.sheets ?? []).map(sheet => npcKey(String(sheet.name ?? ''))));
+  const visible = ChronicleTurns.visible(table).filter(entry => !entry.audience && typeof entry.text === 'string');
+  const people = new Map();
+  const prose = [];
+  for (const entry of visible) for (const raw of entry.text.split(/\r?\n/)) {
+    const cue = entry.kind === 'narration' ? scriptCue.exec(raw.trim()) : null;
+    if (!cue || cue[1].length > 48) { prose.push(raw); continue; }
+    const id = npcKey(cue[1]);
+    if (players.has(id) || id === 'storyteller') continue;
+    const person = people.get(id) ?? { name: cue[1], lines: 0, firstAt: entry.at ?? null, last: '' };
+    person.lines++;
+    person.last = cue[2];
+    people.set(id, person);
+  }
+  // A one-off "Inside: ..." label is not a person; a name said twice or mentioned in the prose is.
+  const text = prose.join('\n');
+  const named = name => new RegExp('(^|[^\\p{L}])' + name.replace(/[.*+?^$\x7b\x7d()|[\]\\]/gu, '\\$&') + '($|[^\\p{L}])', 'u').test(text);
+  for (const [id, person] of people) if (person.lines < 2 && !named(person.name)) people.delete(id);
+  for (const name of Array.isArray(table?.sceneNpcs) ? table.sceneNpcs : []) {
+    if (!people.has(npcKey(name))) people.set(npcKey(name), { name, lines: 0, firstAt: null, last: '' });
+  }
+  return [...people.values()];
+}
+const npcOpen = new Set();
+function renderNpcCards() {
+  const list = $('npc-card-list');
+  if (list.contains?.(document.activeElement)) return;
+  const people = host && host.rules === 'v20@1' ? npcIndex(host) : [];
+  $('npc-cards').hidden = !people.length;
+  list.replaceChildren(...people.map(person => {
+    const item = element('li', '', 'npc-card');
+    const card = element('details', '');
+    card.open = npcOpen.has(npcKey(person.name));
+    card.addEventListener('toggle', () => card.open ? npcOpen.add(npcKey(person.name)) : npcOpen.delete(npcKey(person.name)));
+    const summary = element('summary', '');
+    const detail = [person.lines ? person.lines + (person.lines === 1 ? ' line' : ' lines') : 'Scene list',
+      Number.isFinite(person.firstAt) ? 'first ' + new Date(person.firstAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''].filter(Boolean).join(' · ');
+    summary.append(element('strong', person.name), element('span', detail, 'npc-card-meta'));
+    card.append(summary);
+    if (person.last) card.append(element('blockquote', '“' + person.last.slice(0, 160) + (person.last.length > 160 ? '…' : '') + '”', 'npc-card-quote'));
+    const label = element('label', 'Your notes');
+    const notes = document.createElement('textarea');
+    Object.assign(notes, { rows: 2, maxLength: 400, value: host.npcNotes?.[person.name] ?? '' });
+    notes.setAttribute('aria-label', 'Notes on ' + person.name);
+    notes.addEventListener('change', () => saveNpcNote(person.name, notes.value));
+    label.append(notes);
+    card.append(label);
+    item.append(card);
+    return item;
+  }));
+}
+function saveNpcNote(name, value) {
+  if (!host) return;
+  const text = value.trim().slice(0, 400);
+  const next = { ...(host.npcNotes ?? {}) };
+  if (text) next[name] = text; else delete next[name];
+  const { npcNotes: _old, ...rest } = host;
+  setHost(Object.keys(next).length ? { ...rest, npcNotes: next } : rest);
+}
 function refreshScenePanel() {
+  renderNpcCards();
   const local = sessionMode === 'local' && host?.rules === 'v20@1';
   const view = local ? sceneView(host) : null;
   const notes = local && !engineScene(host);
@@ -4305,6 +4418,133 @@ async function runStoryteller(_event, researchApproval) {
   }
 }
 $('storyteller-ask').onclick = runStoryteller;
+
+let findHits = [], findIndex = -1;
+function markFind(query) {
+  const needle = query.trim().toLocaleLowerCase();
+  findHits = [];
+  for (const item of $('journal').children) {
+    const hit = Boolean(needle) && String(item.textContent ?? '').toLocaleLowerCase().includes(needle);
+    item.toggleAttribute('data-find-hit', hit);
+    item.removeAttribute('data-find-current');
+    if (hit) findHits.push(item);
+  }
+}
+function runJournalFind(step = 0) {
+  const query = $('journal-find-input').value;
+  if (!step) { markFind(query); findIndex = findHits.length - 1; }
+  else if (findHits.length) {
+    findHits[findIndex]?.removeAttribute('data-find-current');
+    findIndex = (findIndex + step + findHits.length) % findHits.length;
+  }
+  const current = findHits[findIndex];
+  current?.setAttribute('data-find-current', '');
+  current?.scrollIntoView?.({ block: 'center' });
+  $('journal-find-count').textContent = !query.trim() ? '' : findHits.length ? (findIndex + 1) + ' of ' + findHits.length : 'No matches';
+}
+function openJournalFind() {
+  $('table-more').hidePopover?.();
+  $('journal-find').hidden = false;
+  $('journal-find-input').focus();
+  $('journal-find-input').select?.();
+  runJournalFind();
+}
+function closeJournalFind(focus = true) {
+  $('journal-find').hidden = true;
+  $('journal-find-input').value = '';
+  markFind('');
+  $('journal-find-count').textContent = '';
+  if (focus) $('entry').focus?.();
+}
+$('journal-find-input').addEventListener('input', () => runJournalFind());
+$('journal-find-input').addEventListener('keydown', event => {
+  if (event.key === 'Enter') { event.preventDefault(); runJournalFind(event.shiftKey ? 1 : -1); }
+  else if (event.key === 'Escape') { event.preventDefault(); closeJournalFind(); }
+});
+$('journal-find-prev').onclick = () => runJournalFind(-1);
+$('journal-find-next').onclick = () => runJournalFind(1);
+$('journal-find-close').onclick = () => closeJournalFind();
+$('tool-find').onclick = openJournalFind;
+
+function openShortcuts() {
+  $('table-more').hidePopover?.();
+  if (!$('shortcuts-dialog').open) $('shortcuts-dialog').showModal();
+}
+$('tool-shortcuts').onclick = openShortcuts;
+$('close-shortcuts').onclick = () => $('shortcuts-dialog').close();
+const typingTarget = target => Boolean(target?.closest?.('input, textarea, select, [contenteditable="true"]'));
+function tableShortcut(event) {
+  if (event.defaultPrevented || event.isComposing) return;
+  const atTable = !$('table').hidden && Boolean(host || guest);
+  const letter = String(event.key ?? '').toLowerCase();
+  if ((event.ctrlKey || event.metaKey) && !event.altKey && letter === 'k' && atTable) { event.preventDefault(); openJournalFind(); return; }
+  if (event.ctrlKey || event.metaKey || event.altKey || typingTarget(event.target) || document.querySelector?.('dialog[open]')) return;
+  if (event.key === '?') { event.preventDefault(); openShortcuts(); return; }
+  if (!atTable) return;
+  if (letter === 'r' && !$('tool-dice').hidden) { event.preventDefault(); $('tool-dice').onclick(); }
+  else if (letter === 's') { event.preventDefault(); toggleTableSidebar($('table-sidebar').hidden); }
+  else if (letter === 'w' && !$('composer').hidden) { event.preventDefault(); $('entry').focus(); }
+}
+document.addEventListener?.('keydown', tableShortcut);
+
+// Story so far: a recap written by the Storyteller model from the public journal, kept in this browser.
+const recapKey = tableId => 'recap:' + tableId;
+function readRecap(table) {
+  try {
+    const recap = read(recapKey(table.id));
+    return recap && typeof recap.text === 'string' && recap.text.length <= 4000 && Number.isFinite(recap.at) ? recap : null;
+  } catch { return null; }
+}
+const shortDate = at => new Date(at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+function showRecap() {
+  if (!host) return;
+  $('table-more').hidePopover?.();
+  $('recap-offer').hidden = true;
+  const saved = readRecap(host);
+  const newer = saved ? host.entries.filter(entry => Number.isFinite(entry.at) && entry.at > saved.at).length : 0;
+  $('recap-text').replaceChildren(...(saved ? saved.text.split(/\n\s*\n/u).map(part => element('p', part.trim()))
+    : [element('p', 'No recap yet. The AI Storyteller can write one from the public journal.', 'muted')]));
+  $('recap-meta').textContent = saved ? 'Written ' + shortDate(saved.at) + (newer ? ' · ' + newer + (newer === 1 ? ' newer entry' : ' newer entries') : ' · up to date') : '';
+  $('recap-refresh').textContent = saved ? 'Update recap' : 'Write recap';
+  $('recap-refresh').hidden = sessionMode !== 'local' || host.rules !== 'v20@1';
+  $('recap-status').textContent = '';
+  if (!$('recap-dialog').open) $('recap-dialog').showModal();
+}
+let recapRun = null;
+$('recap-refresh').onclick = async () => {
+  if (!host || recapRun) return;
+  const config = currentAI();
+  if (!config?.model) { $('recap-status').textContent = 'Choose a model under More > AI settings first.'; return; }
+  const table = host, run = new AbortController();
+  recapRun = run;
+  $('recap-refresh').disabled = true;
+  $('recap-status').textContent = 'Reading the journal…';
+  const timeout = setTimeout(() => run.abort(), 180000);
+  try {
+    const saved = readRecap(table);
+    const visible = ChronicleTurns.visible(table);
+    // An update reads the earlier recap and what came after it, plus a little overlap for continuity.
+    const start = saved ? Math.max(0, visible.findIndex(entry => Number.isFinite(entry.at) && entry.at > saved.at) - 4) : 0;
+    const entries = saved && start >= 0 ? visible.slice(start) : visible;
+    const scenario = table.scenarioId ? await scenarioGuide(table).catch(() => null) : null;
+    const text = await ChronicleStoryteller.summarizeStory({ endpoint: config.endpoint, provider: config.provider, model: config.model,
+      character: activeCharacter(), entries, previous: saved?.text, scenarioGuide: scenario?.guide, signal: run.signal });
+    if (host?.id !== table.id) throw Error('The chronicle changed while the recap was written. Nothing was saved.');
+    write(recapKey(table.id), { text, at: Date.now() });
+    showRecap();
+    $('recap-status').textContent = 'Recap updated.';
+  } catch (error) {
+    if (recapRun === run) $('recap-status').textContent = run.signal.aborted ? 'The recap was stopped. Nothing was saved.' : error.message;
+  } finally {
+    clearTimeout(timeout);
+    if (recapRun === run) recapRun = null;
+    $('recap-refresh').disabled = false;
+  }
+};
+$('recap-dialog').addEventListener('close', () => recapRun?.abort());
+$('close-recap').onclick = () => $('recap-dialog').close();
+$('tool-recap').onclick = $('recap-open').onclick = showRecap;
+$('recap-dismiss').onclick = () => { $('recap-offer').hidden = true; };
 $('ai-status').onclick = () => $('storyteller-settings').onclick();
 $('storyteller-stop').onclick = () => { cancelStoryteller(); $('storyteller-status').textContent = 'AI stopped. Any recorded roll stays in the journal.'; refreshTurnUI(); };
 $('storyteller-discard').onclick = () => {
@@ -4856,6 +5096,10 @@ function leaveTable() {
   cloudChoice = null;
   cancelGmFlag();
   document.body.classList.remove('at-table');
+  void applyScenarioTheme(null);
+  $('recap-offer').hidden = true;
+  if ($('recap-dialog').open) $('recap-dialog').close();
+  closeJournalFind(false);
   delete document.body.dataset.writingRole;
   dismissJoinNotice();
   closeJoinReview();

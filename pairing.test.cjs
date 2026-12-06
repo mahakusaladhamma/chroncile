@@ -324,6 +324,20 @@ test('the library features the last opened chronicle and routes setup through di
     {location:'Listening room',time:'01:35',facts:[{label:'Door',value:'Open'}],carried:['C-12']}))`),
     JSON.stringify(['Now at Listening room','+25 min, now 01:35','Door: Open','Now carrying C-12']));
   assert.equal(run('sceneView({rules:"v20@1",turns:[],entries:[]})'), null);
+  // People met: repeated or named speakers count, a one-off label does not, player characters never do.
+  assert.equal(run(String.raw`JSON.stringify(npcIndex({rules:"v20@1",turns:[],sheets:[{name:"Mara Venn"}],sceneNpcs:["Silas"],entries:[
+    {id:"a",kind:"narration",audience:"",at:5,text:"Iona slides a key across.\nIona: Locker nine.\nInside: a folded contract."},
+    {id:"b",kind:"narration",audience:"",at:6,text:"Mara Venn: Thanks.\nDock Boss: Move.\nDock Boss: Now."},
+    {id:"c",kind:"narration",audience:"seat",at:7,text:"Secret: hidden."}]}).map(p => p.name + ":" + p.lines))`), JSON.stringify(['Iona:1','Dock Boss:2','Silas:0']));
+  // Themes are a base plus a palette; unknown values fall back to System.
+  run('setTheme("midnight")');
+  assert.equal(run('document.documentElement.dataset.theme + "/" + document.documentElement.dataset.palette'), 'dark/midnight');
+  run('setTheme("light")');
+  assert.equal(run('document.documentElement.dataset.palette'), undefined);
+  run('setTheme("bogus")');
+  assert.equal(run('themePreference'), 'system');
+  assert.equal(run('clanGlyph({clan:"Brujah"}).textContent'), 'B');
+  assert.equal(run('clanGlyph({clan:""})'), null);
   await run('$("resume").onclick()');
   assert.equal(run('host.id === recent.id'), true);
   assert.equal(run('$("lobby").hidden'), true);

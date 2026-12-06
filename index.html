@@ -101,6 +101,18 @@
         </div>
       </div>
       <button id="scene-strip" type="button" class="scene-strip" aria-controls="table-sidebar" hidden></button>
+      <div id="journal-find" class="journal-find" role="search" hidden>
+        <input id="journal-find-input" type="search" placeholder="Search the journal" aria-label="Search the journal" autocomplete="off">
+        <span id="journal-find-count" class="hint" role="status"></span>
+        <button id="journal-find-prev" type="button" class="ghost small" aria-label="Older match" title="Older match (Enter)">&#x2191;</button>
+        <button id="journal-find-next" type="button" class="ghost small" aria-label="Newer match" title="Newer match (Shift+Enter)">&#x2193;</button>
+        <button id="journal-find-close" type="button" class="ghost small" aria-label="Close search" title="Close (Esc)">&times;</button>
+      </div>
+      <div id="recap-offer" class="recap-offer" hidden>
+        <span>Back at the table? Catch up on what happened.</span>
+        <button id="recap-open" type="button" class="ghost small" aria-haspopup="dialog" aria-controls="recap-dialog">Story so far</button>
+        <button id="recap-dismiss" type="button" class="ghost small" aria-label="Dismiss">&times;</button>
+      </div>
       <div id="guest-connection-bar" hidden>
         <p id="guest-connection" role="status"></p>
         <button id="rejoin-metered" type="button" class="table-tool" hidden>Rejoin table</button>
@@ -187,6 +199,10 @@
         <p id="scene-fill-status" class="hint" role="status"></p>
       </section>
       <section id="actor-card" class="actor-card" aria-label="Active character" hidden></section>
+      <section id="npc-cards" class="npc-cards" aria-labelledby="npc-cards-heading" hidden>
+        <h3 id="npc-cards-heading">People met</h3>
+        <ul id="npc-card-list"></ul>
+      </section>
       <section id="local-controls" aria-labelledby="local-heading" hidden>
         <h2 id="local-heading">Local play</h2>
         <p class="hint">Only this browser is playing. No connection or key is needed.</p>
@@ -228,6 +244,9 @@
     <button id="tool-rules" type="button" aria-haspopup="dialog" aria-controls="rules-dialog" hidden>V20 rules</button>
     <button id="canon-tool" type="button" aria-haspopup="dialog" aria-controls="canon-dialog" hidden>Chronicle canon</button>
     <button id="storyteller-settings" type="button" aria-haspopup="dialog" hidden>AI settings</button>
+    <button id="tool-recap" type="button" aria-haspopup="dialog" aria-controls="recap-dialog">Story so far</button>
+    <button id="tool-find" type="button" aria-controls="journal-find">Search journal <kbd>Ctrl K</kbd></button>
+    <button id="tool-shortcuts" type="button" aria-haspopup="dialog" aria-controls="shortcuts-dialog">Keyboard shortcuts <kbd>?</kbd></button>
   </section>
   <section id="entry-menu" role="dialog" aria-label="Message actions" popover></section>
   <section id="chronicle-menu" role="dialog" aria-label="Chronicle actions" popover></section>
@@ -334,6 +353,32 @@
     <p id="roster-empty" class="hint">No character sheets yet. Create one to roll from its traits.</p>
     <div class="button-row dialog-actions"><button id="roster-add" type="button" class="primary">New sheet</button></div>
   </dialog>
+  <dialog id="recap-dialog" class="table-dialog" aria-labelledby="recap-heading">
+    <header class="dialog-header">
+      <div><p class="dialog-kicker">Chronicle</p><h2 id="recap-heading">Story so far</h2></div>
+      <button type="button" class="dialog-close" id="close-recap" aria-label="Close story so far">&times;</button>
+    </header>
+    <p id="recap-meta" class="hint"></p>
+    <div id="recap-text" class="recap-text"></div>
+    <p id="recap-status" class="hint" role="status"></p>
+    <div class="button-row dialog-actions"><button type="button" id="recap-refresh" class="primary">Write recap</button></div>
+  </dialog>
+  <dialog id="shortcuts-dialog" class="table-dialog" aria-labelledby="shortcuts-heading">
+    <header class="dialog-header">
+      <div><p class="dialog-kicker">Help</p><h2 id="shortcuts-heading">Keyboard shortcuts</h2></div>
+      <button type="button" class="dialog-close" id="close-shortcuts" aria-label="Close keyboard shortcuts">&times;</button>
+    </header>
+    <dl class="shortcut-list">
+      <dt><kbd>Ctrl</kbd> + <kbd>Enter</kbd></dt><dd>Send the message</dd>
+      <dt><kbd>Ctrl</kbd> + <kbd>K</kbd></dt><dd>Search the journal</dd>
+      <dt><kbd>R</kbd></dt><dd>Roll dice</dd>
+      <dt><kbd>S</kbd></dt><dd>Show or hide the scene and table sidebar</dd>
+      <dt><kbd>W</kbd></dt><dd>Jump to the message box</dd>
+      <dt><kbd>?</kbd></dt><dd>This list</dd>
+      <dt><kbd>Esc</kbd></dt><dd>Close a dialog or the search</dd>
+    </dl>
+    <p class="hint">Single-letter keys work when you are not typing in a field. On a Mac, use <kbd>&#x2318;</kbd> for <kbd>Ctrl</kbd>.</p>
+  </dialog>
   <dialog id="scene-npcs-dialog" class="table-dialog" aria-labelledby="scene-npcs-heading">
     <header class="dialog-header">
       <div><p class="dialog-kicker">Storyteller tools</p><h2 id="scene-npcs-heading">Scene NPCs</h2></div>
@@ -394,7 +439,11 @@
         <option value="system">System</option>
         <option value="light">Light journal</option>
         <option value="dark">Dark</option>
+        <option value="sepia">Sepia study</option>
+        <option value="midnight">Midnight</option>
+        <option value="neon">Neon noir</option>
       </select>
+      <label class="check"><input id="appearance-scenario" type="checkbox" checked> Use each Oneshot's own colors at the table</label>
       <p class="hint" id="appearance-note" role="status">Only changes this browser.</p>
       <label for="appearance-font">Reading font</label>
       <select id="appearance-font" autocomplete="off" aria-describedby="appearance-font-note">

@@ -877,6 +877,87 @@
   --muted: #b6c4bb; --field: #111a16; --field-line: #557064; --raised: #20312a;
 }
 
+/* Theme palettes on top of the light-journal or dark base. */
+:root[data-palette="sepia"] {
+  --desk: #2a2119; --surface: #33281f; --raised: #3f3228; --line: #5b4737;
+  --text: #f3eadc; --muted: #cbb9a3; --paper: #efe4cd; --ink: #2b2117;
+  --field: #221a13; --field-line: #6e5844; --brass: #dcaa5e; --oxblood: #6e2a1c;
+}
+:root[data-palette="sepia"] .journal-panel { --raised: #e0d2b6; --line: #cdbb9b; --field: #f8f0e0; --field-line: #a8957a; --muted: #5f5040; }
+:root[data-palette="midnight"] {
+  --desk: #0c111d; --surface: #131a2a; --raised: #1c2539; --line: #2d3a55;
+  --text: #e5eaf4; --muted: #a9b5cc; --paper: #111827; --ink: #e3e8f2;
+  --field: #0e1524; --field-line: #46557a; --brass: #8fb3ef; --oxblood: #2c3f6e;
+}
+:root[data-palette="midnight"] .journal-panel { --raised: #22304a; --line: #33425f; --field: #0e1524; --field-line: #4c5d82; --muted: #a9b5cc; border-color: #3d4d6e; }
+:root[data-palette="midnight"] .journal-panel > .table-journal-heading { background: #1a2438; }
+:root[data-palette="midnight"] #journal > li[data-kind="roll"] { background: #18233a; border-inline-start-color: #6f8fc4; }
+:root[data-palette="midnight"] #journal .dice li { background: #33466b; }
+:root[data-palette="midnight"] #journal .dice li:is(.hit,.plain) { background: #b9cbe8; color: #121b2c; }
+:root[data-palette="midnight"] .table-tool:hover:not(:disabled),
+:root[data-palette="midnight"] .table-tool[aria-expanded="true"] { border-color: #5a6f99; background: #26344f; }
+:root[data-palette="midnight"] #composer { --field: #0e1524; --field-line: #4c5d82; --raised: #1c2539; --muted: #a9b5cc; }
+:root[data-palette="midnight"] #journal { scrollbar-color: #4c5d82 var(--paper); }
+:root[data-palette="neon"] {
+  --desk: #0b0910; --surface: #14101b; --raised: #1f1829; --line: #3a2c48;
+  --text: #f2eaf7; --muted: #c0adcf; --paper: #110d17; --ink: #eee5f5;
+  --field: #0e0a13; --field-line: #5d4473; --brass: #ff6fae; --oxblood: #5b1d4a;
+}
+:root[data-palette="neon"] .journal-panel { --raised: #2a1f38; --line: #3f2f51; --field: #0e0a13; --field-line: #634a7a; --muted: #c0adcf; border-color: #4d3963; }
+:root[data-palette="neon"] .journal-panel > .table-journal-heading { background: #1d1428; }
+:root[data-palette="neon"] #journal > li[data-kind="roll"] { background: #181226; border-inline-start-color: #4fd4e6; }
+:root[data-palette="neon"] #journal .dice li { background: #3b2b52; }
+:root[data-palette="neon"] #journal .dice li:is(.hit,.plain) { background: #9fe9f2; color: #0d1a1f; }
+:root[data-palette="neon"] .table-tool:hover:not(:disabled),
+:root[data-palette="neon"] .table-tool[aria-expanded="true"] { border-color: #7a5a99; background: #2c2140; }
+:root[data-palette="neon"] #composer { --field: #0e0a13; --field-line: #634a7a; --raised: #1f1829; --muted: #c0adcf; }
+:root[data-palette="neon"] #journal { scrollbar-color: #634a7a var(--paper); }
+:root[data-palette="neon"] .brand-mark { box-shadow: 0 0 .6rem #ff6fae99; }
+
+/* A Oneshot's own accent and texture at the table. */
+:root[data-scenario-theme] .at-table .journal-panel { border-top: 3px solid var(--scene-accent); }
+:root[data-scenario-theme] .at-table .scene-strip { border-inline-start: .3rem solid var(--scene-accent); }
+:root[data-scenario-theme] .at-table #scene-panel h2,
+:root[data-scenario-theme] .at-table #scene-panel .scene-kicker { color: var(--scene-accent); }
+:root[data-scenario-theme] .at-table #heading { text-decoration: underline .1em color-mix(in srgb, var(--scene-accent) 75%, transparent); text-underline-offset: .28em; }
+:root[data-texture="paper"] .at-table #journal {
+  background-image: radial-gradient(color-mix(in srgb, var(--scene-accent) 7%, transparent) .6px, transparent .8px),
+    radial-gradient(color-mix(in srgb, var(--ink) 4%, transparent) .6px, transparent .8px);
+  background-size: 5px 5px, 9px 9px; background-position: 0 0, 2px 3px;
+}
+:root[data-texture="neon"] .at-table .journal-panel {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--scene-accent) 55%, transparent), 0 0 1.6rem color-mix(in srgb, var(--scene-accent) 32%, transparent), 0 1.2rem 2.5rem #0006;
+}
+:root[data-texture="neon"] .at-table .scene-strip { text-shadow: 0 0 .5rem color-mix(in srgb, var(--scene-accent) 70%, transparent); }
+
+/* Clan glyph, people met, search, recap and shortcuts. */
+.clan-glyph { display: inline-grid; place-items: center; width: 1.35em; height: 1.35em; margin-inline-end: .35em; border-radius: 50%; vertical-align: -.2em;
+  background: hsl(var(--glyph-hue, 0) 45% 32%); color: hsl(var(--glyph-hue, 0) 70% 90%); font: 700 .72em/1 var(--serif); box-shadow: inset 0 0 0 1px hsl(var(--glyph-hue, 0) 50% 60% / .6); }
+.actor-card-name { display: inline-flex; align-items: center; min-width: 0; }
+.npc-cards { margin-bottom: 1rem; padding-bottom: .85rem; border-bottom: 1px solid var(--line); }
+.npc-cards h3 { font-size: .95rem; margin: 0 0 .4rem; }
+#npc-card-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .3rem; }
+.npc-card details { border: 1px solid var(--line); border-radius: .35rem; padding: .3rem .5rem; background: var(--surface); }
+.npc-card summary { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; cursor: pointer; font-size: .85rem; }
+.npc-card-meta { color: var(--muted); font-size: .72rem; white-space: nowrap; }
+.npc-card-quote { margin: .4rem 0; padding-inline-start: .5rem; border-inline-start: 2px solid var(--brass); color: var(--muted); font: italic .82rem/1.4 var(--reading-font); }
+.npc-card label { display: grid; gap: .2rem; font-size: .75rem; color: var(--muted); }
+.npc-card textarea { width: 100%; font-size: .82rem; resize: vertical; }
+.journal-find { display: flex; align-items: center; gap: .35rem; padding: .3rem .5rem; border-bottom: 1px solid var(--line); background: var(--field); }
+.journal-find input { flex: 1; min-width: 0; }
+.journal-find .hint { margin: 0; white-space: nowrap; font-size: .78rem; }
+#journal > li[data-find-hit] { box-shadow: inset .25rem 0 0 color-mix(in srgb, var(--brass) 60%, transparent); }
+#journal > li[data-find-current] { box-shadow: inset .35rem 0 0 var(--brass); background-color: color-mix(in srgb, var(--brass) 14%, transparent); }
+.recap-offer { display: flex; align-items: center; gap: .4rem; padding: .3rem .6rem; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--brass) 14%, var(--paper)); color: var(--ink); font-size: .85rem; }
+.recap-offer span { flex: 1; }
+.recap-text { max-width: 38rem; font: 1.02rem/1.6 var(--reading-font); }
+.recap-text p { margin: 0 0 .8rem; }
+.shortcut-list { display: grid; grid-template-columns: auto 1fr; gap: .45rem 1rem; margin: .4rem 0 .8rem; }
+.shortcut-list dt { white-space: nowrap; }
+.shortcut-list dd { margin: 0; }
+kbd { display: inline-block; min-width: 1.4em; padding: .05em .4em; border: 1px solid var(--field-line); border-bottom-width: 2px; border-radius: .3rem; background: var(--field); font: 600 .78em/1.3 system-ui, sans-serif; text-align: center; }
+#table-more kbd { margin-inline-start: .4rem; opacity: .75; }
+
 /* Standalone local model workbench. */
 /* Reading preferences are independent of theme and do not load remote fonts. */
 :root[data-reading-font="humanist"] { --reading-font: 'Trebuchet MS', Candara, 'Segoe UI', sans-serif; }
@@ -913,3 +994,12 @@ body:has(#table:not([hidden])) #lan-guest-notice { display:none; }
 :root[data-theme="dark"] #journal > li[data-scene-mark]::before { color: #d8b86a; border-bottom-color: #7d6631; }
 :root[data-theme="dark"] #journal .scene-changes li { background: #2b3f33; color: #cfe3d6; }
 :root[data-theme="dark"] #reading-mode[aria-pressed="true"] { border-color: #627f70; background: #2f473a; }
+/* Palette tints for the scene strip and change chips (after the dark-theme rules). */
+:root[data-palette="midnight"] .scene-strip { background: #1d2a44; color: #dfe6f3; border-bottom-color: #33425f; }
+:root[data-palette="midnight"] .scene-strip:hover { background: #24345a; }
+:root[data-palette="midnight"] #journal .scene-changes li { background: #22304a; color: #cfd9ec; }
+:root[data-palette="neon"] .scene-strip { background: #22172f; color: #f0dff5; border-bottom-color: #3f2f51; }
+:root[data-palette="neon"] .scene-strip:hover { background: #2c1e3d; }
+:root[data-palette="neon"] #journal .scene-changes li { background: #2a1f38; color: #e5d4ef; }
+:root[data-palette="sepia"] .scene-strip { background: #e6d6b6; color: #3b2d1f; }
+:root[data-palette="sepia"] #journal .scene-changes li { background: #e3d3b3; color: #4a3a28; }
