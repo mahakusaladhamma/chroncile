@@ -498,3 +498,25 @@ test('a reasoning model that spends the whole budget thinking retries with think
     assert.deepEqual(bodies.map(body=>body.enable_thinking),expected);
   }
 });
+
+test('a private guide stays private: branch and schedule leaks get one repair, then a sealed OOC answer', async () => {
+  const sequence = (replies, seen = []) => async (url, options) => {
+    if (url.endsWith('/models?downloaded=true')) return Response.json(models);
+    seen.push(JSON.parse(options.body).messages[0].content);
+    return Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(replies.shift()) } }] });
+  };
+  const guide = 'HIDDEN TRUTH: the courier arrives at 01:35. If the player does nothing, the ledger is sold.';
+  const leak = { kind: 'narrate', text: 'It depends entirely on what you do. If you warn the clerk, the ledger will be held. If you do nothing, the ledger goes with the sale.' };
+  const seen = [];
+  const sealed = await requestProposal({ ...req, action: 'OOC: What happens to the ledger in the end?', scenarioGuide: guide, fetchImpl: sequence([leak, leak], seen) });
+  assert.match(sealed.text, /^\(OOC\) That hasn’t been decided in play yet/);
+  assert.equal(seen.length, 2);
+  assert.match(seen[0], /never quote or hint at its hidden facts/);
+  assert.match(seen[1], /revealed private scenario information/);
+  const fixed = { kind: 'narrate', text: 'The hall stays quiet. Nobody else has come in.' };
+  assert.deepEqual(await requestProposal({ ...req, action: 'I wait by the door.', scenarioGuide: guide,
+    fetchImpl: sequence([{ kind: 'narrate', text: 'The hall stays quiet. The courier is not scheduled to arrive until 01:35.' }, fixed]) }), fixed);
+  // Without a private guide, ordinary conditional rules talk is untouched.
+  const rules = { kind: 'narrate', text: '(OOC) If you spend blood, you heal. If you speak, the effect ends.' };
+  assert.deepEqual(await requestProposal({ ...req, action: 'OOC: How does healing work?', fetchImpl: sequence([rules]) }), rules);
+});

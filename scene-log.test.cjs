@@ -115,7 +115,7 @@ test('Noor admits Eden without teleporting them; only a separate entry changes r
   assert.equal(Scene.state(t).access,'supervised');
   t=step(t,'I walk into the listening room.','You walk into the listening room.','enter');
   let turn=open(t,'I look at the cassette.');
-  assert.throws(()=>done(turn,'You pocket the tape.'),/not changed hands/);
+  assert.throws(()=>done(turn,'You pocket the tape.'),/not changed hands|hands over the cassette/);
   t=step(t,'I take the cassette.','You take the cassette.','takeTape');
   assert.equal(Scene.state(t).cassette,'Eden');
 });
@@ -276,4 +276,30 @@ test('an untagged but declared and unobstructed move is recorded; blocked or unr
   const t=done(open(fresh(),'I follow Nessa inside.'),prose,undefined);
   assert.equal(Scene.state(t).room,'desk');
   assert.equal(Scene.state(t).minute,45);
+});
+
+test('prose claims are reconciled with the log for any tracked change, not one phrasing',()=>{
+  const Audit = require('./src/narration-audit');
+  const shaft = Scene.state(portal()), desk = Scene.state(onDesk());
+  // A declared, allowed change narrated without its tag is recorded; the door opening is recognised in several forms.
+  for (const text of ['You hear a bolt sliding back, and the fire door begins to groan open.','Noor unlocks the fire door from inside.','Noor buzzes you through.'])
+    assert.deepEqual(Scene.settle(shaft,[],{action:'I buzz Noor on the intercom.',text}),['admit'],text);
+  assert.deepEqual(Scene.settle(shaft,[],{action:'I buzz Noor on the intercom.',text:'Noor says she will come, but the fire door stays locked.'}),[]);
+  // The same claim without a matching declaration needs a repair instead of a silent change.
+  assert.throws(()=>Scene.settle(shaft,[],{action:'I look around the anteroom.',text:'The fire door swings open.'}),/opens the fire door/);
+  // Handovers: a tracked object is recorded when declared; untracked keys or permissions never pass.
+  assert.deepEqual(Scene.settle(desk,[],{action:'I ask Nessa for my old maintenance logs from box M-03.',text:'Nessa hands you box M-03.'}),['logs']);
+  assert.deepEqual(Scene.settle(desk,[],{action:'I ask Nessa for my old maintenance logs from box M-03.',text:'Nessa shows you where M-03 sits on the pallet.'}),[]);
+  const key = "'Those are in the archive cage,' she says, producing a heavy brass key. 'It's a mess, but you have my permission to go in there.'";
+  assert.throws(()=>Scene.settle(desk,[],{action:'I ask Nessa for my old maintenance logs from box M-03.',text:key}),/key, pass or permission/);
+  assert.deepEqual(Audit.grantsAccess('Time passes. Nessa passes you a keycard.'),['passes you a keycard']);
+  // Room checks use what the verb acts on, so records about an object elsewhere are fine.
+  assert.equal(Scene.misplaced(desk,'I look over the signed register and the unsigned transfer summary for C-12 on the desk.'),'');
+  assert.equal(Scene.misplaced(desk,'I read the note about the tape.'),'');
+  assert.match(Scene.misplaced(desk,'I play the tape.'),/cassette is in the listening room/);
+  // Disclosure: future times, schedules and branch lists, independent of the scenario's names.
+  assert.match(Audit.disclosure('He is not scheduled to appear until 01:35.',{now:70}),/due to arrive/);
+  assert.match(Audit.disclosure('A van pulls up at 01:35.',{now:70,publicText:'02:00'}),/future time \(01:35\)/);
+  assert.equal(Audit.disclosure('The handover is at 02:00.',{now:70,publicText:'"handoverAt":"02:00"'}),'');
+  assert.equal(Audit.disclosure('It is 01:10. You are in the anteroom.',{readOnly:true,now:70}),'');
 });

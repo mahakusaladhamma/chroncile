@@ -1,6 +1,7 @@
 // Carbon Copy (English revision): closed turns are authoritative, never the prose.
 // Keep this separate from archiveVersion 1 so existing runs replay unchanged.
 const SceneLog = (() => {
+  const audit = () => typeof NarrationAudit !== 'undefined' ? NarrationAudit : require('./narration-audit.js');
   const scenarioId = 'the-last-carbon-copy-v2', version = 1;
   const rooms = {entrance:'Side entrance',desk:'Front desk',shaft:'Service anteroom',listening:'Listening room',closet:'Maintenance closet',outside:'Outside the station'};
   const ticks = [45,70,95,110,120];
@@ -194,7 +195,7 @@ const SceneLog = (() => {
     return {location:rooms[s.room],time:clock(s.minute),valeArrived:s.minute>=95,door:s.door,listeningAccess:s.access,
       hold:s.hold,discrepancyLogged:s.discrepancy,card:s.card,cardKnown:s.cardKnown,callerReached:s.called,
       tapeFullyHeard:s.heard,tapeRepair:s.repair,logs:s.logs,cassette:s.cassette,
-      readOnly:correction || question(action) || askHold, eligibleEvents:events,
+      handoverAt:'02:00',readOnly:correction || question(action) || askHold, eligibleEvents:events,
       ...(offerRelevant(s,action) ? {holdOffer:offerTerms} : {}),
       ...(askHold ? {answerHoldTerms:true} : {}),
       ...(s.minute===110 ? {deadline:'Ten minutes left. Warn before a final major action unless the player already chose to proceed or wait.'} : {})};
@@ -235,12 +236,20 @@ const SceneLog = (() => {
   // Hands-on events only; spoken ones (log, logs, call) may involve NPCs or phones elsewhere.
   const roomOps = {card:'listening',seal:'listening',listen:'listening',repair:'listening',takeTape:'listening'};
   const movement = ['desk','shaft','enter','closet','leave','admit','force','wait'];
+  // A thing only counts when it is what the hands-on verb acts on: "the summary for C-12" handles the summary,
+  // and a clause that also names something within reach is about that, not about an object in another room.
+  const incidental = /\b(?:for|about|of|regarding|concerning|on|from|with|against|.ber|f.r|zu|von|mit)\s+(?:the\s+|a\s+|an\s+|das\s+|die\s+|der\s+|den\s+)?(?:[\p{L}\p{N}-]+\s+)?$/u;
+  function handles(s,c,p) {
+    if (!handling.test(c) || talking.test(c)) return false;
+    const direct = [...c.matchAll(new RegExp(p.pattern.source,'gu'))].some(m=>!incidental.test(c.slice(0,m.index)));
+    return direct && !placed.some(q=>q!==p && (q.room===s.room || q.carried?.(s)) && q.pattern.test(c));
+  }
   function misplaced(s, action) {
     if (!s || question(action) || holdInquiry(s,action) || movement.some(event=>related(action,event))) return '';
     const clauses = proseAction(action).split(/[.!?;\n]/u).map(c=>c.trim()).filter(Boolean)
       .filter(c=>!/\b(?:maybe|not|never|won't|would|could|if|might|later|first|nicht|kein\w*|vielleicht|wenn|sp.ter)\b/u.test(c));
     const op = Object.keys(roomOps).find(event=>related(action,event) && s.room !== roomOps[event] && !(event==='takeTape' && s.cassette !== 'station'));
-    const hit = op ? {room:roomOps[op],thing:null} : placed.find(p=>s.room !== p.room && !p.carried?.(s) && clauses.some(c=>p.pattern.test(c) && handling.test(c) && !talking.test(c)));
+    const hit = op ? {room:roomOps[op],thing:null} : placed.find(p=>s.room !== p.room && !p.carried?.(s) && clauses.some(c=>handles(s,c,p)));
     if (!hit) return '';
     const where = {entrance:'at the side entrance',desk:'at the front desk',shaft:'in the service anteroom',listening:'in the listening room',closet:'in the maintenance closet',outside:'outside the station'};
     return '(OOC) Eden is ' + where[s.room] + '. ' + (hit.thing ? 'The ' + hit.thing + ' is ' + where[hit.room] : 'That can only happen ' + where[hit.room]) +
@@ -278,6 +287,33 @@ const SceneLog = (() => {
     try { apply(s,moves,{action}); } catch { return []; }
     return moves;
   }
+  // Tracked objects that can change hands. A handover in the prose needs its event, or the object already held.
+  const custody = [
+    {event:'logs',name:'box M-03',object:/\b(?:m-03|maintenance logs|logs|wartungsprotokolle)\b/u,held:s=>s.logs==='Eden'},
+    {event:'takeTape',name:'the cassette',object:/\b(?:cassette|c-12|tape|kassette)\b/u,held:s=>s.cassette==='Eden'}
+  ];
+  // Prose may not claim a tracked change the log does not record. When the player declared exactly one matching
+  // event and the engine allows it, record it; otherwise ask for a repair. Untracked keys and permissions never pass.
+  function reconcile(s,list,{action,text,record}) {
+    const A=audit(), claims=[];
+    if (s.room==='shaft' && s.door!=='open' && !list.some(e=>e==='admit' || e==='force') && A.opened(text).length)
+      claims.push({events:['admit','force'],why:'the narration opens the fire door, but no admit or force event was recorded'});
+    for (const span of A.handed(text)) {
+      const item=custody.find(c=>c.object.test(span));
+      if (item && A.strongHandover(span)) {
+        if (!item.held(s) && !list.includes(item.event)) claims.push({events:[item.event],why:'the narration hands over '+item.name+', but no '+item.event+' event was recorded'});
+      } else if (!item && A.grants(span)) claims.push({events:[],why:'the narration gives Eden a key, pass or permission that the scene does not track'});
+    }
+    for (const claim of claims) {
+      if (claim.events.some(e=>list.includes(e))) continue;
+      if (list.length) throw Error(claim.why);
+      const declared=claim.events.filter(e=>related(action,e));
+      if (!record || declared.length!==1) throw Error(claim.why);
+      try { apply(s,declared,{action}); } catch { throw Error(claim.why); }
+      list=declared;
+    }
+    return list;
+  }
   function settle(s, events, {action,receipt,text,correction=false,manual=false}={}) {
     if (!s) return [];
     let list=shape(events ?? []);
@@ -288,6 +324,7 @@ const SceneLog = (() => {
       if (list.length && list[0]!=='force') throw Error('Resolve the checked door first; stepping through is a separate action.');
       list=['force'];
     }
+    if (!manual) list=reconcile(s,list,{action,text,record:!correction && !question(action) && !holdInquiry(s,action) && !receipt});
     const next=apply(s,list,{action,receipt});
     if (list[0]==='offer' && !/\b(?:hold|24[- ]hours?|twenty-four hours|sperrfrist)\b/iu.test(text)) throw Error('Vale must actually voice the offer.');
     if (list[0]==='accept' && !/\bvale\b.{0,90}\b(?:agrees|confirms|accepts|nods|nod|best.tigt|stimmt|nickt)\b/iu.test(text)) throw Error('Vale must visibly confirm the acceptance.');
