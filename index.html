@@ -244,6 +244,7 @@
     <button id="tool-rules" type="button" aria-haspopup="dialog" aria-controls="rules-dialog" hidden>V20 rules</button>
     <button id="canon-tool" type="button" aria-haspopup="dialog" aria-controls="canon-dialog" hidden>Chronicle canon</button>
     <button id="storyteller-settings" type="button" aria-haspopup="dialog" hidden>AI settings</button>
+    <button id="tool-intro" type="button" aria-haspopup="dialog" aria-controls="intro-dialog" hidden>Your character</button>
     <button id="tool-recap" type="button" aria-haspopup="dialog" aria-controls="recap-dialog">Story so far</button>
     <button id="tool-find" type="button" aria-controls="journal-find">Search journal <kbd>Ctrl K</kbd></button>
     <button id="tool-shortcuts" type="button" aria-haspopup="dialog" aria-controls="shortcuts-dialog">Keyboard shortcuts <kbd>?</kbd></button>
@@ -352,6 +353,14 @@
     <ul id="character-roster" class="player-list"></ul>
     <p id="roster-empty" class="hint">No character sheets yet. Create one to roll from its traits.</p>
     <div class="button-row dialog-actions"><button id="roster-add" type="button" class="primary">New sheet</button></div>
+  </dialog>
+  <dialog id="intro-dialog" class="table-dialog intro-dialog" aria-labelledby="intro-heading">
+    <header class="dialog-header">
+      <div><p class="dialog-kicker" id="intro-kicker">Your character</p><h2 id="intro-heading"></h2><p id="intro-concept" class="hint"></p></div>
+      <button type="button" class="dialog-close" id="close-intro" aria-label="Close character introduction">&times;</button>
+    </header>
+    <div id="intro-body" class="intro-body"></div>
+    <div class="button-row dialog-actions"><button type="button" id="intro-sheet" class="ghost">Open sheet</button><button type="button" id="intro-done" class="primary">Begin</button></div>
   </dialog>
   <dialog id="recap-dialog" class="table-dialog" aria-labelledby="recap-heading">
     <header class="dialog-header">

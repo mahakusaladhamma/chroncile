@@ -958,6 +958,18 @@
 kbd { display: inline-block; min-width: 1.4em; padding: .05em .4em; border: 1px solid var(--field-line); border-bottom-width: 2px; border-radius: .3rem; background: var(--field); font: 600 .78em/1.3 system-ui, sans-serif; text-align: center; }
 #table-more kbd { margin-inline-start: .4rem; opacity: .75; }
 
+/* Prebuilt character introduction. */
+.oneshot-intro { width: 100%; margin: -.3rem 0 .8rem; border-top: 1px solid var(--line); padding-top: .45rem; }
+.oneshot-intro summary { cursor: pointer; color: var(--brass); font-weight: 650; font-size: .9rem; }
+.oneshot-intro .intro-section h3 { font-size: .92rem; margin: .7rem 0 .2rem; }
+.oneshot-intro .intro-section p { margin: 0 0 .4rem !important; font-size: .88rem; }
+.intro-dialog { width: min(40rem, calc(100vw - 1.5rem)); }
+.intro-body { max-height: min(60vh, 34rem); overflow: auto; padding-inline-end: .3rem; }
+.intro-body .intro-section h3 { font-size: 1rem; margin: .9rem 0 .25rem; color: var(--brass); }
+.intro-body .intro-section:first-child h3 { margin-top: .2rem; }
+.intro-body p { margin: 0 0 .55rem; font: 1rem/1.55 var(--reading-font); }
+#intro-concept { margin: .15rem 0 0; }
+
 /* Standalone local model workbench. */
 /* Reading preferences are independent of theme and do not load remote fonts. */
 :root[data-reading-font="humanist"] { --reading-font: 'Trebuchet MS', Candara, 'Segoe UI', sans-serif; }

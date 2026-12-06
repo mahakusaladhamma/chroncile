@@ -176,18 +176,22 @@ function loadOneshots() {
       const catalog = new Map();
       const legacy = data.legacy ?? [];
       if (!Array.isArray(legacy) || legacy.length > 32) throw Error('Invalid archived Oneshots.');
-      for (const [items,archived] of [[data.scenarios,false],[legacy,true]]) for (const { id: scenarioId, title, premise, opening, player, world, language, accent, tone, duration, texture } of items) {
+      for (const [items,archived] of [[data.scenarios,false],[legacy,true]]) for (const { id: scenarioId, title, premise, opening, player, world, language, accent, tone, duration, texture, intro } of items) {
         if (typeof scenarioId !== 'string' || !scenarioIdPattern.test(scenarioId) || catalog.has(scenarioId) ||
             !clean(title,80) || !clean(premise,600) || !clean(opening,limits.entry) ||
             !Array.isArray(world) || !world.length || world.some(section => typeof section !== 'string' || !section.trim())) {
           throw Error('Invalid Oneshot definition.');
         }
+        // A prebuilt character's introduction: player-facing only, short titled sections.
+        if (intro !== undefined && (!Array.isArray(intro) || intro.length > 6 ||
+            intro.some(part => !clean(part?.title, 40) || !clean(part?.text, 900)))) throw Error('Invalid Oneshot character introduction.');
         const guide = world.join('\n\n');
         if (guide.length > ChronicleStoryteller.scenarioGuideLimit) throw Error('Oneshot guide exceeds the Storyteller prompt limit.');
         catalog.set(scenarioId, { scenarioId, title, premise, opening, player:normalizeSheet(player), guide, archived, language,
           accent: typeof accent === 'string' && /^#[0-9a-f]{6}$/iu.test(accent) ? accent : '',
           tone: clean(tone, 60) ? tone.trim() : '', duration: clean(duration, 30) ? duration.trim() : '',
-          texture: ['paper', 'neon'].includes(texture) ? texture : '' });
+          texture: ['paper', 'neon'].includes(texture) ? texture : '',
+          intro: (intro ?? []).map(part => ({ title: part.title.trim(), text: part.text.trim() })) });
       }
       return catalog;
     })().catch(error => { oneshotsLoad = null; throw error; });
@@ -216,9 +220,14 @@ async function renderOneshots() {
         if (item) meta.append(element('li', item));
       const progress = element('p', '', 'oneshot-progress');
       progress.hidden = true;
+      let introCard = null;
+      if (scenario.intro.length && scenario.player?.name) {
+        introCard = element('details', '', 'oneshot-intro');
+        introCard.append(element('summary', 'Meet ' + scenario.player.name), ...introSections(scenario.intro));
+      }
       const actions = element('div', '', 'button-row oneshot-actions');
       actions.append(button);
-      card.append(element('h3', scenario.title), meta, element('p', scenario.premise, 'muted'), progress, actions);
+      card.append(element('h3', scenario.title), meta, element('p', scenario.premise, 'muted'), ...(introCard ? [introCard] : []), progress, actions);
       return card;
     }));
     panel.hidden = true;
@@ -229,6 +238,34 @@ async function renderOneshots() {
   }
 }
 
+function introSections(parts) {
+  return parts.map(part => {
+    const section = element('section', '', 'intro-section');
+    section.append(element('h3', part.title), ...part.text.split(/\n\s*\n/u).map(text => element('p', text.trim())));
+    return section;
+  });
+}
+// The prebuilt character's introduction, shown when a Oneshot starts and from More > Your character.
+let introThen = null;
+async function showCharacterIntro(table, then = null) {
+  const scenario = table?.scenarioId ? (await loadOneshots().catch(() => null))?.get(table.scenarioId) : null;
+  if (!scenario?.intro?.length || host?.id !== table.id) { then?.(); return false; }
+  $('table-more').hidePopover?.();
+  const sheet = tableSheets().find(item => item.name === scenario.player?.name) ?? tableSheets()[0];
+  $('intro-heading').textContent = scenario.player?.name ?? sheet?.name ?? '';
+  $('intro-concept').textContent = [scenario.player?.clan, scenario.player?.concept].filter(Boolean).join(' · ');
+  $('intro-kicker').textContent = 'Your character in ' + scenario.title;
+  $('intro-body').replaceChildren(...introSections(scenario.intro));
+  $('intro-sheet').hidden = !sheet;
+  $('intro-sheet').onclick = () => { introThen = null; $('intro-dialog').close(); openSheetEditor(sheet, true); };
+  $('intro-done').textContent = then ? 'Begin' : 'Close';
+  introThen = then;
+  if (!$('intro-dialog').open) $('intro-dialog').showModal();
+  return true;
+}
+$('intro-done').onclick = $('close-intro').onclick = () => $('intro-dialog').close();
+$('intro-dialog').addEventListener('close', () => { const next = introThen; introThen = null; next?.(); });
+$('tool-intro').onclick = () => void showCharacterIntro(host);
 async function startOneshot({scenarioId, title, opening, player}) {
   if (host || guest || openingHost) return;
   const table = { id:id(), title, scenarioId, rules:'v20@1', seats:[], turns:[],
@@ -239,7 +276,7 @@ async function startOneshot({scenarioId, title, opening, player}) {
   };
   try {
     await openHost(table, true, 'local');
-    if (host?.id === table.id && !aiSettings.model) $('storyteller-settings').onclick();
+    if (host?.id === table.id) await showCharacterIntro(table, () => { if (host?.id === table.id && !aiSettings.model) $('storyteller-settings').onclick(); });
   } catch (error) { status(error.message); }
 }
 
@@ -1160,6 +1197,8 @@ function showTable(title, caption, asHost) {
   $('composer').removeAttribute('data-private');
   document.body.classList.add('at-table');
   void applyScenarioTheme(host);
+  $('tool-intro').hidden = true;
+  if (host?.scenarioId) void loadOneshots().then(catalog => { if (host) $('tool-intro').hidden = !catalog.get(host.scenarioId)?.intro?.length; }).catch(() => {});
   $('recap-offer').hidden = !(host?.rules === 'v20@1' && sessionMode === 'local' && host.entries.length >= 6);
   closeJournalFind(false);
   if (asHost) $('host-pairing').prepend?.($('outgoing'));
@@ -5099,6 +5138,8 @@ function leaveTable() {
   void applyScenarioTheme(null);
   $('recap-offer').hidden = true;
   if ($('recap-dialog').open) $('recap-dialog').close();
+  introThen = null;
+  if ($('intro-dialog').open) $('intro-dialog').close();
   closeJournalFind(false);
   delete document.body.dataset.writingRole;
   dismissJoinNotice();

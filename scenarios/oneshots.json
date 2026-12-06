@@ -7,6 +7,28 @@
       "tone": "Investigation · loyalty",
       "duration": "3–4 hours",
       "texture": "paper",
+      "intro": [
+        {
+          "title": "Who you are",
+          "text": "Mara Venn spent years as a harbor pilot in Dunmire, bringing ships in through fog and night water by feel as much as by chart. Then she was Embraced. On her first night as one of the Kindred, Tom, a mortal crane operator on the night shift, hid her until she understood what she had become. She has not forgotten it."
+        },
+        {
+          "title": "Your clan",
+          "text": "Brujah: passionate, quick to anger and fiercely loyal to their own. Mara's temper has already cost her once. The harbor court tolerates her haven in the shuttered dock canteen on one condition: no more public fights at the docks."
+        },
+        {
+          "title": "What you are good at",
+          "text": "Mara is strong and hard to rattle (Strength 3, Stamina 3) and misses little (Perception 3, Wits 3). Streetwise 3 and her contacts among the night-shift crew make the docks her ground; Empathy, Investigation and a little Politics help her read people and paperwork. Potence 1 and Presence 1 are there when words are not enough, but every public show of force puts her haven at risk."
+        },
+        {
+          "title": "What you want tonight",
+          "text": "Tom has missed three shifts, and by tomorrow the court may hand the old quay and its night crew to a new leaseholder. Iona has given you the key to locker nine. Find out what happened to Tom before the shift changes, and do it without breaking your promise to the court."
+        },
+        {
+          "title": "Playing Mara",
+          "text": "Direct, loyal and protective of working people. She keeps her word even when it chafes, and she would rather ask a hard question than make a speech. Talk first; you can always choose to push."
+        }
+      ],
       "premise": "Three missed shifts. One disputed contract. Mara Venn has until the handover to find out what happened to the only person who sheltered her on her first night.",
       "opening": "Dunmire. The dock office closes its register at the shift change. By tomorrow the court may have handed the old quay and its night crew to a new leaseholder. Tom has missed three shifts.\n\nIona slides a brass key across the table in the shuttered canteen. “Locker nine. Silas kept a copy of the paperwork.” She puts a finger on the key before you can take it. “If you want to understand why Tom stopped coming in, start there. If you want to know what I signed, I'll show you the original. But don't put his name in front of the court just to get their attention.”\n\nShe takes her hand away. Outside, a forklift backs down the quay.",
       "world": [
@@ -91,6 +113,28 @@
       "tone": "Race the clock · melancholy",
       "duration": "3–4 hours",
       "texture": "neon",
+      "intro": [
+        {
+          "title": "Who you are",
+          "text": "Eden Shaw (they/them) kept the transmitters running on the night shift at the Greystone radio station. Twenty-seven years ago they vanished in the transmitter-room fire. The mortals who remember them believe the fire left them disfigured. In truth, Eden was Embraced."
+        },
+        {
+          "title": "Your clan",
+          "text": "Nosferatu: the Embrace twists their bodies, so they live out of sight and trade in what others overlook. Eden's Appearance is 0, so rolls based on Appearance fail. Mortals react to Eden's face with discomfort, not with fear of the supernatural, and Eden has learned to work with that."
+        },
+        {
+          "title": "What you are good at",
+          "text": "Quiet and careful: Dexterity 3 and Stealth 3, with Obfuscate 2. Cloak of Shadows keeps Eden unseen while standing still in shadow; Unseen Presence keeps them unnoticed while moving, until they speak to someone, attack or draw clear attention. Years at the repair bench left Crafts 3 and Technology 2, and Investigation 3 and Alertness 3 help them read a room and its paperwork. Feral Whispers lets Eden talk with animals, who remember smells, shapes and sounds, never names or written words."
+        },
+        {
+          "title": "What you want tonight",
+          "text": "Three nights ago Nessa Orme, the archivist who never flinched at Eden's face, left a message on the old maintenance line: the station's night archive is sold at 02:00, and Eden's old maintenance logs (box M-03) are in it. A woman on the night phone has asked about a cassette marked C-12. You have until the handover, and you cannot save everything cleanly."
+        },
+        {
+          "title": "Playing Eden",
+          "text": "Patient, observant and used to being looked away from. Eden notices what others miss and prefers a quiet fix to a loud one. They carry their old service-shaft key, which opens the service shaft and the maintenance closet. As 12th generation, they can spend at most one blood point per turn."
+        }
+      ],
       "premise": "At 02:00 a dying radio station sells its night archive. One cassette, C-12, can expose a woman's old name. Another box holds Eden's own mortal past. Eden has 75 minutes and cannot save everything cleanly.",
       "opening": "Greystone, 00:45. Three nights ago Nessa Orme left a message on the old maintenance line: \"They're selling the night archive Saturday at two. Your logs are in it. So is something worse. Come if you can.\"\n\nOnly two neon letters still work above the side door: ON. The night phone rings before you reach the buzzer. A woman's voice: \"There's a cassette marked C-12. I don't want anybody to type my old name and hear my voice. If you find it, call me before you decide what to do with it. Extension 4.\" She hangs up.\n\nThrough the wired glass, Nessa waves you in. She doesn't flinch at your face; she never did. \"You picked a hell of a night to come back, Eden.\"",
       "world": [

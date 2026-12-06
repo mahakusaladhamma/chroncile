@@ -34,3 +34,18 @@ test('NPC notes survive a backup round trip and are validated',()=>{
   assert.throws(()=>Backup.restore(Backup.serialize({...t,npcNotes:{Iona:'x'.repeat(401)}}),id()),/Invalid NPC notes/);
   assert.throws(()=>Backup.restore(Backup.serialize({...t,npcNotes:['Iona']}),id()),/Invalid NPC notes/);
 });
+
+test('each prebuilt character has a short, spoiler-free introduction',()=>{
+  const {scenarios} = require('./scenarios/oneshots.json');
+  // Names and facts that only the private guides know.
+  const hidden = /\b(Danny|Vale|Magpie|Keir|Noor|Ruth|Calder|Clause 9|pump house|H-17|ghoul|leaseholder's appendix|feeding rights)\b/i;
+  for (const scenario of scenarios) {
+    assert.ok(Array.isArray(scenario.intro) && scenario.intro.length >= 3 && scenario.intro.length <= 6, scenario.id);
+    for (const part of scenario.intro) {
+      assert.ok(part.title.length <= 40 && part.text.length <= 900, scenario.id + ': ' + part.title);
+      assert.doesNotMatch(part.text, hidden, scenario.id + ': ' + part.title);
+      assert.ok(!scenario.world.some(section => section.includes(part.text)), 'intro copies the guide');
+    }
+    assert.ok(scenario.intro.some(part => part.text.includes(scenario.player.clan)), scenario.id + ' names the clan');
+  }
+});
