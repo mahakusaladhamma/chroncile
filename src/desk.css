@@ -908,6 +908,48 @@ dialog .notice:empty { margin: 0; padding: 0; border: 0; }
   .world-row input[type="number"] { width: 100%; }
 }
 
+/* Resources and the phone. */
+.world-owed dd { color: #e08a6a; }
+.world-kind { margin-inline-start: .45rem; padding: 0 .35rem; border: 1px solid var(--line); border-radius: 1rem; font-size: .68rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.world-balances dd { display: flex; align-items: center; gap: .5rem; }
+.phone-dialog { width: min(27rem, calc(100vw - 1.5rem)); }
+.phone-screen { display: grid; border: 1px solid var(--line); border-radius: 1.2rem; padding: .6rem; background: var(--surface); min-height: 22rem; }
+.phone-own { margin: 0 0 .5rem; font-size: .82rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.phone-contacts { list-style: none; margin: 0; padding: 0; display: grid; gap: .25rem; }
+.phone-contact { display: grid; gap: .15rem; }
+.phone-contact-open { display: flex; align-items: center; gap: .65rem; width: 100%; padding: .5rem .55rem; text-align: start; border: 0; border-radius: .7rem; background: transparent; color: inherit; }
+.phone-contact-open:hover, .phone-contact-open:focus-visible { background: color-mix(in srgb, var(--brass) 12%, transparent); }
+.phone-avatar { display: grid; place-items: center; flex: 0 0 2.3rem; height: 2.3rem; border-radius: 50%; background: color-mix(in srgb, var(--brass) 30%, var(--surface)); font-weight: 700; }
+.phone-contact-text { display: grid; min-width: 0; flex: 1; }
+.phone-contact-text small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phone-count { min-width: 1.4rem; padding: .05rem .4rem; border-radius: 1rem; background: var(--brass); color: #1b1408; font-size: .72rem; font-weight: 700; text-align: center; }
+.phone-contact-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .3rem; padding-inline-start: 3.5rem; margin-top: -.35rem; }
+.phone-contact-tools small { flex: 1 1 100%; min-width: 0; color: var(--muted); font-size: .75rem; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phone-contact-tools button { min-height: 1.9rem; padding: .15rem .55rem; font-size: .75rem; }
+.phone-region { display: grid; gap: .2rem; font-size: .8rem; color: var(--muted); }
+#phone-thread-view:not([hidden]) { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; gap: .5rem; min-height: 22rem; }
+.phone-thread-head { display: flex; align-items: center; gap: .6rem; padding-bottom: .45rem; border-bottom: 1px solid var(--line); }
+.phone-thread-head div { display: grid; }
+.phone-thread-head small { color: var(--muted); font-variant-numeric: tabular-nums; }
+.phone-bubbles { list-style: none; margin: 0; padding: .2rem; display: flex; flex-direction: column; gap: .35rem; max-height: min(50vh, 26rem); overflow: auto; }
+.phone-row { display: flex; }
+.phone-row[data-dir="out"] { justify-content: flex-end; }
+.phone-none { align-self: center; }
+.text-bubble { max-width: 80%; padding: .45rem .7rem; border-radius: 1.1rem; background: color-mix(in srgb, var(--muted) 22%, var(--surface)); line-height: 1.35; overflow-wrap: anywhere; }
+.text-bubble[data-dir="in"] { border-bottom-left-radius: .3rem; }
+.text-bubble[data-dir="out"] { border-bottom-right-radius: .3rem; background: #2f6fd6; color: #fff; }
+.text-bubble p { margin: 0; white-space: pre-wrap; }
+.text-head { display: block; font-size: .7rem; opacity: .75; margin-bottom: .1rem; }
+.text-time { display: block; font-size: .66rem; opacity: .65; text-align: end; margin-top: .1rem; }
+.entry-texts { display: flex; flex-direction: column; gap: .4rem; }
+.entry-texts > .text-bubble { align-self: flex-start; }
+.entry-texts > .text-bubble[data-dir="out"] { align-self: flex-end; }
+.phone-send { display: flex; gap: .4rem; align-items: end; }
+.phone-send textarea { flex: 1; resize: none; border-radius: 1rem; padding: .45rem .7rem; }
+.phone-send-buttons { display: flex; flex-direction: column; gap: .25rem; }
+#phone-feedback:empty { display: none; }
+#phone-feedback { color: #e08a6a; margin: .5rem 0 0; }
+
 /* Mini character creation, in the sheet's colors. */
 #mortal-dialog { --mortal-ok: #9cc9a5; --mortal-warn: #f0a37f; }
 #mortal-dialog .hint { color: var(--sheet-muted); }

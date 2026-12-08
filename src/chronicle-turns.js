@@ -14,11 +14,15 @@ const ChronicleTurns = (() => {
   const latestResource = (table, actorId) => resourceEntries(table, actorId).findLast(entry => entry.receipt.voidedAt == null);
   const normalizeNight = value => value.trim().replace(/\s+/g, ' ').toLowerCase();
   const shared = entry => !isResourceEntry(entry);
+  // Willpower spent on a sheet roll outside a turn (a deleted roll no longer counts).
+  const rollSpend = entry => entry?.kind === 'roll' && !entry.deleted && entry.receipt?.type === 'sheet-v20@1' && entry.receipt.request?.willpower === true
+    ? { actorId: entry.receipt.request.sheetId, key: 'willpower', amount: 1 } : null;
   const balance = (table, actorId, key) => {
     const baseline = who(table, actorId)?.resources?.[key];
     if (!known(baseline)) return null;
     const booked = resourceEntries(table, actorId).reduce((total, { receipt }) => total +
-      (receipt.voidedAt == null && receipt.pool === key ? receipt.delta : 0), baseline);
+      (receipt.voidedAt == null && receipt.pool === key ? receipt.delta : 0), baseline) -
+      table.entries.reduce((total, entry) => { const spend = rollSpend(entry); return total + (spend?.actorId === actorId && spend.key === key ? spend.amount : 0); }, 0);
     return turns(table).reduce((total, turn) => {
       if (turn.actorId !== actorId || !['open','closed'].includes(turn.status)) return total;
       const rolled = turn.rollSpend?.key === key ? turn.rollSpend.amount : 0;
@@ -346,6 +350,6 @@ const ChronicleTurns = (() => {
     const paragraphs = visible(table).filter(entry => !entry.audience && shared(entry)).map(entry => "[" + entry.author + "]\n" + entry.text);
     return [...headings, ...paragraphs].join("\n\n") + "\n";
   }
-  return { sceneNote, sceneNotes, publicTranscript, shared, resourceRules, resourceEntries, latestResource, resourceCapacity, previewResource, postResource, undoResource, active, latest, balance, visible, start, roll, finish, actionScope, manualActionMessage, validateAiPool, checkPlan, strongThreshold, plannedOutcome, gmTurn, canCorrect, flagGm, correctGm, rollback, resolveArchiveBeat };
+  return { sceneNote, sceneNotes, publicTranscript, shared, rollSpend, resourceRules, resourceEntries, latestResource, resourceCapacity, previewResource, postResource, undoResource, active, latest, balance, visible, start, roll, finish, actionScope, manualActionMessage, validateAiPool, checkPlan, strongThreshold, plannedOutcome, gmTurn, canCorrect, flagGm, correctGm, rollback, resolveArchiveBeat };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ChronicleTurns;

@@ -1020,3 +1020,45 @@ test('private IPv4 HTTP starts in guest pairing mode and uses secure random byte
   assert.equal(host.run('lanGuestPage'),false);
   assert.equal(host.run('canShareMeteredLink()'),true);
 });
+
+test('a sheet roll can spend Willpower, survives a backup, and deleting it returns the point', () => {
+  const { run } = browser();
+  run("host = { id: id(), rules: 'v20@1', title: 'The table', seats: [], entries: [] };" +
+    "var wpSheet = saveHostSheet(null, { name: 'Will', attributes: { Dexterity: 2 }, abilities: { Stealth: 1 }, resources: { willpower: 3, willpowerMax: 5 } });" +
+    "var wpFields = { attribute: 'Dexterity', attributeDots: 2, ability: 'Stealth', abilityDots: 1, difficulty: 6 };" +
+    "var wpFirst = id(); var wpSecond = id();" +
+    "executeSheetV20Roll(wpFirst, wpSheet.id, wpFields, '', '', { willpower: true });");
+  assert.equal(run("ChronicleTurns.balance(host, wpSheet.id, 'willpower')"), 2);
+  assert.equal(run('host.entries[0].receipt.result.willpower_success'), 1);
+  assert.match(run('host.entries[0].text'), /\+1 Willpower success/);
+  run("executeSheetV20Roll(wpSecond, wpSheet.id, wpFields, '', '', { willpower: true });");
+  assert.equal(run("ChronicleTurns.balance(host, wpSheet.id, 'willpower')"), 1);
+  assert.equal(run("ChronicleBackup.restore(ChronicleBackup.serialize(host), id()).entries.length"), 2);
+  // The earlier roll waits for the later one, then both points come back.
+  run('removeEntryFromJournal = () => {};');
+  assert.match(run('rollDeleteBlocker(host.entries[0])'), /Later Willpower changes/);
+  run('deleteEntry(wpFirst)');
+  assert.equal(run('host.entries[0].deleted === true'), false);
+  run('deleteEntry(wpSecond); deleteEntry(wpFirst)');
+  assert.equal(run("ChronicleTurns.balance(host, wpSheet.id, 'willpower')"), 3);
+  assert.equal(run("host.entries.every(entry => entry.deleted && entry.text === '[Deleted]' && entry.receipt === undefined)"), true);
+  assert.equal(run("ChronicleBackup.restore(ChronicleBackup.serialize(host), id()).entries.length"), 2);
+  // Without Willpower left, the spend is refused.
+  run("var poor = saveHostSheet(null, { name: 'Poor', attributes: { Dexterity: 2 }, abilities: {}, resources: { willpower: 0, willpowerMax: 5 } });");
+  assert.throws(() => run("executeSheetV20Roll(id(), poor.id, { ...wpFields, ability: '', abilityDots: 0 }, '', '', { willpower: true })"), /Willpower/);
+});
+
+test('text messages in the journal render as chat bubbles and gather per contact on the phone', () => {
+  const { run } = browser();
+  run("host = { id: id(), rules: 'v20@1', title: 'The table', seats: [], entries: [] }; sessionMode = 'local';" +
+    "host = ChronicleWorld.addContact(host, { name: 'Iona' }, id());" +
+    "host.entries.push({ id: id(), kind: 'action', author: 'Ana', text: '[Text to Iona] On my way.', audience: '', at: 1 });" +
+    "host.entries.push({ id: id(), kind: 'narration', author: 'Storyteller', text: 'The phone buzzes.\\n[Text from Iona] Hurry. They know.', audience: '', at: 2 });" +
+    "host.entries.push({ id: id(), kind: 'narration', author: 'Storyteller', text: 'Rain on the window.', audience: '', at: 3 });");
+  assert.equal(run("phoneMessages('Iona').map(message => message.dir + ':' + message.message).join('|')"), 'out:On my way.|in:Hurry. They know.');
+  assert.equal(run("makeEntry(host.entries[1]).dataset.texts"), '');
+  assert.equal(run("makeEntry(host.entries[2]).dataset.texts"), undefined);
+  assert.equal(run("phoneLines(host.entries[1].text).length"), 2);
+  assert.ok(ChronicleWorldNumber(run("ChronicleWorld.contacts(host)[0].number")));
+});
+function ChronicleWorldNumber(number) { return require('./src/chronicle-world.js').fictional(number); }

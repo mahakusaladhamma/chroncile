@@ -151,7 +151,7 @@ const rulesets = {
 let host, guest, activeInvite, releaseHost, openingHost = false;
 let sessionMode = 'guest';
 const peers = new Set();
-const guestEntries = new Set();
+const guestEntries = new Map();
 const coopTools = "table-tools@1";
 const rollRequests = new Map();
 let relayConnection, relayHostKey, relayInvite, relayClaim;
@@ -1304,7 +1304,7 @@ function showEntryTools(entry, button) {
   if (panel.matches?.(':popover-open')) panel.hidePopover();
   panel.replaceChildren();
   if (canEditEntry(entry)) panel.append(playerButton('Edit message', () => { panel.hidePopover(); openEntryEdit(entry); }, 'ghost entry-edit'));
-  if (canDeleteEntry(entry)) panel.append(playerButton('Delete message', () => { panel.hidePopover(); reviewEntryDelete(entry.id); }, 'ghost entry-delete'));
+  if (canDeleteEntry(entry)) panel.append(playerButton(entry.kind === 'roll' ? 'Delete roll' : 'Delete message', () => { panel.hidePopover(); reviewEntryDelete(entry.id); }, 'ghost entry-delete'));
   positionMenu(panel, button, 168);
   panel.showPopover({ source: button });
   panel.children[0]?.focus();
@@ -1411,7 +1411,9 @@ function makeEntry(entry) {
     margin.append(time);
   }
   const body = element('div', '', 'entry-body');
-  body.append(item.dataset.style === 'script' ? scriptView(entry.text) :
+  const texts = entry.kind !== 'roll' && !entry.deleted && phoneLines(entry.text);
+  if (texts) item.dataset.texts = '';
+  body.append(texts ? textsView(entry, texts) : item.dataset.style === 'script' ? scriptView(entry.text) :
     (entry.kind === 'roll' && rollView(entry.text, Number.isFinite(entry.at) && Date.now() - entry.at < 8000)) || proseParagraph(entry.text));
   if (mark?.changes.length) {
     const changes = element('ul', '', 'scene-changes');
@@ -1453,7 +1455,42 @@ function makeEntry(entry) {
   }
   return item;
 }
+// "[Text to Iona] On my way." lines, with the prose between them; null when the entry has none.
+function phoneLines(text) {
+  const parts = [];
+  let prose = [];
+  for (const line of String(text).split(/\r?\n/)) {
+    const message = ChronicleWorld.parseText(line);
+    if (!message || !message.message) { prose.push(line); continue; }
+    if (prose.join('').trim()) parts.push({ prose: prose.join('\n').trim() });
+    prose = [];
+    parts.push(message);
+  }
+  if (!parts.some(part => part.dir)) return null;
+  if (prose.join('').trim()) parts.push({ prose: prose.join('\n').trim() });
+  return parts;
+}
+function phoneBook() {
+  if (host) return ChronicleWorld.contacts(host);
+  return guest?.world?.phone?.contacts ?? [];
+}
+const phoneNumberOf = name => phoneBook().find(item => item.name.toLowerCase() === String(name).toLowerCase())?.number ?? '';
+function textBubble(message, sender, at) {
+  const bubble = element('div', '', 'text-bubble');
+  bubble.dataset.dir = message.dir;
+  const number = phoneNumberOf(message.name);
+  const head = message.dir === 'out' ? (sender ? sender + ' → ' : 'To ') + message.name : message.name;
+  bubble.append(element('small', head + (number ? ' · ' + number : ''), 'text-head'), element('p', message.message));
+  if (Number.isFinite(at)) bubble.append(element('small', new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), 'text-time'));
+  return bubble;
+}
+function textsView(entry, parts) {
+  const block = element('div', '', 'entry-texts');
+  for (const part of parts) block.append(part.dir ? textBubble(part, entry.kind === 'action' ? entry.author : '', null) : entry.style === 'script' ? scriptView(part.prose) : proseParagraph(part.prose));
+  return block;
+}
 function appendEntry(entry) {
+  queuePhone();
   const item = makeEntry(entry);
   $('empty').hidden = true;
   const journal = $('journal');
@@ -2666,16 +2703,16 @@ function updateRoll() {
         const specialty = $('roll').elements.namedItem('specialty');
         specialty.disabled = Math.max(pool.attributeDots, pool.abilityDots) < 4;
         if (specialty.disabled) specialty.checked = false;
-        $('roll-willpower-row').hidden = false;
-        const current = ChronicleTurns.balance(host, sheet.id, 'willpower');
-        $('roll-willpower').disabled = !(current > 0) || Boolean(active.rollSpend);
-        if ($('roll-willpower').disabled) $('roll-willpower').checked = false;
-        $('roll-willpower-hint').textContent = current === null ? 'Set current Willpower on the sheet first.' : current + ' Willpower available. Confirm that this check permits the spend.';
         if (!specialty.disabled) $('roll-hint').textContent += ' / Only select Specialty if it applies.';
       }
+      $('roll-willpower-row').hidden = false;
+      const current = ChronicleTurns.balance(host, sheet.id, 'willpower');
+      $('roll-willpower').disabled = !(current > 0) || Boolean(active?.rollSpend);
+      if ($('roll-willpower').disabled) $('roll-willpower').checked = false;
+      $('roll-willpower-hint').textContent = current === null ? 'Set current Willpower on the sheet first.' : current === 0 ? 'No Willpower left.' : current + ' Willpower available. One spend per turn; it adds one success that a 1 cannot cancel.';
       const specialtyBox = $('roll').elements.namedItem('specialty');
       renderOdds(rules.pool(pool), pool.difficulty, !specialtyBox.disabled && specialtyBox.checked === true,
-        Boolean(active) && !$('roll-willpower').disabled && $('roll-willpower').checked === true);
+        !$('roll-willpower').disabled && $('roll-willpower').checked === true);
     } catch (error) {
       $('roll-button').textContent = 'Roll';
       $('roll-button').disabled = true;
@@ -3213,9 +3250,20 @@ function admit(peer, seat, assignedNow = false) {
   }
 }
 
-const canDeleteEntry = entry => !entry.turnId && !entry.deleted && [ "action", "narration" ].includes(entry.kind) &&
+const canDeleteEntry = entry => !entry.turnId && !entry.deleted && ([ "action", "narration" ].includes(entry.kind) || (entry.kind === 'roll' && Boolean(host))) &&
   (Boolean(host) || (guest?.seatId && entry.id.startsWith(guest.seatId + ":")));
-const canEditEntry = entry => canDeleteEntry(entry) && (host ? !entry.id.includes(":") : guest?.canEdit);
+const canEditEntry = entry => entry.kind !== 'roll' && canDeleteEntry(entry) && (host ? !entry.id.includes(":") : guest?.canEdit);
+// A Willpower roll can go only while no later Willpower booking or turn spend of that character depends on it.
+function rollDeleteBlocker(entry) {
+  const spend = ChronicleTurns.rollSpend(entry);
+  if (!spend || !host) return '';
+  const later = host.entries.slice(host.entries.indexOf(entry) + 1);
+  const laterBooking = later.some(row => (row.kind === 'resource' && row.receipt?.actorId === spend.actorId && row.receipt.pool === 'willpower' && row.receipt.voidedAt == null) ||
+    ChronicleTurns.rollSpend(row)?.actorId === spend.actorId);
+  const laterTurn = (host.turns ?? []).some(turn => turn.actorId === spend.actorId && ['open', 'closed'].includes(turn.status) &&
+    (turn.rollSpend?.key === 'willpower' || turn.resource?.key === 'willpower') && later.some(row => row.id === turn.actionId));
+  return laterBooking || laterTurn ? 'Later Willpower changes depend on this roll. Undo those first.' : '';
+}
 let editingEntry = null;
 function openEntryEdit(entry) {
   if (!canEditEntry(entry) || (!host && (!guest?.admitted || guest.peer.closed))) return;
@@ -3270,18 +3318,30 @@ function removeEntryFromJournal(entryId) {
   const node = [...journal.children].find(child => child.dataset.entryId === entryId);
   const restoreFocus = node?.contains(document.activeElement);
   node?.remove();
+  queuePhone();
   $("empty").hidden = Boolean(journal.children.length);
   if (restoreFocus) journal.focus();
 }
 function reviewEntryDelete(entryId) {
   if (!host && (!guest?.admitted || guest.peer.closed)) return status("Reconnect before deleting a message.");
+  const entry = host?.entries.find(row => row.id === entryId);
+  if (entry?.kind === 'roll') {
+    const blocker = rollDeleteBlocker(entry);
+    if (blocker) return status(blocker);
+    return openConfirm({ action: "delete-entry", entryId }, "Delete this dice result?",
+      (sessionMode === "local" ? "This removes the roll from your journal." : "This removes the roll from the table journal for everyone.") +
+      (ChronicleTurns.rollSpend(entry) ? " The Willpower spent on it is returned." : ""), "Delete roll");
+  }
   openConfirm({ action: "delete-entry", entryId }, "Delete this message?",
     sessionMode === "local" ? "This removes the message from your journal." : "This removes the message from the table journal for everyone.", "Delete message");
 }
 function deleteEntry(entryId, owner = "") {
   const entry = host?.entries.find(row => row.id === entryId);
   if (!entry || !canDeleteEntry(entry) || (owner && !entry.id.startsWith(owner + ":"))) return;
-  setHost({ ...host, entries: host.entries.map(row => row === entry ? { ...row, text: "[Deleted]", deleted: true } : row) });
+  if (entry.kind === 'roll' && rollDeleteBlocker(entry)) return status(rollDeleteBlocker(entry));
+  const spent = ChronicleTurns.rollSpend(entry);
+  setHost({ ...host, entries: host.entries.map(row => { if (row !== entry) return row; const { receipt, ...rest } = row; return { ...rest, text: "[Deleted]", deleted: true }; }) });
+  if (spent) afterWillpowerChange();
   removeEntryFromJournal(entryId);
   for (const peer of peers) if (peer.features && peer.seat && !peer.closed && !peer.closing && (!entry.audience || entry.audience === peer.seat)) {
     send(peer, { type: "entry-removed", id: entry.id, ...(entry.request ? { request: entry.request } : {}) });
@@ -3334,7 +3394,7 @@ function receiveHost(peer, packet) {
     return;
   }
   if (peer.seat && peer.features && packet?.type === 'answer-roll') {
-    try { answerCheck(peer, packet.id, packet.decline === true); }
+    try { answerCheck(peer, packet.id, packet.decline === true, packet.willpower === true); }
     catch (error) { sendCheck(peer); send(peer, { type: 'table-feedback', text: error.message }); }
     return;
   }
@@ -3420,6 +3480,7 @@ function receiveGuest(peer, packet) {
     guest.check = check && validId(check.id) && clean(check.label, 260) ? check : null;
     $('guest-check').hidden = !guest.check;
     $('guest-check-text').textContent = guest.check?.label ?? '';
+    refreshGuestWillpower();
     setGuestCheckBusy(false);
     return;
   }
@@ -3455,6 +3516,7 @@ function receiveGuest(peer, packet) {
     guest.sheet = sheet;
     $('actor-resources').hidden = false;
     $('actor-resources').textContent = resourceSummary(sheet);
+    refreshGuestWillpower();
     guest.character = sheet.name;
     $('subtitle').textContent = sheet.name + ' / ' + guest.rulesLabel;
     $('guest-connection').textContent = 'Connected as ' + sheet.name + '.';
@@ -3473,7 +3535,9 @@ function receiveGuest(peer, packet) {
   }
   if (guest.admitted && packet?.type === 'entry-removed' && clean(packet.id, 80)) {
     if (editingEntry?.id === packet.id) closeEntryEdit();
+    guestEntries.delete(packet.id);
     removeEntryFromJournal(packet.id);
+    queuePhone();
     acknowledgeAction(packet.request);
     return;
   }
@@ -3490,12 +3554,12 @@ function receiveGuest(peer, packet) {
     throw Error('Invalid journal entry from the Storyteller.');
   }
   if (updated) {
-    if (guestEntries.has(entry.id)) replaceJournalEntry(entry);
+    if (guestEntries.has(entry.id)) { guestEntries.set(entry.id, entry); replaceJournalEntry(entry); queuePhone(); }
     if (editingEntry?.id === entry.id && editingEntry.posting) closeEntryEdit();
     return;
   }
   if (!guestEntries.has(entry.id)) {
-    guestEntries.add(entry.id);
+    guestEntries.set(entry.id, entry);
     appendEntry(entry);
   }
   acknowledgeAction(entry.request);
@@ -3932,11 +3996,11 @@ function executeManualV20Roll(requestId, values, stakes = "", audience = "") {
   return storeV20Roll('manual-v20@1', requestId, request, normalized);
 }
 
-function executeSheetV20Roll(requestId, sheetId, values, stakes = '', audience = '') {
+function executeSheetV20Roll(requestId, sheetId, values, stakes = '', audience = '', { willpower = false } = {}) {
   if (host?.rules !== 'v20@1' || !validId(requestId) || !validId(sheetId)) throw Error('Invalid character roll request.');
   if (typeof stakes !== 'string' || stakes.length > 80 || typeof audience !== 'string') throw Error('Invalid roll context.');
   const { attribute, ability, difficulty } = values;
-  const request = { sheetId, attribute, ability, difficulty, stakes: stakes.trim(), audience };
+  const request = { sheetId, attribute, ability, difficulty, stakes: stakes.trim(), audience, ...(willpower === true ? { willpower: true } : {}) };
   const existing = host.entries.find(entry => entry.id === requestId);
   if (existing) {
     if (existing.receipt?.type !== 'sheet-v20@1' || JSON.stringify(existing.receipt.request) !== JSON.stringify(request)) throw Error('Roll request ID is already in use for a different action.');
@@ -3945,6 +4009,7 @@ function executeSheetV20Roll(requestId, sheetId, values, stakes = '', audience =
   const sheet = tableSheets().find(item => item.id === sheetId);
   if (!sheet) throw Error('Choose a saved character sheet.');
   const resolved = derivePool(sheet, attribute, ability, difficulty);
+  if (request.willpower && !(ChronicleTurns.balance(host, sheetId, 'willpower') > 0)) throw Error(sheet.name + ' has no Willpower left to spend.');
   return storeV20Roll('sheet-v20@1', requestId, request, { ...resolved, specialty: false }, { name: sheet.name, revision: sheet.revision });
 }
 
@@ -4911,6 +4976,8 @@ const worldMoney = (view, cents) => {
   const table = { world: { currency: symbol } };
   return World.formatMoney(table, cents);
 };
+const worldAmount = (view, item, cents) => item?.kind === 'count' ?
+  World.formatAmount({ world: { accounts: [{ id: 'x', owner: 'party', name: 'x', kind: 'count', unit: item.unit }] } }, 'x', cents) : worldMoney(view, cents);
 function relative(minutes) {
   if (minutes == null) return '';
   return minutes === 0 ? 'now' : minutes > 0 ? 'in ' + World.duration(minutes) : World.duration(-minutes) + ' ago';
@@ -4919,9 +4986,13 @@ function refreshWorld() {
   const view = worldView();
   const v20 = (host?.rules ?? '') === 'v20@1' || Boolean(guest?.world);
   const card = $('world-card');
-  const hasAnything = view && (view.now || view.calendar.length || view.accounts.length);
+  const hasPhone = Boolean(view?.phone?.own || view?.phone?.contacts?.length);
+  const hasAnything = view && (view.now || view.calendar.length || view.accounts.length || hasPhone);
   card.hidden = !v20 || (!view?.host && !hasAnything);
   $('tool-world').hidden = !v20 || (!host && !guest?.world);
+  $('tool-phone').hidden = !v20 || (!host && !hasPhone);
+  $('phone-open').hidden = !view?.host && !hasPhone;
+  if ($('phone-dialog').open) renderPhone();
   if (card.hidden || !view) return;
   $('world-now').textContent = view.now ? World.shortWhen(view.now, true) : view.host ? 'Not set yet' : 'Not set';
   $('world-phase').textContent = view.now ? (World.phase(view.now) === 'night' ? 'Night' : 'Day') : '';
@@ -4937,8 +5008,8 @@ function refreshWorld() {
   const money = $('world-money');
   money.replaceChildren();
   for (const account of view.accounts) {
-    const row = element('div');
-    row.append(element('dt', account.name), element('dd', worldMoney(view, account.balance)));
+    const row = element('div', '', account.balance < 0 ? 'world-owed' : '');
+    row.append(element('dt', account.owner === 'party' && account.id !== 'party' ? 'Party · ' + account.name : account.name), element('dd', worldAmount(view, account, account.balance)));
     money.append(row);
   }
   money.hidden = !view.accounts.length;
@@ -4954,7 +5025,7 @@ function openWorld(tab = worldTab) {
 }
 const toInput = when => when ? when : '';
 function worldAccounts() {
-  return [['party', 'Party funds'], ...tableSheets().map(sheet => [sheet.id, sheet.name])];
+  return World.allAccounts(host).map(item => [item.id, World.accountName(host, item.id)]);
 }
 function renderWorldDialog() {
   const view = worldView();
@@ -5009,15 +5080,31 @@ function renderWorldDialog() {
   // Money
   const balances = $('world-balances');
   balances.replaceChildren();
-  const shown = view.host ? worldAccounts().map(([account, name]) => ({ account, name, balance: World.balance(host, account) })) : view.accounts;
+  const shown = view.host ? World.allAccounts(host).map(item => ({ ...item, label: World.accountName(host, item.id), balance: World.balance(host, item.id) })) :
+    view.accounts.map(item => ({ ...item, label: item.owner === 'party' ? (item.id === 'party' ? item.name : 'Party · ' + item.name) : item.name }));
   for (const account of shown) {
-    const row = element('div', '', account.balance == null ? 'world-empty' : '');
-    row.append(element('dt', account.name), element('dd', account.balance == null ? 'No bookings' : worldMoney(view, account.balance)));
+    const row = element('div', '', account.balance == null ? 'world-empty' : account.balance < 0 ? 'world-owed' : '');
+    const name = element('dt', account.label);
+    if (account.kind !== 'money') name.append(element('small', account.kind === 'debt' ? 'Debt' : account.unit, 'world-kind'));
+    const amount = element('dd', account.balance == null ? (account.kind === 'debt' ? 'Nothing owed' : 'No bookings') : worldAmount(view, account, account.balance));
+    row.append(name, amount);
+    if (view.host && account.id !== account.owner && account.balance == null) {
+      const remove = playerButton('Remove', () => changeWorld(table => World.removeAccount(table, account.id)), 'ghost small');
+      remove.setAttribute('aria-label', 'Remove ' + account.label);
+      amount.append(remove);
+    }
     balances.append(row);
   }
-  if (!shown.length) balances.append(element('p', 'No money has been booked for you yet.', 'hint'));
+  if (!shown.length) balances.append(element('p', 'Nothing has been booked for you yet.', 'hint'));
   if (view.host) {
     $('world-currency-symbol').value = document.activeElement === $('world-currency-symbol') ? $('world-currency-symbol').value : view.currency;
+    const owner = $('world-account-owner');
+    const keepOwner = owner.value;
+    owner.replaceChildren();
+    option(owner, 'party', 'Party');
+    for (const sheet of tableSheets()) option(owner, sheet.id, sheet.name);
+    owner.value = [...owner.options].some(choice => choice.value === keepOwner) ? keepOwner : (sessionMode === 'local' && activeCharacter()?.id) || 'party';
+    $('world-account-unit-row').hidden = $('world-account-kind').value !== 'count';
     for (const picker of ['world-book-account', 'world-transfer-from', 'world-transfer-to']) {
       const select = $(picker);
       const keep = select.value;
@@ -5029,11 +5116,12 @@ function renderWorldDialog() {
   const moneyLog = $('world-money-log');
   moneyLog.replaceChildren();
   const account = view.host ? $('world-book-account').value : null;
-  const items = view.host ? World.history(host, account, 15) : view.accounts.flatMap(item => item.recent.map(row => ({ ...row, name: item.name }))).sort((a, b) => b.at - a.at).slice(0, 15);
+  const bookedIn = view.host ? World.account(host, account) : null;
+  const items = view.host ? World.history(host, account, 15).map(row => ({ ...row, item: bookedIn })) : view.accounts.flatMap(item => item.recent.map(row => ({ ...row, name: item.name, item }))).sort((a, b) => b.at - a.at).slice(0, 15);
   $('world-history-heading').textContent = view.host ? 'Recent bookings: ' + (World.accountName(host, account) ?? '') : 'Recent bookings';
   for (const item of items) {
     const row = element('li', '', item.amount < 0 ? 'world-minus' : 'world-plus');
-    row.append(element('strong', (item.amount > 0 ? '+' : '') + worldMoney(view, item.amount)), element('span', [item.name, item.note].filter(Boolean).join(' · ')));
+    row.append(element('strong', (item.amount > 0 ? '+' : '') + worldAmount(view, item.item, item.amount)), element('span', [item.name, item.note].filter(Boolean).join(' · ')));
     moneyLog.append(row);
   }
   if (view.host && items.length) {
@@ -5130,6 +5218,14 @@ $('world-transfer').addEventListener('submit', event => {
   const ok = changeWorld(table => World.transferMoney(table, $('world-transfer-from').value, $('world-transfer-to').value, $('world-transfer-amount').value, '', { from: id(), to: id() }, Date.now()));
   if (ok) $('world-transfer-amount').value = '';
 });
+$('world-account').addEventListener('submit', event => {
+  event.preventDefault();
+  const owner = $('world-account-owner').value;
+  const resourceId = id();
+  const ok = changeWorld(table => World.addAccount(table, { owner, name: $('world-account-name').value, kind: $('world-account-kind').value, unit: $('world-account-unit').value }, resourceId));
+  if (ok) { $('world-account-name').value = ''; $('world-account-unit').value = ''; $('world-book-account').value = resourceId; renderWorldDialog(); }
+});
+$('world-account-kind').onchange = () => { $('world-account-unit-row').hidden = $('world-account-kind').value !== 'count'; };
 $('world-currency').addEventListener('submit', event => {
   event.preventDefault();
   changeWorld(table => World.setCurrency(table, $('world-currency-symbol').value));
@@ -5145,11 +5241,208 @@ function readGuestWorld(input) {
     currency: text(input.currency, 6) || '$',
     calendar: (Array.isArray(input.calendar) ? input.calendar : []).slice(0, 40).filter(event => when(event?.at) && text(event?.title, 80))
       .map(event => ({ id: text(event.id, 80), at: event.at, title: text(event.title, 80), note: text(event.note, 160), done: event.done === true, hidden: false })),
-    accounts: (Array.isArray(input.accounts) ? input.accounts : []).slice(0, 2).filter(item => text(item?.name, 48) && cents(item?.balance) != null)
-      .map(item => ({ account: item.account === 'party' ? 'party' : 'own', name: text(item.name, 48), balance: item.balance,
-        recent: (Array.isArray(item.recent) ? item.recent : []).slice(0, 8).filter(row => cents(row?.amount) && Number.isFinite(row?.at)).map(row => ({ amount: row.amount, note: text(row.note, 160), at: row.at })) }))
+    accounts: (Array.isArray(input.accounts) ? input.accounts : []).slice(0, 26).filter(item => text(item?.name, 40) && cents(item?.balance) != null)
+      .map(item => ({ id: text(item.id, 80), owner: item.owner === 'party' ? 'party' : 'own', name: text(item.name, 40), kind: ['money', 'debt', 'count'].includes(item.kind) ? item.kind : 'money',
+        unit: item.kind === 'count' ? text(item.unit, 24) : '', balance: item.balance,
+        recent: (Array.isArray(item.recent) ? item.recent : []).slice(0, 8).filter(row => cents(row?.amount) && Number.isFinite(row?.at)).map(row => ({ amount: row.amount, note: text(row.note, 160), at: row.at })) })),
+    phone: {
+      own: World.fictional(input.phone?.own) ? input.phone.own : null,
+      contacts: (Array.isArray(input.phone?.contacts) ? input.phone.contacts : []).slice(0, World.limits.contacts)
+        .filter(item => text(item?.name, 48) && World.fictional(item?.number)).map(item => ({ id: text(item.id, 80), name: text(item.name, 48), number: item.number }))
+    }
   };
 }
+// Phone: contacts with fictional numbers and text conversations. A text is an ordinary journal line
+// ("[Text to Iona] …" from a character, "[Text from Iona] …" from the Storyteller), so it reaches co-op
+// players, the AI Storyteller and backups like any other entry; the phone only gathers them per contact.
+let phoneContact = null;
+let phoneQueued = false;
+function queuePhone() {
+  if (phoneQueued) return;
+  phoneQueued = true;
+  void Promise.resolve().then(() => { phoneQueued = false; if ($('phone-dialog').open) renderPhone(); });
+}
+// Whose phone this screen shows: the solo player's active character, the guest's own, or (co-op Storyteller) everyone's.
+function phoneOwner() {
+  if (host) return sessionMode === 'local' ? activeCharacter() ?? null : null;
+  return guest?.sheet ?? null;
+}
+function phoneContacts() {
+  if (!host) return guest?.world?.phone?.contacts ?? [];
+  const owner = phoneOwner();
+  return owner ? World.visibleContacts(host, owner.id) : World.contacts(host);
+}
+function phoneEntries() {
+  if (host) return (sessionMode === 'local' ? ChronicleTurns.visible(host) : host.entries).filter(entry => !entry.deleted);
+  return [...guestEntries.values()];
+}
+function phoneMessages(name) {
+  const messages = [];
+  for (const entry of phoneEntries()) {
+    if (entry.kind === 'roll') continue;
+    for (const part of phoneLines(entry.text) ?? []) {
+      if (part.dir && part.name.toLowerCase() === name.toLowerCase()) messages.push({ ...part, author: entry.kind === 'action' ? entry.author : '', at: entry.at, entryId: entry.id });
+    }
+  }
+  return messages;
+}
+// Every character gets a number of their own the first time the Storyteller opens the phone.
+function ensurePhoneNumbers() {
+  if (!host || host.rules !== 'v20@1') return;
+  const missing = tableSheets().filter(sheet => !World.ownNumbers(host)[sheet.id]);
+  if (missing.length) changeWorld(table => missing.reduce((next, sheet) => World.ensureOwnNumber(next, sheet.id), table));
+}
+function openPhone(contactId = null) {
+  $('table-more').hidePopover?.();
+  ensurePhoneNumbers();
+  phoneContact = contactId;
+  $('phone-feedback').textContent = '';
+  renderPhone();
+  if (!$('phone-dialog').open) $('phone-dialog').showModal();
+}
+function renderPhone() {
+  const owner = phoneOwner();
+  const contacts = phoneContacts();
+  const isHost = Boolean(host);
+  for (const node of $('phone-dialog').querySelectorAll?.('[data-host-only]') ?? []) node.hidden = !isHost;
+  const own = host ? (owner ? World.ownNumbers(host)[owner.id] : null) : guest?.world?.phone?.own;
+  $('phone-title').textContent = owner ? owner.name + '’s phone' : 'Phones';
+  $('phone-own').textContent = own ? 'Your number: ' + own : owner ? '' : 'Every character’s number appears under Contacts on their own phone.';
+  $('phone-own').hidden = !$('phone-own').textContent;
+  const current = contacts.find(item => item.id === phoneContact);
+  if (phoneContact && !current) phoneContact = null;
+  $('phone-list-view').hidden = Boolean(current);
+  $('phone-thread-view').hidden = !current;
+  if (!current) {
+    const list = $('phone-contacts');
+    list.replaceChildren();
+    for (const contact of contacts) {
+      const messages = phoneMessages(contact.name);
+      const last = messages.at(-1);
+      const row = element('li', '', 'phone-contact');
+      const open = playerButton('', () => { phoneContact = contact.id; renderPhone(); $('phone-text').focus(); }, 'phone-contact-open');
+      const avatar = element('span', contact.name.trim().slice(0, 1).toUpperCase(), 'phone-avatar');
+      avatar.setAttribute('aria-hidden', 'true');
+      const words = element('span', '', 'phone-contact-text');
+      words.append(element('strong', contact.name), element('small', last ? (last.dir === 'out' ? 'You: ' : '') + last.message : contact.number));
+      open.append(avatar, words);
+      if (messages.length) open.append(element('span', String(messages.length), 'phone-count'));
+      open.setAttribute('aria-label', 'Open messages with ' + contact.name + ', ' + contact.number);
+      row.append(open);
+      if (isHost) {
+        const known = contact.owner === 'all' ? 'Everyone' : tableSheets().find(sheet => sheet.id === contact.owner)?.name ?? '';
+        const tools = element('div', '', 'phone-contact-tools');
+        tools.append(element('small', contact.number + ' · ' + known));
+        const renumber = playerButton('New number', () => changeWorld(table => World.renumberContact(table, contact.id)), 'ghost small');
+        renumber.setAttribute('aria-label', 'Give ' + contact.name + ' a new number');
+        const remove = playerButton('Remove', () => changeWorld(table => World.removeContact(table, contact.id)), 'ghost small');
+        remove.setAttribute('aria-label', 'Remove ' + contact.name + ' from the phone book');
+        tools.append(renumber, remove);
+        row.append(tools);
+      }
+      list.append(row);
+    }
+    $('phone-empty').hidden = contacts.length > 0;
+    $('phone-empty').textContent = isHost ? 'No contacts yet. Add the people the characters can text.' : 'No contacts yet. The Storyteller adds them.';
+    if (isHost) {
+      const known = $('phone-add-owner');
+      const keep = known.value;
+      known.replaceChildren();
+      option(known, 'all', 'Everyone');
+      for (const sheet of tableSheets()) option(known, sheet.id, sheet.name);
+      known.value = [...known.options].some(choice => choice.value === keep) ? keep : 'all';
+      $('phone-region').value = World.phoneRegion(host);
+    }
+    return;
+  }
+  $('phone-thread-name').textContent = current.name;
+  $('phone-thread-number').textContent = current.number;
+  const bubbles = $('phone-bubbles');
+  bubbles.replaceChildren();
+  const messages = phoneMessages(current.name);
+  for (const message of messages) {
+    const row = element('li', '', 'phone-row');
+    row.dataset.dir = message.dir;
+    const sender = message.dir === 'out' && message.author && message.author !== owner?.name ? message.author : '';
+    const bubble = element('div', '', 'text-bubble');
+    bubble.dataset.dir = message.dir;
+    if (sender) bubble.append(element('small', sender, 'text-head'));
+    bubble.append(element('p', message.message));
+    if (Number.isFinite(message.at)) bubble.append(element('small', new Date(message.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), 'text-time'));
+    row.append(bubble);
+    bubbles.append(row);
+  }
+  if (!messages.length) bubbles.append(element('li', 'No messages yet.', 'hint phone-none'));
+  bubbles.scrollTop = bubbles.scrollHeight;
+  const coopHost = host && sessionMode !== 'local';
+  $('phone-send-out').hidden = coopHost;
+  $('phone-receive').hidden = !host;
+  $('phone-text').placeholder = coopHost ? 'Message from ' + current.name : 'Text ' + current.name;
+  $('phone-send-hint').textContent = coopHost ? 'As Storyteller you write what ' + current.name + ' sends. Players text from their own phone.' :
+    host ? 'Send texts as ' + (owner?.name ?? 'your character') + '. Receive writes what ' + current.name + ' sends back.' : 'Your text goes to the Storyteller like any action.';
+}
+// A text from a character is an action: a turn for the AI Storyteller in solo play, a packet to the co-op Storyteller.
+function sendPhoneText(text) {
+  if (host?.rules === 'v20@1' && sessionMode === 'local') {
+    const actor = activeCharacter();
+    if (!actor && tableSheets().length > 1) throw Error('Choose who you are playing as next to the composer.');
+    setHost(ChronicleTurns.start(host, actor?.id, text, { turn: id(), action: id(), roll: id() }, Date.now()));
+    showDice(false);
+    refreshLocalJournal();
+    if (currentAI()?.automatic !== false && (currentAI()?.model || ArchiveScene.beat(host, text))) void runStoryteller();
+    return;
+  }
+  if (host) throw Error('In co-op, players text from their own phone. Use Receive to write a message from this contact.');
+  if (!guest?.admitted || guest.peer.closed) throw Error('You are not connected to the Storyteller.');
+  if (guest.pending) throw Error('Wait until the Storyteller has your last message.');
+  const packet = { type: 'action', id: id(), text, style: '', private: false };
+  write('pending:' + guest.table, packet);
+  guest.pending = packet;
+  $('post').disabled = true;
+  $('send-state').textContent = 'Sending. Waiting for the Storyteller to confirm.';
+  send(guest.peer, packet);
+}
+$('phone-send').addEventListener('submit', event => {
+  event.preventDefault();
+  const contact = phoneContacts().find(item => item.id === phoneContact);
+  if (!contact) return;
+  try {
+    sendPhoneText(World.textTo(contact.name, $('phone-text').value));
+    $('phone-text').value = '';
+    $('phone-feedback').textContent = '';
+  } catch (error) { $('phone-feedback').textContent = error.message; }
+});
+$('phone-text').addEventListener('keydown', event => {
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); (host && sessionMode !== 'local' ? $('phone-receive') : $('phone-send-out')).click(); }
+});
+$('phone-receive').onclick = () => {
+  const contact = phoneContacts().find(item => item.id === phoneContact);
+  if (!host || !contact) return;
+  try {
+    if (sessionMode === 'local' && ChronicleTurns.active(host)) throw Error('Resolve the open turn first, then add the reply.');
+    const text = World.textFrom(contact.name, $('phone-text').value);
+    const seat = contact.owner === 'all' ? null : host.seats.find(item => item.sheetId === contact.owner);
+    commit({ id: id(), kind: 'narration', author: 'Storyteller', text, audience: sessionMode === 'local' ? '' : seat?.id ?? '' });
+    $('phone-text').value = '';
+    $('phone-feedback').textContent = '';
+  } catch (error) { $('phone-feedback').textContent = error.message; }
+};
+$('phone-back').onclick = () => { phoneContact = null; renderPhone(); };
+$('phone-add').addEventListener('submit', event => {
+  event.preventDefault();
+  ensurePhoneNumbers();
+  try {
+    setHost(World.addContact(host, { name: $('phone-add-name').value, owner: $('phone-add-owner').value }, id()));
+    refreshWorld();
+    broadcastWorld();
+    $('phone-add-name').value = '';
+    $('phone-feedback').textContent = '';
+    renderPhone();
+  } catch (error) { $('phone-feedback').textContent = error.message; }
+});
+$('phone-region').onchange = () => { if (changeWorld(table => World.setPhoneRegion(table, $('phone-region').value))) renderPhone(); };
+$('phone-open').onclick = () => openPhone();
+$('tool-phone').onclick = () => openPhone();
 $('recap-dismiss').onclick = () => { $('recap-offer').hidden = true; };
 $('ai-status').onclick = () => $('storyteller-settings').onclick();
 $('storyteller-stop').onclick = () => { cancelStoryteller(); $('storyteller-status').textContent = 'AI stopped. Any recorded roll stays in the journal.'; refreshTurnUI(); };
@@ -5263,10 +5556,11 @@ function storeV20Roll(type, requestId, request, normalized, character) {
   const rules = rulesets['v20@1'];
   const pool = rules.pool(normalized);
   if (!pool) throw Error('The dice pool is empty. Add at least one dot.');
-  const result = rollV20(pool, difficulty, specialty);
+  const raw = rollV20(pool, difficulty, specialty);
+  const result = request.willpower === true ? resolveV20(raw.dice, difficulty, specialty, true) : raw;
   const receipt = Object.freeze({ type, requestId, rng: 'Web Crypto getRandomValues', request: Object.freeze(request), ...(character ? { character: Object.freeze({ ...character, pool, ...normalized }) } : {}), result });
   const heading = [character?.name, rules.title(normalized), request.stakes].filter(Boolean).join(': ');
-  const text = heading + '\n[' + result.dice.join(', ') + '] \u00b7 Difficulty ' + difficulty + (specialty ? ' \u00b7 Specialty' : '') + '\n' + formatOutcome(result);
+  const text = heading + '\n[' + result.dice.join(', ') + '] \u00b7 Difficulty ' + difficulty + (specialty ? ' \u00b7 Specialty' : '') + '\n' + formatOutcome(result) + (result.willpower_success ? ' (+1 Willpower success)' : '');
   commit({ id: requestId, kind: 'roll', author: 'Storyteller', text, audience, receipt });
   return receipt;
 }
@@ -5286,7 +5580,7 @@ $('roll').addEventListener('submit', event => {
       if (sessionMode === 'local' && ChronicleTurns.active(host)) localTurnRoll({...values, stakes:args[1],
         specialty: !$('roll').elements.namedItem('specialty').disabled && values.specialty === true,
         willpower: !$('roll-willpower').disabled && $('roll-willpower').checked === true });
-      else if (sheet) executeSheetV20Roll(id(), sheet.id, ...args);
+      else if (sheet) { executeSheetV20Roll(id(), sheet.id, ...args, { willpower: !$('roll-willpower').disabled && $('roll-willpower').checked === true }); afterWillpowerChange(); }
       else executeManualV20Roll(id(), ...args);
     } else {
       const outcome = rules.roll(values);
@@ -5341,7 +5635,7 @@ function requestRoll() {
     showDice(false);
   } catch (error) { $("roll-error").textContent = error.message; }
 }
-function answerCheck(peer, requestId, decline = false) {
+function answerCheck(peer, requestId, decline = false, willpower = false) {
   const check = rollRequests.get(peer.seat);
   if (!check || check.id !== requestId) return sendCheck(peer);
   const seat = host.seats.find(item => item.id === peer.seat && !item.banned);
@@ -5358,8 +5652,9 @@ function answerCheck(peer, requestId, decline = false) {
     rollRequests.delete(peer.seat);
     throw Error("The character sheet changed. Ask the Storyteller for a new roll request.");
   }
-  executeSheetV20Roll(check.id, sheet.id, check, check.stakes, check.audience);
+  executeSheetV20Roll(check.id, sheet.id, check, check.stakes, check.audience, { willpower });
   rollRequests.delete(peer.seat);
+  if (willpower) afterWillpowerChange();
   sendCheck(peer);
   status(seat.character + ' rolled ' + checkLabel(check) + '.');
   if ($('mechanics').open) updateRoll();
@@ -5371,7 +5666,20 @@ function setGuestCheckBusy(busy) {
 function respondToCheck(decline) {
   if (!guest?.check || !guest.admitted || guest.peer.closed) return;
   setGuestCheckBusy(true);
-  send(guest.peer, { type: "answer-roll", id: guest.check.id, ...(decline ? { decline: true } : {}) });
+  send(guest.peer, { type: "answer-roll", id: guest.check.id, ...(decline ? { decline: true } : !$('guest-check-wp-row').hidden && $('guest-check-willpower').checked ? { willpower: true } : {}) });
+  $('guest-check-willpower').checked = false;
+}
+// Shows the Willpower choice on a requested roll when the guest's sheet has Willpower left.
+function refreshGuestWillpower() {
+  const left = guest?.sheet?.resources?.willpower;
+  $('guest-check-wp-row').hidden = !guest?.check || !(left > 0);
+  $('guest-check-wp-left').textContent = left > 0 ? '(' + left + ' left)' : '';
+}
+// Balances changed outside a booking: refresh this screen and the players' sheets.
+function afterWillpowerChange() {
+  refreshActiveCharacter();
+  if (sessionMode === 'coop') syncGuestCharacters();
+  if ($('mechanics').open) updateRoll();
 }
 $('guest-check-roll').onclick = () => respondToCheck(false);
 $('guest-check-decline').onclick = () => respondToCheck(true);

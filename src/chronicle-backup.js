@@ -99,6 +99,8 @@ const ChronicleBackup = (() => {
     }
     if (!['manual-v20@1','sheet-v20@1','turn-roll@1'].includes(receipt.type)) return;
     if (receipt.type === 'turn-roll@1') check(isId(receipt.actorId) && number(receipt.revision,1,Number.MAX_SAFE_INTEGER), 'Invalid turn roll character.');
+    if (receipt.type === 'sheet-v20@1' && obj(receipt.request) && receipt.request.willpower !== undefined)
+      check(receipt.request.willpower === true && isId(receipt.request.sheetId) && receipt.result?.willpower_success === 1, 'Invalid Willpower roll.');
     const result = receipt.result;
     check(receipt.requestId === entry.id && obj(receipt.request) && obj(result) &&
       Array.isArray(result.dice) && result.dice.length >= 1 && result.dice.length <= 20 &&
@@ -249,6 +251,11 @@ const ChronicleBackup = (() => {
           const key = booking.actorId + ':' + booking.pool;
           check(balances.get(key) === booking.before, 'Resource booking does not match the previous balance.');
           balances.set(key, booking.after);
+        } else if (entry.receipt?.type === 'sheet-v20@1' && entry.receipt.request?.willpower === true && !entry.deleted) {
+          const key = entry.receipt.request.sheetId + ':willpower';
+          if (!balances.has(key)) continue;
+          check(balances.get(key) >= 1, 'A Willpower roll spends more than the character had.');
+          balances.set(key, balances.get(key) - 1);
         } else {
           const turn = byTurn.get(entry.turnId);
           if (!turn || !['open','closed'].includes(turn.status)) continue;

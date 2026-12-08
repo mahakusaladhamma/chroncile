@@ -1,8 +1,8 @@
-// The table's in-world clock, calendar and money. Pure functions: the caller persists the returned table.
-// table.world = { clock: { now, log }, calendar: [...], currency, money: [...] }
+// The table's in-world clock, calendar, resources and phone. Pure functions: the caller persists the returned table.
+// table.world = { clock: { now, log }, calendar: [...], currency, accounts: [...], money: [...], phone: { region, contacts, numbers } }
 // A time is "YYYY-MM-DDTHH:MM" in the story's own calendar (Gregorian, no time zones).
 const ChronicleWorld = (() => {
-  const limits = Object.freeze({ clockLog: 500, events: 200, money: 2000, note: 160, title: 80, maxMinutes: 10 * 366 * 24 * 60, maxCents: 100_000_000_00 });
+  const limits = Object.freeze({ clockLog: 500, events: 200, money: 2000, note: 160, title: 80, maxMinutes: 10 * 366 * 24 * 60, maxCents: 100_000_000_00, accounts: 100, accountsPerOwner: 12, contacts: 120 });
   const pattern = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/u;
   const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -127,9 +127,15 @@ const ChronicleWorld = (() => {
     return calendar(table).filter(event => !event.done && (secret || !event.hidden) && toMinutes(event.at) > a && toMinutes(event.at) <= b);
   }
 
-  // Money: a ledger of bookings per account (a character sheet id, or "party" for shared funds), in cents.
+
+  // Resources: named accounts per character and for the party, each a ledger of bookings in hundredths.
+  // Every character has a default "Cash" account (its id is the sheet id) and the party has "Party funds" ("party").
+  // Further accounts are money (cannot go below zero), debt (may go below zero, e.g. Student debt) or a count
+  // of something else with its own unit (Favors, Ammo).
   const money = table => Array.isArray(world(table).money) ? world(table).money : [];
+  const extraAccounts = table => Array.isArray(world(table).accounts) ? world(table).accounts : [];
   const currency = table => world(table).currency || '$';
+  const kinds = Object.freeze(['money', 'debt', 'count']);
   function setCurrency(table, symbol) {
     const value = text(symbol, 6, 'Currency');
     if (/[\d\s]/u.test(value)) fail('Use a currency sign or short name without digits or spaces, like $, € or gp.');
@@ -144,74 +150,185 @@ const ChronicleWorld = (() => {
     if (cents > limits.maxCents) fail('That amount is too large.');
     return match[1] === '-' ? -cents : cents;
   }
-  function formatMoney(table, cents) {
+  const grouped = cents => {
     const abs = Math.abs(cents);
-    const whole = Math.floor(abs / 100).toString().replace(/\B(?=(\d{3})+(?!\d))/gu, ',');
     const rest = abs % 100;
+    return Math.floor(abs / 100).toString().replace(/\B(?=(\d{3})+(?!\d))/gu, ',') + (rest ? '.' + pad(rest) : '');
+  };
+  function formatMoney(table, cents) {
     const symbol = currency(table);
-    const amount = whole + (rest ? '.' + pad(rest) : '');
-    return (cents < 0 ? '-' : '') + (symbol.length === 1 ? symbol + amount : amount + ' ' + symbol);
+    return (cents < 0 ? '-' : '') + (symbol.length === 1 ? symbol + grouped(cents) : grouped(cents) + ' ' + symbol);
   }
-  const accountName = (table, account) => account === 'party' ? 'Party funds' : table?.sheets?.find(sheet => sheet.id === account)?.name ?? null;
+  const ownerName = (table, owner) => owner === 'party' ? 'Party' : table?.sheets?.find(sheet => sheet.id === owner)?.name ?? null;
+  // The account record for an id, including the implicit default accounts.
+  function account(table, id) {
+    if (id === 'party') return { id, owner: 'party', name: 'Party funds', kind: 'money', unit: '' };
+    const extra = extraAccounts(table).find(item => item.id === id);
+    if (extra) return ownerName(table, extra.owner) == null ? null : extra;
+    return ownerName(table, id) == null ? null : { id, owner: id, name: 'Cash', kind: 'money', unit: '' };
+  }
+  const accountsOf = (table, owner) => [...(owner === 'party' || ownerName(table, owner) != null ? [account(table, owner)] : []),
+    ...extraAccounts(table).filter(item => item.owner === owner)];
+  const allAccounts = table => ['party', ...(table?.sheets ?? []).map(sheet => sheet.id)].flatMap(owner => accountsOf(table, owner));
+  // "Party funds", "Ana · Cash", "Ana · Student debt"
+  function accountName(table, id) {
+    const item = account(table, id);
+    if (!item) return null;
+    return item.owner === 'party' ? (item.id === 'party' ? item.name : 'Party · ' + item.name) : ownerName(table, item.owner) + ' · ' + item.name;
+  }
+  function formatAmount(table, id, cents) {
+    const item = account(table, id);
+    if (item?.kind === 'count') return (cents < 0 ? '-' : '') + grouped(cents) + ' ' + item.unit;
+    return formatMoney(table, cents);
+  }
+  function addAccount(table, input, id) {
+    const owner = input?.owner;
+    if (owner !== 'party' && ownerName(table, owner) == null) fail('Choose a character or the party.');
+    const name = text(input?.name, 40, 'Name');
+    const kind = kinds.includes(input?.kind) ? input.kind : fail('Choose money, debt or something else to count.');
+    const unit = kind === 'count' ? text(input?.unit || name, 24, 'Unit') : '';
+    if (accountsOf(table, owner).some(item => item.name.toLowerCase() === name.toLowerCase())) fail((ownerName(table, owner)) + ' already has ' + name + '.');
+    if (extraAccounts(table).length >= limits.accounts || accountsOf(table, owner).length > limits.accountsPerOwner) fail('That is the most resources this chronicle can track.');
+    return withWorld(table, { accounts: [...extraAccounts(table), { id, owner, name, kind, unit }] });
+  }
+  function removeAccount(table, id) {
+    if (!extraAccounts(table).some(item => item.id === id)) fail('Only added resources can be removed.');
+    if (balance(table, id) != null) fail('Undo its bookings before removing this resource.');
+    return withWorld(table, { accounts: extraAccounts(table).filter(item => item.id !== id) });
+  }
   const live = table => money(table).filter(item => item.voidedAt == null);
-  const balance = (table, account) => { const items = live(table).filter(item => item.account === account); return items.length ? items.reduce((sum, item) => sum + item.amount, 0) : null; };
-  function checkAccount(table, account) {
-    if (accountName(table, account) == null) fail('Choose a character or the party funds.');
-  }
-  function book(table, account, amount, note, id, at, { allowDebt = false, transfer } = {}) {
-    checkAccount(table, account);
-    if (money(table).length >= limits.money) fail('The money ledger is full. Export and start a new chronicle.');
+  const balance = (table, id) => { const items = live(table).filter(item => item.account === id); return items.length ? items.reduce((sum, item) => sum + item.amount, 0) : null; };
+  function book(table, id, amount, note, bookingId, at, { transfer } = {}) {
+    const item = account(table, id);
+    if (!item) fail('Choose a resource to book.');
+    if (money(table).length >= limits.money) fail('The ledger is full. Export and start a new chronicle.');
     const cents = typeof amount === 'number' && Number.isInteger(amount) ? amount : parseAmount(amount);
     if (!cents || Math.abs(cents) > limits.maxCents) fail('Enter a non-zero amount.');
-    const before = balance(table, account) ?? 0;
-    if (!allowDebt && before + cents < 0) fail(accountName(table, account) + ' only has ' + formatMoney(table, before) + '.');
-    const item = { id, account, amount: cents, before, after: before + cents, note: text(note, limits.note, 'Note', false), at, ...(transfer ? { transfer } : {}) };
-    return withWorld(table, { money: [...money(table), item] });
+    const before = balance(table, id) ?? 0;
+    if (item.kind !== 'debt' && before + cents < 0) fail(accountName(table, id) + ' only has ' + formatAmount(table, id, before) + '.');
+    const row = { id: bookingId, account: id, amount: cents, before, after: before + cents, note: text(note, limits.note, 'Note', false), at, ...(transfer ? { transfer } : {}) };
+    return withWorld(table, { money: [...money(table), row] });
   }
+  const family = item => item.kind === 'count' ? 'count:' + item.unit.toLowerCase() : 'money';
   function transferMoney(table, from, to, amount, note, ids, at) {
-    if (from === to) fail('Choose two different accounts.');
+    if (from === to) fail('Choose two different resources.');
+    const a = account(table, from), b = account(table, to);
+    if (!a || !b) fail('Choose two resources.');
+    if (family(a) !== family(b)) fail('Move only between resources of the same kind: money to money, ' + (a.kind === 'count' ? a.unit : b.unit) + ' to ' + (a.kind === 'count' ? a.unit : b.unit) + '.');
     const cents = parseAmount(amount);
-    if (cents < 0) fail('Transfer a positive amount.');
+    if (cents < 0) fail('Move a positive amount.');
     const pair = ids.from;
     const out = book(table, from, -cents, note || 'To ' + accountName(table, to), ids.from, at, { transfer: pair });
     return book(out, to, cents, note || 'From ' + accountName(table, from), ids.to, at, { transfer: pair });
   }
-  // Undo the account's latest live booking (and the other half of a transfer, if that is also the latest there).
-  function undoMoney(table, account, at) {
-    const last = live(table).filter(item => item.account === account).at(-1);
+  // Undo a resource's latest live booking (and the other half of a transfer, if that is also the latest there).
+  function undoMoney(table, id, at) {
+    const last = live(table).filter(item => item.account === id).at(-1);
     if (!last) fail('There is no booking to undo.');
     const pair = last.transfer ? live(table).filter(item => item.transfer === last.transfer) : [last];
     for (const item of pair) if (live(table).filter(row => row.account === item.account).at(-1) !== item)
       fail('Undo the later booking of ' + accountName(table, item.account) + ' first.');
-    if (!pair.every(item => (balance(table, item.account) ?? 0) - item.amount >= 0 || item.amount < 0)) fail('Undoing this would leave a negative balance.');
+    if (!pair.every(item => account(table, item.account)?.kind === 'debt' || item.amount < 0 || (balance(table, item.account) ?? 0) - item.amount >= 0)) fail('Undoing this would leave a negative balance.');
     const voided = new Set(pair.map(item => item.id));
     return withWorld(table, { money: money(table).map(item => voided.has(item.id) ? { ...item, voidedAt: at } : item) });
   }
-  const history = (table, account, count = 20) => live(table).filter(item => item.account === account).slice(-count).reverse();
+  const history = (table, id, count = 20) => live(table).filter(item => item.account === id).slice(-count).reverse();
+  // One line per resource for the model or a summary: "Cash $197.50", "Student debt -$24,000 (debt)".
+  const resourceLines = (table, owner) => accountsOf(table, owner).filter(item => balance(table, item.id) != null || item.id !== owner)
+    .map(item => item.name + ' ' + formatAmount(table, item.id, balance(table, item.id) ?? 0) + (item.kind === 'debt' ? ' (debt)' : ''));
 
-  // What a player may see: the clock, public calendar entries, their own money and the party funds.
+  // Phone: contacts with numbers from ranges that regulators reserve for fiction, so no real person can be reached.
+  // US: 555-0100 to 555-0199 in any area code (NANPA). UK: 07700 900000 to 900999 (Ofcom drama numbers).
+  // Germany: the Bundesnetzagentur drama numbers (landline blocks in five cities, two mobile blocks of 100).
+  const regions = Object.freeze({
+    us: { label: 'United States', make: digits => '(' + ['212', '213', '312', '415', '503', '602', '617', '702', '718', '206', '305', '404'][digits[0] % 12] + ') 555-01' + pad(digits[1] % 100) },
+    uk: { label: 'United Kingdom', make: digits => '07700 900' + pad(digits[1] % 1000, 3) },
+    de: { label: 'Germany', make: digits => [['030 23125 ', 3], ['069 90009 ', 3], ['040 66969 ', 3], ['0221 4710 ', 3], ['089 99998 ', 3], ['0171 39200 ', 2], ['0176 040690 ', 2]]
+      .map(([prefix, size]) => prefix + pad(digits[1] % 10 ** size, size))[digits[0] % 7] }
+  });
+  const fictional = number => typeof number === 'string' && (/^\((?:212|213|312|415|503|602|617|702|718|206|305|404)\) 555-01\d{2}$/u.test(number) ||
+    /^07700 900\d{3}$/u.test(number) || /^(?:030 23125|069 90009|040 66969|0221 4710|089 99998) \d{3}$/u.test(number) || /^(?:0171 39200|0176 040690) \d{2}$/u.test(number));
+  const phone = table => world(table).phone && typeof world(table).phone === 'object' ? world(table).phone : {};
+  const contacts = table => Array.isArray(phone(table).contacts) ? phone(table).contacts : [];
+  const phoneRegion = table => Object.hasOwn(regions, phone(table).region) ? phone(table).region : 'us';
+  const ownNumbers = table => phone(table).numbers && typeof phone(table).numbers === 'object' ? phone(table).numbers : {};
+  function takenNumbers(table) { return new Set([...contacts(table).map(item => item.number), ...Object.values(ownNumbers(table))]); }
+  function newNumber(table, region = phoneRegion(table), random = () => Math.random()) {
+    const taken = takenNumbers(table);
+    for (let tries = 0; tries < 400; tries++) {
+      const number = regions[region].make([Math.floor(random() * 7 * 12), Math.floor(random() * 1000)]);
+      if (!taken.has(number)) return number;
+    }
+    return fail('No free fictional number is left in this range. Try another region.');
+  }
+  const withPhone = (table, patch) => withWorld(table, { phone: { ...phone(table), ...patch } });
+  // Switching the region gives every contact and character a new number from that region's fictional range.
+  function setPhoneRegion(table, region, random) {
+    if (!Object.hasOwn(regions, region)) fail('Choose a region for phone numbers.');
+    if (region === phoneRegion(table)) return withPhone(table, { region });
+    let next = withPhone(table, { region, contacts: [], numbers: {} });
+    for (const item of contacts(table)) next = withPhone(next, { contacts: [...contacts(next), { ...item, number: newNumber(next, region, random) }] });
+    for (const sheetId of Object.keys(ownNumbers(table))) next = withPhone(next, { numbers: { ...ownNumbers(next), [sheetId]: newNumber(next, region, random) } });
+    return next;
+  }
+  function addContact(table, input, id, random) {
+    const name = text(input?.name, 48, 'Name');
+    const owner = input?.owner ?? 'all';
+    if (owner !== 'all' && ownerName(table, owner) == null) fail('Choose who knows this contact.');
+    if (contacts(table).some(item => item.name.toLowerCase() === name.toLowerCase())) fail(name + ' is already a contact.');
+    if (contacts(table).length >= limits.contacts) fail('The phone book is full.');
+    return withPhone(table, { contacts: [...contacts(table), { id, name, number: newNumber(table, phoneRegion(table), random), owner }] });
+  }
+  function renumberContact(table, id, random) {
+    if (!contacts(table).some(item => item.id === id)) fail('That contact no longer exists.');
+    const number = newNumber(table, phoneRegion(table), random);
+    return withPhone(table, { contacts: contacts(table).map(item => item.id === id ? { ...item, number } : item) });
+  }
+  const removeContact = (table, id) => withPhone(table, { contacts: contacts(table).filter(item => item.id !== id) });
+  // A character's own number, made on first use.
+  function ensureOwnNumber(table, sheetId, random) {
+    if (ownerName(table, sheetId) == null) fail('Choose a character.');
+    if (ownNumbers(table)[sheetId]) return table;
+    return withPhone(table, { numbers: { ...ownNumbers(table), [sheetId]: newNumber(table, phoneRegion(table), random) } });
+  }
+  const visibleContacts = (table, sheetId) => contacts(table).filter(item => item.owner === 'all' || item.owner === sheetId);
+  // Text messages are plain journal lines, so they reach players, the AI Storyteller and backups like any text:
+  // "[Text to Iona] On my way." from a character, "[Text from Iona] Hurry." in narration.
+  const textLine = /^\[Text (to|from) ([^\]\n]{1,48})\]\s*(.*)$/u;
+  function parseText(line) {
+    const match = textLine.exec(String(line).trim());
+    return match ? { dir: match[1] === 'to' ? 'out' : 'in', name: match[2].trim(), message: match[3].trim() } : null;
+  }
+  const textTo = (name, message) => '[Text to ' + text(name, 48, 'Contact') + '] ' + text(message, 1900, 'Message');
+  const textFrom = (name, message) => '[Text from ' + text(name, 48, 'Contact') + '] ' + text(message, 1900, 'Message');
+
+  // What a player may see: the clock, public calendar entries, their own resources and the party's, their contacts.
   function publicView(table, actorId) {
     const clock = now(table);
-    const accounts = ['party', ...(actorId ? [actorId] : [])].filter(account => balance(table, account) != null)
-      .map(account => ({ account: account === 'party' ? 'party' : 'own', name: accountName(table, account), balance: balance(table, account),
-        recent: history(table, account, 8).map(({ amount, note, at }) => ({ amount, note, at })) }));
-    return { now: clock, currency: currency(table), calendar: agenda(table).map(({ id, at, title, note, done }) => ({ id, at, title, note, done })), accounts };
+    const owners = ['party', ...(actorId ? [actorId] : [])];
+    const accounts = owners.flatMap(owner => accountsOf(table, owner)).filter(item => balance(table, item.id) != null || item.id !== item.owner)
+      .map(item => ({ id: item.id, owner: item.owner === 'party' ? 'party' : 'own', ownerName: ownerName(table, item.owner), name: item.name, kind: item.kind, unit: item.unit,
+        balance: balance(table, item.id) ?? 0, recent: history(table, item.id, 5).map(({ amount, note, at }) => ({ amount, note, at })) }));
+    return { now: clock, currency: currency(table), calendar: agenda(table).map(({ id, at, title, note, done }) => ({ id, at, title, note, done })), accounts,
+      phone: { own: actorId ? ownNumbers(table)[actorId] ?? null : null, contacts: visibleContacts(table, actorId).map(({ id, name, number }) => ({ id, name, number })) } };
   }
-  // The Storyteller's view for the model: plain strings, public calendar only, the acting character's money.
+  // The Storyteller's view for the model: plain strings, public calendar only, the acting character's resources and phone book.
   function storytellerView(table, actorId) {
     const clock = now(table);
     const upcoming = agenda(table).filter(event => event.status === 'upcoming' || event.status === 'now' || event.status === 'overdue').slice(0, 5)
       .map(event => event.title + ' — ' + shortWhen(event.at) + (event.minutes == null ? '' : event.minutes < 0 ? ' (passed ' + duration(-event.minutes) + ' ago)' : event.minutes === 0 ? ' (now)' : ' (in ' + duration(event.minutes) + ')'));
-    const funds = actorId != null ? balance(table, actorId) : null;
-    if (!clock && !upcoming.length && funds == null) return null;
+    const resources = actorId != null ? resourceLines(table, actorId) : [];
+    const phoneBook = actorId != null ? visibleContacts(table, actorId).map(item => item.name + ' ' + item.number) : [];
+    const own = actorId != null ? ownNumbers(table)[actorId] : null;
+    if (!clock && !upcoming.length && !resources.length && !phoneBook.length) return null;
     return { ...(clock ? { now: longWhen(clock), daylight: phase(clock) } : {}), ...(upcoming.length ? { calendar: upcoming } : {}),
-      ...(funds != null ? { characterMoney: formatMoney(table, funds) } : {}) };
+      ...(resources.length ? { characterResources: resources } : {}), ...(phoneBook.length ? { phoneContacts: phoneBook, ...(own ? { phoneNumber: own } : {}) } : {}) };
   }
-  // Checks a world object from a backup or a guest packet against the sheets it may refer to.
+  // Checks a world object from a backup against the sheets it may refer to.
   function validate(value, sheetIds = new Set()) {
     if (value === undefined) return;
     const ok = (condition, message) => { if (!condition) fail(message); };
-    ok(value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).every(key => ['clock', 'calendar', 'currency', 'money'].includes(key)), 'Invalid world data.');
+    ok(value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).every(key => ['clock', 'calendar', 'currency', 'money', 'accounts', 'phone'].includes(key)), 'Invalid world data.');
     if (value.clock !== undefined) {
       ok(value.clock && typeof value.clock === 'object' && Array.isArray(value.clock.log) && value.clock.log.length <= limits.clockLog, 'Invalid in-world clock.');
       normalizeWhen(value.clock.now);
@@ -225,22 +342,42 @@ const ChronicleWorld = (() => {
         event.title.length <= limits.title && typeof event.note === 'string' && event.note.length <= limits.note && typeof event.hidden === 'boolean' && typeof event.done === 'boolean', 'Invalid calendar entry.');
     }
     if (value.currency !== undefined) ok(typeof value.currency === 'string' && value.currency.trim() && value.currency.length <= 6 && !/[\d\s]/u.test(value.currency), 'Invalid currency.');
+    const owner = id => id === 'party' || sheetIds.has(id);
+    const extra = new Map();
+    if (value.accounts !== undefined) {
+      ok(Array.isArray(value.accounts) && value.accounts.length <= limits.accounts, 'Invalid resource list.');
+      for (const item of value.accounts) {
+        ok(item && typeof item.id === 'string' && item.id !== 'party' && !sheetIds.has(item.id) && !extra.has(item.id) && owner(item.owner) && typeof item.name === 'string' && item.name.trim() &&
+          item.name.length <= 40 && kinds.includes(item.kind) && typeof item.unit === 'string' && item.unit.length <= 24 && (item.kind === 'count') === Boolean(item.unit), 'Invalid resource.');
+        extra.set(item.id, item);
+      }
+    }
     if (value.money !== undefined) {
       ok(Array.isArray(value.money) && value.money.length <= limits.money, 'Invalid money ledger.');
       const balances = new Map();
       for (const item of value.money) {
-        ok(item && typeof item.id === 'string' && (item.account === 'party' || sheetIds.has(item.account)) && Number.isInteger(item.amount) && item.amount !== 0 &&
+        ok(item && typeof item.id === 'string' && (owner(item.account) || extra.has(item.account)) && Number.isInteger(item.amount) && item.amount !== 0 &&
           Math.abs(item.amount) <= limits.maxCents && typeof item.note === 'string' && item.note.length <= limits.note && Number.isFinite(item.at) &&
           (item.voidedAt === undefined || Number.isFinite(item.voidedAt)) && (item.transfer === undefined || typeof item.transfer === 'string'), 'Invalid money booking.');
         if (item.voidedAt !== undefined) continue;
         const before = balances.get(item.account) ?? 0;
         ok(item.before === before && item.after === before + item.amount, 'A money booking does not match the previous balance.');
+        ok(item.after >= 0 || extra.get(item.account)?.kind === 'debt', 'Only a debt can go below zero.');
         balances.set(item.account, item.after);
       }
     }
+    if (value.phone !== undefined) {
+      const p = value.phone;
+      ok(p && typeof p === 'object' && Object.keys(p).every(key => ['region', 'contacts', 'numbers'].includes(key)) && (p.region === undefined || Object.hasOwn(regions, p.region)), 'Invalid phone data.');
+      ok(p.contacts === undefined || (Array.isArray(p.contacts) && p.contacts.length <= limits.contacts && p.contacts.every(item => item && typeof item.id === 'string' &&
+        typeof item.name === 'string' && item.name.trim() && item.name.length <= 48 && fictional(item.number) && (item.owner === 'all' || sheetIds.has(item.owner)))), 'Invalid phone contact.');
+      ok(p.numbers === undefined || (p.numbers && typeof p.numbers === 'object' && Object.entries(p.numbers).every(([id, number]) => sheetIds.has(id) && fictional(number))), 'Invalid phone number.');
+    }
   }
   return Object.freeze({ limits, toMinutes, fromMinutes, normalizeWhen, longWhen, shortWhen, duration, phase, now, clockLog, setClock, advanceClock, untilTimeOfDay, undoClock,
-    calendar, addEvent, updateEvent, removeEvent, agenda, reached, currency, setCurrency, parseAmount, formatMoney, accountName, balance, book, transferMoney, undoMoney, history,
+    calendar, addEvent, updateEvent, removeEvent, agenda, reached, currency, setCurrency, parseAmount, formatMoney, formatAmount, account, accountsOf, allAccounts, accountName, ownerName,
+    addAccount, removeAccount, balance, book, transferMoney, undoMoney, history, resourceLines,
+    regions, fictional, phoneRegion, contacts, visibleContacts, ownNumbers, newNumber, setPhoneRegion, addContact, renumberContact, removeContact, ensureOwnNumber, parseText, textTo, textFrom,
     publicView, storytellerView, validate });
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ChronicleWorld;

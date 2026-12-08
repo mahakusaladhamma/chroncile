@@ -57,13 +57,13 @@ test('money books, refuses overdrafts, transfers between accounts and undoes the
   assert.equal(World.balance(t, '00000000-0000-4000-8000-00000000000a'), 10750);
   assert.equal(World.formatMoney(t, World.balance(t, '00000000-0000-4000-8000-00000000000a')), '$107.50');
   assert.equal(World.balance(t, 'party'), null);
-  assert.throws(() => World.book(t, '00000000-0000-4000-8000-00000000000a', '-200', '', 'm3', 3), /Ana only has \$107\.50/);
-  assert.throws(() => World.book(t, 'sheet-zed', '5', '', 'm3', 3), /Choose a character/);
+  assert.throws(() => World.book(t, '00000000-0000-4000-8000-00000000000a', '-200', '', 'm3', 3), /Ana · Cash only has \$107\.50/);
+  assert.throws(() => World.book(t, 'sheet-zed', '5', '', 'm3', 3), /Choose a resource/);
   assert.throws(() => World.book(t, 'party', 'lots', '', 'm3', 3), /Enter an amount/);
   t = World.transferMoney(t, '00000000-0000-4000-8000-00000000000a', 'party', '7.50', '', { from: 't1', to: 't2' }, 4);
   assert.equal(World.balance(t, '00000000-0000-4000-8000-00000000000a'), 10000);
   assert.equal(World.balance(t, 'party'), 750);
-  assert.equal(World.history(t, 'party')[0].note, 'From Ana');
+  assert.equal(World.history(t, 'party')[0].note, 'From Ana · Cash');
   // Undoing one half of a transfer undoes both.
   t = World.undoMoney(t, 'party', 5);
   assert.equal(World.balance(t, '00000000-0000-4000-8000-00000000000a'), 10750);
@@ -83,10 +83,10 @@ test('players see the clock, public calendar, their own money and the party fund
   t = World.book(t, 'party', '20', 'Shared', 'm3', 1);
   const ana = World.publicView(t, '00000000-0000-4000-8000-00000000000a');
   assert.deepEqual(ana.calendar.map(event => event.title), ['Archive sold']);
-  assert.deepEqual(ana.accounts.map(item => [item.name, item.balance]), [['Party funds', 2000], ['Ana', 5000]]);
+  assert.deepEqual(ana.accounts.map(item => [item.owner, item.name, item.balance]), [['party', 'Party funds', 2000], ['own', 'Cash', 5000]]);
   assert.doesNotMatch(JSON.stringify(ana), /Ben|Vale/);
   const view = World.storytellerView(t, '00000000-0000-4000-8000-00000000000a');
-  assert.deepEqual(view, { now: 'Friday, 12 March 1999, 22:00', daylight: 'night', calendar: ['Archive sold — Sat 13 Mar, 02:00 (in 4 h)'], characterMoney: '$50' });
+  assert.deepEqual(view, { now: 'Friday, 12 March 1999, 22:00', daylight: 'night', calendar: ['Archive sold — Sat 13 Mar, 02:00 (in 4 h)'], characterResources: ['Cash $50'] });
   assert.equal(World.storytellerView(table(), '00000000-0000-4000-8000-00000000000a'), null);
 });
 
@@ -117,10 +117,12 @@ test('the AI Storyteller gets the in-world time and money', async () => {
     return Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ kind: 'narrate', text: 'The bar is closing.' }) } }] });
   };
   const base = { endpoint: DEFAULT_ENDPOINT, model: 'm', action: 'I order a drink.', character: { name: 'Ana', attributes: {}, abilities: {} }, fetchImpl };
-  await requestProposal({ ...base, world: { now: 'Friday, 12 March 1999, 23:40', daylight: 'night', characterMoney: '$12' } });
+  await requestProposal({ ...base, world: { now: 'Friday, 12 March 1999, 23:40', daylight: 'night', characterResources: ['Cash $12', 'Student debt -$24,000 (debt)'], phoneContacts: ['Iona (212) 555-0142'] } });
   await requestProposal(base);
   assert.match(prompts[0][0].content, /WORLD CLOCK/);
-  assert.equal(JSON.parse(prompts[0][1].content).world.characterMoney, '$12');
+  assert.match(prompts[0][0].content, /\[Text from NAME\] message/);
+  assert.match(prompts[0][0].content, /never make up a phone number/);
+  assert.deepEqual(JSON.parse(prompts[0][1].content).world.characterResources, ['Cash $12', 'Student debt -$24,000 (debt)']);
   assert.doesNotMatch(prompts[1][0].content, /WORLD CLOCK/);
 });
 
@@ -131,4 +133,115 @@ test('the table has the time, calendar and money UI and shares it with co-op pla
   assert.match(desk, /send\(peer, \{ type: 'world', world: worldFor\(peer\.seat\) \}\)/);
   assert.match(desk, /packet\?\.type === 'world'/);
   assert.match(desk, /world:ChronicleWorld\.storytellerView\(table, turn\.actorId\)/);
+});
+
+const ANA = '00000000-0000-4000-8000-00000000000a';
+const BEN = '00000000-0000-4000-8000-00000000000b';
+const sheetIds = new Set([ANA, BEN]);
+
+test('characters hold several resources: debts go below zero, counted things keep their unit', () => {
+  let t = World.addAccount(table(), { owner: ANA, name: 'Student debt', kind: 'debt' }, 'r-debt');
+  t = World.addAccount(t, { owner: ANA, name: 'Savings', kind: 'money' }, 'r-save');
+  t = World.addAccount(t, { owner: ANA, name: 'Favors owed', kind: 'count', unit: 'favors' }, 'r-favor');
+  t = World.addAccount(t, { owner: 'party', name: 'Ammo', kind: 'count', unit: 'rounds' }, 'r-ammo');
+  assert.throws(() => World.addAccount(t, { owner: ANA, name: 'student DEBT', kind: 'debt' }, 'x'), /already has/);
+  assert.throws(() => World.addAccount(t, { owner: 'nobody', name: 'X', kind: 'money' }, 'x'), /Choose a character/);
+  assert.deepEqual(World.accountsOf(t, ANA).map(item => item.name), ['Cash', 'Student debt', 'Savings', 'Favors owed']);
+  t = World.book(t, 'r-debt', '-24000', 'Loan', 'b1', 1);
+  t = World.book(t, ANA, '300', 'Pay', 'b2', 2);
+  // Paying the debt from cash moves money between two money-like resources.
+  t = World.transferMoney(t, ANA, 'r-debt', '250', '', { from: 'b3', to: 'b4' }, 3);
+  assert.equal(World.balance(t, 'r-debt'), -2375000);
+  assert.equal(World.formatAmount(t, 'r-debt', World.balance(t, 'r-debt')), '-$23,750');
+  assert.throws(() => World.book(t, 'r-save', '-1', '', 'b5', 4), /Ana · Savings only has \$0/);
+  t = World.book(t, 'r-favor', '2', 'Helped the Nosferatu', 'b6', 5);
+  assert.equal(World.formatAmount(t, 'r-favor', 200), '2 favors');
+  assert.throws(() => World.transferMoney(t, 'r-favor', ANA, '1', '', { from: 'b7', to: 'b8' }, 6), /same kind/);
+  assert.deepEqual(World.resourceLines(t, ANA), ['Cash $50', 'Student debt -$23,750 (debt)', 'Savings $0', 'Favors owed 2 favors']);
+  assert.deepEqual(World.storytellerView(t, ANA).characterResources, ['Cash $50', 'Student debt -$23,750 (debt)', 'Savings $0', 'Favors owed 2 favors']);
+  assert.throws(() => World.removeAccount(t, 'r-debt'), /Undo its bookings/);
+  assert.throws(() => World.removeAccount(t, ANA), /Only added resources/);
+  t = World.removeAccount(t, 'r-save');
+  assert.equal(World.account(t, 'r-save'), null);
+  // Undoing a debt booking is allowed even though the balance stays negative.
+  t = World.undoMoney(t, 'r-favor', 7);
+  t = World.undoMoney(t, 'r-debt', 8);
+  assert.equal(World.balance(t, 'r-debt'), -2400000);
+  assert.equal(World.accountName(t, 'r-ammo'), 'Party · Ammo');
+  const view = World.publicView(t, BEN);
+  assert.doesNotMatch(JSON.stringify(view), /Student debt|Favors/);
+  World.validate(t.world, sheetIds);
+  const restored = Backup.restore(Backup.serialize(t), '00000000-0000-4000-8000-000000000002');
+  assert.deepEqual(restored.world, t.world);
+  // Only a debt may sit below zero in an imported ledger.
+  const broken = structuredClone(t);
+  broken.world.accounts.find(item => item.id === 'r-debt').kind = 'money';
+  assert.throws(() => World.validate(broken.world, sheetIds), /Only a debt can go below zero/);
+});
+
+test('phone numbers only come from ranges reserved for fiction', () => {
+  let seed = 1;
+  const random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const patterns = {
+    us: /^\((212|213|312|415|503|602|617|702|718|206|305|404)\) 555-01\d\d$/,
+    uk: /^07700 900\d{3}$/,
+    de: /^(030 23125 \d{3}|069 90009 \d{3}|040 66969 \d{3}|0221 4710 \d{3}|089 99998 \d{3}|0171 39200 \d\d|0176 040690 \d\d)$/
+  };
+  for (const [region, pattern] of Object.entries(patterns)) {
+    const seen = new Set();
+    for (let i = 0; i < 300; i++) {
+      const number = World.newNumber({}, region, random);
+      assert.match(number, pattern);
+      assert.ok(World.fictional(number), number);
+      seen.add(number);
+    }
+    assert.ok(seen.size > 50, region + ' numbers vary');
+  }
+  for (const real of ['(212) 555-1234', '(212) 555-0200', '07700 901000', '07911 123456', '030 1234567', '0171 1234567', '0176 04069100', '+1 212 555 0100'])
+    assert.equal(World.fictional(real), false, real);
+});
+
+test('contacts get unique fictional numbers, per character or for everyone, and move with the region', () => {
+  let t = World.addContact(table(), { name: 'Iona' }, 'p1');
+  t = World.addContact(t, { name: 'Landlord', owner: ANA }, 'p2');
+  t = World.ensureOwnNumber(World.ensureOwnNumber(t, ANA), BEN);
+  assert.throws(() => World.addContact(t, { name: 'iona' }, 'p3'), /already a contact/);
+  assert.throws(() => World.addContact(t, { name: 'X', owner: 'nobody' }, 'p3'), /Choose who knows/);
+  const numbers = [...World.contacts(t).map(item => item.number), ...Object.values(World.ownNumbers(t))];
+  assert.equal(new Set(numbers).size, 4);
+  assert.ok(numbers.every(World.fictional));
+  assert.deepEqual(World.visibleContacts(t, BEN).map(item => item.name), ['Iona']);
+  assert.deepEqual(World.publicView(t, BEN).phone.contacts.map(item => item.name), ['Iona']);
+  assert.equal(World.publicView(t, ANA).phone.own, World.ownNumbers(t)[ANA]);
+  const view = World.storytellerView(t, ANA);
+  assert.equal(view.phoneContacts.length, 2);
+  assert.equal(view.phoneNumber, World.ownNumbers(t)[ANA]);
+  const before = World.contacts(t)[0].number;
+  t = World.renumberContact(t, 'p1');
+  assert.notEqual(World.contacts(t)[0].number, before);
+  t = World.setPhoneRegion(t, 'de');
+  assert.equal(World.phoneRegion(t), 'de');
+  assert.ok([...World.contacts(t).map(item => item.number), ...Object.values(World.ownNumbers(t))].every(number => /^0/.test(number) && World.fictional(number)));
+  World.validate(t.world, sheetIds);
+  const restored = Backup.restore(Backup.serialize(t), '00000000-0000-4000-8000-000000000002');
+  assert.deepEqual(restored.world.phone, t.world.phone);
+  const real = structuredClone(t);
+  real.world.phone.contacts[0].number = '030 1234567';
+  assert.throws(() => World.validate(real.world, sheetIds), /Invalid phone contact/);
+  assert.equal(World.contacts(World.removeContact(t, 'p2')).length, 1);
+});
+
+test('text message lines are plain journal text that the table can recognise', () => {
+  assert.equal(World.textTo('Iona', 'On my way.'), '[Text to Iona] On my way.');
+  assert.equal(World.textFrom('Iona', 'Hurry.'), '[Text from Iona] Hurry.');
+  assert.deepEqual(World.parseText('[Text to Iona] On my way.'), { dir: 'out', name: 'Iona', message: 'On my way.' });
+  assert.deepEqual(World.parseText('  [Text from Mum] Call me!'), { dir: 'in', name: 'Mum', message: 'Call me!' });
+  assert.equal(World.parseText('She texts back.'), null);
+  assert.throws(() => World.textTo('Iona', '  '), /Message is required/);
+});
+
+test('the phone dialog and its entry points exist', () => {
+  const html = fs.readFileSync(__dirname + '/index.html', 'utf8');
+  for (const id of ['phone-dialog', 'phone-contacts', 'phone-bubbles', 'phone-send', 'phone-receive', 'phone-add', 'phone-region', 'tool-phone', 'phone-open', 'world-account'])
+    assert.match(html, new RegExp('id="' + id + '"'));
 });
