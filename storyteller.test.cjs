@@ -520,3 +520,34 @@ test('a private guide stays private: branch and schedule leaks get one repair, t
   const rules = { kind: 'narrate', text: '(OOC) If you spend blood, you heal. If you speak, the effect ends.' };
   assert.deepEqual(await requestProposal({ ...req, action: 'OOC: How does healing work?', fetchImpl: sequence([rules]) }), rules);
 });
+
+test('a question gets an answer first: no roll until the player declares the action', async () => {
+  const { questionOnly, checkOffer } = require('./src/narration-audit.js');
+  for (const text of ['Can I climb over it?', 'Is the gate locked? How high is it?', 'Kann ich darüber klettern?', 'OOC: what does Athletics cover?'])
+    assert.equal(questionOnly(text), true, text);
+  for (const text of ['I climb over the gate.', 'I climb over it. Will it hold?', 'I ask Noor, "Can you open it?"', 'Climb over it!'])
+    assert.equal(questionOnly(text), false, text);
+  const climb = { ...req, action: 'Can I climb over it?', character: { name: 'Mara', attributes: { Dexterity: 2 }, abilities: { Athletics: 2 } } };
+  const gate = { kind: 'roll', attribute: 'Dexterity', ability: 'Athletics', difficulty: 7, stakes: 'Climb the welded gate quietly.' };
+  const answer = { kind: 'narrate', text: 'The gate is about two metres of welded steel; a quiet climb would take some agility.' };
+  const sequence = (replies, seen) => async (url, options) => {
+    if (url.endsWith('/models?downloaded=true')) return Response.json(models);
+    const body = JSON.parse(options.body);
+    seen.push({ system: body.messages[0].content, context: JSON.parse(body.messages[1].content) });
+    return Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(replies[Math.min(seen.length - 1, replies.length - 1)]) } }] });
+  };
+  let seen = [];
+  assert.deepEqual(await requestProposal({ ...climb, fetchImpl: sequence([gate, answer], seen) }), answer);
+  assert.equal(seen.length, 2);
+  assert.equal(seen[0].context.playerIsAsking, true);
+  assert.match(seen[0].system, /THE PLAYER IS ONLY ASKING/);
+  assert.match(seen[1].system, /previous reply requested a roll, but the player only asked a question/);
+  seen = [];
+  assert.deepEqual(await requestProposal({ ...climb, fetchImpl: sequence([gate], seen) }),
+    { kind: 'narrate', text: 'That would take a Dexterity + Athletics roll at difficulty 7 (Climb the welded gate quietly). Do you want to try?' });
+  assert.equal(checkOffer(gate, 'Kann ich darüber klettern?', 'de'), 'Das wäre ein Wurf auf Dexterity + Athletics, Schwierigkeit 7 (Climb the welded gate quietly). Willst du es versuchen?');
+  // A declared action with a question attached still rolls.
+  seen = [];
+  assert.deepEqual(await requestProposal({ ...climb, action: 'I climb over the gate. Will it hold?', fetchImpl: sequence([gate], seen) }), { ...gate, stakes: gate.stakes });
+  assert.equal(seen[0].context.playerIsAsking, undefined);
+});

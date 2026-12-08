@@ -79,6 +79,24 @@ const NarrationAudit = (() => {
   }
   const ooc = /^\s*(?:ooc|out[- ]of[- ]character|meta)\s*[:,-]/iu;
   const readOnlyAction = action => ooc.test(String(action ?? '')) || /\?\s*$/u.test(String(action ?? '').trim());
+  // Only questions, no declared action: "Can I climb over it?", "Is the gate locked? How high is it?".
+  // Quoted speech is something the character says aloud, so it counts as an action.
+  function questionOnly(action) {
+    const text = String(action ?? '').trim();
+    if (ooc.test(text)) return true;
+    if (/"[^"\n]*"|“[^”\n]*”|„[^“”\n]*[“”]|«[^»\n]*»/u.test(text)) return false;
+    const parts = text.split(/(?<=[.!?…])\s+|\n+/u).map(part => part.trim()).filter(Boolean);
+    return parts.length > 0 && parts.every(part => /\?[)"'”»]*$/u.test(part));
+  }
+  const german = action => /[äöüß]|\b(?:ich|kann|komme|ist|und|wie|was|nicht|über|darüber|hoch)\b/iu.test(String(action ?? ''));
+  // The model wanted to roll for a question: tell the player what a try would take and let them decide.
+  function checkOffer(roll, action, language) {
+    const traits = [roll.attribute, roll.ability].filter(Boolean).join(' + ');
+    const stakes = String(roll.stakes ?? '').trim().replace(/[.!?]+$/u, '');
+    return language !== 'en' && german(action)
+      ? 'Das wäre ein Wurf auf ' + traits + ', Schwierigkeit ' + roll.difficulty + (stakes ? ' (' + stakes + ')' : '') + '. Willst du es versuchen?'
+      : 'That would take a ' + traits + ' roll at difficulty ' + roll.difficulty + (stakes ? ' (' + stakes + ')' : '') + '. Do you want to try?';
+  }
   // Used when a read-only reply keeps leaking after a repair attempt.
   function sealedAnswer(action, language) {
     const german = language !== 'en' && /\b(?:was|wie|wann|wo|passiert|ist|ich|der|die|das|und)\b/iu.test(String(action ?? '')) && /[äöüß]|\b(?:passiert|ich|und|wird|nicht)\b/iu.test(String(action ?? ''));
@@ -102,6 +120,6 @@ const NarrationAudit = (() => {
     const t = String(text ?? '').toLowerCase();
     return facts.find(fact => fact.contradicts.test(t))?.text ?? '';
   }
-  return Object.freeze({narration,dialogue,decisions,contradiction,opened,handed,strongHandover,grants,grantsAccess,accessItem,disclosure,readOnlyAction,sealedAnswer});
+  return Object.freeze({narration,dialogue,decisions,contradiction,opened,handed,strongHandover,grants,grantsAccess,accessItem,disclosure,readOnlyAction,questionOnly,checkOffer,sealedAnswer});
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = NarrationAudit;
