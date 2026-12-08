@@ -11,6 +11,7 @@ const ChronicleAudio = (() => {
   const effects = Object.freeze([
     { id: 'dice', label: 'Dice' },
     { id: 'message', label: 'Text message' },
+    { id: 'turn', label: 'Your turn' },
     { id: 'ring', label: 'Phone ring' },
     { id: 'knock', label: 'Knock at the door' },
     { id: 'heartbeat', label: 'Heartbeat' },
@@ -197,6 +198,10 @@ const ChronicleAudio = (() => {
     message(out, at) {
       tone(out, at, { freq: 1046.5, peak: 0.25, decay: 0.12 });
       tone(out, at + 0.13, { freq: 1568, peak: 0.22, decay: 0.2 });
+    },
+    turn(out, at) {
+      tone(out, at, { freq: 659.25, peak: 0.18, attack: 0.01, decay: 0.9, send: 0.4 });
+      tone(out, at + 0.18, { freq: 987.77, peak: 0.16, attack: 0.01, decay: 1.2, send: 0.4 });
     },
     ring(out, at) {
       for (const offset of [0, 0.45]) for (const freq of [440, 480]) tone(out, at + offset, { freq, peak: 0.12, attack: 0.02, decay: 0.36 });

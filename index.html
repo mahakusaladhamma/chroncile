@@ -96,11 +96,51 @@
           <button id="character-shortcut" type="button" class="table-tool" aria-haspopup="dialog" aria-controls="character-panel guest-character-dialog sheet-dialog" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 19v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m1-14a3 3 0 0 1 0 6m5 8v-2a4 4 0 0 0-3-4"/></svg><span>Characters</span></button>
           <button id="invite-toggle" type="button" class="table-tool" popovertarget="invite-popover" aria-haspopup="dialog" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 19v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m4-12v8m-4-4h8"/></svg><span>Invite</span></button>
           <select id="scene-jump" class="table-tool scene-jump" aria-label="Jump to a place in the journal" hidden></select>
+          <select id="journal-filter" class="table-tool journal-filter" aria-label="Show in the journal">
+            <option value="all">Show all</option>
+            <option value="story">Story only</option>
+            <option value="mine">My entries</option>
+            <option value="rolls">Rolls</option>
+            <option value="private">Private</option>
+          </select>
           <button id="reading-mode" type="button" class="table-tool" aria-pressed="false" title="Reading mode: hide tools and widen the journal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h6a3 3 0 0 1 3 3v12a3 3 0 0 0-3-2H3zM21 5h-6a3 3 0 0 0-3 3v12a3 3 0 0 1 3-2h6z"/></svg><span>Read</span></button>
           <button id="table-more-toggle" type="button" class="table-tool" popovertarget="table-more" aria-haspopup="dialog" hidden>More</button>
           <button id="sidebar-toggle" type="button" class="table-tool" aria-label="Toggle table sidebar" aria-controls="table-sidebar" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M15 5v14"/></svg><span id="sidebar-label">Table</span></button>
         </div>
       </div>
+      <div id="st-bar" class="st-bar" role="toolbar" aria-label="Storyteller tools" hidden>
+        <button type="button" id="st-roll" class="ghost small">Roll</button>
+        <button type="button" id="st-group" class="ghost small">Group roll</button>
+        <button type="button" id="st-fight" class="ghost small">Fight</button>
+        <button type="button" id="st-health" class="ghost small">Health</button>
+        <button type="button" id="st-phone" class="ghost small">Phone</button>
+        <button type="button" id="st-sound" class="ghost small">Sound</button>
+        <button type="button" id="st-presets" class="ghost small">Scenes</button>
+        <button type="button" id="st-notes" class="ghost small">Notes</button>
+        <button type="button" id="st-summary" class="ghost small">End session</button>
+      </div>
+      <section id="combat-bar" class="combat-bar" aria-labelledby="combat-bar-round" hidden>
+        <strong id="combat-bar-round"></strong>
+        <ol id="combat-bar-order" class="combat-bar-order" aria-label="Initiative order"></ol>
+        <span class="combat-bar-tools"><button type="button" id="combat-bar-next" class="primary small">Next turn</button><button type="button" id="combat-bar-manage" class="ghost small">Manage</button></span>
+      </section>
+      <section id="turn-signal" class="turn-signal" role="alert" hidden>
+        <span id="turn-signal-text"></span>
+        <span class="button-row"><button type="button" id="turn-signal-write" class="primary small">Write</button><button type="button" id="turn-signal-dismiss" class="ghost small" aria-label="Dismiss">&times;</button></span>
+      </section>
+      <section id="recap-card" class="recap-card" aria-labelledby="recap-card-title" hidden>
+        <div class="recap-card-head"><h3 id="recap-card-title">Last time</h3><button type="button" id="recap-card-close" class="ghost small" aria-label="Close last time">&times;</button></div>
+        <p id="recap-card-where" class="recap-card-where"></p>
+        <ul id="recap-card-story" class="recap-card-story"></ul>
+        <p id="recap-card-who" class="hint"></p>
+        <p class="recap-card-foot"><small id="recap-card-when" class="hint"></small><button type="button" id="recap-card-full" class="ghost small" hidden>Full recap</button></p>
+      </section>
+      <section id="group-roll-panel" class="group-roll-panel" aria-labelledby="group-roll-title" hidden>
+        <div class="group-roll-head"><strong id="group-roll-title"></strong><button type="button" id="group-roll-close" class="ghost small" aria-label="Close group roll">&times;</button></div>
+        <p id="group-roll-count" class="hint" role="status"></p>
+        <ul id="group-roll-list" class="group-roll-list"></ul>
+        <button type="button" id="group-roll-cancel" class="ghost small">Cancel open requests</button>
+      </section>
       <button id="scene-strip" type="button" class="scene-strip" aria-controls="table-sidebar" hidden></button>
       <div id="journal-find" class="journal-find" role="search" hidden>
         <input id="journal-find-input" type="search" placeholder="Search the journal" aria-label="Search the journal" autocomplete="off">
@@ -158,6 +198,7 @@
         </div>
       </section>
       <details id="research-sources" class="hint" hidden><summary>Research sources</summary><ul id="research-links"></ul></details>
+      <button type="button" id="vitals" class="vitals" hidden></button>
       <form id="composer" hidden>
         <div class="toolbar" role="group" aria-label="Message type">
           <button type="button" id="solo-action" class="tool solo-action" data-mode="action" aria-pressed="false" aria-label="Write as player" title="Write as player" hidden>Player</button>
@@ -184,6 +225,7 @@
           </div>
           <button id="post" class="primary" aria-label="Send" title="Send (Ctrl+Enter or ⌘+Enter)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3 3 10l7 3 3 8zM10 13l11-10"/></svg></button>
         </div>
+        <div id="pool-hints" class="pool-hints" role="group" aria-label="Suggested rolls" hidden></div>
         <p id="send-state" class="hint" role="status"></p>
       </form>
     </div>
@@ -351,6 +393,7 @@
         </div>
       </div>
       <label id="roll-target-row" for="roll-target" hidden>Request a roll from<select id="roll-target"></select></label>
+      <fieldset id="roll-group" class="roll-group" hidden></fieldset>
       <div id="roll-difficulty"></div>
       <div id="rule-fields"></div>
       <details class="roll-description"><summary>Roll notes (optional)</summary>
@@ -699,6 +742,74 @@
     </section>
     <p id="world-feedback" class="hint" role="status"></p>
   </dialog>
+  <dialog id="notes-dialog" class="table-dialog notes-dialog" aria-labelledby="notes-title">
+    <header class="dialog-header">
+      <div><p class="dialog-kicker">Storyteller only</p><h2 id="notes-title">Notes</h2></div>
+      <button type="button" class="dialog-close" data-dismiss aria-label="Close notes" title="Close (Esc)">&times;</button>
+    </header>
+    <p class="hint">Only you see these notes. They are saved with the chronicle and its backups, and never go to players, the journal or the AI.</p>
+    <textarea id="notes-text" class="notes-text" rows="14" maxlength="8000" aria-label="Storyteller notes" placeholder="Secrets, plans, who knows what…"></textarea>
+    <p id="notes-state" class="hint" role="status"></p>
+  </dialog>
+  <dialog id="presets-dialog" class="table-dialog presets-dialog" aria-labelledby="presets-title">
+    <header class="dialog-header">
+      <div><p class="dialog-kicker">Storyteller</p><h2 id="presets-title">Scenes</h2></div>
+      <button type="button" class="dialog-close" data-dismiss aria-label="Close scenes" title="Close (Esc)">&times;</button>
+    </header>
+    <p class="hint">A scene starts with one click: music for everyone, the clock on to its time, its NPCs, and a scene line in the journal.</p>
+    <ul id="preset-list" class="preset-list"></ul>
+    <p id="preset-empty" class="hint">No scenes saved yet.</p>
+    <form id="preset-form" class="preset-form">
+      <label>Name<input id="preset-name" maxlength="48" required placeholder="Elysium at the gallery"></label>
+      <label>Place<input id="preset-location" maxlength="80" placeholder="Rack Gallery, upstairs"></label>
+      <label>Time<input id="preset-time" type="time"></label>
+      <label>Music<select id="preset-music"></select></label>
+      <label class="preset-wide">NPCs, separated by commas<input id="preset-npcs" maxlength="600" placeholder="Vanessa, Dr. Morgan"></label>
+      <div class="button-row preset-wide">
+        <button type="button" id="preset-current" class="ghost small">Use what is on now</button>
+        <button type="button" id="preset-new" class="ghost small">Clear</button>
+        <button id="preset-save" class="primary">Save preset</button>
+      </div>
+    </form>
+    <p id="preset-feedback" class="hint" role="status"></p>
+  </dialog>
+  <dialog id="combat-dialog" class="table-dialog combat-dialog" aria-labelledby="combat-title">
+    <header class="dialog-header">
+      <div><p class="dialog-kicker">Storyteller</p><h2 id="combat-title">Fight</h2></div>
+      <button type="button" class="dialog-close" data-dismiss aria-label="Close fight" title="Close (Esc)">&times;</button>
+    </header>
+    <section id="combat-setup">
+      <p class="hint">Initiative is Dexterity + Wits + one die, highest first. A new round rolls again.</p>
+      <h3>Characters</h3>
+      <div id="combat-pcs" class="combat-pcs"></div>
+      <h3>NPCs</h3>
+      <ul id="combat-npc-list" class="combat-list"></ul>
+      <form id="combat-npc-form" class="combat-add"><input id="combat-npc-name" maxlength="48" placeholder="Ghoul bouncer" aria-label="NPC name"><input id="combat-npc-rating" type="number" min="0" max="20" value="4" aria-label="Initiative rating of the NPC"><button class="ghost small">Add NPC</button></form>
+      <div class="button-row dialog-actions"><button type="button" id="combat-start" class="primary">Roll initiative</button></div>
+    </section>
+    <section id="combat-running" hidden>
+      <h3 id="combat-round"></h3>
+      <ol id="combat-order" class="combat-list"></ol>
+      <form id="combat-add-form" class="combat-add"><input id="combat-add-name" maxlength="48" placeholder="Newcomer" aria-label="Name of a new combatant"><input id="combat-add-rating" type="number" min="0" max="20" value="4" aria-label="Initiative rating of the newcomer"><button class="ghost small">Join the fight</button></form>
+      <div class="button-row dialog-actions"><button type="button" id="combat-end" class="ghost">End fight</button><button type="button" id="combat-next" class="primary">Next turn</button></div>
+    </section>
+    <p id="combat-feedback" class="hint" role="status"></p>
+  </dialog>
+  <dialog id="summary-dialog" class="table-dialog summary-dialog" aria-labelledby="summary-title">
+    <header class="dialog-header">
+      <div><p class="dialog-kicker">Storyteller</p><h2 id="summary-title">End session</h2></div>
+      <button type="button" class="dialog-close" data-dismiss aria-label="Close end session" title="Close (Esc)">&times;</button>
+    </header>
+    <p id="summary-since" class="hint"></p>
+    <dl id="summary-facts" class="summary-facts"></dl>
+    <h3>Experience</h3>
+    <div id="summary-xp" class="summary-xp"></div>
+    <p id="summary-xp-empty" class="hint" hidden>No characters at the table.</p>
+    <label class="check"><input id="summary-apply-xp" type="checkbox" checked> Add the experience to the sheets</label>
+    <label class="summary-threads">Open threads for next time<textarea id="summary-threads" rows="3" maxlength="600" placeholder="Who sent the flowers? The Prince wants an answer by Friday."></textarea></label>
+    <p id="summary-feedback" class="hint" role="status"></p>
+    <div class="button-row dialog-actions"><button type="button" id="summary-post" class="primary">Post summary</button></div>
+  </dialog>
   <dialog id="sound-dialog" class="table-dialog sound-dialog" aria-labelledby="sound-title">
     <header class="dialog-header">
       <div><p class="dialog-kicker">Table</p><h2 id="sound-title">Sound &amp; music</h2></div>
@@ -1018,6 +1129,7 @@
 <script src="./src/chronicle-turns.js?v=0.1.7" defer></script>
 <script src="./src/chronicle-world.js?v=0.1.7" defer></script>
 <script src="./src/chronicle-audio.js?v=0.1.7" defer></script>
+<script src="./src/chronicle-tools.js?v=0.1.7" defer></script>
 <script src="./src/chronicle-canon.js?v=0.1.7" defer></script>
 <script src="./src/chronicle-backup.js?v=0.1.7" defer></script>
 <script src="./src/storyteller-provider.js?v=0.1.7" defer></script>

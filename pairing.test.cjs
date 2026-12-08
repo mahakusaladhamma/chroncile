@@ -9,7 +9,7 @@ const html = readFileSync(join(__dirname, 'index.html'), 'utf8');
 const assets = [...html.matchAll(/<script src="([^"]+)" defer><\/script>/g)].map(match => match[1].split('?')[0]);
 const script = assets.map(asset => readFileSync(join(__dirname, asset), 'utf8')).join('\n\n');
 test('GitHub Pages root loads only relative source assets from a project subpath', () => {
-  assert.deepEqual(assets, ['./src/v20-dice.js','./src/v20-sheets.js','./src/narration-audit.js','./src/archive-scene.js', './src/scene-log.js','./src/chronicle-turns.js','./src/chronicle-world.js','./src/chronicle-audio.js','./src/chronicle-canon.js','./src/chronicle-backup.js','./src/storyteller-provider.js','./src/v20-reference.js','./src/desk.js','./src/llm-lab.js']);
+  assert.deepEqual(assets, ['./src/v20-dice.js','./src/v20-sheets.js','./src/narration-audit.js','./src/archive-scene.js', './src/scene-log.js','./src/chronicle-turns.js','./src/chronicle-world.js','./src/chronicle-audio.js','./src/chronicle-tools.js','./src/chronicle-canon.js','./src/chronicle-backup.js','./src/storyteller-provider.js','./src/v20-reference.js','./src/desk.js','./src/llm-lab.js']);
   const css = html.match(/<link rel="stylesheet" href="([^"]+)">/)[1].split('?')[0];
   assert.equal(css, './src/desk.css');
   for (const asset of [...assets, css]) {
@@ -1181,6 +1181,117 @@ test('the Storyteller plays music and effects for the table; players get the cue
   assert.equal(JSON.stringify(packets.at(-1).packet.cue), '{"kind":"music","id":null}');
   author.run("tableCue({ kind: 'music', id: 'club' }); leaveTable();");
   assert.equal(author.run("String(tableMusic) + '|' + ChronicleAudio.nowPlaying()"), 'null|null');
+});
+
+function toolsTable(run, set, packets) {
+  set('capture', packets);
+  run("host = { id: id(), rules: 'v20@1', title: 'Tools', seats: [], entries: [] }; sessionMode = 'coop';" +
+    "var a = saveHostSheet(null, { name: 'Ana', attributes: { Dexterity: 3, Wits: 2 }, abilities: { Alertness: 1 } });" +
+    "var b = saveHostSheet(null, { name: 'Ben', attributes: { Dexterity: 2, Wits: 3 }, abilities: { Alertness: 0 } });" +
+    "host.seats.push({ id: id(), token: id(), name: 'P1', character: 'Ana', sheetId: a.id }, { id: id(), token: id(), name: 'P2', character: 'Ben', sheetId: b.id });" +
+    "var pa = { seat: host.seats[0].id, features: true, relay: { active: true, outbox: capture }, relayId: 'a' };" +
+    "var pb = { seat: host.seats[1].id, features: true, relay: { active: true, outbox: capture }, relayId: 'b' }; peers.add(pa); peers.add(pb);");
+}
+
+test('a group roll asks several players at once and gathers their results in one panel', () => {
+  const { run, set } = browser();
+  const packets = [];
+  toolsTable(run, set, packets);
+  run("rollValues = () => ({ attribute: 'Wits', ability: 'Alertness', difficulty: 6 }); showDice(true, 'group'); $('roll-target').value = 'group'; updateRoll();");
+  assert.equal(run("$('roll-group').hidden + '|' + $('request-roll').textContent + '|' + $('roll-button').hidden"), 'false|Request from 2 players|true');
+  run("$('request-roll').onclick()");
+  assert.equal(packets.filter(item => item.packet.type === 'roll-request' && item.packet.check).length, 2);
+  assert.equal(run("$('group-roll-panel').hidden + '|' + $('group-roll-count').textContent"), 'false|0 of 2 answered');
+  run("receiveHost(pa, { type: 'answer-roll', id: groupRoll.members[0].requestId, decline: false, willpower: false });" +
+    "receiveHost(pb, { type: 'answer-roll', id: groupRoll.members[1].requestId, decline: true });");
+  assert.equal(run("groupRoll.members.map(item => item.character + ':' + (/success|Failure|Botch/.test(item.result) ? 'rolled' : item.result)).join('|')"), 'Ana:rolled|Ben:Declined');
+  assert.match(run("$('group-roll-count').textContent"), /^2 of 2 answered, [01] succeeded$/);
+  assert.equal(run("host.entries.filter(entry => entry.kind === 'roll').length"), 1);
+  assert.equal(run("$('group-roll-cancel').hidden"), true);
+});
+
+test('initiative runs the fight for everyone and tells the player whose turn it is', () => {
+  const author = browser();
+  const visitor = browser();
+  const packets = [];
+  toolsTable(author.run, author.set, packets);
+  author.run("changeDesk(table => ChronicleTools.startCombat(table, [{ name: 'Ana', sheetId: a.id, rating: 5 }, { name: 'Ghoul', rating: 1 }], () => 5, id)); afterCombatChange(true);");
+  assert.equal(author.run('host.entries.at(-1).text'), 'Initiative, round 1: Ana 10, Ghoul 6.');
+  assert.equal(author.run("$('combat-bar').hidden + '|' + $('combat-bar-round').textContent"), 'false|Round 1');
+  const combat = packets.find(item => item.packet.type === 'combat' && item.to !== undefined ? true : item.packet.type === 'combat').packet;
+  const nudgePacket = packets.find(item => item.packet.type === 'nudge').packet;
+  assert.equal(nudgePacket.reason, 'combat');
+  visitor.set('combat', combat);
+  visitor.set('nudgePacket', nudgePacket);
+  visitor.run("guest = { admitted: true, peer: { closed: false }, character: 'Ana' }; receiveGuest(null, combat); receiveGuest(null, nudgePacket);");
+  assert.equal(visitor.run("$('combat-bar').hidden + '|' + $('combat-bar-next').hidden"), 'false|true');
+  assert.equal(visitor.run("$('combat-bar-order').children.map(chip => chip.children[0].textContent + ('current' in chip.dataset ? '*' : '') + ('mine' in chip.dataset ? '!' : '')).join(' ')"), 'Ana*! Ghoul');
+  assert.equal(visitor.run("$('turn-signal').hidden + '|' + $('turn-signal-text').textContent"), 'false|Your turn in the fight.');
+  visitor.run("$('turn-signal-write').onclick()");
+  assert.equal(visitor.run("$('turn-signal').hidden"), true);
+  // Next turn goes to the Ghoul, then a new round rolls again and is noted.
+  author.run('nextCombatTurn()');
+  assert.equal(author.run('ChronicleTools.combat(host).turn'), 1);
+  author.run('nextCombatTurn()');
+  assert.match(author.run('host.entries.at(-1).text'), /^Initiative, round 2: /);
+  author.run("$('combat-end').onclick()");
+  assert.equal(author.run("ChronicleTools.combat(host) === null && $('combat-bar').hidden"), true);
+  assert.equal(packets.at(-1).packet.type, 'combat');
+  assert.equal(packets.at(-1).packet.combat, null);
+  // A plain nudge from the seat list.
+  author.run('nudge(host.seats[1].id)');
+  assert.equal(JSON.stringify(packets.at(-1).packet), '{"type":"nudge","reason":"turn"}');
+  visitor.set('plain', packets.at(-1).packet);
+  visitor.run('receiveGuest(null, plain)');
+  assert.equal(visitor.run("$('turn-signal-text').textContent"), 'The Storyteller is waiting for you.');
+});
+
+test('a scene preset starts music, time, NPCs and a scene line; notes and the session summary stay with the chronicle', () => {
+  const { run } = browser();
+  run("host = { id: id(), rules: 'v20@1', title: 'Solo tools', seats: [], entries: [] }; sessionMode = 'local';" +
+    "var me = saveHostSheet(null, { name: 'Rowan', attributes: { Dexterity: 2, Wits: 2 }, abilities: {} }); $('active-character').value = me.id;" +
+    "host = World.setClock(host, '1999-03-12T21:00', 'Start', id(), Date.now());" +
+    "changeDesk(table => ChronicleTools.savePreset(table, { name: 'Docks', location: 'Pier 9', time: '23:30', music: 'rain', npcs: ['Vanessa'] }, id()));" +
+    "openPresets(); applyPreset(ChronicleTools.presets(host)[0].id);");
+  assert.equal(run("tableMusic + '|' + host.sceneNpcs.join(',') + '|' + host.entries.at(-1).style + '|' + host.entries.at(-1).text"), 'rain|Vanessa|scene|Pier 9, 23:30');
+  assert.match(run('World.storytellerView(host).now'), /23:30/);
+  assert.equal(run("$('preset-list').children.length"), 1);
+  run("openNotes(); $('notes-text').value = 'The Prince knows.'; saveNotes();");
+  assert.equal(run('ChronicleTools.notes(host)'), 'The Prince knows.');
+  assert.equal(run("$('notes-state').textContent"), 'Saved.');
+  run("openSummary(); summaryAwards[0].inputs[2].checked = true; renderSummaryTotals(); $('summary-apply-xp').checked = true; $('summary-threads').value = 'Who sent the flowers?'; $('summary-post').onclick();");
+  const summary = run('host.entries.at(-1).text');
+  assert.match(summary, /^Session summary\./);
+  assert.match(summary, /Experience: Rowan 2 XP\./);
+  assert.match(summary, /Open threads: Who sent the flowers\?$/);
+  assert.equal(run('tableSheets()[0].xp'), 2);
+  assert.equal(run('Number.isFinite(host.desk.lastSummaryAt)'), true);
+  assert.equal(run('ChronicleTools.sessionSummary(host).entries'), 0);
+});
+
+test('the player sees their vitals, gets roll ideas while writing, filters the journal and a last-time card', () => {
+  const { run } = browser();
+  run("guest = { admitted: true, peer: { closed: false }, character: 'Ana', since: 0 };" +
+    "guest.sheet = { id: id(), name: 'Ana', kind: 'mortal', attributes: { Dexterity: 3 }, abilities: { Stealth: 2 }, resources: { willpower: 4, willpowerMax: 5 }, damage: { bashing: 1, lethal: 0, aggravated: 0 } }; renderVitals();");
+  assert.equal(run("$('vitals').hidden"), false);
+  assert.match(run("$('vitals').children.map(cell => cell.textContent || cell.children.map(part => part.textContent ?? '').join(' ')).join(' | ')"), /Ana \| Health .*Bruised.* \| Willpower .*4\/5/);
+  run("$('entry').value = 'I sneak past the guard'; renderPoolHints();");
+  assert.equal(run("$('pool-hints').hidden + '|' + $('pool-hints').children[1].textContent"), 'false|Dexterity + Stealth · 5 dice');
+  run("$('pool-hints').children[1].onclick()");
+  assert.equal(run("$('entry').value"), 'I sneak past the guard (Roll? Dexterity + Stealth)');
+  const entries = [
+    { id: 'e1', kind: 'narration', author: 'Storyteller', style: 'scene', text: 'The docks, 02:00', at: 1 },
+    { id: 'e2', kind: 'narration', author: 'Storyteller', text: 'Fog rolls in from the river.', at: 2 },
+    { id: 'e3', kind: 'action', author: 'Ana', text: 'I wait.', at: 3 },
+    { id: 'e4', kind: 'roll', author: 'Storyteller', text: 'Ana: Wits\n[7] · Difficulty 6\n1 success', at: 4 }
+  ];
+  for (const entry of entries) run('guestEntries.set(' + JSON.stringify(entry.id) + ', ' + JSON.stringify(entry) + '); appendEntry(guestEntries.get(' + JSON.stringify(entry.id) + '));');
+  run("$('journal-filter').value = 'mine'; $('journal-filter').onchange();");
+  assert.equal(run("$('journal').children.map(row => row.dataset.entryId + (row.hidden ? '-' : '+')).join(' ')"), 'e1- e2- e3+ e4-');
+  run("$('journal-filter').value = 'all'; $('journal-filter').onchange();");
+  assert.equal(run("$('journal').children.every(row => !row.hidden)"), true);
+  run('showRecapCard()');
+  assert.equal(run("$('recap-card').hidden + '|' + $('recap-card-story').children.length + '|' + $('recap-card-who').textContent"), 'false|2|Last to act: Ana.');
 });
 
 test('the mock co-op table seats three fake players who answer calls and act from the panel', async () => {

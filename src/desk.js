@@ -1508,13 +1508,17 @@ function appendEntry(entry) {
   journal.append(item);
   if (follow) journal.scrollTop = journal.scrollHeight;
   if (item.dataset.sceneMark) refreshSceneJump();
+  if (journalFilter !== 'all') item.hidden = !ChronicleTools.shows(entry, journalFilter, myNames());
+  // "Last time" steps aside once play goes on.
+  $('recap-card').hidden = true;
   entrySound(entry);
+  renderPoolHints();
 }
 function refreshSceneJump() {
   const marks = [...$('journal').children].filter(row => row.dataset?.sceneMark);
   const picker = $('scene-jump');
   picker.replaceChildren();
-  picker.hidden = marks.length < 2;
+  picker.hidden = marks.length < 1;
   option(picker, '', 'Jump to…');
   for (const row of marks) option(picker, row.dataset.entryId, row.dataset.sceneMark);
   picker.value = '';
@@ -1703,6 +1707,7 @@ async function openHost(table, create = false, playMode = 'local') {
           restoreComposerDraft();
           renderCharacterRoster();
           refreshWorld();
+          showRecapCard();
           status(sessionMode === 'local'
             ? (host.scenarioId && !aiSettings.model ? 'To play this Oneshot, choose a local model under More > AI settings.' : '')
             : 'Use Invite above the journal to add a player.');
@@ -1821,7 +1826,7 @@ function refreshActiveCharacter() {
   const local = sessionMode === 'local' && host?.rules === 'v20@1';
   $('actor-field').hidden = !local || !tableSheets().length;
   $('actor-resources').hidden = true;
-  if (!local) { renderActorCard(null); return; }
+  if (!local) { renderActorCard(null); renderVitals(); return; }
   const picker = $('active-character');
   picker.replaceChildren();
   option(picker, '', 'Choose a character');
@@ -1842,6 +1847,7 @@ function refreshActiveCharacter() {
     $('actor-resources').textContent = resourceSummary(actor, host);
   }
   renderActorCard(actor);
+  renderVitals();
 }
 function resourceSummary(sheet, table) {
   const health = healthState(sheet);
@@ -2022,6 +2028,8 @@ $('enable-coop').onclick = () => {
   $('solo-action').hidden = true;
   $('storyteller-settings').hidden = true;
   $('tool-private').hidden = false;
+  $('tool-private').title = 'Whisper to the Storyteller';
+  $('tool-private').setAttribute('aria-label', 'Whisper to the Storyteller');
   $('side-heading').hidden = false;
   $('host-controls').hidden = false;
   $('sidebar-label').textContent = 'Players';
@@ -2693,6 +2701,8 @@ function updateRoll() {
   const values = rollValues();
   const v20 = host.rules === 'v20@1';
   const traits = v20 ? checkLabel(values) : '';
+  $('roll-group').hidden = true;
+  if ($('roll-target').value === 'group') return updateGroupRoll(values, traits);
   const target = host.seats.find(item => item.id === $('roll-target').value);
   $('roll-sheet-row').hidden = host.rules !== 'v20@1' || Boolean(target);
   $('request-roll').hidden = !target;
@@ -2785,6 +2795,7 @@ function setMode(next) {
   const asHost = Boolean(host);
   const isStoryteller = asHost && mode === 'narration';
   document.body.dataset.writingRole = isStoryteller ? 'storyteller' : 'player';
+  if ($('pool-hints')) renderPoolHints();
   $('writing-role').textContent = isStoryteller ? 'Writing as Storyteller' : 'Writing as Player';
   const [hostLabel, hostText, guestLabel, guestText] = modes[mode];
   $('entry').placeholder = asHost ? hostText : guestText;
@@ -2983,6 +2994,12 @@ function renderSeats() {
       open.setAttribute('aria-label', 'Health of ' + seat.character + ': ' + healthLabel(seatHealth) + '. Change health');
       open.append(healthTrack(seatHealth));
       identity.append(open);
+    }
+    if (connected && !seat.banned) {
+      const nudgeButton = playerButton('Your turn', () => nudge(seat.id), 'ghost small seat-nudge');
+      nudgeButton.setAttribute('aria-label', 'Tell ' + seat.character + ' it is their turn');
+      nudgeButton.dataset.focusKey = seat.id + 'nudge';
+      identity.append(nudgeButton);
     }
     const actions = element('div', '', 'seat-menu');
     actions.hidden = openSeat !== seat.id;
@@ -3300,6 +3317,7 @@ function admit(peer, seat, assignedNow = false) {
     sendCheck(peer);
   }
   if (tableMusic) send(peer, { type: 'audio', cue: { kind: 'music', id: tableMusic } });
+  if (ChronicleTools.combat(host)) send(peer, { type: 'combat', combat: ChronicleTools.combatView(ChronicleTools.combat(host)) });
 }
 
 const canDeleteEntry = entry => !entry.turnId && !entry.deleted && ([ "action", "narration" ].includes(entry.kind) || (entry.kind === 'roll' && Boolean(host))) &&
@@ -3484,7 +3502,8 @@ function receiveHost(peer, packet) {
   const prior = host.entries.find(entry => entry.id === entryId);
   if (prior) return send(peer, prior.deleted && peer.features ? { type: 'entry-removed', id: prior.id, request: prior.request } : { type: 'entry', entry: prior });
   const seat = host.seats.find(item => item.id === peer.seat);
-  try { commit({ id: entryId, request: packet.id, kind: 'action', style: packet.style === 'speech' ? 'speech' : '', author: seat.character, text, audience: packet.private ? seat.id : '' }); }
+  try { commit({ id: entryId, request: packet.id, kind: 'action', style: packet.style === 'speech' ? 'speech' : '', author: seat.character, text, audience: packet.private ? seat.id : '' });
+    if (packet.private) { status(seat.character + ' whispered to you.'); ChronicleAudio.play('message'); } }
   catch (error) { status(`${seat.character}'s action was not saved. ${error.message}`); }
 }
 
@@ -3500,6 +3519,7 @@ function receiveGuest(peer, packet) {
     if (!clean(packet.title, 80) || !clean(packet.rules, 80) || !clean(packet.character, 48)) throw Error('Invalid table invitation.');
     guest.admitted = true;
     guest.since = Date.now();
+    if (typeof setTimeout === 'function') setTimeout(showRecapCard, 1500);
     guest.seatId = validId(packet.seatId) ? packet.seatId : '';
     guest.canEdit = packet.editMessages === true && Boolean(guest.seatId);
     $('guest-check-decline').hidden = packet.declineRoll !== true;
@@ -3539,6 +3559,7 @@ function receiveGuest(peer, packet) {
   if (guest.admitted && packet?.type === 'roll-request') {
     const check = packet.check;
     guest.check = check && validId(check.id) && clean(check.label, 260) ? check : null;
+    if (guest.check) turnSignal('The Storyteller asks you to roll.');
     $('guest-check').hidden = !guest.check;
     $('guest-check-text').textContent = guest.check?.label ?? '';
     refreshGuestWillpower();
@@ -3547,6 +3568,7 @@ function receiveGuest(peer, packet) {
   }
   if (guest.admitted && packet?.type === 'character-reset' && clean(packet.character, 48)) {
     guest.sheet = null;
+    renderVitals();
     $('actor-resources').hidden = true;
     guest.offeredChoice = false;
     guest.characterChoices = [];
@@ -3578,6 +3600,7 @@ function receiveGuest(peer, packet) {
     $('actor-resources').hidden = false;
     $('actor-resources').textContent = resourceSummary(sheet);
     refreshGuestWillpower();
+    renderVitals();
     guest.character = sheet.name;
     $('subtitle').textContent = sheet.name + ' / ' + guest.rulesLabel;
     $('guest-connection').textContent = 'Connected as ' + sheet.name + '.';
@@ -3604,6 +3627,16 @@ function receiveGuest(peer, packet) {
   }
   if (guest.admitted && packet?.type === 'table-feedback') return status(clean(packet.text, 500));
   if (guest.admitted && packet?.type === 'call') { readCallPacket(packet); return; }
+  if (guest.admitted && packet?.type === 'nudge') {
+    if (packet.reason === 'clear') clearTurnSignal();
+    else turnSignal(packet.reason === 'combat' ? 'Your turn in the fight.' : 'The Storyteller is waiting for you.');
+    return;
+  }
+  if (guest.admitted && packet?.type === 'combat') {
+    const view = ChronicleTools.readCombatView(packet.combat);
+    if (view !== undefined) { guest.combat = view; renderCombatBar(); }
+    return;
+  }
   if (guest.admitted && packet?.type === 'audio') {
     const cue = ChronicleAudio.readCue(packet.cue);
     if (cue) playCue(cue);
@@ -4031,6 +4064,7 @@ submit($('composer'), () => {
     $('post').disabled = true;
     $('send-state').textContent = 'Sending. Waiting for the Storyteller to confirm.';
     send(guest.peer, packet);
+    clearTurnSignal();
   }
   $('entry').value = '';
   if (host) {
@@ -5059,6 +5093,8 @@ function refreshWorld() {
   $('tool-world').hidden = !v20 || (!host && !guest?.world);
   $('tool-phone').hidden = !v20 || (!host && !hasPhone);
   $('tool-health').hidden = !host || host.rules !== 'v20@1';
+  renderStBar();
+  renderCombatBar();
   $('phone-open').hidden = !view?.host && !hasPhone;
   if ($('phone-dialog').open) renderPhone();
   if (card.hidden || !view) return;
@@ -5855,6 +5891,534 @@ $('sound-effects-volume').onchange = () => ChronicleAudio.play('message');
 $('sound-auto').onchange = () => { ChronicleAudio.configure({ auto: $('sound-auto').checked }); saveSound(); };
 $('tool-sound').onclick = openSound;
 
+// Table comfort tools (src/chronicle-tools.js): the Storyteller bar, private notes, scene presets, group rolls,
+// initiative, the "your turn" signal, vitals, roll suggestions, the last-time card, journal filters and the
+// session summary.
+const rollDie = () => { const value = new Uint32Array(1); crypto.getRandomValues(value); return 1 + value[0] % 10; };
+function changeDesk(change, feedback = null) {
+  try {
+    if (!host) throw Error('Only the Storyteller can change this.');
+    setHost(change(host));
+    if (feedback) $(feedback).textContent = '';
+    return true;
+  } catch (error) {
+    if (feedback) $(feedback).textContent = error.message; else status(error.message);
+    return false;
+  }
+}
+function renderStBar() {
+  const bar = $('st-bar');
+  bar.hidden = !host;
+  if (!host) return;
+  const v20 = host.rules === 'v20@1';
+  $('st-group').hidden = !v20 || sessionMode !== 'coop';
+  for (const key of ['st-health', 'st-phone', 'st-fight']) $(key).hidden = !v20;
+}
+$('st-roll').onclick = () => showDice(true);
+$('st-group').onclick = () => showDice(true, 'group');
+$('st-fight').onclick = () => openCombat();
+$('st-health').onclick = () => openHealth();
+$('st-phone').onclick = () => openPhone();
+$('st-sound').onclick = () => openSound();
+$('st-presets').onclick = () => openPresets();
+$('st-notes').onclick = () => openNotes();
+$('st-summary').onclick = () => openSummary();
+
+// Storyteller notes: only on this device and in its backups, never sent to players or the AI.
+let notesTimer = null;
+function openNotes() {
+  if (!host) return;
+  $('notes-text').value = ChronicleTools.notes(host);
+  $('notes-state').textContent = '';
+  if (!$('notes-dialog').open) $('notes-dialog').showModal();
+}
+function saveNotes() {
+  if (notesTimer) { clearTimeout(notesTimer); notesTimer = null; }
+  if (!host || ChronicleTools.notes(host) === $('notes-text').value) return;
+  if (changeDesk(table => ChronicleTools.setNotes(table, $('notes-text').value), 'notes-state')) $('notes-state').textContent = 'Saved.';
+}
+$('notes-text').addEventListener('input', () => {
+  $('notes-state').textContent = '';
+  if (notesTimer) clearTimeout(notesTimer);
+  notesTimer = typeof setTimeout === 'function' ? setTimeout(saveNotes, 700) : null;
+});
+$('notes-dialog').addEventListener('close', saveNotes);
+
+// Scene presets.
+let editingPreset = null;
+function presetSummary(item) {
+  return [item.location, item.time, item.music && ChronicleAudio.label(item.music), item.npcs.length && item.npcs.join(', ')].filter(Boolean).join(' · ');
+}
+function openPresets() {
+  if (!host) return;
+  fillPresetForm(null);
+  renderPresets();
+  if (!$('presets-dialog').open) $('presets-dialog').showModal();
+}
+function fillPresetForm(item) {
+  editingPreset = item?.id ?? null;
+  $('preset-name').value = item?.name ?? '';
+  $('preset-location').value = item?.location ?? '';
+  $('preset-time').value = item?.time ?? '';
+  const music = $('preset-music');
+  if (music.options.length < 2) { option(music, '', 'Keep the music'); for (const track of ChronicleAudio.music) option(music, track.id, track.label); }
+  music.value = item?.music ?? '';
+  $('preset-npcs').value = (item?.npcs ?? []).join(', ');
+  $('preset-save').textContent = item ? 'Save changes' : 'Save preset';
+  $('preset-feedback').textContent = '';
+}
+function renderPresets() {
+  const list = $('preset-list');
+  const items = ChronicleTools.presets(host);
+  $('preset-empty').hidden = items.length > 0;
+  list.replaceChildren(...items.map(item => {
+    const row = element('li', '', 'preset-row');
+    const text = element('div', '', 'preset-text');
+    text.append(element('strong', item.name), element('small', presetSummary(item)));
+    const tools = element('div', '', 'button-row');
+    const apply = playerButton('Start scene', () => applyPreset(item.id), 'primary small');
+    apply.setAttribute('aria-label', 'Start scene ' + item.name);
+    const change = playerButton('Edit', () => fillPresetForm(item), 'ghost small');
+    change.setAttribute('aria-label', 'Edit ' + item.name);
+    const remove = playerButton('Remove', () => { if (changeDesk(table => ChronicleTools.removePreset(table, item.id), 'preset-feedback')) renderPresets(); }, 'ghost small');
+    remove.setAttribute('aria-label', 'Remove ' + item.name);
+    tools.append(apply, change, remove);
+    row.append(text, tools);
+    return row;
+  }));
+}
+function savePreset() {
+  const draft = { id: editingPreset ?? undefined, name: $('preset-name').value, location: $('preset-location').value, time: $('preset-time').value, music: $('preset-music').value,
+    npcs: $('preset-npcs').value.split(',').map(name => name.trim()).filter(Boolean) };
+  if (changeDesk(table => ChronicleTools.savePreset(table, draft, id()), 'preset-feedback')) { fillPresetForm(null); renderPresets(); $('preset-feedback').textContent = 'Saved.'; }
+}
+// Starts a scene: music for everyone, the clock on to the preset's time, its NPCs, and a scene line in the journal.
+function applyPreset(presetId) {
+  const item = ChronicleTools.presets(host).find(row => row.id === presetId);
+  if (!item) return;
+  try {
+    if (sessionMode === 'local' && ChronicleTurns.active(host)) throw Error('Resolve the open turn first.');
+    if (item.music) tableCue({ kind: 'music', id: item.music });
+    if (item.time && host.world?.clock) clockAdvance(World.untilTimeOfDay(host, item.time), item.name);
+    if (item.npcs.length) setSceneNpcs(item.npcs);
+    if (item.location || item.time) commit({ id: id(), kind: 'narration', style: 'scene', author: 'Storyteller', text: ChronicleTools.presetLine(item), audience: '' });
+    status(item.name + ' started.');
+    if ($('presets-dialog').open) $('presets-dialog').close();
+  } catch (error) { $('preset-feedback').textContent = error.message; }
+}
+$('preset-form').addEventListener('submit', event => { event.preventDefault(); savePreset(); });
+$('preset-current').onclick = () => {
+  $('preset-music').value = tableMusic ?? '';
+  $('preset-npcs').value = npcNames().join(', ');
+  const now = host?.world?.clock ? World.storytellerView(host)?.now : '';
+  if (typeof now === 'string' && /T\d\d:\d\d$/u.test(now)) $('preset-time').value = now.slice(-5);
+};
+$('preset-new').onclick = () => fillPresetForm(null);
+
+// Group rolls: one request to several players; the answers gather in a panel.
+let groupRoll = null;
+let groupInputs = [];
+function groupSeats() {
+  return host ? host.seats.filter(seat => !seat.banned && connectedSeat(seat.id)?.features && seatSheet(seat)) : [];
+}
+function renderGroupChoices() {
+  const box = $('roll-group');
+  groupInputs = [];
+  box.replaceChildren(element('legend', 'Players'));
+  for (const seat of groupSeats()) {
+    const label = element('label', '', 'check');
+    const input = document.createElement('input');
+    Object.assign(input, { type: 'checkbox', value: seat.id, checked: true });
+    input.onchange = () => updateRoll();
+    label.append(input, element('span', ' ' + seat.character));
+    box.append(label);
+    groupInputs.push(input);
+  }
+}
+function updateGroupRoll(values, traits) {
+  const chosen = groupInputs.filter(input => input.checked).length;
+  $('roll-group').hidden = false;
+  $('roll-sheet-row').hidden = true;
+  $('roll-button').hidden = true;
+  $('request-roll').hidden = false;
+  $('request-roll').disabled = chosen === 0;
+  $('request-roll').textContent = 'Request from ' + chosen + (chosen === 1 ? ' player' : ' players');
+  $('roll-willpower-row').hidden = true;
+  $('use-manual-pool').hidden = true;
+  for (const field of ['attributeDots', 'abilityDots', 'specialty']) $('roll').elements.namedItem(field).disabled = true;
+  $('roll-audience').textContent = 'Each checked player rolls their own pool. The results go in the table journal and gather in one panel.';
+  $('roll-hint').textContent = chosen ? '' : 'Check at least one player.';
+  renderOdds(null);
+  renderRollSummary('Group roll', traits, chosen + ' players', values.difficulty);
+}
+function requestGroupRoll() {
+  try {
+    if ($('audience').value) throw Error('A group roll goes to the table journal. Clear the private audience first.');
+    const chosen = groupInputs.filter(input => input.checked).map(input => host.seats.find(seat => seat.id === input.value)).filter(Boolean);
+    if (!chosen.length) throw Error('Check at least one player.');
+    const busy = chosen.find(seat => rollRequests.has(seat.id));
+    if (busy) throw Error(busy.character + ' still has an open roll request.');
+    const { attribute, ability, difficulty } = rollValues();
+    const stakes = clean($('stakes').value, 80);
+    const group = { id: id(), label: checkLabel({ attribute, ability }) + ', difficulty ' + difficulty + (stakes ? ': ' + stakes : ''), members: [] };
+    for (const seat of chosen) {
+      const sheet = seatSheet(seat);
+      let pool;
+      try { pool = derivePool(sheet, attribute, ability, difficulty); }
+      catch (error) { group.members.push({ seatId: seat.id, character: seat.character, requestId: '', result: 'Cannot roll: ' + error.message }); continue; }
+      const requestId = id();
+      rollRequests.set(seat.id, { id: requestId, sheetId: sheet.id, revision: sheet.revision, attribute, ability, difficulty, audience: '', stakes,
+        pool: pool.attributeDots + pool.abilityDots, effectiveDifficulty: pool.difficulty, group: group.id });
+      group.members.push({ seatId: seat.id, character: seat.character, requestId, result: '' });
+      sendCheck(connectedSeat(seat.id));
+    }
+    groupRoll = group;
+    $('stakes').value = '';
+    renderGroupPanel();
+    status('Group roll requested from ' + chosen.length + ' players.');
+    showDice(false);
+  } catch (error) { $('roll-error').textContent = error.message; }
+}
+function groupAnswer(check, result) {
+  if (!groupRoll || check.group !== groupRoll.id) return;
+  const member = groupRoll.members.find(item => item.requestId === check.id);
+  if (!member) return;
+  member.result = result;
+  renderGroupPanel();
+  if (groupRoll.members.every(item => item.result)) status('Group roll complete: ' + groupRoll.label + '.');
+}
+function renderGroupPanel() {
+  const panel = $('group-roll-panel');
+  panel.hidden = !groupRoll || !host;
+  if (panel.hidden) return;
+  const done = groupRoll.members.filter(item => item.result).length;
+  const passed = groupRoll.members.filter(item => /^\d+ success/u.test(item.result)).length;
+  $('group-roll-title').textContent = 'Group roll: ' + groupRoll.label;
+  $('group-roll-count').textContent = done + ' of ' + groupRoll.members.length + ' answered' + (done ? ', ' + passed + ' succeeded' : '');
+  $('group-roll-list').replaceChildren(...groupRoll.members.map(item => {
+    const row = element('li', '', 'group-roll-row');
+    row.dataset.result = !item.result ? 'waiting' : /^\d+ success/u.test(item.result) ? 'success' : /^Botch/u.test(item.result) ? 'botch' : 'failure';
+    row.append(element('strong', item.character), element('span', item.result || 'Waiting…'));
+    return row;
+  }));
+  $('group-roll-cancel').hidden = done === groupRoll.members.length;
+}
+$('group-roll-cancel').onclick = () => {
+  if (!groupRoll || !host) return;
+  for (const item of groupRoll.members) {
+    const check = rollRequests.get(item.seatId);
+    if (item.result || check?.id !== item.requestId) continue;
+    rollRequests.delete(item.seatId);
+    item.result = 'Cancelled';
+    const peer = connectedSeat(item.seatId);
+    if (peer) sendCheck(peer);
+  }
+  renderGroupPanel();
+};
+$('group-roll-close').onclick = () => { groupRoll = null; renderGroupPanel(); };
+
+// Initiative: the fight is saved with the chronicle; players see the order and whose turn it is.
+let combatNpcs = [];
+let combatPicks = [];
+function combatState() { return host ? ChronicleTools.combat(host) : guest?.combat ?? null; }
+function broadcastCombat() {
+  const view = ChronicleTools.combatView(ChronicleTools.combat(host));
+  for (const peer of peers) if (peer.seat && !peer.closed && !peer.closing) send(peer, { type: 'combat', combat: view });
+  const current = view?.order[view.turn];
+  const seat = current?.sheetId && host.seats.find(item => item.sheetId === current.sheetId && !item.banned);
+  if (seat && connectedSeat(seat.id)) nudge(seat.id, 'combat');
+}
+function afterCombatChange(roundLine = false) {
+  const state = ChronicleTools.combat(host);
+  if (roundLine && state) commit({ id: id(), kind: 'narration', style: 'time', author: 'Initiative', text: ChronicleTools.initiativeLine(state), audience: '' });
+  broadcastCombat();
+  renderCombatBar();
+  if ($('combat-dialog').open) renderCombat();
+}
+function openCombat() {
+  if (!host) return;
+  combatNpcs = [];
+  renderCombat();
+  if (!$('combat-dialog').open) $('combat-dialog').showModal();
+}
+function renderCombat() {
+  const state = ChronicleTools.combat(host);
+  $('combat-setup').hidden = Boolean(state);
+  $('combat-running').hidden = !state;
+  if (!state) {
+    const seated = new Set(host.seats.filter(seat => !seat.banned).map(seat => seat.sheetId));
+    combatPicks = [];
+    $('combat-pcs').replaceChildren(...tableSheets().map(sheet => {
+      const label = element('label', '', 'check');
+      const input = document.createElement('input');
+      Object.assign(input, { type: 'checkbox', value: sheet.id, checked: sessionMode === 'local' || seated.has(sheet.id) });
+      combatPicks.push(input);
+      label.append(input, element('span', ' ' + sheet.name + ' (initiative ' + ChronicleTools.rating(sheet) + ')'));
+      return label;
+    }));
+    $('combat-npc-list').replaceChildren(...combatNpcs.map((npc, index) => {
+      const row = element('li', '', 'combat-row');
+      row.append(element('span', npc.name + ' (initiative ' + npc.rating + ')'), playerButton('Remove', () => { combatNpcs.splice(index, 1); renderCombat(); }, 'ghost small'));
+      return row;
+    }));
+    return;
+  }
+  $('combat-round').textContent = 'Round ' + state.round;
+  $('combat-order').replaceChildren(...state.order.map((item, index) => {
+    const row = element('li', '', 'combat-row');
+    if (index === state.turn) row.setAttribute('aria-current', 'true');
+    const name = element('span', '', 'combat-name');
+    name.append(element('strong', String(item.total)), element('span', ' ' + item.name), element('small', ' rating ' + item.rating + ' + roll ' + item.roll));
+    const tools = element('div', '', 'button-row');
+    if (item.sheetId && host.rules === 'v20@1') tools.append(playerButton('Health', () => openHealth(item.sheetId), 'ghost small'));
+    const remove = playerButton('Remove', () => { if (changeDesk(table => ChronicleTools.removeCombatant(table, item.id), 'combat-feedback')) afterCombatChange(); }, 'ghost small');
+    remove.setAttribute('aria-label', 'Remove ' + item.name + ' from the fight');
+    tools.append(remove);
+    row.append(name, tools);
+    return row;
+  }));
+}
+function readNpcFighter(nameKey, ratingKey) {
+  const name = clean($(nameKey).value, 48);
+  const rating = Number($(ratingKey).value);
+  if (!name) throw Error('Enter a name for the NPC.');
+  if (!Number.isInteger(rating) || rating < 0 || rating > 20) throw Error('Initiative rating is Dexterity + Wits, 0 to 20.');
+  $(nameKey).value = '';
+  return { name, rating, sheetId: '' };
+}
+$('combat-npc-form').addEventListener('submit', event => {
+  event.preventDefault();
+  try { combatNpcs.push(readNpcFighter('combat-npc-name', 'combat-npc-rating')); $('combat-feedback').textContent = ''; renderCombat(); }
+  catch (error) { $('combat-feedback').textContent = error.message; }
+});
+$('combat-start').onclick = () => {
+  const fighters = [...combatPicks.filter(input => input.checked).map(input => tableSheets().find(sheet => sheet.id === input.value)).filter(Boolean)
+    .map(sheet => ({ name: sheet.name, sheetId: sheet.id, rating: ChronicleTools.rating(sheet) })), ...combatNpcs];
+  if (changeDesk(table => ChronicleTools.startCombat(table, fighters, rollDie, id), 'combat-feedback')) { combatNpcs = []; afterCombatChange(true); }
+};
+$('combat-add-form').addEventListener('submit', event => {
+  event.preventDefault();
+  try {
+    const fighter = readNpcFighter('combat-add-name', 'combat-add-rating');
+    if (changeDesk(table => ChronicleTools.addCombatant(table, fighter, rollDie, id), 'combat-feedback')) afterCombatChange();
+  } catch (error) { $('combat-feedback').textContent = error.message; }
+});
+function nextCombatTurn() {
+  const before = ChronicleTools.combat(host)?.round;
+  if (changeDesk(table => ChronicleTools.nextTurn(table, rollDie))) afterCombatChange(ChronicleTools.combat(host)?.round !== before);
+}
+$('combat-next').onclick = nextCombatTurn;
+$('combat-bar-next').onclick = nextCombatTurn;
+$('combat-bar-manage').onclick = () => openCombat();
+$('combat-end').onclick = () => {
+  if (!changeDesk(table => ChronicleTools.endCombat(table), 'combat-feedback')) return;
+  commit({ id: id(), kind: 'narration', style: 'time', author: 'Initiative', text: 'The fight is over.', audience: '' });
+  afterCombatChange();
+};
+function renderCombatBar() {
+  const state = combatState();
+  const bar = $('combat-bar');
+  bar.hidden = !state;
+  if (!state) return;
+  $('combat-bar-round').textContent = 'Round ' + state.round;
+  const mine = myNames();
+  $('combat-bar-order').replaceChildren(...state.order.map((item, index) => {
+    const chip = element('li', '', 'combat-chip');
+    chip.append(element('span', item.name), element('small', String(item.total)));
+    if (index === state.turn) { chip.setAttribute('aria-current', 'true'); chip.dataset.current = ''; }
+    if (mine.includes(item.name)) chip.dataset.mine = '';
+    return chip;
+  }));
+  $('combat-bar-next').hidden = !host;
+  $('combat-bar-manage').hidden = !host;
+}
+
+// "Your turn": a banner and a soft chime on the player's screen.
+function turnSignal(text) {
+  $('turn-signal-text').textContent = text;
+  $('turn-signal').hidden = false;
+  if (typeof document.title === 'string' && !document.title.startsWith('● ')) document.title = '● ' + document.title;
+  ChronicleAudio.play('turn');
+}
+function clearTurnSignal() {
+  $('turn-signal').hidden = true;
+  if (typeof document.title === 'string' && document.title.startsWith('● ')) document.title = document.title.slice(2);
+}
+function nudge(seatId, reason = 'turn') {
+  const peer = connectedSeat(seatId);
+  const seat = host?.seats.find(item => item.id === seatId);
+  if (!peer || !seat) return status('That player is not connected.');
+  send(peer, { type: 'nudge', reason });
+  if (reason === 'turn') status(seat.character + ' was told it is their turn.');
+}
+$('turn-signal-dismiss').onclick = clearTurnSignal;
+$('turn-signal-write').onclick = () => { clearTurnSignal(); $('entry').focus(); };
+
+// Vitals: blood, willpower and health of your own character, always above the message box.
+function vitalsSheet() {
+  if (host) return sessionMode === 'local' && host.rules === 'v20@1' ? activeCharacter() : null;
+  return guest?.sheet ?? null;
+}
+function renderVitals() {
+  const box = $('vitals');
+  const sheet = vitalsSheet();
+  box.hidden = !sheet;
+  if (!sheet) { box.replaceChildren(); return; }
+  const health = healthState(sheet);
+  const parts = [element('strong', sheet.name, 'vitals-name')];
+  const item = (label, value, track) => {
+    const cell = element('span', '', 'vitals-item');
+    cell.append(element('small', label), track ?? element('span', ''), element('span', value, 'vitals-value'));
+    return cell;
+  };
+  parts.push(item('Health', healthLabel(health), Number.isInteger(health?.level) ? healthTrack(health) : null));
+  for (const key of sheetPools(sheet)) {
+    const { now, cap } = poolState(sheet, key);
+    parts.push(item(key === 'blood' ? 'Blood' : 'Willpower', now == null ? '?' : cap ? now + '/' + cap : String(now)));
+  }
+  const disciplines = clean(sheet.disciplines, 1500);
+  if (disciplines) {
+    const cell = item('Disciplines', disciplines.length > 60 ? disciplines.slice(0, 57) + '…' : disciplines);
+    cell.title = disciplines;
+    parts.push(cell);
+  }
+  box.replaceChildren(...parts);
+  box.setAttribute('aria-label', sheet.name + ', ' + healthLabel(health) + '. Open the sheet');
+}
+$('vitals').onclick = () => { const sheet = vitalsSheet(); if (sheet) openSheetEditor(sheet, Boolean(host)); };
+
+// Roll suggestions from what the player writes.
+function renderPoolHints() {
+  const box = $('pool-hints');
+  const sheet = vitalsSheet();
+  const writing = host ? sessionMode === 'local' && mode === 'action' : Boolean(guest?.admitted);
+  const ideas = sheet && writing ? ChronicleTools.suggestPools($('entry').value, sheet) : [];
+  box.hidden = !ideas.length;
+  box.replaceChildren(...(ideas.length ? [element('small', 'Roll?', 'pool-hints-label')] : []), ...ideas.map(idea => {
+    const chip = playerButton(idea.label + (Number.isInteger(idea.dice) ? ' · ' + idea.dice + ' dice' : ''), () => usePoolHint(idea, sheet), 'ghost small pool-hint');
+    chip.title = 'Suggested for ' + idea.reason;
+    return chip;
+  }));
+}
+function usePoolHint(idea, sheet) {
+  if (!host) {
+    // Players do not roll on their own: the suggestion goes to the Storyteller with the action.
+    const note = '(Roll? ' + idea.label + ')';
+    if (!$('entry').value.includes(note)) $('entry').value = ($('entry').value.trimEnd() + ' ' + note).trim();
+    renderPoolHints();
+    return;
+  }
+  showDice(true, '', sheet.id);
+  for (const [name, value] of [['attribute', idea.attribute], ['ability', idea.ability]]) {
+    const input = [...($('roll').querySelectorAll?.('.trait-picker-' + name + ' input') ?? [])].find(item => item.value === value);
+    if (input) input.checked = true;
+  }
+  updateRoll();
+}
+$('entry').addEventListener('input', renderPoolHints);
+
+// "Last time": a short card when the chronicle opens or a player joins.
+function showRecapCard() {
+  const entries = host ? ChronicleTurns.visible(host) : [...guestEntries.values()];
+  const card = host || guest?.admitted ? ChronicleTools.recap(entries, { location: host ? ChronicleTurns.sceneNotes(host)?.location ?? '' : '', now: $('world-card').hidden ? '' : $('world-now').textContent }) : null;
+  $('recap-card').hidden = !card;
+  if (!card) return;
+  $('recap-offer').hidden = true;
+  $('recap-card-where').textContent = [card.scene, card.location, card.now].filter(Boolean).join(' · ');
+  $('recap-card-where').hidden = !$('recap-card-where').textContent;
+  $('recap-card-story').replaceChildren(...card.story.map(text => element('li', text)));
+  $('recap-card-who').textContent = card.actors.length ? 'Last to act: ' + card.actors.join(', ') + '.' : '';
+  $('recap-card-when').textContent = card.lastAt ? 'Last entry ' + new Date(card.lastAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+  $('recap-card-full').hidden = !(host?.rules === 'v20@1' && sessionMode === 'local');
+}
+$('recap-card-close').onclick = () => { $('recap-card').hidden = true; };
+$('recap-card-full').onclick = () => { $('recap-card').hidden = true; $('recap-open').onclick?.(); };
+
+// Journal filters.
+let journalFilter = 'all';
+function myNames() {
+  if (!host) return guest?.character ? [guest.character] : [];
+  return sessionMode === 'local' ? tableSheets().map(sheet => sheet.name) : ['Storyteller'];
+}
+function applyJournalFilter() {
+  const names = myNames();
+  for (const row of $('journal').children) {
+    const entry = host ? host.entries.find(item => item.id === row.dataset?.entryId) : guestEntries.get(row.dataset?.entryId);
+    row.hidden = journalFilter !== 'all' && Boolean(entry) && !ChronicleTools.shows(entry, journalFilter, names);
+  }
+}
+$('journal-filter').onchange = () => { journalFilter = ChronicleTools.filters.includes($('journal-filter').value) ? $('journal-filter').value : 'all'; applyJournalFilter(); };
+
+// End of session: what happened, experience per character, and a summary in the journal.
+let summaryAwards = [];
+function summarySheets() {
+  if (sessionMode === 'local') return tableSheets();
+  const seated = new Set(host.seats.filter(seat => !seat.banned).map(seat => seat.sheetId));
+  return tableSheets().filter(sheet => seated.has(sheet.id));
+}
+function openSummary() {
+  if (!host) return;
+  const summary = ChronicleTools.sessionSummary(host);
+  const facts = [
+    ['Entries', String(summary.entries)],
+    ['Rolls', summary.rolls ? summary.rolls + ' (' + summary.successes + ' successful, ' + summary.failures + ' failed, ' + summary.botches + ' botched)' : 'None'],
+    ['Scenes', summary.scenes.join('; ') || 'None marked'],
+    ['Wounds', summary.wounds.join(' ') || 'None'],
+    ['Phone', summary.texts || summary.calls ? summary.texts + ' texts, ' + summary.calls + ' calls' : 'None'],
+    ['Took part', summary.actors.join(', ') || 'Nobody acted yet']
+  ];
+  $('summary-since').textContent = summary.since ? 'Since the last summary on ' + shortDate(summary.since) + '.' : 'Since the chronicle began.';
+  $('summary-facts').replaceChildren(...facts.flatMap(([label, value]) => [element('dt', label), element('dd', value)]));
+  summaryAwards = [];
+  $('summary-xp').replaceChildren(...summarySheets().map(sheet => {
+    const row = element('fieldset', '', 'summary-xp-row');
+    row.append(element('legend', sheet.name));
+    const award = { sheetId: sheet.id, name: sheet.name, inputs: [] };
+    for (const criterion of ChronicleTools.xpCriteria) {
+      const label = element('label', '', 'check');
+      const input = document.createElement('input');
+      Object.assign(input, { type: 'checkbox', checked: criterion.id === 'automatic', value: criterion.id });
+      input.onchange = renderSummaryTotals;
+      label.append(input, element('span', ' ' + criterion.label));
+      award.inputs.push(input);
+      row.append(label);
+    }
+    award.total = element('small', '', 'summary-xp-total');
+    row.append(award.total);
+    summaryAwards.push(award);
+    return row;
+  }));
+  $('summary-xp-empty').hidden = summaryAwards.length > 0;
+  $('summary-apply-xp').disabled = host.rules !== 'v20@1';
+  $('summary-threads').value = '';
+  $('summary-feedback').textContent = '';
+  renderSummaryTotals();
+  if (!$('summary-dialog').open) $('summary-dialog').showModal();
+}
+const awardPoints = award => award.inputs.filter(input => input.checked).length;
+function renderSummaryTotals() {
+  for (const award of summaryAwards) award.total.textContent = awardPoints(award) + ' XP';
+}
+$('summary-post').onclick = () => {
+  try {
+    if (sessionMode === 'local' && ChronicleTurns.active(host)) throw Error('Resolve the open turn first.');
+    const awards = summaryAwards.map(award => ({ sheetId: award.sheetId, name: award.name, points: awardPoints(award) }));
+    const text = ChronicleTools.summaryText(ChronicleTools.sessionSummary(host), awards, $('summary-threads').value);
+    if ($('summary-apply-xp').checked && host.rules === 'v20@1') {
+      for (const award of awards) {
+        const sheet = tableSheets().find(item => item.id === award.sheetId);
+        if (sheet && award.points) saveHostSheet(sheet.id, { ...sheet, xp: Math.min(100000, (sheet.xp ?? 0) + award.points) });
+      }
+      if (sessionMode === 'coop') syncGuestCharacters();
+      refreshActiveCharacter();
+    }
+    commit({ id: id(), kind: 'narration', style: 'scene', author: 'Storyteller', text, audience: '' });
+    setHost(ChronicleTools.markSummary(host, Date.now()));
+    $('summary-dialog').close();
+    status('Session summary posted.');
+  } catch (error) { $('summary-feedback').textContent = error.message; }
+};
+
 // Development mock: a co-op table with three fake connected players, all in this browser tab. Their packets
 // land in a small panel where you act as them (answer calls and roll requests, send actions). Nothing leaves
 // this tab and no relay or pairing is used.
@@ -6128,6 +6692,7 @@ function refreshRollTargets(selection = "") {
   const picker = $("roll-target");
   picker.replaceChildren();
   option(picker, "", "Roll yourself");
+  if (sessionMode === "coop" && host?.rules === "v20@1" && groupSeats().length > 1) option(picker, "group", "Several players at once");
   if (sessionMode === "coop" && host?.rules === "v20@1") {
     for (const seat of host.seats) if (!seat.banned && connectedSeat(seat.id)?.features && seatSheet(seat)) {
       option(picker, seat.id, seat.character + " (" + seat.name + ")");
@@ -6135,6 +6700,7 @@ function refreshRollTargets(selection = "") {
   }
   picker.value = [...picker.options].some(option => option.value === selection) ? selection : "";
   $("roll-target-row").hidden = picker.options.length <= 1;
+  renderGroupChoices();
 }
 const checkLabel = check => [check.attribute, check.ability].filter(Boolean).join(" + ");
 function sendCheck(peer) {
@@ -6144,6 +6710,7 @@ function sendCheck(peer) {
 function requestRoll() {
   if (!host || !$("mechanics").open || $("request-roll").disabled) return;
   $("roll-error").textContent = "";
+  if ($("roll-target").value === "group") return requestGroupRoll();
   try {
     const seat = host.seats.find(item => item.id === $("roll-target").value && !item.banned);
     const peer = connectedSeat(seat?.id);
@@ -6174,6 +6741,7 @@ function answerCheck(peer, requestId, decline = false, willpower = false) {
   if (decline) {
     rollRequests.delete(peer.seat);
     sendCheck(peer);
+    groupAnswer(check, 'Declined');
     status(seat.character + ' declined ' + checkLabel(check) + '.');
     if ($('mechanics').open) updateRoll();
     return;
@@ -6181,10 +6749,12 @@ function answerCheck(peer, requestId, decline = false, willpower = false) {
   const sheet = seatSheet(seat);
   if (sheet?.id !== check.sheetId || sheet.revision !== check.revision) {
     rollRequests.delete(peer.seat);
+    groupAnswer(check, 'Sheet changed, ask again');
     throw Error("The character sheet changed. Ask the Storyteller for a new roll request.");
   }
   executeSheetV20Roll(check.id, sheet.id, check, check.stakes, check.audience, { willpower });
   rollRequests.delete(peer.seat);
+  groupAnswer(check, host.entries.find(entry => entry.id === check.id)?.text.split('\n').at(-1) ?? 'Rolled');
   if (willpower) afterWillpowerChange();
   sendCheck(peer);
   status(seat.character + ' rolled ' + checkLabel(check) + '.');
@@ -6521,7 +7091,13 @@ for (const editor of [$('entry'), $('turn-consequence')]) {
 function leaveTable() {
   screen++;
   dropCall();
-  for (const dialog of ['health-dialog', 'phone-dialog', 'sound-dialog']) if ($(dialog).open) $(dialog).close();
+  for (const dialog of ['health-dialog', 'phone-dialog', 'sound-dialog', 'notes-dialog', 'presets-dialog', 'combat-dialog', 'summary-dialog']) if ($(dialog).open) $(dialog).close();
+  groupRoll = null;
+  combatNpcs = [];
+  journalFilter = 'all';
+  $('journal-filter').value = 'all';
+  for (const panel of ['recap-card', 'combat-bar', 'turn-signal', 'group-roll-panel', 'vitals', 'pool-hints', 'st-bar']) $(panel).hidden = true;
+  clearTurnSignal();
   stopMockPlayers();
   tableMusic = null;
   ChronicleAudio.playMusic(null);
