@@ -83,7 +83,7 @@ AI settings supports downloaded local Lemonade chat models. Load models and choo
 
 ### Local model setup
 
-Start Lemonade, then run node local.mjs in this repository and open http://127.0.0.1:4173/. This serves only the app assets on loopback; the browser talks directly to Lemonade. The local site and the GitHub Pages site use separate browser saves, so export and import if needed.
+Start Lemonade, then run node local.mjs in this repository and open http://127.0.0.1:4173/. Add --live to reload open pages when a source file changes, and --port to pick another port. This serves only the app assets on loopback; the browser talks directly to Lemonade. The local site and the GitHub Pages site use separate browser saves, so export and import if needed.
 
 To use AI from GitHub Pages, add the exact site origin (https://mahakusaladhamma.github.io, without a path) to Lemonade allowed_origins, preserving existing entries, and grant the browser local-network access if asked. Do not bind Lemonade publicly. See https://github.com/lemonade-sdk/lemonade/blob/main/docs/guide/configuration/README.md#allowed-origins.
 
