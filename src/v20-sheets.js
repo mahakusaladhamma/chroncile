@@ -77,15 +77,31 @@ const abilities = {
     }
     return metadata;
   }
+  // A sheet is a vampire unless it says kind "mortal". Mortal sheets keep no vampire-only fields.
+  const kinds = Object.freeze(['vampire', 'mortal']);
+  const vampireOnly = Object.freeze(['clan', 'generation', 'sire', 'sect', 'disciplines', 'weakness', 'resources.blood', 'resources.bloodMax']);
+  const isMortal = sheet => sheet?.kind === 'mortal';
+  function normalizeKind(sheet) {
+    const kind = sheet?.kind ?? 'vampire';
+    if (!kinds.includes(kind)) throw Error('A character is either a vampire or a mortal.');
+    return kind;
+  }
   function normalizeSheet(sheet) {
     if (typeof sheet?.name !== 'string' || !sheet.name.trim() || sheet.name.length > 48) throw Error('Enter a character name of 1 to 48 characters.');
+    const kind = normalizeKind(sheet);
+    const metadata = normalizeMetadata(sheet);
+    if (kind === 'mortal') for (const key of vampireOnly) {
+      const [group, nested] = key.split('.');
+      if (!nested) delete metadata[group];
+      else if (metadata[group]) { delete metadata[group][nested]; if (!Object.keys(metadata[group]).length) delete metadata[group]; }
+    }
     const normalize = (ratings, groups) => Object.fromEntries(names(groups).flatMap(name => {
       const value = own(ratings,name);
       if (value === null) return [];
       if (!rating(value)) throw Error('Invalid rating for ' + name + '.');
       return [[name,value]];
     }));
-    return { name: sheet.name.trim(), attributes: normalize(sheet.attributes, attributes), abilities: normalize(sheet.abilities, abilities), ...normalizeMetadata(sheet) };
+    return { name: sheet.name.trim(), ...(kind === 'mortal' ? { kind } : {}), attributes: normalize(sheet.attributes, attributes), abilities: normalize(sheet.abilities, abilities), ...metadata };
   }
   function derivePool(sheet, attribute, ability = '', difficulty = 6) {
     if (!names(attributes).includes(attribute) || (ability !== '' && !names(abilities).includes(ability))) throw Error('Unknown V20 trait.');
@@ -99,6 +115,80 @@ const abilities = {
     if (attributeDots + abilityDots < 1) throw Error('This dice pool is empty.');
     return Object.freeze({ attribute, attributeDots, ability, abilityDots, difficulty: difficulty + adjustment, adjustment });
   }
-  return Object.freeze({ attributes, abilities, sheetFields, normalizeSheet, derivePool });
+  // "Conscience 3, Self-Control 2" style lists: the read view shows them as dots when every part parses.
+  function parseRatedList(text) {
+    const parts = String(text ?? '').split(/[,;\n·]+/u).map(part => part.trim()).filter(Boolean);
+    if (!parts.length || parts.length > 20) return null;
+    const rated = parts.map(part => /^(.{1,40}?)\s*[:x]?\s*(\d{1,2})$/u.exec(part)).map(match => match && [match[1].trim(), Number(match[2])]);
+    return rated.every(item => item && item[0] && item[1] <= 10) ? rated : null;
+  }
+  const ratedList = pairs => pairs.filter(([, dots]) => dots > 0).map(([name, dots]) => name + ' ' + dots).join(', ');
+
+  // Mini character creation for mortals, after the V20 core rules for mortal characters:
+  // attributes start at 1 and get 6/4/3 by priority, abilities 11/7/4 (at most 3 each at creation),
+  // virtues start at 1 and get 7, 5 background dots; Humanity = Conscience + Self-Control, Willpower = Courage.
+  // Freebie points are left to later editing.
+  const mortalRules = Object.freeze({
+    attributePriorities: Object.freeze([6, 4, 3]), attributeMax: 5,
+    abilityPriorities: Object.freeze([11, 7, 4]), abilityMax: 3,
+    virtues: Object.freeze(['Conscience', 'Self-Control', 'Courage']), virtueDots: 7, virtueMax: 5,
+    backgrounds: Object.freeze(['Allies', 'Contacts', 'Fame', 'Influence', 'Mentor', 'Resources']), backgroundDots: 5, backgroundMax: 5
+  });
+  const sum = values => values.reduce((total, value) => total + value, 0);
+  const dots = (map, name, base = 0) => { const value = own(map, name); return value == null ? base : value; };
+  function checkOrder(order, groups, label) {
+    const keys = Object.keys(groups);
+    if (!Array.isArray(order) || order.length !== keys.length || keys.some(key => !order.includes(key))) throw Error('Rank the ' + label + ' groups first.');
+    return order;
+  }
+  // Points spent and allowed for every creation step; problems lists what still blocks creating the character.
+  function mortalBudget(draft = {}) {
+    const steps = {}; const problems = [];
+    const ranked = (kind, groups, priorities, base, max) => {
+      let order = null;
+      try { order = checkOrder(draft[kind + 'Priority'], groups, kind === 'attributes' ? 'attribute' : 'ability'); } catch (error) { problems.push(error.message); }
+      const rows = Object.keys(groups).map(group => {
+        const budget = order ? priorities[order.indexOf(group)] : null;
+        const values = groups[group].map(name => dots(draft[kind], name, base));
+        for (const [i, value] of values.entries()) if (!Number.isInteger(value) || value < base || value > max)
+          problems.push(groups[group][i] + ' must be from ' + base + ' to ' + max + '.');
+        const spent = sum(values) - base * values.length;
+        if (budget != null && spent !== budget) problems.push(group + ': ' + (spent < budget ? 'spend ' + (budget - spent) + ' more' : 'remove ' + (spent - budget)) + (budget - spent === 1 || spent - budget === 1 ? ' dot.' : ' dots.'));
+        return { group, budget, spent };
+      });
+      steps[kind] = rows;
+    };
+    ranked('attributes', attributes, mortalRules.attributePriorities, 1, mortalRules.attributeMax);
+    ranked('abilities', abilities, mortalRules.abilityPriorities, 0, mortalRules.abilityMax);
+    const pool = (key, names, budget, base, max, label) => {
+      const values = names.map(name => dots(draft[key], name, base));
+      for (const [i, value] of values.entries()) if (!Number.isInteger(value) || value < base || value > max) problems.push(names[i] + ' must be from ' + base + ' to ' + max + '.');
+      for (const name of Object.keys(draft[key] ?? {})) if (!names.includes(name)) problems.push('Unknown ' + label + ': ' + name + '.');
+      const spent = sum(values) - base * values.length;
+      if (spent !== budget) problems.push((label === 'virtue' ? 'Virtues' : 'Backgrounds') + ': ' + (spent < budget ? 'spend ' + (budget - spent) + ' more' : 'remove ' + (spent - budget)) + (Math.abs(budget - spent) === 1 ? ' dot.' : ' dots.'));
+      steps[key] = { budget, spent };
+    };
+    pool('virtues', mortalRules.virtues, mortalRules.virtueDots, 1, mortalRules.virtueMax, 'virtue');
+    pool('backgrounds', mortalRules.backgrounds, mortalRules.backgroundDots, 0, mortalRules.backgroundMax, 'background');
+    return { steps, problems };
+  }
+  function buildMortal(draft = {}) {
+    const { problems } = mortalBudget(draft);
+    if (problems.length) throw Error(problems[0]);
+    const virtue = name => dots(draft.virtues, name, 1);
+    const allRatings = (groups, map, base) => Object.fromEntries(names(groups).map(name => [name, dots(map, name, base)]));
+    const sheet = normalizeSheet({
+      kind: 'mortal', name: draft.name, pronouns: draft.pronouns, concept: draft.concept, nature: draft.nature, demeanor: draft.demeanor,
+      player: draft.player, chronicle: draft.chronicle,
+      attributes: allRatings(attributes, draft.attributes, 1), abilities: allRatings(abilities, draft.abilities, 0),
+      virtues: mortalRules.virtues.map(name => name + ' ' + virtue(name)).join(', '),
+      backgrounds: ratedList(mortalRules.backgrounds.map(name => [name, dots(draft.backgrounds, name, 0)])) || undefined,
+      path: 'Humanity', humanity: virtue('Conscience') + virtue('Self-Control'), xp: 0, health: 'Uninjured',
+      resources: { willpower: virtue('Courage'), willpowerMax: virtue('Courage') }
+    });
+    return sheet;
+  }
+  const mortal = Object.freeze({ rules: mortalRules, budget: mortalBudget, build: buildMortal });
+  return Object.freeze({ attributes, abilities, sheetFields, kinds, vampireOnly, isMortal, normalizeSheet, derivePool, parseRatedList, mortal });
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ChronicleSheets;

@@ -351,8 +351,8 @@
       <button id="close-characters" type="button" class="dialog-close" aria-label="Close characters" title="Close (Esc)">&times;</button>
     </header>
     <ul id="character-roster" class="player-list"></ul>
-    <p id="roster-empty" class="hint">No character sheets yet. Create one to roll from its traits.</p>
-    <div class="button-row dialog-actions"><button id="roster-add" type="button" class="primary">New sheet</button></div>
+    <p id="roster-empty" class="hint">No characters yet. Create a human in a few steps, or start a blank sheet and fill it in yourself.</p>
+    <div class="button-row dialog-actions"><button id="roster-add" type="button" class="ghost">Blank sheet</button><button id="roster-create" type="button" class="primary">Create a character</button></div>
   </dialog>
   <dialog id="intro-dialog" class="table-dialog intro-dialog" aria-labelledby="intro-heading">
     <header class="dialog-header">
@@ -566,6 +566,22 @@
     <p id="resource-feedback" class="hint" role="status"></p>
     <h3>Recent bookings (Storyteller only)</h3>
     <ol id="resource-history"></ol>
+  </dialog>
+  <dialog id="mortal-dialog" class="table-dialog" aria-labelledby="mortal-title">
+    <header class="dialog-header sheet-heading">
+      <div>
+        <p id="mortal-kicker" class="dialog-kicker">New character</p>
+        <h2 id="mortal-title">Create your character</h2>
+      </div>
+      <button type="button" class="dialog-close" data-dismiss aria-label="Close character creation" title="Close (Esc)">&times;</button>
+    </header>
+    <ol id="mortal-steps" class="mortal-steps" aria-label="Creation steps"></ol>
+    <div id="mortal-body" class="mortal-body"></div>
+    <footer class="button-row mortal-footer">
+      <p id="mortal-feedback" class="hint" role="status"></p>
+      <button type="button" id="mortal-back" class="ghost">Back</button>
+      <button type="button" id="mortal-next" class="primary">Next</button>
+    </footer>
   </dialog>
   <dialog id="sheet-dialog" class="table-dialog" aria-labelledby="sheet-title">
     <form id="sheet-form">
