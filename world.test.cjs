@@ -129,7 +129,7 @@ test('the AI Storyteller gets the in-world time and money', async () => {
 test('the table has the time, calendar and money UI and shares it with co-op players', () => {
   const html = fs.readFileSync(__dirname + '/index.html', 'utf8');
   const desk = fs.readFileSync(__dirname + '/src/desk.js', 'utf8');
-  for (const id of ['world-card', 'world-dialog', 'world-advance', 'world-event', 'world-book', 'world-transfer', 'tool-world']) assert.match(html, new RegExp('id="' + id + '"'));
+  for (const id of ['world-card', 'world-dialog', 'world-advance', 'world-event', 'world-book', 'world-time-open', 'world-calendar-open', 'world-money-open', 'tool-world', 'tool-calendar', 'tool-money']) assert.match(html, new RegExp('id="' + id + '"'));
   assert.match(desk, /send\(peer, \{ type: 'world', world: worldFor\(peer\.seat\) \}\)/);
   assert.match(desk, /packet\?\.type === 'world'/);
   assert.match(desk, /world:ChronicleWorld\.storytellerView\(table, turn\.actorId\)/);

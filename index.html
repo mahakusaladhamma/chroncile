@@ -268,18 +268,32 @@
         <button id="scene-fill" type="button" class="ghost small" hidden>Fill from journal</button>
         <p id="scene-fill-status" class="hint" role="status"></p>
       </section>
-      <section id="world-card" class="world-card" aria-labelledby="world-card-heading" hidden>
-        <div class="world-card-head"><p class="scene-kicker" id="world-card-heading">In-world time</p><span id="world-phase" class="world-phase"></span></div>
-        <p id="world-now" class="world-now"></p>
-        <p id="world-next" class="world-next" hidden></p>
-        <div id="world-quick" class="world-quick" hidden>
-          <button type="button" class="ghost small" data-advance="10">+10 min</button>
-          <button type="button" class="ghost small" data-advance="60">+1 h</button>
-          <button type="button" class="ghost small" data-until="18:00">To dusk</button>
-          <button type="button" class="ghost small" data-until="06:00">To dawn</button>
+      <section id="world-card" class="world-card" aria-label="Time, calendar and money" hidden>
+        <div class="world-block">
+          <button type="button" id="world-time-open" class="world-block-open" aria-haspopup="dialog">
+            <span class="world-block-head"><span class="scene-kicker">Time</span><span id="world-phase" class="world-phase"></span></span>
+            <span id="world-now" class="world-now"></span>
+          </button>
+          <div id="world-quick" class="world-quick" hidden>
+            <button type="button" class="ghost small" data-advance="10">+10 min</button>
+            <button type="button" class="ghost small" data-advance="60">+1 h</button>
+            <button type="button" class="ghost small" data-until="18:00">To dusk</button>
+            <button type="button" class="ghost small" data-until="06:00">To dawn</button>
+          </div>
         </div>
-        <dl id="world-money" class="world-money" hidden></dl>
-        <div class="world-quick"><button type="button" id="world-open" class="ghost small">Time, calendar &amp; money</button><button type="button" id="phone-open" class="ghost small" hidden>Phone</button></div>
+        <div id="world-calendar-block" class="world-block">
+          <button type="button" id="world-calendar-open" class="world-block-open" aria-haspopup="dialog">
+            <span class="world-block-head"><span class="scene-kicker">Calendar</span></span>
+            <span id="world-next" class="world-next"></span>
+          </button>
+        </div>
+        <div id="world-money-block" class="world-block">
+          <button type="button" id="world-money-open" class="world-block-open" aria-haspopup="dialog">
+            <span class="world-block-head"><span class="scene-kicker">Money</span></span>
+            <span id="world-money" class="world-money"></span>
+          </button>
+        </div>
+        <button type="button" id="phone-open" class="ghost small world-phone" hidden>Phone</button>
       </section>
       <section id="actor-card" class="actor-card" aria-label="Active character" hidden></section>
       <section id="npc-cards" class="npc-cards" aria-labelledby="npc-cards-heading" hidden>
@@ -312,7 +326,9 @@
     <button id="canon-tool" type="button" aria-haspopup="dialog" aria-controls="canon-dialog" hidden>Chronicle canon</button>
     <button id="storyteller-settings" type="button" aria-haspopup="dialog" hidden>AI settings</button>
     <button id="tool-intro" type="button" aria-haspopup="dialog" aria-controls="intro-dialog" hidden>Your character</button>
-    <button id="tool-world" type="button" aria-haspopup="dialog" aria-controls="world-dialog">Time, calendar &amp; money</button>
+    <button id="tool-world" type="button" aria-haspopup="dialog" aria-controls="world-dialog">Time</button>
+    <button id="tool-calendar" type="button" aria-haspopup="dialog" aria-controls="world-dialog">Calendar</button>
+    <button id="tool-money" type="button" aria-haspopup="dialog" aria-controls="world-dialog">Money</button>
     <button id="tool-phone" type="button" aria-haspopup="dialog" aria-controls="phone-dialog" hidden>Phone</button>
     <button id="tool-health" type="button" aria-haspopup="dialog" aria-controls="health-dialog" hidden>Health</button>
     <button id="tool-sound" type="button" aria-haspopup="dialog" aria-controls="sound-dialog">Sound &amp; music</button>
@@ -655,40 +671,30 @@
   </dialog>
   <dialog id="world-dialog" class="table-dialog world-dialog" aria-labelledby="world-title">
     <header class="dialog-header">
-      <div><p class="dialog-kicker">Chronicle</p><h2 id="world-title">Time, calendar &amp; money</h2></div>
-      <button type="button" class="dialog-close" data-dismiss aria-label="Close time, calendar and money" title="Close (Esc)">&times;</button>
+      <div><p class="dialog-kicker">Chronicle</p><h2 id="world-title">Time</h2></div>
+      <button type="button" class="dialog-close" data-dismiss aria-label="Close" title="Close (Esc)">&times;</button>
     </header>
-    <div class="world-tabs" role="group" aria-label="Sections">
-      <button type="button" class="ghost small" data-world-tab="clock" aria-pressed="true">Clock</button>
-      <button type="button" class="ghost small" data-world-tab="calendar" aria-pressed="false">Calendar</button>
-      <button type="button" class="ghost small" data-world-tab="money" aria-pressed="false">Money &amp; resources</button>
-    </div>
     <section id="world-pane-clock" class="world-pane">
       <p id="world-clock-now" class="world-big"></p>
       <p id="world-clock-hint" class="hint"></p>
-      <form id="world-advance" class="world-form" data-host-only>
+      <div id="world-advance" class="world-form" data-host-only>
         <h3>Let time pass</h3>
         <div class="world-quick">
           <button type="button" class="ghost small" data-advance="10">+10 min</button>
           <button type="button" class="ghost small" data-advance="30">+30 min</button>
           <button type="button" class="ghost small" data-advance="60">+1 h</button>
           <button type="button" class="ghost small" data-advance="480">+8 h</button>
+          <button type="button" class="ghost small" data-advance="1440">+1 day</button>
+          <button type="button" class="ghost small" data-advance="10080">+1 week</button>
           <button type="button" class="ghost small" data-until="18:00">To dusk (18:00)</button>
           <button type="button" class="ghost small" data-until="06:00">To dawn (06:00)</button>
         </div>
-        <div class="world-row">
-          <label>Amount<input id="world-amount" type="number" min="1" max="9999" step="1" value="1" required></label>
-          <label>Unit<select id="world-unit"><option value="1">minutes</option><option value="60" selected>hours</option><option value="1440">days</option><option value="10080">weeks</option></select></label>
-          <label class="world-grow">Note (optional)<input id="world-advance-note" maxlength="160" placeholder="e.g. Drive to the harbor"></label>
-          <button class="primary">Advance</button>
-        </div>
         <label class="check"><input id="world-journal" type="checkbox" checked> Note time changes in the journal</label>
-      </form>
+      </div>
       <form id="world-set" class="world-form" data-host-only>
         <h3 id="world-set-heading">Set the date and time</h3>
         <div class="world-row">
-          <label>Date and time<input id="world-set-when" type="datetime-local" required></label>
-          <label class="world-grow">Note (optional)<input id="world-set-note" maxlength="160" placeholder="e.g. A week later"></label>
+          <input id="world-set-when" type="datetime-local" required aria-labelledby="world-set-heading">
           <button class="ghost">Set clock</button>
         </div>
       </form>
@@ -697,54 +703,47 @@
       <button type="button" id="world-clock-undo" class="ghost small" data-host-only>Undo last change</button>
     </section>
     <section id="world-pane-calendar" class="world-pane" hidden>
+      <ol id="world-agenda" class="world-agenda"></ol>
+      <p id="world-agenda-empty" class="hint">No calendar entries yet.</p>
       <form id="world-event" class="world-form" data-host-only>
         <h3>Add an entry</h3>
         <div class="world-row">
           <label>When<input id="world-event-when" type="datetime-local" required></label>
-          <label class="world-grow">Title<input id="world-event-title" maxlength="80" required placeholder="e.g. Ship leaves pier 4"></label>
+          <label class="world-grow">What<input id="world-event-title" maxlength="80" required placeholder="e.g. Ship leaves pier 4"></label>
         </div>
         <div class="world-row">
-          <label class="world-grow">Note (optional)<input id="world-event-note" maxlength="160"></label>
-          <label class="check"><input id="world-event-secret" type="checkbox"> Storyteller only</label>
+          <label class="check"><input id="world-event-secret" type="checkbox"> Only I can see it</label>
           <button class="primary">Add</button>
         </div>
       </form>
-      <ol id="world-agenda" class="world-agenda"></ol>
-      <p id="world-agenda-empty" class="hint">No calendar entries yet.</p>
     </section>
     <section id="world-pane-money" class="world-pane" hidden>
-      <dl id="world-balances" class="world-balances"></dl>
+      <p id="world-money-hint" class="hint" data-host-only>Pick a line to book on it.</p>
+      <div id="world-balances" class="world-balances"></div>
       <form id="world-book" class="world-form" data-host-only>
-        <h3>Book</h3>
+        <h3 id="world-book-heading">Book</h3>
         <div class="world-row">
-          <label>Resource<select id="world-book-account"></select></label>
           <label>Amount<input id="world-book-amount" inputmode="decimal" required placeholder="+100 or -12.50" maxlength="16"></label>
           <label class="world-grow">Note (optional)<input id="world-book-note" maxlength="160" placeholder="e.g. Taxi to the docks"></label>
           <button class="primary">Book</button>
+          <button type="button" id="world-remove-line" class="ghost small" hidden>Remove this line</button>
         </div>
-      </form>
-      <form id="world-transfer" class="world-form" data-host-only>
-        <h3>Move between resources</h3>
-        <div class="world-row">
-          <label>From<select id="world-transfer-from"></select></label>
-          <label>To<select id="world-transfer-to"></select></label>
-          <label>Amount<input id="world-transfer-amount" inputmode="decimal" required maxlength="16"></label>
-          <button class="ghost">Move</button>
-        </div>
-      </form>
-      <form id="world-account" class="world-form" data-host-only>
-        <h3>Add a resource</h3>
-        <div class="world-row">
-          <label>For<select id="world-account-owner"></select></label>
-          <label>Kind<select id="world-account-kind"><option value="money">Money</option><option value="debt">Debt (can go below zero)</option><option value="count">Something to count</option></select></label>
-          <label class="world-grow">Name<input id="world-account-name" maxlength="40" required placeholder="e.g. Student debt, Savings, Favors owed"></label>
-          <label id="world-account-unit-row" hidden>Unit<input id="world-account-unit" maxlength="24" placeholder="e.g. favors"></label>
-          <button class="ghost">Add</button>
-        </div>
-        <p class="hint">Every character already has Cash. A debt starts at nothing owed: book what they owe as a negative amount, like -24000, and repayments as positive ones.</p>
       </form>
       <h3 id="world-history-heading">Recent bookings</h3>
       <ol id="world-money-log" class="world-log"></ol>
+      <form id="world-account" class="world-form" data-host-only>
+        <h3 id="world-account-heading">Add a line</h3>
+        <div class="world-row">
+          <label class="world-grow">Name<input id="world-account-name" maxlength="40" required placeholder="e.g. Savings, Student debt, Favors owed"></label>
+          <span class="world-kinds" role="radiogroup" aria-label="Kind">
+            <label><input type="radio" name="world-account-kind" value="money" checked> Money</label>
+            <label><input type="radio" name="world-account-kind" value="debt"> Debt</label>
+            <label><input type="radio" name="world-account-kind" value="count"> Count</label>
+          </span>
+          <button class="ghost">Add</button>
+        </div>
+        <p class="hint">Debt starts at nothing owed: book what is owed as a negative amount, repayments as positive ones. Count tracks anything else, like favors.</p>
+      </form>
       <form id="world-currency" class="world-form world-currency" data-host-only>
         <label>Currency<input id="world-currency-symbol" maxlength="6" required></label>
         <button class="ghost small">Save currency</button>

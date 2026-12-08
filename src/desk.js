@@ -5125,6 +5125,8 @@ function refreshWorld() {
   const hasAnything = view && (view.now || view.calendar.length || view.accounts.length || hasPhone);
   card.hidden = !v20 || (!view?.host && !hasAnything);
   $('tool-world').hidden = !v20 || (!host && !guest?.world);
+  $('tool-calendar').hidden = $('tool-world').hidden;
+  $('tool-money').hidden = $('tool-world').hidden;
   // The Storyteller bar has Phone and Health for the host; the menu keeps them only for players.
   $('tool-phone').hidden = !v20 || Boolean(host) || !hasPhone;
   $('tool-health').hidden = true;
@@ -5139,25 +5141,35 @@ function refreshWorld() {
   const here = view.now ? World.toMinutes(view.now) : null;
   const next = view.calendar.filter(event => !event.done && (here == null || World.toMinutes(event.at) >= here))[0];
   const late = here == null ? [] : view.calendar.filter(event => !event.done && World.toMinutes(event.at) < here);
-  $('world-next').hidden = !next && !late.length;
+  // Time, calendar and money are three separate blocks; each opens its own page.
+  $('world-calendar-block').hidden = !view.host && !view.calendar.length;
   $('world-next').textContent = late.length ? 'Passed: ' + late.map(event => event.title).join(', ') :
-    next ? 'Next: ' + next.title + (here == null ? ' · ' + World.shortWhen(next.at) : ' ' + relative(World.toMinutes(next.at) - here)) : '';
+    next ? next.title + (here == null ? ' · ' + World.shortWhen(next.at) : ' · ' + relative(World.toMinutes(next.at) - here)) : 'Nothing planned';
   $('world-next').toggleAttribute('data-late', late.length > 0);
   $('world-quick').hidden = !view.host || !view.now;
   const money = $('world-money');
-  money.replaceChildren();
-  for (const account of view.accounts) {
-    const row = element('div', '', account.balance < 0 ? 'world-owed' : '');
-    row.append(element('dt', account.owner === 'party' && account.id !== 'party' ? 'Party · ' + account.name : account.name), element('dd', worldAmount(view, account, account.balance)));
-    money.append(row);
+  const lines = view.host ? World.allAccounts(host).map(item => ({ ...item, balance: World.balance(host, item.id) })).filter(item => item.balance != null)
+    .map(item => ({ ...item, owner: item.owner === 'party' ? 'Party' : tableSheets().find(sheet => sheet.id === item.owner)?.name ?? '' })) :
+    view.accounts.map(item => ({ ...item, owner: item.owner === 'party' ? 'Party' : item.ownerName ?? '' }));
+  const parts = [];
+  let lastOwner = null;
+  for (const item of lines) {
+    if (item.owner !== lastOwner) parts.push(element('span', item.owner, 'world-money-owner'));
+    lastOwner = item.owner;
+    const row = element('span', '', 'world-money-row' + (item.balance < 0 ? ' world-owed' : ''));
+    row.append(element('span', item.name), element('strong', worldAmount(view, item, item.balance)));
+    parts.push(row);
   }
-  money.hidden = !view.accounts.length;
+  money.replaceChildren(...(parts.length ? parts : [element('span', 'Nothing booked yet', 'world-next')]));
+  $('world-money-block').hidden = !view.host && !view.accounts.length;
   if ($('world-dialog').open) renderWorldDialog();
 }
 let worldTab = 'clock';
+let worldPick = 'party';
+const worldTitles = { clock: 'Time', calendar: 'Calendar', money: 'Money' };
 function openWorld(tab = worldTab) {
   $('table-more').hidePopover?.();
-  worldTab = tab;
+  worldTab = worldTitles[tab] ? tab : 'clock';
   $('world-feedback').textContent = '';
   renderWorldDialog();
   if (!$('world-dialog').open) $('world-dialog').showModal();
@@ -5169,7 +5181,7 @@ function worldAccounts() {
 function renderWorldDialog() {
   const view = worldView();
   if (!view) return;
-  for (const button of document.querySelectorAll?.('[data-world-tab]') ?? []) button.setAttribute('aria-pressed', String(button.dataset.worldTab === worldTab));
+  $('world-title').textContent = worldTitles[worldTab];
   for (const tab of ['clock', 'calendar', 'money']) $('world-pane-' + tab).hidden = tab !== worldTab;
   for (const node of $('world-dialog').querySelectorAll?.('[data-host-only]') ?? []) node.hidden = !view.host;
   // Clock
@@ -5218,43 +5230,43 @@ function renderWorldDialog() {
   $('world-agenda-empty').hidden = view.calendar.length > 0;
   // Money
   const balances = $('world-balances');
-  balances.replaceChildren();
-  const shown = view.host ? World.allAccounts(host).map(item => ({ ...item, label: World.accountName(host, item.id), balance: World.balance(host, item.id) })) :
-    view.accounts.map(item => ({ ...item, label: item.owner === 'party' ? (item.id === 'party' ? item.name : 'Party · ' + item.name) : item.name }));
-  for (const account of shown) {
-    const row = element('div', '', account.balance == null ? 'world-empty' : account.balance < 0 ? 'world-owed' : '');
-    const name = element('dt', account.label);
-    if (account.kind !== 'money') name.append(element('small', account.kind === 'debt' ? 'Debt' : account.unit, 'world-kind'));
-    const amount = element('dd', account.balance == null ? (account.kind === 'debt' ? 'Nothing owed' : 'No bookings') : worldAmount(view, account, account.balance));
-    row.append(name, amount);
-    if (view.host && account.id !== account.owner && account.balance == null) {
-      const remove = playerButton('Remove', () => changeWorld(table => World.removeAccount(table, account.id)), 'ghost small');
-      remove.setAttribute('aria-label', 'Remove ' + account.label);
-      amount.append(remove);
+  if (view.host && !World.account(host, worldPick)) worldPick = (sessionMode === 'local' && activeCharacter()?.id) || 'party';
+  const shown = view.host ? World.allAccounts(host).map(item => ({ ...item, label: item.name, ownerLabel: item.owner === 'party' ? 'Party' : tableSheets().find(sheet => sheet.id === item.owner)?.name ?? '', balance: World.balance(host, item.id) })) :
+    view.accounts.map(item => ({ ...item, label: item.name, ownerLabel: item.owner === 'party' ? 'Party' : item.ownerName ?? 'You' }));
+  const groups = new Map();
+  for (const item of shown) groups.set(item.ownerLabel, [...(groups.get(item.ownerLabel) ?? []), item]);
+  balances.replaceChildren(...[...groups].map(([owner, items]) => {
+    const group = element('section', '', 'world-group');
+    group.append(element('h3', owner));
+    for (const item of items) {
+      const amount = item.balance == null ? (item.kind === 'debt' ? 'Nothing owed' : '—') : worldAmount(view, item, item.balance);
+      const row = view.host ? document.createElement('button') : element('div', '');
+      row.className = 'world-line' + (item.balance == null ? ' world-empty' : item.balance < 0 ? ' world-owed' : '');
+      if (view.host) {
+        row.type = 'button';
+        row.setAttribute('aria-pressed', String(item.id === worldPick));
+        row.onclick = () => { worldPick = item.id; $('world-feedback').textContent = ''; renderWorldDialog(); $('world-book-amount').focus?.(); };
+      }
+      const name = element('span', item.label, 'world-line-name');
+      if (item.kind !== 'money') name.append(element('small', item.kind === 'debt' ? 'Debt' : item.unit, 'world-kind'));
+      row.append(name, element('strong', amount));
+      group.append(row);
     }
-    balances.append(row);
-  }
+    return group;
+  }));
   if (!shown.length) balances.append(element('p', 'Nothing has been booked for you yet.', 'hint'));
   if (view.host) {
     $('world-currency-symbol').value = document.activeElement === $('world-currency-symbol') ? $('world-currency-symbol').value : view.currency;
-    const owner = $('world-account-owner');
-    const keepOwner = owner.value;
-    owner.replaceChildren();
-    option(owner, 'party', 'Party');
-    for (const sheet of tableSheets()) option(owner, sheet.id, sheet.name);
-    owner.value = [...owner.options].some(choice => choice.value === keepOwner) ? keepOwner : (sessionMode === 'local' && activeCharacter()?.id) || 'party';
-    $('world-account-unit-row').hidden = $('world-account-kind').value !== 'count';
-    for (const picker of ['world-book-account', 'world-transfer-from', 'world-transfer-to']) {
-      const select = $(picker);
-      const keep = select.value;
-      select.replaceChildren();
-      for (const [account, name] of worldAccounts()) option(select, account, name);
-      select.value = worldAccounts().some(([account]) => account === keep) ? keep : picker === 'world-transfer-to' ? (worldAccounts()[1]?.[0] ?? 'party') : (sessionMode === 'local' && activeCharacter()?.id) || 'party';
-    }
+    const picked = World.account(host, worldPick);
+    const removable = picked && picked.id !== picked.owner && World.balance(host, picked.id) == null;
+    $('world-book-heading').textContent = 'Book on ' + World.accountName(host, worldPick);
+    $('world-account-heading').textContent = 'Add a line for ' + (picked?.owner === 'party' ? 'the party' : tableSheets().find(sheet => sheet.id === picked?.owner)?.name ?? 'the party');
+    const remove = $('world-remove-line');
+    if (remove) remove.hidden = !removable;
   }
   const moneyLog = $('world-money-log');
   moneyLog.replaceChildren();
-  const account = view.host ? $('world-book-account').value : null;
+  const account = view.host ? worldPick : null;
   const bookedIn = view.host ? World.account(host, account) : null;
   const items = view.host ? World.history(host, account, 15).map(row => ({ ...row, item: bookedIn })) : view.accounts.flatMap(item => item.recent.map(row => ({ ...row, name: item.name, item }))).sort((a, b) => b.at - a.at).slice(0, 15);
   $('world-history-heading').textContent = view.host ? 'Recent bookings: ' + (World.accountName(host, account) ?? '') : 'Recent bookings';
@@ -5313,28 +5325,20 @@ function moveClock(build, note = '') {
 const clockAdvance = (minutes, note = '') => moveClock(table => World.advanceClock(table, minutes, note, id(), Date.now()), note);
 const clockUntil = hhmm => { try { clockAdvance(World.untilTimeOfDay(host, hhmm), hhmm === '18:00' ? 'Dusk' : hhmm === '06:00' ? 'Dawn' : ''); } catch (error) { $('world-feedback').textContent = error.message; } };
 document.addEventListener?.('click', event => {
-  const button = event.target?.closest?.('[data-advance],[data-until],[data-world-tab]');
-  if (!button) return;
-  if (button.dataset.worldTab) { worldTab = button.dataset.worldTab; renderWorldDialog(); return; }
-  if (!host) return;
+  const button = event.target?.closest?.('[data-advance],[data-until]');
+  if (!button || !host) return;
   if (button.dataset.advance) clockAdvance(Number(button.dataset.advance));
   else clockUntil(button.dataset.until);
 });
-$('world-open').onclick = () => openWorld();
-$('tool-world').onclick = () => openWorld();
-$('world-advance').addEventListener('submit', event => {
-  event.preventDefault();
-  const minutes = $('world-amount').valueAsNumber * Number($('world-unit').value);
-  if (!Number.isInteger(minutes) || minutes < 1) { $('world-feedback').textContent = 'Enter a whole number.'; return; }
-  const note = $('world-advance-note').value.trim();
-  clockAdvance(minutes, note);
-  if (!$('world-feedback').textContent) $('world-advance-note').value = '';
-});
+$('world-time-open').onclick = () => openWorld('clock');
+$('world-calendar-open').onclick = () => openWorld('calendar');
+$('world-money-open').onclick = () => openWorld('money');
+$('tool-world').onclick = () => openWorld('clock');
+$('tool-calendar').onclick = () => openWorld('calendar');
+$('tool-money').onclick = () => openWorld('money');
 $('world-set').addEventListener('submit', event => {
   event.preventDefault();
-  const note = $('world-set-note').value.trim();
-  moveClock(table => World.setClock(table, $('world-set-when').value, note, id(), Date.now()), note);
-  if (!$('world-feedback').textContent) $('world-set-note').value = '';
+  moveClock(table => World.setClock(table, $('world-set-when').value, '', id(), Date.now()));
 });
 $('world-clock-undo').onclick = () => {
   if (!host) return;
@@ -5343,28 +5347,23 @@ $('world-clock-undo').onclick = () => {
 };
 $('world-event').addEventListener('submit', event => {
   event.preventDefault();
-  const ok = changeWorld(table => World.addEvent(table, { at: $('world-event-when').value, title: $('world-event-title').value, note: $('world-event-note').value, hidden: $('world-event-secret').checked }, id()));
-  if (ok) { $('world-event-title').value = ''; $('world-event-note').value = ''; $('world-event-secret').checked = false; }
+  const ok = changeWorld(table => World.addEvent(table, { at: $('world-event-when').value, title: $('world-event-title').value, note: '', hidden: $('world-event-secret').checked }, id()));
+  if (ok) { $('world-event-title').value = ''; $('world-event-secret').checked = false; }
 });
 $('world-book').addEventListener('submit', event => {
   event.preventDefault();
-  const ok = changeWorld(table => World.book(table, $('world-book-account').value, $('world-book-amount').value, $('world-book-note').value, id(), Date.now()));
+  const ok = changeWorld(table => World.book(table, worldPick, $('world-book-amount').value, $('world-book-note').value, id(), Date.now()));
   if (ok) { $('world-book-amount').value = ''; $('world-book-note').value = ''; }
 });
-$('world-book-account').onchange = () => renderWorldDialog();
-$('world-transfer').addEventListener('submit', event => {
-  event.preventDefault();
-  const ok = changeWorld(table => World.transferMoney(table, $('world-transfer-from').value, $('world-transfer-to').value, $('world-transfer-amount').value, '', { from: id(), to: id() }, Date.now()));
-  if (ok) $('world-transfer-amount').value = '';
-});
+$('world-remove-line').onclick = () => { if (changeWorld(table => World.removeAccount(table, worldPick))) { worldPick = 'party'; renderWorldDialog(); } };
 $('world-account').addEventListener('submit', event => {
   event.preventDefault();
-  const owner = $('world-account-owner').value;
+  const owner = World.account(host, worldPick)?.owner ?? 'party';
+  const kind = [...(document.querySelectorAll?.('input[name="world-account-kind"]') ?? [])].find(input => input.checked)?.value ?? 'money';
   const resourceId = id();
-  const ok = changeWorld(table => World.addAccount(table, { owner, name: $('world-account-name').value, kind: $('world-account-kind').value, unit: $('world-account-unit').value }, resourceId));
-  if (ok) { $('world-account-name').value = ''; $('world-account-unit').value = ''; $('world-book-account').value = resourceId; renderWorldDialog(); }
+  const ok = changeWorld(table => World.addAccount(table, { owner, name: $('world-account-name').value, kind, unit: '' }, resourceId));
+  if (ok) { $('world-account-name').value = ''; worldPick = resourceId; renderWorldDialog(); }
 });
-$('world-account-kind').onchange = () => { $('world-account-unit-row').hidden = $('world-account-kind').value !== 'count'; };
 $('world-currency').addEventListener('submit', event => {
   event.preventDefault();
   changeWorld(table => World.setCurrency(table, $('world-currency-symbol').value));

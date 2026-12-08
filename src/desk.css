@@ -1442,3 +1442,38 @@ body:has(#table:not([hidden])) #lan-guest-notice { display:none; }
 #st-phone[data-alert] { border-color: var(--oxblood); background: color-mix(in srgb, var(--surface) 75%, var(--oxblood)); }
 @keyframes st-unfold { from { opacity: .4; transform: scale(.9); } }
 @media (prefers-reduced-motion: reduce) { .st-bar .st-tool[data-alert] { animation: none; } }
+
+/* Time, calendar and money: three separate blocks in the sidebar, one page each. */
+.world-card { gap: .5rem; }
+.world-block { display: grid; gap: .3rem; }
+.world-block[hidden] { display: none; }
+.world-block-open { display: grid; gap: .15rem; width: 100%; padding: .45rem .6rem; text-align: start; border: 1px solid var(--line); border-radius: .5rem; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.world-block-open:hover, .world-block-open:focus-visible { border-color: var(--brass); }
+.world-block-head { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; }
+.world-block-head .scene-kicker { margin: 0; }
+.world-money { display: grid; gap: .1rem; }
+.world-money-row { display: flex; justify-content: space-between; gap: .5rem; }
+.world-money-row > span { color: var(--muted); }
+.world-money-row strong { font-variant-numeric: tabular-nums; }
+.world-money-row.world-owed strong { color: #e08a6a; }
+.world-phone { justify-self: start; }
+.world-balances { display: grid; gap: .75rem; margin-bottom: .8rem; }
+.world-group { display: grid; gap: .25rem; }
+.world-group h3 { margin: 0 0 .1rem; font-size: .78rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.world-line { display: flex; align-items: baseline; justify-content: space-between; gap: .6rem; width: 100%; padding: .4rem .6rem; border: 1px solid var(--line); border-radius: .45rem; background: transparent; color: inherit; font: inherit; text-align: start; }
+button.world-line { cursor: pointer; }
+button.world-line[aria-pressed="true"] { border-color: var(--brass); background: color-mix(in srgb, var(--surface) 82%, var(--brass)); }
+.world-line strong { font-variant-numeric: tabular-nums; }
+.world-line.world-owed strong { color: #e08a6a; }
+.world-line.world-empty strong { color: var(--muted); font-weight: 500; }
+.world-line-name { display: inline-flex; align-items: baseline; gap: .4rem; }
+.world-kinds { display: inline-flex; gap: .2rem; align-self: end; }
+.world-kinds label { display: inline-flex; align-items: center; gap: .25rem; padding: .3rem .55rem; border: 1px solid var(--line); border-radius: 999px; font-size: .82rem; cursor: pointer; }
+.world-kinds label:has(input:checked) { border-color: var(--brass); background: color-mix(in srgb, var(--surface) 82%, var(--brass)); }
+.world-kinds input { margin: 0; }
+.world-block { border: 1px solid var(--line); border-radius: .5rem; }
+.world-block-open { border: 0; }
+.world-block .world-quick { display: grid; grid-template-columns: repeat(4, 1fr); gap: .25rem; padding: 0 .45rem .45rem; }
+.world-block .world-quick button { min-height: 1.8rem; padding: .15rem .2rem; font-size: .74rem; white-space: nowrap; }
+.world-money-owner { margin-top: .2rem; font-size: .72rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.world-money-owner:first-child { margin-top: 0; }
