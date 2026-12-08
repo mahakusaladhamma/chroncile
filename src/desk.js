@@ -5292,7 +5292,7 @@ function phoneContacts() {
   return owner ? World.visibleContacts(host, owner.id) : World.contacts(host);
 }
 function phoneEntries() {
-  if (host) return (sessionMode === 'local' ? ChronicleTurns.visible(host) : host.entries).filter(entry => !entry.deleted);
+  if (host) return (sessionMode === 'local' ? ChronicleTurns.visible(host) : host.entries ?? []).filter(entry => !entry.deleted);
   return [...guestEntries.values()];
 }
 function phoneMessages(name) {
@@ -5326,7 +5326,10 @@ function renderPhone() {
   for (const node of $('phone-dialog').querySelectorAll?.('[data-host-only]') ?? []) node.hidden = !isHost;
   const own = host ? (owner ? World.ownNumbers(host)[owner.id] : null) : guest?.world?.phone?.own;
   $('phone-title').textContent = owner ? owner.name + '’s phone' : 'Phones';
-  $('phone-own').textContent = own ? 'Your number: ' + own : owner ? '' : 'Every character’s number appears under Contacts on their own phone.';
+  $('phone-own').textContent = own ? (owner ? owner.name + ' · ' : '') + own : owner ? owner.name : 'Storyteller view: every contact of every character.';
+  // The status bar shows the in-world time once the Storyteller has set it.
+  const world = host ? World.now(host) : guest?.world?.now;
+  $('phone-clock').textContent = world ? world.slice(11, 16) : new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
   $('phone-own').hidden = !$('phone-own').textContent;
   const current = contacts.find(item => item.id === phoneContact);
   if (phoneContact && !current) phoneContact = null;
@@ -5351,7 +5354,7 @@ function renderPhone() {
       if (isHost) {
         const known = contact.owner === 'all' ? 'Everyone' : tableSheets().find(sheet => sheet.id === contact.owner)?.name ?? '';
         const tools = element('div', '', 'phone-contact-tools');
-        tools.append(element('small', contact.number + ' · ' + known));
+        tools.append(element('small', 'Known by ' + known));
         const renumber = playerButton('New number', () => changeWorld(table => World.renumberContact(table, contact.id)), 'ghost small');
         renumber.setAttribute('aria-label', 'Give ' + contact.name + ' a new number');
         const remove = playerButton('Remove', () => changeWorld(table => World.removeContact(table, contact.id)), 'ghost small');
@@ -5376,6 +5379,7 @@ function renderPhone() {
   }
   $('phone-thread-name').textContent = current.name;
   $('phone-thread-number').textContent = current.number;
+  $('phone-thread-avatar').textContent = current.name.trim().slice(0, 1).toUpperCase();
   const bubbles = $('phone-bubbles');
   bubbles.replaceChildren();
   const messages = phoneMessages(current.name);

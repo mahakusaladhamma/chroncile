@@ -692,44 +692,58 @@
     <p id="world-feedback" class="hint" role="status"></p>
   </dialog>
   <dialog id="phone-dialog" class="table-dialog phone-dialog" aria-labelledby="phone-title">
-    <header class="dialog-header">
-      <div><p class="dialog-kicker">Phone</p><h2 id="phone-title">Phone</h2></div>
-      <button type="button" class="dialog-close" data-dismiss aria-label="Close phone" title="Close (Esc)">&times;</button>
-    </header>
-    <div class="phone-screen">
-      <section id="phone-list-view" aria-label="Contacts">
-        <p id="phone-own" class="phone-own"></p>
-        <ul id="phone-contacts" class="phone-contacts"></ul>
-        <p id="phone-empty" class="hint" hidden></p>
-        <form id="phone-add" class="world-form" data-host-only>
-          <h3>Add a contact</h3>
-          <div class="world-row">
-            <label class="world-grow">Name<input id="phone-add-name" maxlength="48" required placeholder="e.g. Iona, Landlord, Mum"></label>
-            <label>Known by<select id="phone-add-owner"></select></label>
-            <button class="ghost">Add</button>
-          </div>
-        </form>
-        <div class="world-form" data-host-only>
-          <label class="phone-region">Numbers from<select id="phone-region"><option value="us">United States (555-01xx)</option><option value="uk">United Kingdom (07700 900xxx)</option><option value="de">Germany (drama numbers)</option></select></label>
-          <p class="hint">Every number comes from a range reserved for films and fiction, so no real person can be reached. Changing the country gives everyone new numbers.</p>
+    <div class="phone-device">
+      <div class="phone-glass">
+        <div class="phone-status" aria-hidden="true">
+          <span id="phone-clock" class="phone-clock"></span>
+          <span class="phone-island"></span>
+          <span class="phone-icons">
+            <svg viewBox="0 0 18 12" class="phone-signal"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+            <svg viewBox="0 0 16 12" class="phone-wifi"><path d="M8 11.5 5.6 9a3.4 3.4 0 0 1 4.8 0zM3.2 6.6a6.8 6.8 0 0 1 9.6 0l-1.4 1.4a4.8 4.8 0 0 0-6.8 0zM.8 4.2a10.2 10.2 0 0 1 14.4 0l-1.4 1.4a8.2 8.2 0 0 0-11.6 0z"/></svg>
+            <svg viewBox="0 0 27 12" class="phone-battery"><rect x=".5" y=".5" width="23" height="11" rx="3" fill="none" stroke="currentColor" opacity=".45"/><rect x="2" y="2" width="16" height="8" rx="1.6"/><rect x="25" y="4" width="1.6" height="4" rx=".8" opacity=".45"/></svg>
+          </span>
         </div>
-      </section>
-      <section id="phone-thread-view" aria-label="Messages" hidden>
-        <div class="phone-thread-head">
-          <button type="button" id="phone-back" class="ghost small" aria-label="Back to contacts">&lsaquo; Contacts</button>
-          <div><strong id="phone-thread-name"></strong><small id="phone-thread-number"></small></div>
-          <span class="phone-call-tools"><select id="phone-call-to" aria-label="Character to call" hidden></select><button type="button" id="phone-call" class="ghost small" hidden><span aria-hidden="true">&#9742;</span> Call</button></span>
+        <div class="phone-app">
+          <header class="dialog-header phone-app-head">
+            <h2 id="phone-title" class="sheet-visually-hidden">Phone</h2>
+            <button type="button" class="dialog-close" data-dismiss aria-label="Close phone" title="Close (Esc)">&times;</button>
+          </header>
+          <section id="phone-list-view" class="phone-list" aria-label="Contacts">
+            <p class="phone-app-title" aria-hidden="true">Messages</p>
+            <p id="phone-own" class="phone-own"></p>
+            <ul id="phone-contacts" class="phone-contacts"></ul>
+            <p id="phone-empty" class="phone-empty" hidden></p>
+            <form id="phone-add" class="phone-group" data-host-only>
+              <h3>Add a contact</h3>
+              <label>Name<input id="phone-add-name" maxlength="48" required placeholder="e.g. Iona, Landlord, Mum"></label>
+              <label>Known by<select id="phone-add-owner"></select></label>
+              <button class="phone-pill">Add contact</button>
+            </form>
+            <div class="phone-group" data-host-only>
+              <label class="phone-region">Numbers from<select id="phone-region"><option value="us">United States (555-01xx)</option><option value="uk">United Kingdom (07700 900xxx)</option><option value="de">Germany (drama numbers)</option></select></label>
+              <p class="phone-note">Every number comes from a range reserved for films and fiction, so no real person can be reached. Changing the country gives everyone new numbers.</p>
+            </div>
+          </section>
+          <section id="phone-thread-view" class="phone-thread" aria-label="Messages" hidden>
+            <div class="phone-thread-head">
+              <button type="button" id="phone-back" class="phone-back" aria-label="Back to contacts">&lsaquo;</button>
+              <div class="phone-thread-who"><span id="phone-thread-avatar" class="phone-avatar" aria-hidden="true"></span><strong id="phone-thread-name"></strong><small id="phone-thread-number"></small></div>
+              <span class="phone-call-tools"><select id="phone-call-to" aria-label="Character to call" hidden></select><button type="button" id="phone-call" class="phone-call-button" hidden><span aria-hidden="true">&#9742;</span><span class="sheet-visually-hidden">Call</span></button></span>
+            </div>
+            <ol id="phone-bubbles" class="phone-bubbles" aria-live="polite"></ol>
+            <form id="phone-send" class="phone-send">
+              <button type="button" id="phone-receive" class="phone-receive" hidden aria-label="Receive: write what this contact sends" title="Receive: write what this contact sends">&#8601;</button>
+              <label class="sheet-visually-hidden" for="phone-text">Message</label>
+              <textarea id="phone-text" rows="1" maxlength="1900" required></textarea>
+              <button id="phone-send-out" class="phone-send-button" aria-label="Send" title="Send">&#8593;</button>
+            </form>
+            <p id="phone-send-hint" class="phone-note"></p>
+          </section>
+          <p id="phone-feedback" class="phone-feedback" role="status"></p>
         </div>
-        <ol id="phone-bubbles" class="phone-bubbles" aria-live="polite"></ol>
-        <form id="phone-send" class="phone-send">
-          <label class="sheet-visually-hidden" for="phone-text">Message</label>
-          <textarea id="phone-text" rows="2" maxlength="1900" required></textarea>
-          <div class="phone-send-buttons"><button id="phone-send-out" class="primary">Send</button><button type="button" id="phone-receive" class="ghost" hidden>Receive</button></div>
-        </form>
-        <p id="phone-send-hint" class="hint"></p>
-      </section>
+        <span class="phone-home" aria-hidden="true"></span>
+      </div>
     </div>
-    <p id="phone-feedback" class="hint" role="status"></p>
   </dialog>
   <dialog id="mortal-dialog" class="table-dialog" aria-labelledby="mortal-title">
     <header class="dialog-header sheet-heading">
