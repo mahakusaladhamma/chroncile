@@ -1310,6 +1310,60 @@ test('a roll request fills the player screen until they roll; it can shrink to a
   assert.equal(run("$('guest-check').hidden"), true);
 });
 
+test('players roll their own pool; the Storyteller table rolls it and both see the result at once', () => {
+  const { run, set } = browser();
+  const packets = [];
+  toolsTable(run, set, packets);
+  run("receiveHost(pa, { type: 'free-roll', id: id(), attribute: 'Dexterity', ability: 'Alertness', difficulty: 6, stakes: 'Jump the gap' })");
+  const roll = JSON.parse(run("JSON.stringify(host.entries.filter(entry => entry.kind === 'roll').map(entry => ({ text: entry.text, sheet: entry.receipt.request.sheetId === a.id, audience: entry.audience })))"));
+  assert.equal(roll.length, 1);
+  assert.equal(roll[0].sheet, true);
+  assert.equal(roll[0].audience, '');
+  assert.match(run("$('toasts').children.at(-1).textContent"), /^Ana rolled Dexterity \+ Alertness: /);
+  run("receiveHost(pb, { type: 'free-roll', id: id(), attribute: 'Wits', ability: 'Occult', difficulty: 6 })");
+  assert.equal(run("host.entries.filter(entry => entry.kind === 'roll').length"), 1);
+  assert.match(JSON.stringify(packets.at(-1).packet), /table-feedback.*missing trait rating/);
+
+  const player = browser();
+  player.set('sent', []);
+  player.run("guest = { admitted: false, peer: { closed: false }, character: 'Ana', since: 0, rulesLabel: 'V20' }; send = (peer, packet) => sent.push(packet);" +
+    "receiveGuest({}, { type: 'welcome', title: 'T', rules: 'V20', character: 'Ana', seatId: id(), declineRoll: true, freeRoll: true });");
+  assert.equal(player.run("$('tool-dice').hidden"), true);
+  player.run("receiveGuest(null, { type: 'your-sheet', sheet: { id: id(), name: 'Ana', attributes: { Dexterity: 3 }, abilities: { Athletics: 2 } } })");
+  assert.equal(player.run("$('tool-dice').hidden + '|' + $('tab-dice').hidden"), 'false|false');
+  player.run("$('tool-dice').onclick(); $('player-roll-attribute').value = 'Dexterity'; $('player-roll-ability').value = 'Athletics'; $('player-roll-difficulty').value = '7'; updatePlayerRoll();");
+  assert.equal(player.run("$('player-roll-dialog').open + '|' + $('player-roll-pool').textContent"), 'true|5 dice · Difficulty 7');
+  player.run("$('player-roll-stakes').value = 'Climb'; $('player-roll-form').submit({ preventDefault() {} })");
+  const sent = JSON.parse(player.run('JSON.stringify(sent.at(-1))'));
+  assert.equal([sent.type, sent.attribute, sent.ability, sent.difficulty, sent.stakes].join('|'), 'free-roll|Dexterity|Athletics|7|Climb');
+  assert.equal(player.run("$('player-roll-dialog').open"), false);
+  player.run("receiveGuest(null, { type: 'entry', entry: { id: " + JSON.stringify(sent.id) + ", kind: 'roll', author: 'Storyteller', text: 'Ana: Dexterity + Athletics\\n[8, 9, 3]\\n2 successes' } })");
+  assert.equal(player.run("$('toasts').children.at(-1).textContent + '|' + $('toasts').children.at(-1).dataset.tone"), 'Your roll: 2 successes|success');
+  // A suggested pool opens the roll instead of adding a note to the message.
+  player.run("$('entry').value = 'I climb the fence'; usePoolHint({ label: 'Dexterity + Athletics', attribute: 'Dexterity', ability: 'Athletics' }, guest.sheet)");
+  assert.equal(player.run("$('player-roll-dialog').open + '|' + $('entry').value"), 'true|I climb the fence');
+});
+
+test('a group roll shows before sending who cannot roll the pool and why', () => {
+  const { run, set } = browser();
+  const packets = [];
+  toolsTable(run, set, packets);
+  run("rollValues = () => ({ attribute: 'Wits', ability: 'Occult', difficulty: 6 }); showDice(true, 'group'); $('roll-target').value = 'group'; updateRoll();");
+  assert.equal(run("groupInputs.map(input => input.checked + ':' + input.disabled + ':' + input.why.textContent).join('|')"),
+    'false:true: (rating missing on the sheet)|false:true: (rating missing on the sheet)');
+  assert.equal(run("$('request-roll').disabled + '|' + $('request-roll').textContent"), 'true|Request from 0 players');
+  run("rollValues = () => ({ attribute: 'Wits', ability: 'Alertness', difficulty: 6 }); updateRoll();");
+  assert.equal(run("groupInputs.map(input => input.checked + ':' + input.disabled + ':' + input.why.textContent).join('|')"), 'true:false:|true:false:');
+});
+
+test('health without damage reads Uninjured, and a missing Decline is explained', () => {
+  const { run } = browser();
+  assert.equal(run('healthLabel(null)'), 'Uninjured');
+  run("guest = { admitted: false, peer: { closed: false }, character: 'Ana', since: 0 }; send = () => {};" +
+    "receiveGuest({}, { type: 'welcome', title: 'T', rules: 'V20', character: 'Ana' })");
+  assert.equal(run("$('guest-check-decline').hidden + '|' + $('guest-check-no-decline').hidden + '|' + $('tool-dice').hidden"), 'true|false|true');
+});
+
 test('the mock co-op table seats three fake players who answer calls and act from the panel', async () => {
   const { run } = browser();
   await run('openMockTable()');

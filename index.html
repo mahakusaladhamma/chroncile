@@ -29,6 +29,7 @@
     <button id="new-chronicle" class="primary" aria-haspopup="dialog"><span aria-hidden="true">＋</span> New chronicle</button>
   </div>
   <p id="status" class="notice" role="status"></p>
+  <div id="toasts" class="toasts" popover="manual" aria-hidden="true"></div>
   <p id="lan-guest-notice" class="notice" hidden><strong>Local network guest.</strong> Choose Join a table and paste the Pairing Code from your host. Play and save your own chronicles on the host PC.</p>
   <section id="lobby" aria-label="Chronicle library">
     <div id="library-view">
@@ -109,7 +110,6 @@
         </div>
       </div>
       <div id="st-bar" class="st-bar" role="toolbar" aria-label="Storyteller tools" hidden>
-        <button type="button" id="st-roll" class="ghost small">Roll</button>
         <button type="button" id="st-group" class="ghost small">Group roll</button>
         <button type="button" id="st-fight" class="ghost small">Fight</button>
         <button type="button" id="st-health" class="ghost small">Health</button>
@@ -129,11 +129,13 @@
         <span class="button-row"><button type="button" id="turn-signal-write" class="primary small">Write</button><button type="button" id="turn-signal-dismiss" class="ghost small" aria-label="Dismiss">&times;</button></span>
       </section>
       <section id="recap-card" class="recap-card" aria-labelledby="recap-card-title" hidden>
-        <div class="recap-card-head"><h3 id="recap-card-title">Last time</h3><button type="button" id="recap-card-close" class="ghost small" aria-label="Close last time">&times;</button></div>
-        <p id="recap-card-where" class="recap-card-where"></p>
-        <ul id="recap-card-story" class="recap-card-story"></ul>
-        <p id="recap-card-who" class="hint"></p>
-        <p class="recap-card-foot"><small id="recap-card-when" class="hint"></small><button type="button" id="recap-card-full" class="ghost small" hidden>Full recap</button></p>
+        <details id="recap-card-details" class="recap-card-details">
+          <summary><strong id="recap-card-title">Last time</strong> <span id="recap-card-where" class="recap-card-where"></span> <span id="recap-card-teaser" class="recap-card-teaser"></span></summary>
+          <ul id="recap-card-story" class="recap-card-story"></ul>
+          <p id="recap-card-who" class="hint"></p>
+          <p class="recap-card-foot"><small id="recap-card-when" class="hint"></small><button type="button" id="recap-card-full" class="ghost small" hidden>Full recap</button></p>
+        </details>
+        <button type="button" id="recap-card-close" class="ghost small recap-card-close" aria-label="Close last time">&times;</button>
       </section>
       <section id="group-roll-panel" class="group-roll-panel" aria-labelledby="group-roll-title" hidden>
         <div class="group-roll-head"><strong id="group-roll-title"></strong><button type="button" id="group-roll-close" class="ghost small" aria-label="Close group roll">&times;</button></div>
@@ -168,6 +170,7 @@
         <label class="check" id="guest-check-wp-row" hidden><input id="guest-check-willpower" type="checkbox"> Spend 1 Willpower for one automatic success <span id="guest-check-wp-left" class="hint"></span></label>
         <div class="button-row">
           <button type="button" class="ghost small" id="guest-check-decline" hidden>Decline</button>
+          <small id="guest-check-no-decline" class="hint guest-check-no-decline">This table cannot decline a roll here. If you do not want to roll, say so in the journal.</small>
           <button type="button" class="ghost small" id="guest-check-later">Read the journal first</button>
           <button type="button" class="primary" id="guest-check-roll">Roll the dice</button>
         </div>
@@ -238,6 +241,22 @@
     </div>
     <aside id="table-sidebar" class="panel" aria-label="Table sidebar" hidden>
       <div class="sidebar-head"><span>Table controls</span><button type="button" class="ghost" id="close-sidebar" aria-label="Collapse sidebar" title="Collapse sidebar">&times;</button></div>
+      <h2 id="side-heading" tabindex="-1">Players</h2>
+      <div id="host-controls" hidden>
+        <section id="join-requests-panel" aria-labelledby="join-requests-heading" hidden>
+          <h3 id="join-requests-heading" class="requests-heading">Join requests</h3>
+          <ul id="join-requests" class="player-list"></ul>
+        </section>
+        <p id="players-empty" class="hint">No player seats yet.</p>
+        <ul id="seats" class="player-list" aria-label="Player seats"></ul>
+        <button id="table-transcript" type="button" class="ghost small">Public transcript</button>
+        <button id="backup" class="ghost small" title="The backup includes private journal entries and sheets">Export chronicle</button>
+      </div>
+      <div id="guest-pairing"></div>
+      <div id="start-checks" hidden>
+        <p>After the Storyteller accepts your answer, start the connection from here.</p>
+        <button id="start-connection" class="primary">Start connection</button>
+      </div>
       <section id="scene-panel" aria-labelledby="scene-panel-heading" hidden>
         <p class="scene-kicker">Scene</p>
         <h2 id="scene-panel-heading" tabindex="-1"></h2>
@@ -276,22 +295,6 @@
           <button id="enable-coop" type="button" class="ghost small">Open co-op controls</button>
         </div>
       </section>
-      <h2 id="side-heading" tabindex="-1">Players</h2>
-      <div id="host-controls" hidden>
-        <section id="join-requests-panel" aria-labelledby="join-requests-heading" hidden>
-          <h3 id="join-requests-heading" class="requests-heading">Join requests</h3>
-          <ul id="join-requests" class="player-list"></ul>
-        </section>
-        <p id="players-empty" class="hint">No player seats yet.</p>
-        <ul id="seats" class="player-list" aria-label="Player seats"></ul>
-        <button id="table-transcript" type="button" class="ghost small">Public transcript</button>
-        <button id="backup" class="ghost small" title="The backup includes private journal entries and sheets">Export chronicle</button>
-      </div>
-      <div id="guest-pairing"></div>
-      <div id="start-checks" hidden>
-        <p>After the Storyteller accepts your answer, start the connection from here.</p>
-        <button id="start-connection" class="primary">Start connection</button>
-      </div>
       <details id="connection-details" class="section-divider" hidden>
         <summary>Connection details</summary>
         <p id="network" class="muted">Waiting for pairing.</p>
@@ -748,6 +751,25 @@
       </form>
     </section>
     <p id="world-feedback" class="hint" role="status"></p>
+  </dialog>
+  <dialog id="player-roll-dialog" class="table-dialog player-roll-dialog" aria-labelledby="player-roll-title">
+    <header class="dialog-header">
+      <div><p class="dialog-kicker">Your character</p><h2 id="player-roll-title">Roll dice</h2></div>
+      <button type="button" class="dialog-close" data-dismiss aria-label="Close roll" title="Close (Esc)">&times;</button>
+    </header>
+    <form id="player-roll-form" class="player-roll-form">
+      <div class="player-roll-traits">
+        <label>Attribute <select id="player-roll-attribute"></select></label>
+        <label>Ability <select id="player-roll-ability"></select></label>
+        <label>Difficulty <input id="player-roll-difficulty" type="number" min="2" max="10" value="6" inputmode="numeric"></label>
+      </div>
+      <label>What for <input id="player-roll-stakes" maxlength="80" placeholder="Optional, e.g. climb the fence" autocomplete="off"></label>
+      <label class="check" id="player-roll-wp-row" hidden><input id="player-roll-willpower" type="checkbox"> Spend 1 Willpower for one automatic success</label>
+      <p id="player-roll-pool" class="player-roll-pool" role="status"></p>
+      <p class="hint">The Storyteller's table rolls it and posts the result in the journal for everyone.</p>
+      <p id="player-roll-error" class="notice" role="alert"></p>
+      <div class="button-row"><button type="submit" class="primary" id="player-roll-send">Roll the dice</button></div>
+    </form>
   </dialog>
   <dialog id="notes-dialog" class="table-dialog notes-dialog" aria-labelledby="notes-title">
     <header class="dialog-header">
