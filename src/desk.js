@@ -1531,6 +1531,7 @@ function appendEntry(entry) {
   // "Last time" steps aside once play goes on.
   $('recap-card').hidden = true;
   entrySound(entry);
+  notePhoneEntry(entry);
   renderPoolHints();
 }
 function refreshSceneJump() {
@@ -5432,6 +5433,7 @@ function ensurePhoneNumbers() {
 }
 function openPhone(contactId = null) {
   $('table-more').hidePopover?.();
+  if (phoneUnread) { phoneUnread = 0; renderStBar(); }
   ensurePhoneNumbers();
   phoneContact = contactId;
   $('phone-feedback').textContent = '';
@@ -5948,6 +5950,30 @@ function renderStBar() {
   $('st-group').hidden = !v20 || sessionMode !== 'coop';
   for (const key of ['st-health', 'st-phone', 'st-fight']) $(key).hidden = !v20;
   if (sessionMode !== 'local') $('recap-card-full').hidden = true;
+  const waiting = groupRoll ? groupRoll.members.filter(item => !item.result).length : 0;
+  const fight = ChronicleTools.combat(host);
+  stAlert('st-phone', phoneUnread ? phoneUnread + ' new' : '');
+  stAlert('st-group', waiting ? waiting + ' waiting' : groupRoll ? 'done' : '');
+  stAlert('st-fight', fight ? 'Round ' + fight.round : '');
+}
+// The Storyteller bar shows icons only; a button with news unfolds into icon, name and what is new.
+function stAlert(key, news) {
+  const button = $(key);
+  const label = button.querySelector?.('.st-label');
+  const name = button.title || key;
+  if (label) label.textContent = news ? name + ' · ' + news : name;
+  button.toggleAttribute?.('data-alert', Boolean(news));
+  if (news) button.dataset.alert = news; else delete button.dataset.alert;
+  button.setAttribute('aria-label', news ? name + ', ' + news : name);
+}
+// Texts and missed calls that arrive while the phone is closed count as new until it is opened.
+let phoneUnread = 0;
+function notePhoneEntry(entry) {
+  if (!host || $('phone-dialog').open || !Number.isFinite(entry?.at) || Math.abs(Date.now() - entry.at) > 15000) return;
+  const lines = String(entry.text ?? '').split('\n');
+  if (!lines.some(line => World.parseText(line) || /^\[Missed call/u.test(line.trim()))) return;
+  phoneUnread++;
+  renderStBar();
 }
 $('st-group').onclick = () => showDice(true, 'group');
 $('st-fight').onclick = () => openCombat();
@@ -6147,6 +6173,7 @@ function groupAnswer(check, result) {
 function renderGroupPanel() {
   const panel = $('group-roll-panel');
   panel.hidden = !groupRoll || !host;
+  if (host) renderStBar();
   if (panel.hidden) return;
   const done = groupRoll.members.filter(item => item.result).length;
   const passed = groupRoll.members.filter(item => /^\d+ success/u.test(item.result)).length;

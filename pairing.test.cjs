@@ -1387,3 +1387,19 @@ test('the mock co-op table seats three fake players who answer calls and act fro
   run('stopMockPlayers()');
   assert.equal(run('mockPlayers.size'), 0);
 });
+
+test('the Storyteller bar shows icons and unfolds a button when something is new', () => {
+  const { run, set } = browser();
+  const packets = [];
+  toolsTable(run, set, packets);
+  run("var label = { textContent: '' }; $('st-phone').querySelector = () => label; $('st-phone').title = 'Phone'; renderStBar();");
+  assert.equal(run("label.textContent + '|' + ('alert' in $('st-phone').dataset)"), 'Phone|false');
+  run("appendEntry({ id: id(), kind: 'action', author: 'Ana', at: Date.now(), text: '[Text to Iona] Where are you?' })");
+  run("appendEntry({ id: id(), kind: 'action', author: 'Ana', at: Date.now() - 600000, text: '[Text to Iona] An old text' })");
+  run("appendEntry({ id: id(), kind: 'narration', author: 'Storyteller', at: Date.now(), text: 'Rain on the window.' })");
+  assert.equal(run("label.textContent + '|' + $('st-phone').dataset.alert + '|' + $('st-phone')['aria-label']"), 'Phone · 1 new|1 new|Phone, 1 new');
+  run("openPhone()");
+  assert.equal(run("label.textContent + '|' + ('alert' in $('st-phone').dataset)"), 'Phone|false');
+  run("rollValues = () => ({ attribute: 'Wits', ability: 'Alertness', difficulty: 6 }); showDice(true, 'group'); $('roll-target').value = 'group'; updateRoll(); $('request-roll').onclick();");
+  assert.equal(run("$('st-group').dataset.alert"), '2 waiting');
+});

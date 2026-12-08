@@ -1432,3 +1432,13 @@ body:has(#table:not([hidden])) #lan-guest-notice { display:none; }
 .player-roll-pool { margin: 0; font-weight: 600; }
 @media (max-width: 520px) { .player-roll-traits { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 760px) { .toasts { inset: 3.25rem 0 auto; } }
+
+/* Storyteller bar: icons only; a button with news unfolds into icon and label. */
+.st-bar .st-tool { display: inline-flex; align-items: center; gap: .35rem; min-width: 2.1rem; justify-content: center; padding: .2rem .45rem; }
+.st-bar .st-tool svg { width: 1.1rem; height: 1.1rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+.st-bar .st-label { display: none; white-space: nowrap; }
+.st-bar .st-tool[data-alert] { padding-inline: .5rem .7rem; border-color: var(--brass); color: var(--text); background: color-mix(in srgb, var(--surface) 80%, var(--brass)); animation: st-unfold .3s ease-out; }
+.st-bar .st-tool[data-alert] .st-label { display: inline; }
+#st-phone[data-alert] { border-color: var(--oxblood); background: color-mix(in srgb, var(--surface) 75%, var(--oxblood)); }
+@keyframes st-unfold { from { opacity: .4; transform: scale(.9); } }
+@media (prefers-reduced-motion: reduce) { .st-bar .st-tool[data-alert] { animation: none; } }
