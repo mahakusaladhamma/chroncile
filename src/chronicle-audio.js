@@ -13,6 +13,7 @@ const ChronicleAudio = (() => {
     { id: 'message', label: 'Text message' },
     { id: 'turn', label: 'Your turn' },
     { id: 'ring', label: 'Phone ring' },
+    { id: 'ringback', label: 'Ringing (caller)' },
     { id: 'knock', label: 'Knock at the door' },
     { id: 'heartbeat', label: 'Heartbeat' },
     { id: 'hit', label: 'Blow' },
@@ -205,6 +206,10 @@ const ChronicleAudio = (() => {
     },
     ring(out, at) {
       for (const offset of [0, 0.45]) for (const freq of [440, 480]) tone(out, at + offset, { freq, peak: 0.12, attack: 0.02, decay: 0.36 });
+    },
+    // What the caller hears while the other phone rings: one long, soft 440 + 480 Hz tone.
+    ringback(out, at) {
+      for (const freq of [440, 480]) for (let step = 0; step < 4; step++) tone(out, at + step * 0.45, { freq, peak: 0.05, attack: step ? 0.002 : 0.08, decay: 0.5 });
     },
     knock(out, at) {
       for (const offset of [0, 0.24, 0.48]) {

@@ -1128,6 +1128,59 @@ test('in solo play the call rings on the same screen and the player can decline 
   assert.equal(run('call === null && playerCall === null'), true);
 });
 
+test('a co-op player calls a contact: the caller hears ringback, the Storyteller rings and answers as the contact', () => {
+  const author = browser();
+  const visitor = browser();
+  const packets = [];
+  author.set('capture', packets);
+  author.run("host = { id: id(), rules: 'v20@1', title: 'Calls out', seats: [], entries: [] }; sessionMode = 'coop';" +
+    "var caller = saveHostSheet(null, { name: 'Ana', attributes: {}, abilities: {} });" +
+    "host.seats.push({ id: id(), token: id(), name: 'Guest', character: 'Ana', sheetId: caller.id });" +
+    "var guestPeer = { seat: host.seats[0].id, features: true, relay: { active: true, outbox: capture }, relayId: 'guest' }; peers.add(guestPeer);" +
+    "host = ChronicleWorld.addContact(host, { name: 'Iona' }, id()); var iona = ChronicleWorld.contacts(host)[0];" +
+    "var played = []; var node = () => ({ frequency: {}, gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect: next => next ?? node(), start() {}, stop() {} }); globalThis.AudioContext = class { constructor() { this.currentTime = 0; this.destination = {}; played.push('tone'); } createOscillator() { return node(); } createGain() { return node(); } close() {} };");
+  // The player's phone offers Call and rings out with the ringback tone.
+  visitor.set('sent', []);
+  visitor.set('contactId', author.run('iona.id'));
+  visitor.run("guest = { admitted: true, callOut: true, peer: { closed: false }, world: { phone: { contacts: [{ id: contactId, name: 'Iona', number: '' }] } } };" +
+    "send = (peer, packet) => sent.push(packet); var played = []; var node = () => ({ frequency: {}, gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect: next => next ?? node(), start() {}, stop() {} }); globalThis.AudioContext = class { constructor() { this.currentTime = 0; this.destination = {}; played.push('tone'); } createOscillator() { return node(); } createGain() { return node(); } close() {} };" +
+    "phoneContact = contactId; renderCallTargets(phoneContacts()[0]);");
+  assert.equal(visitor.run("$('phone-call-row').hidden"), false);
+  visitor.run("$('phone-call').onclick()");
+  assert.equal(visitor.run("$('call-status').textContent + '|' + $('call-accept').hidden + '|' + $('call-hangup').hidden"), 'Calling…|true|false');
+  assert.equal(visitor.run('ringTone.kind + "|" + played[0]'), 'ringback|tone');
+  const out = JSON.parse(visitor.run('JSON.stringify(sent.at(-1))'));
+  assert.equal(out.type, 'call-out');
+  // The Storyteller's screen rings with the incoming call and answers it as Iona.
+  author.set('out', out);
+  author.run('receiveHost(guestPeer, out)');
+  assert.equal(author.run("$('call-name').textContent + '|' + $('call-number').textContent + '|' + $('call-status').textContent"), 'Ana|calls Iona|Incoming call…');
+  assert.equal(author.run("ringTone.kind + '|' + $('call-accept').hidden"), 'ring|false');
+  assert.equal(packets.at(-1).packet.call.outgoing, true);
+  author.run("$('call-accept').onclick()");
+  assert.equal(author.run('host.entries.at(-1).text'), '[Call to Iona] Answered');
+  assert.equal(author.run('ringTone'), null);
+  const active = packets.at(-1).packet;
+  visitor.set('active', active);
+  visitor.run('receiveGuest(null, active)');
+  assert.match(visitor.run("$('call-status').textContent"), /^0:0\d$/);
+  assert.equal(visitor.run('ringTone'), null);
+  // The player hangs up; the journal keeps the length.
+  visitor.run("$('call-hangup').onclick()");
+  author.set('hang', JSON.parse(visitor.run('JSON.stringify(sent.at(-1))')));
+  author.run('receiveHost(guestPeer, hang)');
+  assert.match(author.run('host.entries.at(-1).text'), /^\[Call to Iona\] Ended after 0:0\d$/);
+  // A call nobody picks up is "no answer" for the caller and a missed call to Iona in the journal.
+  author.set('again', { type: 'call-out', id: author.run('id()'), contactId: author.run('iona.id') });
+  author.run('receiveHost(guestPeer, again); call.startedAt -= 41000; tickCall();');
+  assert.equal(author.run('host.entries.at(-1).text'), '[Missed call to Iona]');
+  // Unknown contacts and a busy line are refused.
+  author.set('bad', { type: 'call-out', id: author.run('id()'), contactId: 'nobody' });
+  author.run('receiveHost(guestPeer, bad)');
+  assert.equal(packets.at(-1).packet.text, 'That contact is not in your phone.');
+  assert.equal(author.run('call'), null);
+});
+
 test('the Storyteller marks health boxes; the player gets the sheet and a private journal note', () => {
   const { run, set } = browser();
   const packets = [];

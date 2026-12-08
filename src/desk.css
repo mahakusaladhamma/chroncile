@@ -957,7 +957,7 @@ dialog .notice:empty { margin: 0; padding: 0; border: 0; }
 .call-button { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; min-height: 0; padding: 0; border: 0; border-radius: 50%; color: #fff; font-size: 1.15rem; }
 .call-green { background: #2e9b57; }
 .call-red { background: #c8443a; }
-#call-hangup { transform: rotate(135deg); }
+.call-button svg { width: 1.35rem; height: 1.35rem; fill: currentColor; }
 @media (prefers-reduced-motion: reduce) { .call-panel[data-state="ringing"] .call-avatar { animation: none; outline: 2px solid #4caf6e; } }
 @media (max-width: 650px) { .call-panel { inset-block-start: .6rem; inset-inline: .6rem; width: auto; } }
 

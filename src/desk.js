@@ -3343,7 +3343,7 @@ function admit(peer, seat, assignedNow = false) {
   }
   peer.seat = seat.id;
   if (peer.metered?.link) peer.metered.link.seatToken = seat.token;
-  send(peer, { type: 'welcome', title: host.title, rules: rulesets[host.rules].label, character: seat.character, ...(peer.features ? { seatId: seat.id, editMessages: peer.editMessages === true, declineRoll: true, freeRoll: true } : {}) });
+  send(peer, { type: 'welcome', title: host.title, rules: rulesets[host.rules].label, character: seat.character, ...(peer.features ? { seatId: seat.id, editMessages: peer.editMessages === true, declineRoll: true, freeRoll: true, callOut: true } : {}) });
   // shortcut: replay visible history on reconnect, switch to cursors when journals grow large.
   for (const entry of ChronicleTurns.visible(host)) {
     if (ChronicleTurns.shared(entry) && (!entry.audience || entry.audience === seat.id)) send(peer, { type: 'entry', entry: entryForPlayer(entry) });
@@ -3516,7 +3516,15 @@ function receiveHost(peer, packet) {
     return;
   }
   if (peer.seat && packet?.type === 'call-end') {
-    if (call?.peer === peer && call.id === packet.id) endCall(call.state === 'active' ? 'ended' : 'declined');
+    if (call?.peer === peer && call.id === packet.id) endCall(call.state === 'active' ? 'ended' : call.incoming ? 'missed' : 'declined');
+    return;
+  }
+  if (peer.seat && peer.features && packet?.type === 'call-out') {
+    try { receiveCallOut(peer, packet); }
+    catch (error) {
+      if (validId(packet?.id)) send(peer, { type: 'call', call: { id: packet.id, state: 'ended', reason: 'busy' } });
+      send(peer, { type: 'table-feedback', text: error.message });
+    }
     return;
   }
   if (peer.seat && peer.features && packet?.type === 'choose-character') {
@@ -3568,6 +3576,7 @@ function receiveGuest(peer, packet) {
     $('guest-check-decline').hidden = packet.declineRoll !== true;
     $('guest-check-no-decline').hidden = packet.declineRoll === true;
     guest.freeRoll = packet.freeRoll === true;
+    guest.callOut = packet.callOut === true;
     refreshPlayerRoll();
     if (guest.seatId) {
       guestEntries.clear();
@@ -5624,7 +5633,7 @@ function callTargets(contact) {
     .map(seat => ({ sheetId: seat.sheetId, name: seatSheet(seat).name, seatId: seat.id }));
 }
 function renderCallTargets(contact) {
-  const targets = callTargets(contact);
+  const targets = host ? callTargets(contact) : [];
   const picker = $('phone-call-to');
   const keep = picker.value;
   picker.replaceChildren();
@@ -5640,12 +5649,57 @@ function renderCallTargets(contact) {
     chip.setAttribute('aria-checked', String((picker.value || targets[0].sheetId) === target.sheetId));
     return chip;
   })));
-  $('phone-call-row').hidden = !host;
+  $('phone-call-row').hidden = !host && !guest?.callOut;
+  if (!host) {
+    $('phone-call').disabled = Boolean(playerCall);
+    $('phone-call').title = playerCall ? 'You are already on a call.' : 'Call ' + contact.name;
+    return;
+  }
   $('phone-call').disabled = Boolean(call) || !targets.length;
   $('phone-call').title = call ? 'Hang up the current call first.' : targets.length ? 'Call ' + (targets.find(target => target.sheetId === picker.value) ?? targets[0]).name + ' as ' + contact.name :
     sessionMode === 'local' ? 'Choose who you are playing as first.' : 'No connected player whose character knows ' + contact.name + '.';
 }
-function callPacket(state, extra = {}) { return { type: 'call', call: { id: call.id, name: call.name, number: call.number, state, ...extra } }; }
+function callPacket(state, extra = {}) { return { type: 'call', call: { id: call.id, name: call.name, number: call.number, state, ...(call.incoming ? { outgoing: true } : {}), ...extra } }; }
+// Journal lines read from the player's side: "[Call from Iona]" when Iona rang, "[Call to Iona]" when they rang Iona.
+const callDir = item => item?.incoming ? 'out' : 'in';
+// A player rings one of their contacts; the Storyteller answers as that contact.
+function receiveCallOut(peer, packet) {
+  if (!validId(packet?.id)) throw Error('Invalid call.');
+  if (call) throw Error('The line is busy. Try again in a moment.');
+  const seat = host.seats.find(item => item.id === peer.seat && !item.banned);
+  const sheet = seatSheet(seat);
+  if (!sheet) throw Error('Choose a character before you call.');
+  const contact = World.visibleContacts(host, sheet.id).find(item => item.id === packet.contactId);
+  if (!contact) throw Error('That contact is not in your phone.');
+  call = { id: packet.id, name: contact.name, number: contact.number, sheetId: sheet.id, target: sheet.name, seatId: seat.id, peer, state: 'ringing', startedAt: Date.now(), incoming: true };
+  send(peer, callPacket('ringing'));
+  notify(sheet.name + ' is calling ' + contact.name + '.');
+  tickCall();
+}
+function startPlayerCall() {
+  const contact = phoneContacts().find(item => item.id === phoneContact);
+  if (!contact || host) return;
+  try {
+    if (!guest?.callOut || !guest.admitted || guest.peer.closed) throw Error('You are not connected to the table.');
+    if (playerCall) throw Error('You are already on a call.');
+    const callId = id();
+    playerCall = { id: callId, name: contact.name, number: contact.number ?? '', state: 'ringing', since: Date.now(), local: false, outgoing: true };
+    send(guest.peer, { type: 'call-out', id: callId, contactId: contact.id });
+    $('phone-feedback').textContent = '';
+    tickCall();
+    renderPhone();
+  } catch (error) { $('phone-feedback').textContent = error.message; }
+}
+// The Storyteller picks up or turns down a player's call.
+function answerIncoming(accept) {
+  if (!call?.incoming || call.state !== 'ringing') return;
+  if (!accept) return endCall('declined');
+  call.state = 'active';
+  call.answeredAt = Date.now();
+  callJournal(World.callText('answered', call.name, 0, 'out'));
+  if (call.peer) send(call.peer, callPacket('active', { elapsed: 0 }));
+  tickCall();
+}
 function startCall() {
   const contact = phoneContacts().find(item => item.id === phoneContact);
   if (!host || !contact) return;
@@ -5684,8 +5738,8 @@ function endCall(reason = 'ended') {
   if (!call) return;
   const ended = call;
   const seconds = ended.answeredAt ? (Date.now() - ended.answeredAt) / 1000 : 0;
-  callJournal(ended.state === 'active' ? World.callText('ended', ended.name, seconds) : World.callText(reason === 'declined' ? 'declined' : 'missed', ended.name));
-  if (ended.peer && !ended.peer.closed) send(ended.peer, { type: 'call', call: { id: ended.id, name: ended.name, number: ended.number, state: 'ended', reason: ended.state === 'active' ? 'ended' : reason } });
+  callJournal(ended.state === 'active' ? World.callText('ended', ended.name, seconds, callDir(ended)) : World.callText(reason === 'declined' ? 'declined' : 'missed', ended.name, 0, callDir(ended)));
+  if (ended.peer && !ended.peer.closed) send(ended.peer, { type: 'call', call: { id: ended.id, name: ended.name, number: ended.number, state: 'ended', reason: ended.state === 'active' ? 'ended' : reason, ...(ended.incoming ? { outgoing: true } : {}) } });
   call = null;
   if (playerCall?.local) playerCall = null;
   tickCall();
@@ -5707,8 +5761,9 @@ function readCallPacket(packet) {
   if (!value || !validId(value.id)) return;
   if (value.state === 'ended') {
     if (playerCall?.id === value.id) {
+      const outgoing = playerCall.outgoing;
       playerCall = null;
-      status(value.reason === 'missed' ? 'You missed a call.' : value.reason === 'declined' ? 'Call declined.' : 'Call ended.');
+      status(value.reason === 'busy' ? 'The line is busy.' : value.reason === 'missed' ? (outgoing ? 'No answer.' : 'You missed a call.') : value.reason === 'declined' ? 'Call declined.' : 'Call ended.');
     }
     tickCall();
     return;
@@ -5716,16 +5771,17 @@ function readCallPacket(packet) {
   const name = clean(value.name, 48);
   if (!name || !['ringing', 'active'].includes(value.state)) return;
   const elapsed = Number.isFinite(value.elapsed) ? Math.max(0, Math.min(value.elapsed, 864e5)) : 0;
-  playerCall = { id: value.id, name, number: World.fictional(value.number) ? value.number : '', state: value.state, since: Date.now() - elapsed, local: false };
+  playerCall = { id: value.id, name, number: World.fictional(value.number) ? value.number : '', state: value.state, since: Date.now() - elapsed, local: false, outgoing: value.outgoing === true };
   tickCall();
 }
 // One timer drives the panel: ring timeout, a dropped player, and the running clock.
 function tickCall() {
   if (call?.state === 'ringing' && Date.now() - call.startedAt > callRingMs) return endCall('missed');
   if (call?.peer && (call.peer.closed || call.peer.closing)) return endCall('missed');
-  const ringing = playerCall?.state === 'ringing';
-  if (ringing && !ringTone) startRingTone();
-  if (!ringing && ringTone) stopRingTone();
+  const sound = playerCall?.state === 'ringing' ? (playerCall.outgoing ? 'ringback' : 'ring') :
+    call?.state === 'ringing' ? (call.incoming ? 'ring' : 'ringback') : null;
+  if (ringTone && ringTone.kind !== sound) stopRingTone();
+  if (sound && !ringTone) startRingTone(sound);
   if ((call || playerCall) && !callTicker && typeof setInterval === 'function') callTicker = setInterval(tickCall, 1000);
   if (!call && !playerCall && callTicker) { clearInterval(callTicker); callTicker = null; }
   renderCallPanel();
@@ -5734,25 +5790,27 @@ function renderCallPanel() {
   const panel = $('call-panel');
   // The player's view wins on a shared screen; the Storyteller sees their own side in co-op.
   const mine = playerCall ?? null;
-  const view = mine ? { name: mine.name, number: mine.number, state: mine.state, since: mine.since, player: true } :
-    call ? { name: call.target, number: 'as ' + call.name, state: call.state, since: call.answeredAt ?? call.startedAt, player: false } : null;
+  const view = mine ? { name: mine.name, number: mine.number, state: mine.state, since: mine.since, player: true, answer: !mine.outgoing } :
+    call ? { name: call.target, number: (call.incoming ? 'calls ' : 'as ') + call.name, state: call.state, since: call.answeredAt ?? call.startedAt, player: false, answer: Boolean(call.incoming) } : null;
   panel.hidden = !view;
   if (!view) { panel.removeAttribute('data-state'); return; }
   panel.dataset.state = view.state;
   $('call-avatar').textContent = view.name.trim().slice(0, 1).toUpperCase();
   $('call-name').textContent = view.name;
   $('call-number').textContent = view.number;
-  $('call-status').textContent = view.state === 'active' ? World.callClock((Date.now() - view.since) / 1000) : view.player ? 'Incoming call…' : 'Calling…';
-  $('call-accept').hidden = !(view.player && view.state === 'ringing');
-  $('call-decline').hidden = !(view.player && view.state === 'ringing');
-  $('call-hangup').hidden = view.player && view.state === 'ringing';
-  $('call-panel').setAttribute('aria-label', view.state === 'ringing' && view.player ? 'Incoming call from ' + view.name : 'Phone call with ' + view.name);
+  const pickUp = view.answer && view.state === 'ringing';
+  $('call-status').textContent = view.state === 'active' ? World.callClock((Date.now() - view.since) / 1000) : pickUp ? 'Incoming call…' : 'Calling…';
+  $('call-accept').hidden = !pickUp;
+  $('call-decline').hidden = !pickUp;
+  $('call-hangup').hidden = pickUp;
+  $('call-panel').setAttribute('aria-label', pickUp ? 'Incoming call from ' + view.name : 'Phone call with ' + view.name);
 }
 // A quiet double ring; browsers that block audio before a click simply stay silent.
-function startRingTone() {
+function startRingTone(kind = 'ring') {
+  const every = kind === 'ringback' ? 4000 : 2500;
   // With table sound on, the ring follows its effects volume.
-  if (ChronicleAudio.play('ring')) {
-    ringTone = { context: null, timer: typeof setInterval === 'function' ? setInterval(() => ChronicleAudio.play('ring'), 2500) : null };
+  if (ChronicleAudio.play(kind)) {
+    ringTone = { kind, context: null, timer: typeof setInterval === 'function' ? setInterval(() => ChronicleAudio.play(kind), every) : null };
     return;
   }
   try {
@@ -5760,20 +5818,23 @@ function startRingTone() {
     if (!Audio) return;
     const context = new Audio();
     const ring = () => {
-      for (const offset of [0, 0.25]) {
+      // Ringing: two short beeps. Ringback for the caller: one long, quiet tone.
+      const pattern = kind === 'ringback' ? [[0, 1.8, 0.025]] : [[0, 0.2, 0.06], [0.25, 0.2, 0.06]];
+      for (const [offset, length, peak] of pattern) {
         const tone = context.createOscillator();
         const gain = context.createGain();
         tone.frequency.value = 440;
         gain.gain.setValueAtTime(0.0001, context.currentTime + offset);
-        gain.gain.exponentialRampToValueAtTime(0.06, context.currentTime + offset + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + offset + 0.2);
+        gain.gain.exponentialRampToValueAtTime(peak, context.currentTime + offset + 0.02);
+        gain.gain.setValueAtTime(peak, context.currentTime + offset + length - 0.05);
+        gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + offset + length);
         tone.connect(gain).connect(context.destination);
         tone.start(context.currentTime + offset);
-        tone.stop(context.currentTime + offset + 0.22);
+        tone.stop(context.currentTime + offset + length + 0.02);
       }
     };
     ring();
-    ringTone = { context, timer: setInterval(ring, 2000) };
+    ringTone = { kind, context, timer: typeof setInterval === 'function' ? setInterval(ring, kind === 'ringback' ? 4000 : 2000) : null };
   } catch { ringTone = null; }
 }
 function stopRingTone() {
@@ -5789,10 +5850,10 @@ function dropCall() {
   playerCall = null;
   tickCall();
 }
-$('phone-call').onclick = startCall;
+$('phone-call').onclick = () => host ? startCall() : startPlayerCall();
 $('phone-call-to').onchange = () => { const contact = phoneContacts().find(item => item.id === phoneContact); if (contact) renderCallTargets(contact); };
-$('call-accept').onclick = () => playerCallAction('accept');
-$('call-decline').onclick = () => playerCallAction('decline');
+$('call-accept').onclick = () => playerCall ? playerCallAction('accept') : answerIncoming(true);
+$('call-decline').onclick = () => playerCall ? playerCallAction('decline') : answerIncoming(false);
 $('call-hangup').onclick = () => { if (playerCall) playerCallAction('hangup'); else endCall('ended'); };
 $('phone-add').addEventListener('submit', event => {
   event.preventDefault();
