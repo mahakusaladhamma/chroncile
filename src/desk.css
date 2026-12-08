@@ -950,6 +950,31 @@ dialog .notice:empty { margin: 0; padding: 0; border: 0; }
 #phone-feedback:empty { display: none; }
 #phone-feedback { color: #e08a6a; margin: .5rem 0 0; }
 
+/* Phone calls */
+.phone-thread-head > div { flex: 1; min-width: 0; }
+.phone-call-tools { display: flex; align-items: center; gap: .3rem; }
+.phone-call-tools select { max-width: 8rem; font-size: .8rem; }
+.call-note { display: flex; align-items: center; justify-content: center; gap: .4rem; margin: .1rem auto; padding: .2rem .75rem; width: fit-content; border: 1px solid var(--line); border-radius: 1rem; font-size: .8rem; color: var(--muted); }
+.call-note-icon { color: #4caf6e; }
+.call-note:is([data-call="missed"], [data-call="declined"]) .call-note-icon { color: #e08a6a; }
+.phone-row[data-dir="call"] { justify-content: center; }
+.entry-texts > .call-note { align-self: center; }
+.call-panel { position: fixed; z-index: 60; inset-block-start: 4.5rem; inset-inline-end: 1rem; display: flex; align-items: center; gap: .75rem; width: min(22rem, calc(100vw - 2rem)); padding: .75rem .9rem; border: 1px solid var(--line); border-radius: 1.2rem; background: color-mix(in srgb, var(--surface) 92%, #000); box-shadow: 0 .8rem 2.4rem rgb(0 0 0 / .45); }
+.call-panel[hidden] { display: none; }
+.call-avatar { display: grid; place-items: center; flex: 0 0 2.8rem; height: 2.8rem; border-radius: 50%; background: color-mix(in srgb, var(--brass) 35%, var(--surface)); font: 700 1.1rem/1 var(--serif); }
+.call-panel[data-state="ringing"] .call-avatar { animation: call-pulse 1.2s ease-out infinite; }
+@keyframes call-pulse { 0% { box-shadow: 0 0 0 0 rgb(76 175 110 / .6); } 100% { box-shadow: 0 0 0 .9rem rgb(76 175 110 / 0); } }
+.call-who { display: grid; flex: 1; min-width: 0; }
+.call-who small { color: var(--muted); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.call-status { font-size: .85rem; font-variant-numeric: tabular-nums; color: #8fc79b; }
+.call-buttons { display: flex; gap: .45rem; }
+.call-button { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; min-height: 0; padding: 0; border: 0; border-radius: 50%; color: #fff; font-size: 1.15rem; }
+.call-green { background: #2e9b57; }
+.call-red { background: #c8443a; }
+#call-hangup { transform: rotate(135deg); }
+@media (prefers-reduced-motion: reduce) { .call-panel[data-state="ringing"] .call-avatar { animation: none; outline: 2px solid #4caf6e; } }
+@media (max-width: 650px) { .call-panel { inset-block-start: .6rem; inset-inline: .6rem; width: auto; } }
+
 /* Mini character creation, in the sheet's colors. */
 #mortal-dialog { --mortal-ok: #9cc9a5; --mortal-warn: #f0a37f; }
 #mortal-dialog .hint { color: var(--sheet-muted); }

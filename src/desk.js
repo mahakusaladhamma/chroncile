@@ -1460,8 +1460,8 @@ function phoneLines(text) {
   const parts = [];
   let prose = [];
   for (const line of String(text).split(/\r?\n/)) {
-    const message = ChronicleWorld.parseText(line);
-    if (!message || !message.message) { prose.push(line); continue; }
+    const message = ChronicleWorld.parseText(line) ?? ChronicleWorld.parseCall(line);
+    if (!message || (!message.call && !message.message)) { prose.push(line); continue; }
     if (prose.join('').trim()) parts.push({ prose: prose.join('\n').trim() });
     prose = [];
     parts.push(message);
@@ -1484,9 +1484,19 @@ function textBubble(message, sender, at) {
   if (Number.isFinite(at)) bubble.append(element('small', new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), 'text-time'));
   return bubble;
 }
+// "Call from Iona · Ended after 3:12", "Missed call from Iona"
+function callNote(part) {
+  const label = (part.call === 'missed' ? 'Missed call ' : part.call === 'declined' ? 'Declined call ' : 'Call ') + (part.dir === 'out' ? 'to ' : 'from ') + part.name;
+  const note = element('p', '', 'call-note');
+  note.dataset.call = part.call === 'call' && /^Ended/u.test(part.detail) ? 'ended' : part.call;
+  const icon = element('span', '☎', 'call-note-icon');
+  icon.setAttribute('aria-hidden', 'true');
+  note.append(icon, element('span', label + (part.detail ? ' · ' + part.detail : '')));
+  return note;
+}
 function textsView(entry, parts) {
   const block = element('div', '', 'entry-texts');
-  for (const part of parts) block.append(part.dir ? textBubble(part, entry.kind === 'action' ? entry.author : '', null) : entry.style === 'script' ? scriptView(part.prose) : proseParagraph(part.prose));
+  for (const part of parts) block.append(part.call ? callNote(part) : part.dir ? textBubble(part, entry.kind === 'action' ? entry.author : '', null) : entry.style === 'script' ? scriptView(part.prose) : proseParagraph(part.prose));
   return block;
 }
 function appendEntry(entry) {
@@ -3398,6 +3408,14 @@ function receiveHost(peer, packet) {
     catch (error) { sendCheck(peer); send(peer, { type: 'table-feedback', text: error.message }); }
     return;
   }
+  if (peer.seat && packet?.type === 'call-answer') {
+    if (call?.peer === peer) answerCall(packet.id, packet.accept === true);
+    return;
+  }
+  if (peer.seat && packet?.type === 'call-end') {
+    if (call?.peer === peer && call.id === packet.id) endCall(call.state === 'active' ? 'ended' : 'declined');
+    return;
+  }
   if (peer.seat && peer.features && packet?.type === 'choose-character') {
     try { chooseGuestCharacter(peer, packet.id); }
     catch (error) { send(peer, { type: 'table-feedback', text: error.message }); }
@@ -3542,6 +3560,7 @@ function receiveGuest(peer, packet) {
     return;
   }
   if (guest.admitted && packet?.type === 'table-feedback') return status(clean(packet.text, 500));
+  if (guest.admitted && packet?.type === 'call') { readCallPacket(packet); return; }
   if (guest.admitted && packet?.type === 'world') {
     guest.world = readGuestWorld(packet.world);
     refreshWorld();
@@ -5324,7 +5343,7 @@ function renderPhone() {
       const avatar = element('span', contact.name.trim().slice(0, 1).toUpperCase(), 'phone-avatar');
       avatar.setAttribute('aria-hidden', 'true');
       const words = element('span', '', 'phone-contact-text');
-      words.append(element('strong', contact.name), element('small', last ? (last.dir === 'out' ? 'You: ' : '') + last.message : contact.number));
+      words.append(element('strong', contact.name), element('small', last ? (last.call ? '☎ ' + (last.call === 'missed' ? 'Missed call' : last.call === 'declined' ? 'Declined call' : 'Call' + (last.detail ? ' · ' + last.detail : '')) : (last.dir === 'out' ? 'You: ' : '') + last.message) : contact.number));
       open.append(avatar, words);
       if (messages.length) open.append(element('span', String(messages.length), 'phone-count'));
       open.setAttribute('aria-label', 'Open messages with ' + contact.name + ', ' + contact.number);
@@ -5362,6 +5381,7 @@ function renderPhone() {
   const messages = phoneMessages(current.name);
   for (const message of messages) {
     const row = element('li', '', 'phone-row');
+    if (message.call) { row.dataset.dir = 'call'; row.append(callNote(message)); bubbles.append(row); continue; }
     row.dataset.dir = message.dir;
     const sender = message.dir === 'out' && message.author && message.author !== owner?.name ? message.author : '';
     const bubble = element('div', '', 'text-bubble');
@@ -5375,6 +5395,7 @@ function renderPhone() {
   if (!messages.length) bubbles.append(element('li', 'No messages yet.', 'hint phone-none'));
   bubbles.scrollTop = bubbles.scrollHeight;
   const coopHost = host && sessionMode !== 'local';
+  renderCallTargets(current);
   $('phone-send-out').hidden = coopHost;
   $('phone-receive').hidden = !host;
   $('phone-text').placeholder = coopHost ? 'Message from ' + current.name : 'Text ' + current.name;
@@ -5428,6 +5449,181 @@ $('phone-receive').onclick = () => {
   } catch (error) { $('phone-feedback').textContent = error.message; }
 };
 $('phone-back').onclick = () => { phoneContact = null; renderPhone(); };
+
+// Phone calls: the Storyteller rings a character as one of the contacts. The player answers or declines on
+// their own screen (in solo play, on this one); while the call lasts both sides see a running timer. The call
+// itself lives only in memory; the journal keeps "[Call from Iona] Answered" and "... Ended after 3:12".
+const callRingMs = 40000;
+let call = null;      // Storyteller side: { id, name, number, sheetId, seatId, peer, state, startedAt, answeredAt }
+let playerCall = null;  // Player side: { id, name, number, state, since, local }
+let callTicker = null;
+let ringTone = null;
+const callPeer = seatId => [...peers].find(peer => peer.seat === seatId && peer.features && !peer.closed && !peer.closing) ?? null;
+// Characters the Storyteller can call as this contact: in solo the active character, in co-op connected players
+// whose character knows the contact.
+function callTargets(contact) {
+  if (!host) return [];
+  if (sessionMode === 'local') { const actor = activeCharacter(); return actor ? [{ sheetId: actor.id, name: actor.name, seatId: '' }] : []; }
+  return host.seats.filter(seat => !seat.banned && seatSheet(seat) && callPeer(seat.id) && (contact.owner === 'all' || seat.sheetId === contact.owner))
+    .map(seat => ({ sheetId: seat.sheetId, name: seatSheet(seat).name, seatId: seat.id }));
+}
+function renderCallTargets(contact) {
+  const targets = callTargets(contact);
+  const picker = $('phone-call-to');
+  const keep = picker.value;
+  picker.replaceChildren();
+  for (const target of targets) option(picker, target.sheetId, target.name);
+  if (targets.some(target => target.sheetId === keep)) picker.value = keep;
+  picker.hidden = !host || sessionMode === 'local' || targets.length < 2;
+  $('phone-call').hidden = !host;
+  $('phone-call').disabled = Boolean(call) || !targets.length;
+  $('phone-call').title = call ? 'Hang up the current call first.' : targets.length ? 'Call ' + (targets.find(target => target.sheetId === picker.value) ?? targets[0]).name + ' as ' + contact.name :
+    sessionMode === 'local' ? 'Choose who you are playing as first.' : 'No connected player whose character knows ' + contact.name + '.';
+}
+function callPacket(state, extra = {}) { return { type: 'call', call: { id: call.id, name: call.name, number: call.number, state, ...extra } }; }
+function startCall() {
+  const contact = phoneContacts().find(item => item.id === phoneContact);
+  if (!host || !contact) return;
+  try {
+    if (call) throw Error('Hang up the current call first.');
+    if (sessionMode === 'local' && ChronicleTurns.active(host)) throw Error('Resolve the open turn first, then call.');
+    const targets = callTargets(contact);
+    const target = targets.find(item => item.sheetId === $('phone-call-to').value) ?? targets[0];
+    if (!target) throw Error(sessionMode === 'local' ? 'Choose who you are playing as first.' : 'No connected player whose character knows ' + contact.name + '.');
+    call = { id: id(), name: contact.name, number: contact.number, sheetId: target.sheetId, target: target.name, seatId: target.seatId, peer: target.seatId ? callPeer(target.seatId) : null, state: 'ringing', startedAt: Date.now() };
+    if (call.peer) send(call.peer, callPacket('ringing'));
+    else playerCall = { id: call.id, name: call.name, number: call.number, state: 'ringing', since: Date.now(), local: true };
+    $('phone-feedback').textContent = '';
+    if (sessionMode === 'local') $('phone-dialog').close();
+    tickCall();
+    renderPhone();
+  } catch (error) { $('phone-feedback').textContent = error.message; }
+}
+// The player picked up or declined (from a co-op packet or on this screen in solo play).
+function answerCall(callId, accept) {
+  if (!call || call.id !== callId || call.state !== 'ringing') return;
+  if (!accept) return endCall('declined');
+  call.state = 'active';
+  call.answeredAt = Date.now();
+  callJournal(World.callText('answered', call.name));
+  if (call.peer) send(call.peer, callPacket('active', { elapsed: 0 }));
+  if (playerCall?.local) playerCall = { ...playerCall, state: 'active', since: call.answeredAt };
+  tickCall();
+}
+function callJournal(text) {
+  if (!host) return;
+  try { commit({ id: id(), kind: 'narration', author: 'Phone', text, audience: call?.seatId && host.seats.some(seat => seat.id === call.seatId && !seat.banned) ? call.seatId : '' }); }
+  catch (error) { status(error.message); }
+}
+function endCall(reason = 'ended') {
+  if (!call) return;
+  const ended = call;
+  const seconds = ended.answeredAt ? (Date.now() - ended.answeredAt) / 1000 : 0;
+  callJournal(ended.state === 'active' ? World.callText('ended', ended.name, seconds) : World.callText(reason === 'declined' ? 'declined' : 'missed', ended.name));
+  if (ended.peer && !ended.peer.closed) send(ended.peer, { type: 'call', call: { id: ended.id, name: ended.name, number: ended.number, state: 'ended', reason: ended.state === 'active' ? 'ended' : reason } });
+  call = null;
+  if (playerCall?.local) playerCall = null;
+  tickCall();
+  if ($('phone-dialog').open) renderPhone();
+}
+// Player side: hang up or answer, wherever the call came from.
+function playerCallAction(action) {
+  if (!playerCall) return;
+  if (playerCall.local) {
+    if (action === 'hangup') return endCall(playerCall.state === 'active' ? 'ended' : 'declined');
+    return answerCall(playerCall.id, action === 'accept');
+  }
+  if (!guest?.admitted || guest.peer.closed) { playerCall = null; tickCall(); return; }
+  send(guest.peer, action === 'hangup' ? { type: 'call-end', id: playerCall.id } : { type: 'call-answer', id: playerCall.id, accept: action === 'accept' });
+  if (action !== 'accept') { playerCall = null; tickCall(); }
+}
+function readCallPacket(packet) {
+  const value = packet?.call;
+  if (!value || !validId(value.id)) return;
+  if (value.state === 'ended') {
+    if (playerCall?.id === value.id) {
+      playerCall = null;
+      status(value.reason === 'missed' ? 'You missed a call.' : value.reason === 'declined' ? 'Call declined.' : 'Call ended.');
+    }
+    tickCall();
+    return;
+  }
+  const name = clean(value.name, 48);
+  if (!name || !['ringing', 'active'].includes(value.state)) return;
+  const elapsed = Number.isFinite(value.elapsed) ? Math.max(0, Math.min(value.elapsed, 864e5)) : 0;
+  playerCall = { id: value.id, name, number: World.fictional(value.number) ? value.number : '', state: value.state, since: Date.now() - elapsed, local: false };
+  tickCall();
+}
+// One timer drives the panel: ring timeout, a dropped player, and the running clock.
+function tickCall() {
+  if (call?.state === 'ringing' && Date.now() - call.startedAt > callRingMs) return endCall('missed');
+  if (call?.peer && (call.peer.closed || call.peer.closing)) return endCall('missed');
+  const ringing = playerCall?.state === 'ringing';
+  if (ringing && !ringTone) startRingTone();
+  if (!ringing && ringTone) stopRingTone();
+  if ((call || playerCall) && !callTicker && typeof setInterval === 'function') callTicker = setInterval(tickCall, 1000);
+  if (!call && !playerCall && callTicker) { clearInterval(callTicker); callTicker = null; }
+  renderCallPanel();
+}
+function renderCallPanel() {
+  const panel = $('call-panel');
+  // The player's view wins on a shared screen; the Storyteller sees their own side in co-op.
+  const mine = playerCall ?? null;
+  const view = mine ? { name: mine.name, number: mine.number, state: mine.state, since: mine.since, player: true } :
+    call ? { name: call.target, number: 'as ' + call.name, state: call.state, since: call.answeredAt ?? call.startedAt, player: false } : null;
+  panel.hidden = !view;
+  if (!view) { panel.removeAttribute('data-state'); return; }
+  panel.dataset.state = view.state;
+  $('call-avatar').textContent = view.name.trim().slice(0, 1).toUpperCase();
+  $('call-name').textContent = view.name;
+  $('call-number').textContent = view.number;
+  $('call-status').textContent = view.state === 'active' ? World.callClock((Date.now() - view.since) / 1000) : view.player ? 'Incoming call…' : 'Calling…';
+  $('call-accept').hidden = !(view.player && view.state === 'ringing');
+  $('call-decline').hidden = !(view.player && view.state === 'ringing');
+  $('call-hangup').hidden = view.player && view.state === 'ringing';
+  $('call-panel').setAttribute('aria-label', view.state === 'ringing' && view.player ? 'Incoming call from ' + view.name : 'Phone call with ' + view.name);
+}
+// A quiet double ring; browsers that block audio before a click simply stay silent.
+function startRingTone() {
+  try {
+    const Audio = globalThis.AudioContext ?? globalThis.webkitAudioContext;
+    if (!Audio) return;
+    const context = new Audio();
+    const ring = () => {
+      for (const offset of [0, 0.25]) {
+        const tone = context.createOscillator();
+        const gain = context.createGain();
+        tone.frequency.value = 440;
+        gain.gain.setValueAtTime(0.0001, context.currentTime + offset);
+        gain.gain.exponentialRampToValueAtTime(0.06, context.currentTime + offset + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + offset + 0.2);
+        tone.connect(gain).connect(context.destination);
+        tone.start(context.currentTime + offset);
+        tone.stop(context.currentTime + offset + 0.22);
+      }
+    };
+    ring();
+    ringTone = { context, timer: setInterval(ring, 2000) };
+  } catch { ringTone = null; }
+}
+function stopRingTone() {
+  if (!ringTone) return;
+  clearInterval(ringTone.timer);
+  try { void ringTone.context.close(); } catch { /* Already closed. */ }
+  ringTone = null;
+}
+// Leaving the table drops a call without a journal line.
+function dropCall() {
+  if (call?.peer && !call.peer.closed) send(call.peer, { type: 'call', call: { id: call.id, state: 'ended', reason: 'ended' } });
+  call = null;
+  playerCall = null;
+  tickCall();
+}
+$('phone-call').onclick = startCall;
+$('phone-call-to').onchange = () => { const contact = phoneContacts().find(item => item.id === phoneContact); if (contact) renderCallTargets(contact); };
+$('call-accept').onclick = () => playerCallAction('accept');
+$('call-decline').onclick = () => playerCallAction('decline');
+$('call-hangup').onclick = () => { if (playerCall) playerCallAction('hangup'); else endCall('ended'); };
 $('phone-add').addEventListener('submit', event => {
   event.preventDefault();
   ensurePhoneNumbers();
@@ -5989,6 +6185,7 @@ for (const editor of [$('entry'), $('turn-consequence')]) {
 
 function leaveTable() {
   screen++;
+  dropCall();
   closeEntryEdit();
   $('entry-menu').hidePopover?.();
   $('table-more').hidePopover?.();

@@ -301,6 +301,23 @@ const ChronicleWorld = (() => {
   }
   const textTo = (name, message) => '[Text to ' + text(name, 48, 'Contact') + '] ' + text(message, 1900, 'Message');
   const textFrom = (name, message) => '[Text from ' + text(name, 48, 'Contact') + '] ' + text(message, 1900, 'Message');
+  // Phone calls leave journal lines too: "[Call from Iona] Answered", "[Call from Iona] Ended after 3:12",
+  // "[Missed call from Iona]", "[Declined call from Iona]". What is said in between is said over the phone.
+  const callLine = /^\[(Call|Missed call|Declined call) (to|from) ([^\]\n]{1,48})\]\s*(.*)$/u;
+  function parseCall(line) {
+    const match = callLine.exec(String(line).trim());
+    if (!match) return null;
+    return { call: match[1] === 'Call' ? 'call' : match[1] === 'Missed call' ? 'missed' : 'declined', dir: match[2] === 'to' ? 'out' : 'in', name: match[3].trim(), detail: match[4].trim().slice(0, 80) };
+  }
+  const callClock = seconds => { const s = Math.max(0, Math.floor(seconds)); return (s >= 3600 ? Math.floor(s / 3600) + ':' + pad(Math.floor(s / 60) % 60) : Math.floor(s / 60)) + ':' + pad(s % 60); };
+  function callText(kind, name, seconds = 0, dir = 'in') {
+    const who = (dir === 'out' ? 'to ' : 'from ') + text(name, 48, 'Contact');
+    if (kind === 'answered') return '[Call ' + who + '] Answered';
+    if (kind === 'ended') return '[Call ' + who + '] Ended after ' + callClock(seconds);
+    if (kind === 'missed') return '[Missed call ' + who + ']';
+    if (kind === 'declined') return '[Declined call ' + who + ']';
+    return fail('Unknown call event.');
+  }
 
   // What a player may see: the clock, public calendar entries, their own resources and the party's, their contacts.
   function publicView(table, actorId) {
@@ -377,7 +394,7 @@ const ChronicleWorld = (() => {
   return Object.freeze({ limits, toMinutes, fromMinutes, normalizeWhen, longWhen, shortWhen, duration, phase, now, clockLog, setClock, advanceClock, untilTimeOfDay, undoClock,
     calendar, addEvent, updateEvent, removeEvent, agenda, reached, currency, setCurrency, parseAmount, formatMoney, formatAmount, account, accountsOf, allAccounts, accountName, ownerName,
     addAccount, removeAccount, balance, book, transferMoney, undoMoney, history, resourceLines,
-    regions, fictional, phoneRegion, contacts, visibleContacts, ownNumbers, newNumber, setPhoneRegion, addContact, renumberContact, removeContact, ensureOwnNumber, parseText, textTo, textFrom,
+    regions, fictional, phoneRegion, contacts, visibleContacts, ownNumbers, newNumber, setPhoneRegion, addContact, renumberContact, removeContact, ensureOwnNumber, parseText, textTo, textFrom, parseCall, callText, callClock,
     publicView, storytellerView, validate });
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ChronicleWorld;

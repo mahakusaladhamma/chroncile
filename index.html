@@ -266,6 +266,15 @@
     <button id="tool-shortcuts" type="button" aria-haspopup="dialog" aria-controls="shortcuts-dialog">Keyboard shortcuts <kbd>?</kbd></button>
   </section>
   <section id="entry-menu" role="dialog" aria-label="Message actions" popover></section>
+  <section id="call-panel" class="call-panel" role="dialog" aria-live="polite" hidden>
+    <span id="call-avatar" class="call-avatar" aria-hidden="true"></span>
+    <div class="call-who"><strong id="call-name"></strong><small id="call-number"></small><span id="call-status" class="call-status"></span></div>
+    <div class="call-buttons">
+      <button type="button" id="call-decline" class="call-button call-red" aria-label="Decline call">&#10005;</button>
+      <button type="button" id="call-accept" class="call-button call-green" aria-label="Answer call">&#9742;</button>
+      <button type="button" id="call-hangup" class="call-button call-red" aria-label="Hang up">&#9742;</button>
+    </div>
+  </section>
   <section id="chronicle-menu" role="dialog" aria-label="Chronicle actions" popover></section>
   <section id="invite-popover" popover aria-labelledby="invite-title" role="dialog">
     <header class="dialog-header">
@@ -709,6 +718,7 @@
         <div class="phone-thread-head">
           <button type="button" id="phone-back" class="ghost small" aria-label="Back to contacts">&lsaquo; Contacts</button>
           <div><strong id="phone-thread-name"></strong><small id="phone-thread-number"></small></div>
+          <span class="phone-call-tools"><select id="phone-call-to" aria-label="Character to call" hidden></select><button type="button" id="phone-call" class="ghost small" hidden><span aria-hidden="true">&#9742;</span> Call</button></span>
         </div>
         <ol id="phone-bubbles" class="phone-bubbles" aria-live="polite"></ol>
         <form id="phone-send" class="phone-send">

@@ -1062,3 +1062,68 @@ test('text messages in the journal render as chat bubbles and gather per contact
   assert.ok(ChronicleWorldNumber(run("ChronicleWorld.contacts(host)[0].number")));
 });
 function ChronicleWorldNumber(number) { return require('./src/chronicle-world.js').fictional(number); }
+
+test('the Storyteller calls a co-op player as a contact; the player answers, the timer runs and the journal keeps the call', async () => {
+  const author = browser();
+  const visitor = browser();
+  const packets = [];
+  author.set('capture', packets);
+  author.run("host = { id: id(), rules: 'v20@1', title: 'Calls', seats: [], entries: [] }; sessionMode = 'coop';" +
+    "var callee = saveHostSheet(null, { name: 'Ana', attributes: {}, abilities: {} });" +
+    "host.seats.push({ id: id(), token: id(), name: 'Guest', character: 'Ana', sheetId: callee.id });" +
+    "var guestPeer = { seat: host.seats[0].id, features: true, relay: { active: true, outbox: capture }, relayId: 'guest' }; peers.add(guestPeer);" +
+    "host = ChronicleWorld.addContact(host, { name: 'Iona' }, id()); phoneContact = ChronicleWorld.contacts(host)[0].id; startCall();");
+  const ring = packets.at(-1).packet;
+  assert.equal(ring.type, 'call');
+  assert.equal(ring.call.state, 'ringing');
+  assert.equal(ring.call.name, 'Iona');
+  assert.equal(author.run("$('phone-feedback').textContent + '|' + $('call-status').textContent"), '|Calling…');
+  // The player's screen rings and answers.
+  visitor.set('ring', ring);
+  visitor.set('sent', []);
+  visitor.run("guest = { admitted: true, peer: { closed: false } }; send = (peer, packet) => sent.push(packet); receiveGuest(null, ring);");
+  assert.equal(visitor.run("$('call-panel').hidden"), false);
+  assert.equal(visitor.run("$('call-status').textContent"), 'Incoming call…');
+  assert.equal(visitor.run("$('call-accept').hidden"), false);
+  visitor.run("$('call-accept').onclick()");
+  const answer = visitor.run('JSON.stringify(sent.at(-1))');
+  author.set('answer', JSON.parse(answer));
+  author.run('receiveHost(guestPeer, answer)');
+  assert.match(author.run('host.entries.at(-1).text'), /^\[Call from Iona\] Answered$/);
+  assert.equal(author.run('host.entries.at(-1).audience'), author.run('host.seats[0].id'));
+  const active = packets.at(-1).packet;
+  assert.equal(active.call.state, 'active');
+  visitor.set('active', active);
+  visitor.run('receiveGuest(null, active)');
+  assert.match(visitor.run("$('call-status').textContent"), /^0:0\d$/);
+  assert.equal(visitor.run("$('call-hangup').hidden"), false);
+  // Either side can hang up; the Storyteller's journal records how long it lasted.
+  author.run("call.answeredAt -= 192000; $('call-hangup').onclick()");
+  assert.equal(author.run('host.entries.at(-1).text'), '[Call from Iona] Ended after 3:12');
+  assert.equal(packets.at(-1).packet.call.state, 'ended');
+  visitor.set('ended', packets.at(-1).packet);
+  visitor.run('receiveGuest(null, ended)');
+  assert.equal(visitor.run("$('call-panel').hidden"), true);
+  assert.equal(author.run("$('call-panel').hidden"), true);
+  // An unanswered call becomes a missed call.
+  author.run("startCall(); call.startedAt -= 41000; tickCall();");
+  assert.equal(author.run('host.entries.at(-1).text'), '[Missed call from Iona]');
+  assert.equal(author.run("makeEntry(host.entries.at(-1)).dataset.texts"), '');
+});
+
+test('in solo play the call rings on the same screen and the player can decline it', () => {
+  const { run } = browser();
+  run("host = { id: id(), rules: 'v20@1', title: 'Solo calls', seats: [], entries: [] }; sessionMode = 'local';" +
+    "var me = saveHostSheet(null, { name: 'Rowan', attributes: {}, abilities: {} });" +
+    "host = ChronicleWorld.addContact(host, { name: 'Iona' }, id()); phoneContact = ChronicleWorld.contacts(host)[0].id; $('active-character').value = me.id; startCall();");
+  assert.equal(run("$('call-name').textContent"), 'Iona');
+  assert.equal(run("$('call-decline').hidden"), false);
+  run("$('call-decline').onclick()");
+  assert.equal(run('host.entries.at(-1).text'), '[Declined call from Iona]');
+  assert.equal(run("$('call-panel').hidden"), true);
+  run("startCall(); $('call-accept').onclick();");
+  assert.equal(run('host.entries.at(-1).text'), '[Call from Iona] Answered');
+  run("$('call-hangup').onclick()");
+  assert.match(run('host.entries.at(-1).text'), /^\[Call from Iona\] Ended after 0:0\d$/);
+  assert.equal(run('call === null && playerCall === null'), true);
+});

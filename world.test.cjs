@@ -245,3 +245,16 @@ test('the phone dialog and its entry points exist', () => {
   for (const id of ['phone-dialog', 'phone-contacts', 'phone-bubbles', 'phone-send', 'phone-receive', 'phone-add', 'phone-region', 'tool-phone', 'phone-open', 'world-account'])
     assert.match(html, new RegExp('id="' + id + '"'));
 });
+
+test('call lines are journal text with a readable duration', () => {
+  assert.equal(World.callText('answered', 'Iona'), '[Call from Iona] Answered');
+  assert.equal(World.callText('ended', 'Iona', 192.7), '[Call from Iona] Ended after 3:12');
+  assert.equal(World.callText('missed', 'Iona'), '[Missed call from Iona]');
+  assert.equal(World.callText('declined', 'Iona', 0, 'out'), '[Declined call to Iona]');
+  assert.equal(World.callClock(3725), '1:02:05');
+  assert.deepEqual(World.parseCall('[Call from Iona] Ended after 3:12'), { call: 'call', dir: 'in', name: 'Iona', detail: 'Ended after 3:12' });
+  assert.deepEqual(World.parseCall('[Missed call from Iona]'), { call: 'missed', dir: 'in', name: 'Iona', detail: '' });
+  assert.equal(World.parseCall('Iona calls.'), null);
+  const provider = fs.readFileSync(__dirname + '/src/storyteller-provider.js', 'utf8');
+  assert.match(provider, /\[Call from NAME\] Answered/);
+});
