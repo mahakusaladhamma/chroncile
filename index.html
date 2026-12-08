@@ -911,16 +911,21 @@
             <div class="phone-thread-head">
               <button type="button" id="phone-back" class="phone-back" aria-label="Back to contacts">&lsaquo;</button>
               <div class="phone-thread-who"><span id="phone-thread-avatar" class="phone-avatar" aria-hidden="true"></span><strong id="phone-thread-name"></strong><small id="phone-thread-number"></small></div>
-              <span class="phone-call-tools"><select id="phone-call-to" aria-label="Character to call" hidden></select><button type="button" id="phone-call" class="phone-call-button" hidden><span aria-hidden="true">&#9742;</span><span class="sheet-visually-hidden">Call</span></button></span>
+            </div>
+            <div id="phone-call-row" class="phone-call-row" hidden>
+              <select id="phone-call-to" aria-label="Character to call" hidden></select>
+              <span id="phone-call-targets" class="phone-chips" role="radiogroup" aria-label="Call as" hidden></span>
+              <button type="button" id="phone-call" class="phone-call-button"><span aria-hidden="true">&#9742;</span> Call</button>
             </div>
             <ol id="phone-bubbles" class="phone-bubbles" aria-live="polite"></ol>
+            <div id="phone-who" class="phone-chips phone-who" role="radiogroup" aria-label="Who writes" hidden></div>
             <form id="phone-send" class="phone-send">
-              <button type="button" id="phone-receive" class="phone-receive" hidden aria-label="Receive: write what this contact sends" title="Receive: write what this contact sends">&#8601;</button>
+              <button type="button" id="phone-receive" hidden tabindex="-1" aria-hidden="true"></button>
               <label class="sheet-visually-hidden" for="phone-text">Message</label>
               <textarea id="phone-text" rows="1" maxlength="1900" required></textarea>
               <button id="phone-send-out" class="phone-send-button" aria-label="Send" title="Send">&#8593;</button>
             </form>
-            <p id="phone-send-hint" class="phone-note"></p>
+            <p id="phone-send-hint" class="phone-note" hidden></p>
           </section>
           <p id="phone-feedback" class="phone-feedback" role="status"></p>
         </div>

@@ -5518,14 +5518,25 @@ function renderPhone() {
   }
   if (!messages.length) bubbles.append(element('li', 'No messages yet.', 'hint phone-none'));
   bubbles.scrollTop = bubbles.scrollHeight;
-  const coopHost = host && sessionMode !== 'local';
   renderCallTargets(current);
-  $('phone-send-out').hidden = coopHost;
-  $('phone-receive').hidden = !host;
-  $('phone-text').placeholder = coopHost ? 'Message from ' + current.name : 'Text ' + current.name;
-  $('phone-send-hint').textContent = coopHost ? 'As Storyteller you write what ' + current.name + ' sends. Players text from their own phone.' :
-    host ? 'Send texts as ' + (owner?.name ?? 'your character') + '. Receive writes what ' + current.name + ' sends back.' : 'Your text goes to the Storyteller like any action.';
+  // One input, one send button. Who writes is fixed for players (their character) and the co-op Storyteller
+  // (the contact); in solo play two chips choose between the character and the contact.
+  const solo = host && sessionMode === 'local';
+  if (!solo) phoneFrom = host ? 'in' : 'out';
+  const me = owner?.name ?? 'You';
+  const who = $('phone-who');
+  who.hidden = !solo;
+  who.replaceChildren(...(solo ? [['out', me], ['in', current.name]].map(([dir, name]) => {
+    const chip = playerButton(name, () => { phoneFrom = dir; renderPhone(); $('phone-text').focus?.(); }, 'phone-chip');
+    chip.setAttribute('role', 'radio');
+    chip.setAttribute('aria-checked', String(phoneFrom === dir));
+    return chip;
+  }) : []));
+  $('phone-send-out').hidden = false;
+  $('phone-send-out').dataset.dir = phoneFrom;
+  $('phone-text').placeholder = phoneFrom === 'in' ? 'Message from ' + current.name : 'Text ' + current.name;
 }
+let phoneFrom = 'out';
 // A text from a character is an action: a turn for the AI Storyteller in solo play, a packet to the co-op Storyteller.
 function sendPhoneText(text) {
   if (host?.rules === 'v20@1' && sessionMode === 'local') {
@@ -5551,6 +5562,7 @@ $('phone-send').addEventListener('submit', event => {
   event.preventDefault();
   const contact = phoneContacts().find(item => item.id === phoneContact);
   if (!contact) return;
+  if (host && phoneFrom === 'in') { $('phone-receive').onclick(); return; }
   try {
     sendPhoneText(World.textTo(contact.name, $('phone-text').value));
     $('phone-text').value = '';
@@ -5558,7 +5570,7 @@ $('phone-send').addEventListener('submit', event => {
   } catch (error) { $('phone-feedback').textContent = error.message; }
 });
 $('phone-text').addEventListener('keydown', event => {
-  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); (host && sessionMode !== 'local' ? $('phone-receive') : $('phone-send-out')).click(); }
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); $('phone-send-out').click(); }
 });
 $('phone-receive').onclick = () => {
   const contact = phoneContacts().find(item => item.id === phoneContact);
@@ -5598,8 +5610,17 @@ function renderCallTargets(contact) {
   picker.replaceChildren();
   for (const target of targets) option(picker, target.sheetId, target.name);
   if (targets.some(target => target.sheetId === keep)) picker.value = keep;
-  picker.hidden = !host || sessionMode === 'local' || targets.length < 2;
-  $('phone-call').hidden = !host;
+  picker.hidden = true;
+  // Several players know this contact: chips pick who gets the call, no dropdown.
+  const chips = $('phone-call-targets');
+  chips.hidden = !host || sessionMode === 'local' || targets.length < 2;
+  chips.replaceChildren(...(chips.hidden ? [] : targets.map(target => {
+    const chip = playerButton(target.name, () => { picker.value = target.sheetId; renderCallTargets(contact); }, 'phone-chip');
+    chip.setAttribute('role', 'radio');
+    chip.setAttribute('aria-checked', String((picker.value || targets[0].sheetId) === target.sheetId));
+    return chip;
+  })));
+  $('phone-call-row').hidden = !host;
   $('phone-call').disabled = Boolean(call) || !targets.length;
   $('phone-call').title = call ? 'Hang up the current call first.' : targets.length ? 'Call ' + (targets.find(target => target.sheetId === picker.value) ?? targets[0]).name + ' as ' + contact.name :
     sessionMode === 'local' ? 'Choose who you are playing as first.' : 'No connected player whose character knows ' + contact.name + '.';

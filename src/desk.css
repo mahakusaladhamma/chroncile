@@ -1477,3 +1477,16 @@ button.world-line[aria-pressed="true"] { border-color: var(--brass); background:
 .world-block .world-quick button { min-height: 1.8rem; padding: .15rem .2rem; font-size: .74rem; white-space: nowrap; }
 .world-money-owner { margin-top: .2rem; font-size: .72rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
 .world-money-owner:first-child { margin-top: 0; }
+
+/* Phone chat: contact in the header, call and "who writes" as chips, one input with one send button. */
+.phone-thread:not([hidden]) { grid-template-rows: auto auto minmax(0, 1fr) auto auto auto; }
+.phone-thread-head { grid-template-columns: 2.5rem minmax(0, 1fr) 2.5rem; padding-inline: .5rem; }
+.phone-call-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .35rem; padding: .45rem 0; border-bottom: 1px solid #2c2c2e; margin: 0 -.9rem; padding-inline: .9rem; }
+.phone-call-row[hidden], .phone-chips[hidden] { display: none; }
+.phone-call-row .phone-call-button { display: inline-flex; align-items: center; gap: .3rem; width: auto; height: 1.9rem; padding: 0 .85rem; border-radius: 1rem; background: #1c1c1e; font-size: .8rem; font-weight: 600; }
+.phone-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: .3rem; }
+.phone-chip { min-height: 1.8rem; padding: .1rem .7rem; border: 1px solid #3a3a3c; border-radius: 1rem; background: transparent; color: #c7c7cc; font: inherit; font-size: .76rem; font-weight: 600; }
+.phone-chip[aria-checked="true"] { border-color: #0a84ff; background: #0a84ff; color: #fff; }
+.phone-who { justify-content: flex-start; padding-top: .45rem; }
+.phone-who::before { content: "From"; align-self: center; color: #8e8e93; font-size: .74rem; margin-inline-end: .1rem; }
+.phone-send-button[data-dir="in"] { background: #3a3a3c; }
