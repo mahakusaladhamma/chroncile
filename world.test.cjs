@@ -258,3 +258,16 @@ test('call lines are journal text with a readable duration', () => {
   const provider = fs.readFileSync(__dirname + '/src/storyteller-provider.js', 'utf8');
   assert.match(provider, /\[Call from NAME\] Answered/);
 });
+
+test('an entry shows the in-world time it was written at, read from the clock log', () => {
+  const World = require('./src/chronicle-world.js');
+  let table = { id: 't', rules: 'v20@1', sheets: [], entries: [] };
+  assert.equal(World.timeAt(table, 1000), null);
+  table = World.setClock(table, '1999-03-12T22:30', '', 'c1', 1000);
+  table = World.advanceClock(table, 60, '', 'c2', 5000);
+  table = World.advanceClock(table, 30, '', 'c3', 9000);
+  assert.equal(World.timeAt(table, 500), null);
+  assert.equal(World.timeAt(table, 1000), '1999-03-12T22:30');
+  assert.equal(World.timeAt(table, 7000), '1999-03-12T23:30');
+  assert.equal(World.timeAt(table, 99999), '1999-03-13T00:00');
+});

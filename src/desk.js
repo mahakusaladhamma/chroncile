@@ -1426,7 +1426,10 @@ function makeEntry(entry) {
     margin.append(element('small', seat && entry.kind !== 'action' ? `Private: ${seat.character}` : 'Private', 'private-mark'));
   }
   if (Number.isFinite(entry.at) && !Number.isNaN(new Date(entry.at).getTime())) {
-    const time = element('small', new Date(entry.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }));
+    // The in-world time when the clock is set; the real time stays on hover.
+    const worldAt = entryWorldTime(entry);
+    const time = element('small', worldAt ? World.shortWhen(worldAt) : realShort(entry.at), worldAt ? 'entry-world-time' : '');
+    if (worldAt) time.title = realStamp(entry.at);
     margin.append(time);
   }
   const body = element('div', '', 'entry-body');
@@ -1494,6 +1497,19 @@ function phoneBook() {
   return guest?.world?.phone?.contacts ?? [];
 }
 const phoneNumberOf = name => phoneBook().find(item => item.name.toLowerCase() === String(name).toLowerCase())?.number ?? '';
+// In-game time of an entry: the Storyteller reads it from the clock log; players get it with the entry.
+function entryWorldTime(entry) {
+  if (host) return World.timeAt(host, entry?.at);
+  if (typeof entry?.worldAt !== 'string') return null;
+  try { return World.normalizeWhen(entry.worldAt) === entry.worldAt ? entry.worldAt : null; } catch { return null; }
+}
+const realShort = at => new Date(at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const realStamp = at => 'Real time: ' + new Date(at).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+// What goes to a player: the entry plus its in-game time.
+function entryForPlayer(entry) {
+  const worldAt = host ? World.timeAt(host, entry?.at) : null;
+  return worldAt ? { ...entry, worldAt } : entry;
+}
 function textBubble(message, sender, at) {
   const bubble = element('div', '', 'text-bubble');
   bubble.dataset.dir = message.dir;
@@ -3330,7 +3346,7 @@ function admit(peer, seat, assignedNow = false) {
   send(peer, { type: 'welcome', title: host.title, rules: rulesets[host.rules].label, character: seat.character, ...(peer.features ? { seatId: seat.id, editMessages: peer.editMessages === true, declineRoll: true, freeRoll: true } : {}) });
   // shortcut: replay visible history on reconnect, switch to cursors when journals grow large.
   for (const entry of ChronicleTurns.visible(host)) {
-    if (ChronicleTurns.shared(entry) && (!entry.audience || entry.audience === seat.id)) send(peer, { type: 'entry', entry });
+    if (ChronicleTurns.shared(entry) && (!entry.audience || entry.audience === seat.id)) send(peer, { type: 'entry', entry: entryForPlayer(entry) });
   }
   renderSeats();
   notify(`${seat.name} joined as ${seat.character}.`);
@@ -3402,7 +3418,7 @@ function editEntry(entryId, text, owner = "") {
     replaceJournalEntry(update);
   }
   for (const peer of peers) if (peer.editMessages && peer.seat && !peer.closed && !peer.closing && (!entry.audience || entry.audience === peer.seat)) {
-    send(peer, { type: "entry-edited", entry: update });
+    send(peer, { type: "entry-edited", entry: entryForPlayer(update) });
   }
 }
 function removeEntryFromJournal(entryId) {
@@ -3453,7 +3469,7 @@ function commit(entry) {
   appendEntry(entry);
   for (const peer of peers) {
     if (peer.seat && !peer.closed && !peer.closing && (!entry.audience || entry.audience === peer.seat)) {
-      send(peer, { type: 'entry', entry });
+      send(peer, { type: 'entry', entry: entryForPlayer(entry) });
     }
   }
 }
@@ -3527,7 +3543,7 @@ function receiveHost(peer, packet) {
   if (!text) throw Error('Invalid player action.');
   const entryId = peer.seat + ':' + packet.id;
   const prior = host.entries.find(entry => entry.id === entryId);
-  if (prior) return send(peer, prior.deleted && peer.features ? { type: 'entry-removed', id: prior.id, request: prior.request } : { type: 'entry', entry: prior });
+  if (prior) return send(peer, prior.deleted && peer.features ? { type: 'entry-removed', id: prior.id, request: prior.request } : { type: 'entry', entry: entryForPlayer(prior) });
   const seat = host.seats.find(item => item.id === peer.seat);
   try { commit({ id: entryId, request: packet.id, kind: 'action', style: packet.style === 'speech' ? 'speech' : '', author: seat.character, text, audience: packet.private ? seat.id : '' });
     if (packet.private) { notify(seat.character + ' whispered to you.'); ChronicleAudio.play('message'); } }
@@ -5419,7 +5435,7 @@ function phoneMessages(name) {
   for (const entry of phoneEntries()) {
     if (entry.kind === 'roll') continue;
     for (const part of phoneLines(entry.text) ?? []) {
-      if (part.dir && part.name.toLowerCase() === name.toLowerCase()) messages.push({ ...part, author: entry.kind === 'action' ? entry.author : '', at: entry.at, entryId: entry.id });
+      if (part.dir && part.name.toLowerCase() === name.toLowerCase()) messages.push({ ...part, author: entry.kind === 'action' ? entry.author : '', at: entry.at, worldAt: entryWorldTime(entry), entryId: entry.id });
     }
   }
   return messages;
@@ -5512,7 +5528,11 @@ function renderPhone() {
     bubble.dataset.dir = message.dir;
     if (sender) bubble.append(element('small', sender, 'text-head'));
     bubble.append(element('p', message.message));
-    if (Number.isFinite(message.at)) bubble.append(element('small', new Date(message.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), 'text-time'));
+    if (Number.isFinite(message.at)) {
+      const time = element('small', message.worldAt ? message.worldAt.slice(11, 16) : new Date(message.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), 'text-time');
+      if (message.worldAt) time.title = World.shortWhen(message.worldAt) + ' · ' + realStamp(message.at);
+      bubble.append(time);
+    }
     row.append(bubble);
     bubbles.append(row);
   }

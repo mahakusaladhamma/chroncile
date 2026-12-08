@@ -40,6 +40,18 @@ const ChronicleWorld = (() => {
     const { date, time } = parts(when);
     return days[date.getUTCDay()] + ', ' + date.getUTCDate() + ' ' + months[date.getUTCMonth()] + ' ' + date.getUTCFullYear() + ', ' + time;
   }
+  // The in-world time at a real moment, read from the clock log: what the clock showed when an entry was written.
+  function timeAt(table, at) {
+    if (!Number.isFinite(at)) return null;
+    const log = clockLog(table);
+    let when = null;
+    for (const item of log) {
+      if (!Number.isFinite(item.at)) continue;
+      if (item.at <= at) { when = item.to; continue; }
+      return when ?? item.from ?? null;
+    }
+    return when ?? (log.length ? null : now(table));
+  }
   // "Fri 12 Mar, 23:40"
   function shortWhen(when, withYear = false) {
     const { date, time } = parts(when);
@@ -391,7 +403,7 @@ const ChronicleWorld = (() => {
       ok(p.numbers === undefined || (p.numbers && typeof p.numbers === 'object' && Object.entries(p.numbers).every(([id, number]) => sheetIds.has(id) && fictional(number))), 'Invalid phone number.');
     }
   }
-  return Object.freeze({ limits, toMinutes, fromMinutes, normalizeWhen, longWhen, shortWhen, duration, phase, now, clockLog, setClock, advanceClock, untilTimeOfDay, undoClock,
+  return Object.freeze({ limits, toMinutes, fromMinutes, normalizeWhen, longWhen, shortWhen, timeAt, duration, phase, now, clockLog, setClock, advanceClock, untilTimeOfDay, undoClock,
     calendar, addEvent, updateEvent, removeEvent, agenda, reached, currency, setCurrency, parseAmount, formatMoney, formatAmount, account, accountsOf, allAccounts, accountName, ownerName,
     addAccount, removeAccount, balance, book, transferMoney, undoMoney, history, resourceLines,
     regions, fictional, phoneRegion, contacts, visibleContacts, ownNumbers, newNumber, setPhoneRegion, addContact, renumberContact, removeContact, ensureOwnNumber, parseText, textTo, textFrom, parseCall, callText, callClock,
