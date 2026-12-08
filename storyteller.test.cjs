@@ -551,3 +551,8 @@ test('a question gets an answer first: no roll until the player declares the act
   assert.deepEqual(await requestProposal({ ...climb, action: 'I climb over the gate. Will it hold?', fetchImpl: sequence([gate], seen) }), { ...gate, stakes: gate.stakes });
   assert.equal(seen[0].context.playerIsAsking, undefined);
 });
+
+test('a difficulty sent as a quoted number is read as that number', async () => {
+  assert.deepEqual(await requestProposal({ ...req, fetchImpl: fake({ ...roll, difficulty: '7' }) }), { ...roll, difficulty: 7 });
+  await assert.rejects(() => requestProposal({ ...req, fetchImpl: fake({ ...roll, difficulty: 'hard' }) }), /unsupported mechanics/);
+});
