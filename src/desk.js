@@ -3559,9 +3559,7 @@ function receiveGuest(peer, packet) {
   if (guest.admitted && packet?.type === 'roll-request') {
     const check = packet.check;
     guest.check = check && validId(check.id) && clean(check.label, 260) ? check : null;
-    if (guest.check) turnSignal('The Storyteller asks you to roll.');
-    $('guest-check').hidden = !guest.check;
-    $('guest-check-text').textContent = guest.check?.label ?? '';
+    showGuestCheck();
     refreshGuestWillpower();
     setGuestCheckBusy(false);
     return;
@@ -6763,7 +6761,51 @@ function answerCheck(peer, requestId, decline = false, willpower = false) {
 function setGuestCheckBusy(busy) {
   $('guest-check-roll').disabled = busy;
   $('guest-check-decline').disabled = busy;
+  $('guest-check-roll').textContent = busy ? 'Rolling…' : 'Roll the dice';
 }
+// A roll request fills the player's screen so it cannot be missed. "Read the journal first" shrinks it to a
+// bar at the top of the journal; the request stays until the player rolls or declines.
+function showGuestCheck() {
+  const check = guest?.check;
+  const panel = $('guest-check');
+  const wasHidden = panel.hidden;
+  panel.hidden = !check;
+  $('guest-check-text').textContent = check?.label ?? '';
+  if (!check) { panel.removeAttribute('data-minimized'); placeGuestCheck(); clearTurnSignal(); return; }
+  // "Wits + Alertness / 4d10 / Difficulty 6: what it is for"
+  const [traits, pool = '', rest = ''] = check.label.split(' / ');
+  const colon = rest.indexOf(': ');
+  $('guest-check-title').textContent = traits;
+  $('guest-check-pool').textContent = [pool.replace('d10', ' dice'), colon >= 0 ? rest.slice(0, colon) : rest].filter(Boolean).join(' · ');
+  $('guest-check-stakes').textContent = colon >= 0 ? rest.slice(colon + 2) : '';
+  $('guest-check-stakes').hidden = colon < 0;
+  if (wasHidden) {
+    panel.removeAttribute('data-minimized');
+    $('guest-check-later').textContent = 'Read the journal first';
+    placeGuestCheck();
+    clearTurnSignal();
+    ChronicleAudio.play('turn');
+    if (typeof document.title === 'string' && !document.title.startsWith('● ')) document.title = '● ' + document.title;
+    $('guest-check-roll').focus?.();
+  }
+}
+// Full size it sits in the browser's top layer, above every panel and tab on phones too.
+function placeGuestCheck() {
+  const panel = $('guest-check');
+  const full = !panel.hidden && !panel.hasAttribute?.('data-minimized');
+  try {
+    if (full && !panel.matches?.(':popover-open')) panel.showPopover?.();
+    if (!full && panel.matches?.(':popover-open')) panel.hidePopover?.();
+  } catch { /* Without popover support it stays in the page. */ }
+}
+$('guest-check-later').onclick = () => {
+  const panel = $('guest-check');
+  const small = panel.hasAttribute?.('data-minimized');
+  panel.toggleAttribute('data-minimized', !small);
+  $('guest-check-later').textContent = small ? 'Read the journal first' : 'Show the roll';
+  placeGuestCheck();
+  if (small) $('guest-check-roll').focus?.();
+};
 function respondToCheck(decline) {
   if (!guest?.check || !guest.admitted || guest.peer.closed) return;
   setGuestCheckBusy(true);

@@ -158,13 +158,20 @@
         <p id="guest-connection" role="status"></p>
         <button id="rejoin-metered" type="button" class="table-tool" hidden>Rejoin table</button>
       </div>
-      <section id="guest-check" class="guest-check" aria-label="Requested roll" hidden>
-        <p id="guest-check-text" role="status"></p>
+      <section id="guest-check" class="guest-check" popover="manual" role="alertdialog" aria-modal="true" aria-labelledby="guest-check-title" aria-describedby="guest-check-text" hidden>
+       <div class="guest-check-card">
+        <p class="guest-check-kicker">The Storyteller asks you to roll</p>
+        <h2 id="guest-check-title" class="guest-check-title"></h2>
+        <p id="guest-check-pool" class="guest-check-pool"></p>
+        <p id="guest-check-stakes" class="guest-check-stakes" hidden></p>
+        <p id="guest-check-text" class="sheet-visually-hidden" role="status"></p>
         <label class="check" id="guest-check-wp-row" hidden><input id="guest-check-willpower" type="checkbox"> Spend 1 Willpower for one automatic success <span id="guest-check-wp-left" class="hint"></span></label>
         <div class="button-row">
           <button type="button" class="ghost small" id="guest-check-decline" hidden>Decline</button>
-          <button type="button" class="primary small" id="guest-check-roll">Roll</button>
+          <button type="button" class="ghost small" id="guest-check-later">Read the journal first</button>
+          <button type="button" class="primary" id="guest-check-roll">Roll the dice</button>
         </div>
+       </div>
       </section>
       <p id="empty" class="muted">The journal is empty. Write the first entry below.</p>
       <ol id="journal" aria-label="Journal entries" aria-live="polite" tabindex="0"></ol>

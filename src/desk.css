@@ -567,8 +567,26 @@ dialog .notice:empty { margin: 0; padding: 0; border: 0; }
 .npc-input-row button { white-space: nowrap; }
 
 /* Compact co-op actions keep the journal as the main surface. */
-.guest-check { display: flex; align-items: center; justify-content: space-between; gap: .75rem; border-inline-start: 3px solid var(--oxblood); padding: .5rem .75rem; }
+/* A roll request fills the screen; minimized it stays as a bar on top of the journal. */
+.guest-check { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; width: auto; height: auto; max-width: none; max-height: none; margin: 0; border: 0; padding: 1rem; color: inherit; overflow: auto; background: rgb(0 0 0 / .62); backdrop-filter: blur(2px); }
+.guest-check[hidden] { display: none; }
+.guest-check-card { display: grid; gap: .6rem; width: min(28rem, 100%); padding: 1.3rem 1.4rem; border: 2px solid var(--oxblood); border-radius: .9rem; background: var(--surface); box-shadow: 0 1rem 3rem rgb(0 0 0 / .5); text-align: center; animation: check-in .25s ease-out; }
+@keyframes check-in { from { transform: scale(.94); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .guest-check-card { animation: none; } }
 .guest-check p { margin: 0; overflow-wrap: anywhere; }
+.guest-check-kicker { font-size: .78rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.guest-check-title { margin: 0; font-size: 1.6rem; line-height: 1.2; }
+.guest-check-pool { font-size: 1rem; font-weight: 600; }
+.guest-check-stakes { font-style: italic; color: var(--muted); }
+.guest-check .button-row { justify-content: center; flex-wrap: wrap; }
+.guest-check #guest-check-roll { min-height: 2.8rem; padding-inline: 1.6rem; font-size: 1.05rem; }
+.guest-check[data-minimized]:not([hidden]) { position: sticky; inset: auto; top: 0; display: block; overflow: visible; padding: 0; background: transparent; backdrop-filter: none; margin-bottom: .45rem; }
+.guest-check[data-minimized] .guest-check-card { width: 100%; box-sizing: border-box; grid-template-columns: 1fr auto; align-items: center; gap: .2rem .8rem; padding: .5rem .8rem; text-align: start; box-shadow: none; animation: turn-pulse 1.6s ease-in-out infinite; }
+.guest-check[data-minimized] .guest-check-kicker, .guest-check[data-minimized] .guest-check-stakes, .guest-check[data-minimized] label { display: none; }
+.guest-check[data-minimized] .guest-check-title { font-size: 1rem; }
+.guest-check[data-minimized] .guest-check-pool { font-size: .85rem; }
+.guest-check[data-minimized] .button-row { grid-column: 2; grid-row: 1 / span 2; }
+.guest-check[data-minimized] #guest-check-roll { min-height: 2rem; font-size: .9rem; padding-inline: .9rem; }
 #roll-target-row { display: grid; gap: .35rem; margin-block: .5rem; }
 #guest-character-list { display: grid; gap: .5rem; list-style: none; padding: 0; }
 #guest-character-list button { width: 100%; text-align: start; }

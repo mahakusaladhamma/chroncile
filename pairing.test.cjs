@@ -1294,6 +1294,22 @@ test('the player sees their vitals, gets roll ideas while writing, filters the j
   assert.equal(run("$('recap-card').hidden + '|' + $('recap-card-story').children.length + '|' + $('recap-card-who').textContent"), 'false|2|Last to act: Ana.');
 });
 
+test('a roll request fills the player screen until they roll; it can shrink to a bar while they read', () => {
+  const { run, set } = browser();
+  set('sent', []);
+  run("guest = { admitted: true, peer: { closed: false }, character: 'Ana', since: 0 }; send = (peer, packet) => sent.push(packet);" +
+    "receiveGuest(null, { type: 'roll-request', check: { id: id(), label: 'Wits + Alertness / 4d10 / Difficulty 7: Spot the tail' } });");
+  assert.equal(run("$('guest-check').hidden + '|' + ('data-minimized' in $('guest-check'))"), 'false|false');
+  assert.equal(run("$('guest-check-title').textContent + '|' + $('guest-check-pool').textContent + '|' + $('guest-check-stakes').textContent"), 'Wits + Alertness|4 dice · Difficulty 7|Spot the tail');
+  assert.equal(run("$('turn-signal').hidden"), true);
+  run("$('guest-check-later').onclick()");
+  assert.equal(run("$('guest-check-later').textContent"), 'Show the roll');
+  run("$('guest-check-roll').onclick()");
+  assert.equal(run("sent.at(-1).type + '|' + $('guest-check-roll').textContent + '|' + $('guest-check-roll').disabled"), 'answer-roll|Rolling…|true');
+  run("receiveGuest(null, { type: 'roll-request', check: null })");
+  assert.equal(run("$('guest-check').hidden"), true);
+});
+
 test('the mock co-op table seats three fake players who answer calls and act from the panel', async () => {
   const { run } = browser();
   await run('openMockTable()');
