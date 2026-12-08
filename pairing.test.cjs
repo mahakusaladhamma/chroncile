@@ -1181,6 +1181,43 @@ test('a co-op player calls a contact: the caller hears ringback, the Storyteller
   assert.equal(author.run('call'), null);
 });
 
+test('character creation makes a vampire step by step with freebie points; an existing sheet spends its points later', () => {
+  const { run } = browser();
+  run("host = { id: id(), rules: 'v20@1', title: 'Creation', seats: [], entries: [] }; sessionMode = 'local'; openMortalCreation();");
+  assert.equal(run("mortalDraft.kind + '|' + $('mortal-dialog').open + '|' + (mortalDraft.bloodRoll >= 1 && mortalDraft.bloodRoll <= 10)"), 'vampire|true|true');
+  // Every step refuses to go on until its dots are spent.
+  run("mortalDraft.name = 'Rowan'; $('mortal-next').onclick()");
+  assert.equal(run("$('mortal-feedback').textContent"), 'Choose a clan.');
+  run("mortalDraft.clan = 'Brujah'; mortalDraft.sect = 'Anarch'; $('mortal-next').onclick()");
+  assert.equal(run("mortalStep + '|' + $('mortal-title').textContent"), '1|Attributes');
+  run("Object.assign(mortalDraft.attributes, { Strength: 4, Dexterity: 3, Stamina: 3, Charisma: 3, Manipulation: 2, Appearance: 3, Perception: 2, Intelligence: 2, Wits: 2 }); $('mortal-next').onclick()");
+  run("Object.assign(mortalDraft.abilities, { Alertness: 2, Athletics: 2, Brawl: 3, Empathy: 1, Intimidation: 2, Streetwise: 3, Drive: 2, Firearms: 2, Melee: 3, Stealth: 2, Computer: 2, Investigation: 2, Law: 1 }); $('mortal-next').onclick()");
+  assert.equal(run("$('mortal-title').textContent"), 'Disciplines, virtues & backgrounds');
+  run("$('mortal-next').onclick()");
+  assert.equal(run("$('mortal-feedback').textContent"), 'Disciplines: spend 3 more dots.');
+  run("Object.assign(mortalDraft.disciplines, { Celerity: 1, Potence: 2 }); Object.assign(mortalDraft.virtues, { Conscience: 3, 'Self-Control': 2, Courage: 5 });" +
+    "Object.assign(mortalDraft.backgrounds, { Contacts: 2, Generation: 2, Resources: 1 }); $('mortal-next').onclick()");
+  assert.equal(run("$('mortal-title').textContent"), 'Freebie points');
+  assert.equal(run('creationKind().build(mortalDraft).freebies'), 15);
+  // Freebies: Brawl to 5 and a dot of Presence (2×2 + 7 = 11).
+  run("mortalDraft.freebies = { abilities: { Brawl: 2 }, disciplines: { Presence: 1 } }; renderMortalStep(); $('mortal-next').onclick()");
+  assert.equal(run("$('mortal-title').textContent"), 'Ready to play');
+  assert.equal(run('creationKind().build(mortalDraft).freebies'), 4);
+  run("$('mortal-next').onclick()");
+  assert.equal(run("JSON.stringify([tableSheets()[0].clan, tableSheets()[0].generation, tableSheets()[0].disciplines, tableSheets()[0].abilities.Brawl, tableSheets()[0].freebies])"),
+    JSON.stringify(['Brujah', 11, 'Celerity 1, Potence 2, Presence 1', 5, 4]));
+  // The sheet view offers the four points left; spending them saves the sheet.
+  assert.equal(run("$('sheet-freebies').hidden + '|' + $('sheet-freebies').textContent"), 'false|Freebie points (4)');
+  run("$('sheet-freebies').onclick()");
+  assert.equal(run("$('mortal-title').textContent + '|' + $('mortal-steps').hidden"), 'Spend freebie points|true');
+  run("freebieSpend.buys = { abilities: { Stealth: 2 } }; $('mortal-next').onclick()");
+  assert.equal(run("tableSheets()[0].abilities.Stealth + '|' + tableSheets()[0].freebies + '|' + $('mortal-dialog').open"), '4|0|false');
+  assert.equal(run("$('sheet-freebies').hidden"), true);
+  // A mortal can be made from the same wizard.
+  run("openMortalCreation(); setCreationKind('mortal');");
+  assert.equal(run("mortalDraft.kind + '|' + creationRules().freebies"), 'mortal|21');
+});
+
 test('the Storyteller marks health boxes; the player gets the sheet and a private journal note', () => {
   const { run, set } = browser();
   const packets = [];

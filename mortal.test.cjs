@@ -95,3 +95,87 @@ test('creation dialog and roster entry exist; resources hide blood bookings for 
   assert.match(desk, /isMortal\(sheet\) && \['awaken', 'feed'\]\.includes\(choice\.value\)/);
   assert.match(desk, /sessionMode === 'local' && !tableSheets\(\)\.length\) openMortalCreation\(\)/);
 });
+
+// A complete Brujah neonate: attributes 7/5/3, abilities 13/9/5, 3 clan Discipline dots, virtues +7, 5 backgrounds.
+const vampireDraft = () => ({
+  name: 'Rowan', clan: 'Brujah', sect: 'Anarch', attributesPriority: ['Physical', 'Social', 'Mental'], abilitiesPriority: ['Talents', 'Skills', 'Knowledges'],
+  attributes: { Strength: 4, Dexterity: 3, Stamina: 3, Charisma: 3, Manipulation: 2, Appearance: 3, Perception: 2, Intelligence: 2, Wits: 2 },
+  abilities: { Alertness: 2, Athletics: 2, Brawl: 3, Empathy: 1, Intimidation: 2, Streetwise: 3, Drive: 2, Firearms: 2, Melee: 3, Stealth: 2, Computer: 2, Investigation: 2, Law: 1 },
+  disciplines: { Celerity: 1, Potence: 2 }, virtues: { Conscience: 3, 'Self-Control': 2, Courage: 5 },
+  backgrounds: { Contacts: 2, Generation: 2, Resources: 1 }, bloodRoll: 7
+});
+
+test('vampire creation follows the V20 neonate budgets, clan Disciplines, generation and a rolled blood pool', () => {
+  assert.deepEqual(Sheets.vampire.budget(vampireDraft()).problems, []);
+  const sheet = Sheets.vampire.build(vampireDraft());
+  assert.equal(sheet.kind, undefined);
+  assert.equal(sheet.clan, 'Brujah');
+  assert.equal(sheet.sect, 'Anarch');
+  assert.equal(sheet.disciplines, 'Celerity 1, Potence 2');
+  assert.match(sheet.weakness, /frenzy/);
+  // Generation 2 makes an 11th-generation vampire with a pool of 12; the d10 roll sets the starting blood.
+  assert.equal(sheet.generation, 11);
+  assert.deepEqual(sheet.resources, { willpower: 5, willpowerMax: 5, blood: 7, bloodMax: 12 });
+  assert.equal(sheet.humanity, 5);
+  assert.equal(sheet.freebies, 15);
+  // Only clan Disciplines, exactly three dots.
+  const outOfClan = vampireDraft(); outOfClan.disciplines = { Celerity: 1, Potence: 1, Dominate: 1 };
+  assert.match(Sheets.vampire.budget(outOfClan).problems.join(' '), /Unknown discipline: Dominate/);
+  assert.throws(() => Sheets.vampire.build({ ...vampireDraft(), clan: '' }), /Choose a clan/);
+  // Nosferatu keep Appearance at 0 and spend the dot elsewhere.
+  const nosferatu = { ...vampireDraft(), clan: 'Nosferatu', disciplines: { Obfuscate: 3 } };
+  assert.throws(() => Sheets.vampire.build(nosferatu), /Appearance must be from 0 to 0/);
+  nosferatu.attributes = { ...nosferatu.attributes, Appearance: 0, Charisma: 4, Manipulation: 3 };
+  assert.equal(Sheets.vampire.build(nosferatu).attributes.Appearance, 0);
+  // Caitiff pick any three common Disciplines.
+  assert.equal(Sheets.vampire.build({ ...vampireDraft(), clan: 'Caitiff', disciplines: { Auspex: 1, Fortitude: 2 } }).disciplines, 'Auspex 1, Fortitude 2');
+});
+
+test('freebie points use the V20 costs at creation and stay on the sheet when left over', () => {
+  // 5 + 2×2 + 7 = 16 > 15.
+  const over = { ...vampireDraft(), freebies: { attributes: { Wits: 1 }, abilities: { Brawl: 2 }, disciplines: { Presence: 1 } } };
+  assert.equal(Sheets.freebies.cost(over.freebies), 16);
+  assert.throws(() => Sheets.vampire.build(over), /costs 16 freebie points; only 15 left/);
+  // Abilities may pass 3 with freebies; a Virtue bought here leaves Humanity alone.
+  const sheet = Sheets.vampire.build({ ...vampireDraft(), freebies: { abilities: { Brawl: 2 }, virtues: { Conscience: 1 }, humanity: 1, willpower: 1, backgrounds: { Generation: 1 } } });
+  assert.equal(sheet.abilities.Brawl, 5);
+  assert.equal(sheet.virtues, 'Conscience 4, Self-Control 2, Courage 5');
+  assert.equal(sheet.humanity, 6);
+  assert.deepEqual(sheet.resources, { willpower: 6, willpowerMax: 6, blood: 7, bloodMax: 13 });
+  assert.equal(sheet.generation, 10);
+  assert.equal(sheet.backgrounds, 'Contacts 2, Generation 3, Resources 1');
+  assert.equal(sheet.freebies, 15 - 4 - 2 - 2 - 1 - 1);
+  assert.throws(() => Sheets.vampire.build({ ...vampireDraft(), freebies: { abilities: { Brawl: 3 } } }), /Brawl cannot go above 5/);
+  // Mortals start with 21 and have no Disciplines to buy.
+  assert.equal(Sheets.mortal.build(draft()).freebies, 21);
+  assert.throws(() => Sheets.mortal.build({ ...draft(), freebies: { disciplines: { Potence: 1 } } }), /Mortals have no Disciplines/);
+});
+
+test('existing characters spend freebie points they still have, or the starting amount when none were recorded', () => {
+  const old = Sheets.normalizeSheet({ name: 'Old Ana', kind: 'mortal', attributes: { Strength: 2 }, abilities: { Brawl: 1 },
+    virtues: 'Conscience 3, Self-Control 3, Courage 2', backgrounds: 'Contacts 2', humanity: 6, resources: { willpower: 2, willpowerMax: 2 } });
+  assert.equal(Sheets.freebies.left(old), 21);
+  const spent = Sheets.freebies.spend(old, { attributes: { Strength: 1 }, abilities: { Medicine: 2 }, backgrounds: { Allies: 1 } });
+  assert.equal(spent.attributes.Strength, 3);
+  assert.equal(spent.abilities.Medicine, 2);
+  // Blank traits stay blank unless bought.
+  assert.equal(spent.attributes.Dexterity, undefined);
+  assert.equal(spent.backgrounds, 'Contacts 2, Allies 1');
+  assert.equal(spent.freebies, 21 - 5 - 4 - 1);
+  assert.equal(Sheets.freebies.left(spent), 11);
+  assert.throws(() => Sheets.freebies.spend(spent, { attributes: { Strength: 3 } }), /Strength cannot go above 5/);
+  // The Storyteller can say how many points are really left.
+  assert.throws(() => Sheets.freebies.spend(old, { willpower: 3 }, 2), /costs 3 freebie points; only 2 left/);
+  // Free-text lists are not rewritten.
+  const prose = { ...old, backgrounds: 'A cousin on the police force' };
+  assert.throws(() => Sheets.freebies.spend(prose, { backgrounds: { Contacts: 1 } }), /Edit them by hand first/);
+  assert.equal(Sheets.freebies.spend(prose, { humanity: 1 }).humanity, 7);
+  // A vampire with clan Disciplines can raise them and learn a new clan Discipline.
+  const vampire = Sheets.normalizeSheet({ name: 'Rowan', clan: 'Ventrue', disciplines: 'Dominate 2', freebies: 7 });
+  assert.equal(Sheets.freebies.spend(vampire, { disciplines: { Presence: 1 } }).disciplines, 'Dominate 2, Presence 1');
+  assert.throws(() => Sheets.freebies.spend(vampire, { disciplines: { Protean: 1 } }), /Protean cannot be bought/);
+});
+
+test('rated lists keep names that end in x', () => {
+  assert.deepEqual(Sheets.parseRatedList('Auspex 1, Vicissitude x2, Celerity: 3'), [['Auspex', 1], ['Vicissitude', 2], ['Celerity', 3]]);
+});

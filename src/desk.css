@@ -1490,3 +1490,28 @@ button.world-line[aria-pressed="true"] { border-color: var(--brass); background:
 .phone-who { justify-content: flex-start; padding-top: .45rem; }
 .phone-who::before { content: "From"; align-self: center; color: #8e8e93; font-size: .74rem; margin-inline-end: .1rem; }
 .phone-send-button[data-dir="in"] { background: #3a3a3c; }
+
+/* Character creation: vampire or mortal, clans, freebie points. */
+button.mortal-kind { text-align: start; cursor: pointer; font: inherit; min-height: 0; }
+button.mortal-kind:hover { border-color: var(--sheet-gold); }
+.mortal-clan { margin-top: 1rem; padding-top: .8rem; border-top: 1px solid var(--sheet-edge); }
+.mortal-clan h3 { margin: 0 0 .45rem; font-size: 1.05rem; }
+.mortal-clans { display: flex; flex-wrap: wrap; gap: .35rem; margin-bottom: .6rem; }
+#mortal-dialog .mortal-clan-chip { color: #f5ebe9; border-color: var(--sheet-edge); background: var(--sheet-card); }
+#mortal-dialog .mortal-clan-chip[aria-checked="true"] { color: #20181d; background: var(--sheet-gold); border-color: var(--sheet-gold); font-weight: 700; }
+.mortal-clan-about { display: grid; gap: .3rem; margin: 0 0 .75rem; padding: .55rem .7rem; border: 1px solid var(--sheet-edge); border-radius: .45rem; background: var(--sheet-card); font-size: .86rem; }
+.mortal-clan-about div { display: grid; grid-template-columns: 6.5rem 1fr; gap: .5rem; }
+.mortal-clan-about dt { color: var(--sheet-muted); }
+.mortal-clan-about dd { margin: 0; }
+.mortal-fields-even .mortal-field:first-child { grid-column: auto; }
+#mortal-dialog .mortal-dot.bought::before { background: #e7c27d; border-color: #fff1c8; box-shadow: 0 0 0 2px rgba(231, 194, 125, .25); }
+.mortal-dots-long { flex-wrap: wrap; justify-content: flex-end; max-width: 8rem; }
+.mortal-zero { color: var(--sheet-muted); font-size: .85rem; padding-inline: .4rem; }
+.freebie-left { position: sticky; top: 0; z-index: 1; margin: 0 0 .5rem; padding: .35rem .55rem; border-radius: .35rem; background: var(--sheet-paper); font-size: .9rem; font-weight: 700; color: #f5ebe9; }
+.freebie-cost { color: var(--sheet-muted); font-size: .72rem; }
+.freebie-available { margin-bottom: .75rem; max-width: 22rem; }
+.freebie-available small { color: var(--sheet-muted); font-size: .76rem; }
+@media (max-width: 720px) {
+  .mortal-columns, .mortal-columns-two, .mortal-kinds, .mortal-fields { grid-template-columns: 1fr; }
+}
+.mortal-steps[hidden] { display: none; }

@@ -2174,6 +2174,11 @@ function openSheetEditor(sheet, viewing = false) {
   $('sheet-to-resources').hidden = !(host && sheet && readOnly);
   $('sheet-edit-from-view').hidden = !(host && sheet && readOnly);
   $('sheet-edit-from-view').onclick = () => { if (host && sheet) openSheetEditor(sheet); };
+  // Points left from creation, or a sheet that never recorded any: offer to spend them.
+  const freebiesLeft = sheet ? ChronicleSheets.freebies.left(sheet) : 0;
+  $('sheet-freebies').hidden = !(host && sheet && readOnly && freebiesLeft > 0);
+  $('sheet-freebies').textContent = 'Freebie points (' + freebiesLeft + ')';
+  $('sheet-freebies').onclick = () => { if (host && sheet) openFreebieSpend(sheet); };
   $('sheet-to-resources').onclick = () => { if (host && sheet) openResources(sheet.id); };
   $('cancel-sheet').textContent = readOnly ? 'Close' : 'Cancel';
   $('sheet-debug').hidden = Boolean(sheet);
@@ -2466,44 +2471,53 @@ $('sheet-debug').onclick = () => {
 };
 $('new-sheet').onclick = () => openSheetEditor(null);
 
-// Mini character creation for a mortal human, after the V20 core rules (freebie points come later on the sheet).
-// Vampire creation is not offered yet.
-const mortalRules = ChronicleSheets.mortal.rules;
-const mortalSteps = ['Who', 'Attributes', 'Abilities', 'Virtues', 'Review'];
+// Character creation after the V20 core rules: a vampire or a mortal human, step by step, freebie points last.
+// The same freebie page also lets an existing character spend points they still have.
+const creationSteps = ['Who', 'Attributes', 'Abilities', 'Advantages', 'Freebies', 'Review'];
 const virtueHints = { Conscience: 'Your sense of right and wrong.', 'Self-Control': 'Keeping temper and fear in check.', Courage: 'Facing danger and horror.' };
-const backgroundHints = { Allies: 'People who help when asked.', Contacts: 'People who tell you things.', Fame: 'A name the public knows.',
-  Influence: 'Pull in local institutions.', Mentor: 'Someone who guides and protects you.', Resources: 'Money, property and income.' };
+const backgroundHints = { Allies: 'People who help when asked.', 'Alternate Identity': 'A second name with papers to match.', Contacts: 'People who tell you things.',
+  Domain: 'A hunting ground that is yours.', Fame: 'A name the public knows.', Generation: 'Closer to Caine: lower generation, more blood.',
+  Herd: 'Vessels who feed you willingly.', Influence: 'Pull in local institutions.', Mentor: 'Someone who guides and protects you.',
+  Resources: 'Money, property and income.', Retainers: 'Servants, ghouls or loyal mortals.', Status: 'Standing among the Kindred.' };
+const sectChoices = ['Camarilla', 'Sabbat', 'Anarch', 'Independent'];
+const creationKind = () => mortalDraft?.kind === 'mortal' ? ChronicleSheets.mortal : ChronicleSheets.vampire;
+const creationRules = () => creationKind().rules;
+const ugly = () => mortalDraft?.kind === 'vampire' && ChronicleSheets.clans.find(clan => clan.name === mortalDraft.clan)?.appearanceZero;
+const attributeBase = name => name === 'Appearance' && ugly() ? 0 : 1;
 let mortalDraft = null;
 let mortalStep = 0;
 let mortalReached = 0;
+// Spending freebie points on a sheet that already exists: { sheetId, buys, available }.
+let freebieSpend = null;
 function openMortalCreation() {
   if (host?.rules !== 'v20@1') return;
   for (const dialog of ['character-panel', 'sheet-dialog']) if ($(dialog).open) $(dialog).close();
-  mortalDraft = { name: '', pronouns: '', concept: '', nature: '', demeanor: '', attributesPriority: Object.keys(attributes), abilitiesPriority: Object.keys(abilities),
-    attributes: {}, abilities: {}, virtues: {}, backgrounds: {} };
+  freebieSpend = null;
+  mortalDraft = { kind: 'vampire', name: '', pronouns: '', concept: '', nature: '', demeanor: '', clan: '', sect: '', sire: '',
+    attributesPriority: Object.keys(attributes), abilitiesPriority: Object.keys(abilities),
+    attributes: {}, abilities: {}, disciplines: {}, virtues: {}, backgrounds: {}, freebies: {}, bloodRoll: rollDie() };
   mortalStep = mortalReached = 0;
   renderMortalStep();
   $('mortal-dialog').showModal();
 }
-const mortalSpent = (map, names, base) => names.reduce((total, name) => total + (map[name] ?? base) - base, 0);
+const mortalSpent = (map, names, base) => names.reduce((total, name) => {
+  const floor = typeof base === 'function' ? base(name) : base;
+  return total + (map[name] ?? floor) - floor;
+}, 0);
+const dotsLeft = (label, budget, spent) => budget === spent ? '' :
+  label + ': ' + (budget > spent ? 'spend ' + (budget - spent) + ' more' : 'remove ' + (spent - budget)) + (Math.abs(budget - spent) === 1 ? ' dot.' : ' dots.');
 // What still blocks a step, or '' when it is complete.
 function mortalStepProblem(step) {
   const draft = mortalDraft;
-  if (step === 0) return draft.name.trim() ? '' : 'Give your character a name.';
+  if (step === 0) return !draft.name.trim() ? 'Give your character a name.' : draft.kind === 'vampire' && !draft.clan ? 'Choose a clan.' : '';
+  const { steps } = creationKind().budget(draft);
   if (step === 1 || step === 2) {
-    const [kind, groups, priorities, base] = step === 1 ? ['attributes', attributes, mortalRules.attributePriorities, 1] : ['abilities', abilities, mortalRules.abilityPriorities, 0];
-    for (const group of Object.keys(groups)) {
-      const left = priorities[draft[kind + 'Priority'].indexOf(group)] - mortalSpent(draft[kind], groups[group], base);
-      if (left) return group + ': ' + (left > 0 ? 'spend ' + left + ' more' : 'remove ' + -left) + (Math.abs(left) === 1 ? ' dot.' : ' dots.');
-    }
+    for (const row of steps[step === 1 ? 'attributes' : 'abilities']) { const problem = dotsLeft(row.group, row.budget, row.spent); if (problem) return problem; }
     return '';
   }
-  if (step === 3) {
-    const virtues = mortalRules.virtueDots - mortalSpent(draft.virtues, mortalRules.virtues, 1);
-    if (virtues) return 'Virtues: spend ' + virtues + ' more' + (virtues === 1 ? ' dot.' : ' dots.');
-    const backgrounds = mortalRules.backgroundDots - mortalSpent(draft.backgrounds, mortalRules.backgrounds, 0);
-    if (backgrounds) return 'Backgrounds: spend ' + backgrounds + ' more' + (backgrounds === 1 ? ' dot.' : ' dots.');
-  }
+  if (step === 3) return (steps.disciplines ? dotsLeft('Disciplines', steps.disciplines.budget, steps.disciplines.spent) : '') ||
+    dotsLeft('Virtues', steps.virtues.budget, steps.virtues.spent) || dotsLeft('Backgrounds', steps.backgrounds.budget, steps.backgrounds.spent);
+  if (step === 4) { try { creationKind().build(draft); return ''; } catch (error) { return error.message; } }
   return '';
 }
 function mortalDotRow(label, value, base, max, pick, hint = '') {
@@ -2511,16 +2525,17 @@ function mortalDotRow(label, value, base, max, pick, hint = '') {
   const name = element('span', '', 'mortal-trait-name');
   name.append(element('span', label));
   if (hint) name.append(element('small', hint));
-  const dots = element('span', '', 'mortal-dots');
+  const dots = element('span', '', 'mortal-dots' + (max > 5 ? ' mortal-dots-long' : ''));
   dots.setAttribute('role', 'group');
   dots.setAttribute('aria-label', label + ', ' + value + (value === 1 ? ' dot' : ' dots'));
   for (let n = 1; n <= max; n++) {
-    const dot = playerButton('', () => pick(n === value && n > base ? n - 1 : n), 'mortal-dot' + (n <= value ? ' filled' : ''));
+    const dot = playerButton('', () => pick(n === value && n > base ? n - 1 : n), 'mortal-dot' + (n <= value ? ' filled' : '') + (n > base && n <= value ? ' bought' : ''));
     dot.setAttribute('aria-label', label + ' ' + n);
     dot.setAttribute('aria-pressed', String(n <= value));
-    if (n <= base) { dot.disabled = true; dot.title = 'Every character starts with ' + base + (base === 1 ? ' dot.' : ' dots.'); }
+    if (n <= base) { dot.disabled = true; dot.title = 'Already ' + base + (base === 1 ? ' dot.' : ' dots.'); }
     dots.append(dot);
   }
+  if (!max) dots.append(element('span', '0', 'mortal-zero'));
   row.append(name, dots);
   return row;
 }
@@ -2532,6 +2547,8 @@ function mortalSet(kind, name, value, base, groupNames, budget) {
     return;
   }
   map[name] = value;
+  // Dots bought with freebies sit on top of the creation dots; changing the base starts them over.
+  mortalDraft.freebies = {};
   renderMortalStep(true);
 }
 function mortalBudgetLine(spent, budget) {
@@ -2558,11 +2575,16 @@ function renderRankedStep(kind, groups, priorities, base, max, intro) {
       next[order.indexOf(group)] = order[to];
       next[to] = group;
       mortalDraft[kind + 'Priority'] = next;
+      mortalDraft.freebies = {};
       renderMortalStep();
     };
     head.append(element('h3', group), pick);
     card.append(head, mortalBudgetLine(mortalSpent(mortalDraft[kind], groups[group], base), budget));
-    for (const name of groups[group]) card.append(mortalDotRow(name, mortalDraft[kind][name] ?? base, base, max, value => mortalSet(kind, name, value, base, groups[group], budget)));
+    for (const name of groups[group]) {
+      const floor = base(name);
+      card.append(mortalDotRow(name, mortalDraft[kind][name] ?? floor, floor, max(name), value => mortalSet(kind, name, value, base, groups[group], budget),
+        name === 'Appearance' && ugly() ? 'Nosferatu: always 0' : ''));
+    }
     columns.append(card);
   }
   page.append(columns);
@@ -2578,74 +2600,181 @@ function mortalInput(label, key, { required = false, max = 100, placeholder = ''
   field.append(element('span', label + (required ? '' : ' (optional)')), input);
   return field;
 }
+function datalist(listId, values) {
+  const list = document.createElement('datalist');
+  list.id = listId;
+  for (const value of values) { const item = document.createElement('option'); item.value = value; list.append(item); }
+  return list;
+}
+// Switching between vampire and mortal, or to another clan, starts the dots that depend on it over.
+function setCreationKind(kind) {
+  if (mortalDraft.kind === kind) return;
+  Object.assign(mortalDraft, { kind, attributes: {}, abilities: {}, disciplines: {}, backgrounds: {}, freebies: {} });
+  mortalReached = 0;
+  renderMortalStep();
+}
 function renderMortalWho() {
   const page = element('div');
   const kinds = element('div', '', 'mortal-kinds');
   kinds.setAttribute('role', 'group');
   kinds.setAttribute('aria-label', 'What kind of character');
-  const human = element('div', '', 'mortal-kind selected');
-  human.append(element('strong', 'Mortal human'), element('span', 'An ordinary person who stumbles into the World of Darkness. No powers, only nerve and friends.'));
-  const vampire = element('div', '', 'mortal-kind unavailable');
-  vampire.setAttribute('aria-disabled', 'true');
-  vampire.append(element('strong', 'Vampire'), element('span', 'Coming later. For now, a blank sheet lets you enter a vampire by hand.'));
-  kinds.append(human, vampire);
-  const pronouns = document.createElement('datalist');
-  pronouns.id = 'mortal-pronoun-options';
-  for (const value of ['she/her', 'he/him', 'they/them', 'she/they', 'he/they', 'any pronouns']) { const item = document.createElement('option'); item.value = value; pronouns.append(item); }
+  for (const [kind, title, text] of [['vampire', 'Vampire', 'One of the Kindred: a clan, Disciplines and the Beast inside. Starts as a fledgling neonate.'],
+    ['mortal', 'Mortal human', 'An ordinary person who stumbles into the World of Darkness. No powers, only nerve and friends.']]) {
+    const card = playerButton('', () => setCreationKind(kind), 'mortal-kind' + (mortalDraft.kind === kind ? ' selected' : ''));
+    card.setAttribute('aria-pressed', String(mortalDraft.kind === kind));
+    card.append(element('strong', title), element('span', text));
+    kinds.append(card);
+  }
   const fields = element('div', '', 'mortal-fields');
   fields.append(mortalInput('Name', 'name', { required: true, max: 48 }), mortalInput('Pronouns', 'pronouns', { max: 48, list: 'mortal-pronoun-options' }),
     mortalInput('Concept', 'concept', { placeholder: 'e.g. night nurse, cab driver, student' }),
     mortalInput('Nature', 'nature', { placeholder: 'Who they are inside' }), mortalInput('Demeanor', 'demeanor', { placeholder: 'How they come across' }));
-  page.append(kinds, pronouns, fields);
+  page.append(kinds, datalist('mortal-pronoun-options', ['she/her', 'he/him', 'they/them', 'she/they', 'he/they', 'any pronouns']), fields);
+  if (mortalDraft.kind === 'vampire') page.append(renderClanPicker());
   return page;
 }
+function renderClanPicker() {
+  const box = element('section', '', 'mortal-clan');
+  box.append(element('h3', 'Clan'));
+  const clans = element('div', '', 'mortal-clans');
+  clans.setAttribute('role', 'radiogroup');
+  clans.setAttribute('aria-label', 'Clan');
+  for (const clan of ChronicleSheets.clans) {
+    const chip = playerButton(clan.name, () => {
+      if (mortalDraft.clan === clan.name) return;
+      Object.assign(mortalDraft, { clan: clan.name, disciplines: {}, freebies: {} });
+      delete mortalDraft.attributes.Appearance;
+      renderMortalStep(true);
+    }, 'phone-chip mortal-clan-chip');
+    chip.setAttribute('role', 'radio');
+    chip.setAttribute('aria-checked', String(mortalDraft.clan === clan.name));
+    clans.append(chip);
+  }
+  box.append(clans);
+  const chosen = ChronicleSheets.clans.find(clan => clan.name === mortalDraft.clan);
+  if (chosen) {
+    const about = element('dl', '', 'mortal-clan-about');
+    const line = (label, text) => { const item = element('div'); item.append(element('dt', label), element('dd', text)); about.append(item); };
+    line('Disciplines', chosen.anyDiscipline ? 'Any three of ' + ChronicleSheets.clanDisciplines(chosen.name).join(', ') : chosen.disciplines.join(', '));
+    line('Weakness', chosen.weakness);
+    box.append(about);
+  } else box.append(element('p', 'Pick a clan. It decides your Disciplines and your curse.', 'hint'));
+  const fields = element('div', '', 'mortal-fields mortal-fields-even');
+  fields.append(mortalInput('Sect', 'sect', { max: 100, list: 'mortal-sect-options', placeholder: 'e.g. Camarilla' }), mortalInput('Sire', 'sire', { placeholder: 'Who Embraced you' }));
+  box.append(datalist('mortal-sect-options', sectChoices), fields);
+  return box;
+}
+function poolCard(title, key, list, base, max, budget, hints = {}) {
+  const card = element('section', '', 'mortal-card');
+  card.append(element('h3', title), mortalBudgetLine(mortalSpent(mortalDraft[key], list, base), budget));
+  for (const name of list) card.append(mortalDotRow(name, mortalDraft[key][name] ?? base, base, max, value => mortalSet(key, name, value, base, list, budget), hints[name]));
+  return card;
+}
 function renderMortalVirtues() {
+  const rules = creationRules();
+  const vampire = mortalDraft.kind === 'vampire';
   const page = element('div');
-  page.append(element('p', 'Virtues start at 1; spend ' + mortalRules.virtueDots + ' more. Backgrounds start at 0; spend ' + mortalRules.backgroundDots + '.', 'hint'));
-  const columns = element('div', '', 'mortal-columns mortal-columns-two');
-  const virtues = element('section', '', 'mortal-card');
-  virtues.append(element('h3', 'Virtues'), mortalBudgetLine(mortalSpent(mortalDraft.virtues, mortalRules.virtues, 1), mortalRules.virtueDots));
-  for (const name of mortalRules.virtues) virtues.append(mortalDotRow(name, mortalDraft.virtues[name] ?? 1, 1, mortalRules.virtueMax,
-    value => mortalSet('virtues', name, value, 1, mortalRules.virtues, mortalRules.virtueDots), virtueHints[name]));
+  page.append(element('p', (vampire ? 'Disciplines start at 0; spend ' + rules.disciplineDots + ' among your clan\'s. ' : '') +
+    'Virtues start at 1; spend ' + rules.virtueDots + ' more. Backgrounds start at 0; spend ' + rules.backgroundDots + '.', 'hint'));
+  const columns = element('div', '', 'mortal-columns' + (vampire ? '' : ' mortal-columns-two'));
+  if (vampire) columns.append(poolCard('Disciplines', 'disciplines', ChronicleSheets.clanDisciplines(mortalDraft.clan), 0, rules.disciplineMax, rules.disciplineDots));
+  const virtues = poolCard('Virtues', 'virtues', rules.virtues, 1, rules.virtueMax, rules.virtueDots, virtueHints);
   const virtue = name => mortalDraft.virtues[name] ?? 1;
-  virtues.append(element('p', 'Humanity ' + (virtue('Conscience') + virtue('Self-Control')) + ' (Conscience + Self-Control) · Willpower ' + virtue('Courage') + ' (Courage)', 'mortal-derived'));
-  const backgrounds = element('section', '', 'mortal-card');
-  backgrounds.append(element('h3', 'Backgrounds'), mortalBudgetLine(mortalSpent(mortalDraft.backgrounds, mortalRules.backgrounds, 0), mortalRules.backgroundDots));
-  for (const name of mortalRules.backgrounds) backgrounds.append(mortalDotRow(name, mortalDraft.backgrounds[name] ?? 0, 0, mortalRules.backgroundMax,
-    value => mortalSet('backgrounds', name, value, 0, mortalRules.backgrounds, mortalRules.backgroundDots), backgroundHints[name]));
-  columns.append(virtues, backgrounds);
+  const generation = 13 - (mortalDraft.backgrounds.Generation ?? 0);
+  virtues.append(element('p', 'Humanity ' + (virtue('Conscience') + virtue('Self-Control')) + ' (Conscience + Self-Control) · Willpower ' + virtue('Courage') + ' (Courage)' +
+    (vampire ? ' · ' + generation + 'th generation, blood pool ' + ChronicleSheets.bloodPool(generation) : ''), 'mortal-derived'));
+  columns.append(virtues, poolCard('Backgrounds', 'backgrounds', rules.backgrounds, 0, rules.backgroundMax, rules.backgroundDots, backgroundHints));
   page.append(columns);
   return page;
+}
+// The freebie page: every trait the points can raise, with the dots already owned locked in.
+// change(buys) gets the new purchases; it is only called when they are affordable.
+function freebieEditor(sheet, buys, available, change) {
+  const page = element('div');
+  const sheets = ChronicleSheets.freebies;
+  const traits = sheets.traits(sheet);
+  const left = available - sheets.cost(buys);
+  page.append(element('p', 'Freebie points raise any trait. Per dot: Attribute 5, Ability 2' + (traits.disciplines ? ', Discipline 7' : '') +
+    ', Background 1, Virtue 2, Humanity 2, Willpower 1. A Virtue bought here does not raise Humanity or Willpower.', 'hint'));
+  page.append(element('p', left === 0 ? 'All ' + available + ' freebie points spent' : left + ' of ' + available + ' freebie points left', 'mortal-budget freebie-left' + (left === 0 ? ' done' : '')));
+  const set = (kind, name, base, value) => {
+    const next = { ...buys, [kind]: name ? { ...buys[kind], [name]: Math.max(0, value - base) } : Math.max(0, value - base) };
+    if (sheets.cost(next) > available) { $('mortal-feedback').textContent = 'Not enough freebie points left. Take a dot away first.'; return; }
+    try { sheets.spend(sheet, next, available); } catch (error) { $('mortal-feedback').textContent = error.message; return; }
+    change(next);
+  };
+  const columns = element('div', '', 'mortal-columns freebie-columns');
+  const card = (title, kind, list) => {
+    const box = element('section', '', 'mortal-card');
+    const head = element('div', '', 'mortal-card-head');
+    head.append(element('h3', title), element('small', sheets.costs[kind] + ' per dot', 'freebie-cost'));
+    box.append(head);
+    const group = traits[kind];
+    if (!group.values) { box.append(element('p', 'Written as free text on this sheet. Edit the sheet to change these.', 'hint')); return box; }
+    for (const name of list ?? Object.keys(group.values)) {
+      const base = group.values[name];
+      box.append(mortalDotRow(name, base + (buys[kind]?.[name] ?? 0), base, group.max(name), value => set(kind, name, base, value)));
+    }
+    return box;
+  };
+  columns.append(card('Attributes', 'attributes'));
+  for (const [group, list] of Object.entries(abilities)) columns.append(card(group, 'abilities', list));
+  if (traits.disciplines) columns.append(card('Disciplines', 'disciplines'));
+  columns.append(card('Backgrounds', 'backgrounds'), card('Virtues', 'virtues'));
+  const state = element('section', '', 'mortal-card');
+  state.append(element('h3', 'Humanity & Willpower'));
+  for (const [kind, label] of [['humanity', 'Humanity'], ['willpower', 'Willpower']]) {
+    const trait = traits[kind];
+    if (!trait) { state.append(element('p', label + ' is not set on this sheet yet.', 'hint')); continue; }
+    state.append(mortalDotRow(label, trait.value + (buys[kind] ?? 0), trait.value, trait.max, value => set(kind, '', trait.value, value), sheets.costs[kind] + ' per dot'));
+  }
+  columns.append(state);
+  page.append(columns);
+  return page;
+}
+function renderMortalFreebies() {
+  let base;
+  try { base = creationKind().base(mortalDraft); } catch (error) { return element('p', error.message, 'hint'); }
+  return freebieEditor(base, mortalDraft.freebies, creationRules().freebies, buys => { mortalDraft.freebies = buys; renderMortalStep(true); });
 }
 function renderMortalReview() {
   const page = element('div');
   let sheet;
-  try { sheet = ChronicleSheets.mortal.build(mortalDraft); } catch (error) { page.append(element('p', error.message, 'hint')); return page; }
+  try { sheet = creationKind().build(mortalDraft); } catch (error) { page.append(element('p', error.message, 'hint')); return page; }
   const summary = element('dl', '', 'mortal-review');
   const row = (label, value) => { if (!value) return; const item = element('div'); item.append(element('dt', label), element('dd', value)); summary.append(item); };
   const rated = (groups, ratings, min) => Object.entries(groups).map(([group, names]) => {
     const list = names.filter(name => ratings[name] >= min).map(name => name + ' ' + ratings[name]);
     return list.length ? group + ': ' + list.join(', ') : '';
   }).filter(Boolean).join('\n');
-  row('Who', [sheet.name, sheet.pronouns, 'Mortal', sheet.concept].filter(Boolean).join(' · '));
+  const vampire = !isMortal(sheet);
+  row('Who', [sheet.name, sheet.pronouns, vampire ? sheet.clan : 'Mortal', sheet.concept].filter(Boolean).join(' · '));
+  if (vampire) row('Generation', sheet.generation + 'th' + [sheet.sect, sheet.sire && 'sire ' + sheet.sire].filter(Boolean).map(part => ' · ' + part).join(''));
   row('Nature / Demeanor', [sheet.nature, sheet.demeanor].filter(Boolean).join(' / '));
   row('Attributes', rated(attributes, sheet.attributes, 1));
   row('Abilities', rated(abilities, sheet.abilities, 1));
+  if (vampire) row('Disciplines', sheet.disciplines);
   row('Virtues', sheet.virtues);
   row('Backgrounds', sheet.backgrounds);
   row('Humanity', String(sheet.humanity));
   row('Willpower', sheet.resources.willpower + ' / ' + sheet.resources.willpowerMax);
+  if (vampire) row('Blood pool', sheet.resources.blood + ' / ' + sheet.resources.bloodMax + ' (rolled ' + mortalDraft.bloodRoll + ' on a d10)');
+  if (vampire) row('Weakness', sheet.weakness);
   row('Health', sheet.health);
-  page.append(summary, element('p', 'The full V20 rules add 15 freebie points after this. They are left out here to keep it short; you can raise traits later with Edit sheet.', 'hint'));
+  page.append(summary);
+  if (sheet.freebies) page.append(element('p', sheet.freebies + ' freebie ' + (sheet.freebies === 1 ? 'point stays' : 'points stay') + ' on the sheet. You can spend them later from the character sheet.', 'hint'));
   return page;
 }
 function renderMortalStep(keepFocus = false) {
+  if (freebieSpend) return renderFreebieSpend(keepFocus);
   const focused = keepFocus ? document.activeElement?.getAttribute?.('aria-label') : null;
-  $('mortal-kicker').textContent = 'New character · Step ' + (mortalStep + 1) + ' of ' + mortalSteps.length;
-  $('mortal-title').textContent = ['Who are you?', 'Attributes', 'Abilities', 'Virtues & backgrounds', 'Ready to play'][mortalStep];
+  const rules = creationRules();
+  $('mortal-kicker').textContent = 'New character · Step ' + (mortalStep + 1) + ' of ' + creationSteps.length;
+  $('mortal-title').textContent = ['Who are you?', 'Attributes', 'Abilities', mortalDraft.kind === 'vampire' ? 'Disciplines, virtues & backgrounds' : 'Virtues & backgrounds', 'Freebie points', 'Ready to play'][mortalStep];
   const steps = $('mortal-steps');
+  steps.hidden = false;
   steps.replaceChildren();
-  mortalSteps.forEach((label, index) => {
+  creationSteps.forEach((label, index) => {
     const item = element('li', '', index < mortalStep ? 'done' : '');
     const go = playerButton((index + 1) + ' ' + label, () => { mortalStep = index; renderMortalStep(); }, 'ghost small');
     go.disabled = index > mortalReached;
@@ -2654,18 +2783,75 @@ function renderMortalStep(keepFocus = false) {
     steps.append(item);
   });
   const pages = [renderMortalWho,
-    () => renderRankedStep('attributes', attributes, mortalRules.attributePriorities, 1, mortalRules.attributeMax, 'Rank the three groups, then fill the dots. Every attribute starts at 1; the most is 5.'),
-    () => renderRankedStep('abilities', abilities, mortalRules.abilityPriorities, 0, mortalRules.abilityMax, 'Rank the three groups, then fill the dots. Abilities start at 0; at most 3 dots in one ability for now.'),
-    renderMortalVirtues, renderMortalReview];
+    () => renderRankedStep('attributes', attributes, rules.attributePriorities, attributeBase, name => name === 'Appearance' && ugly() ? 0 : rules.attributeMax,
+      'Rank the three groups, then fill the dots. Every attribute starts at 1; the most is 5.'),
+    () => renderRankedStep('abilities', abilities, rules.abilityPriorities, () => 0, () => rules.abilityMax,
+      'Rank the three groups, then fill the dots. Abilities start at 0; at most 3 dots in one ability before freebie points.'),
+    renderMortalVirtues, renderMortalFreebies, renderMortalReview];
   $('mortal-body').replaceChildren(pages[mortalStep]());
   $('mortal-feedback').textContent = '';
   $('mortal-back').hidden = mortalStep === 0;
-  $('mortal-next').textContent = mortalStep === mortalSteps.length - 1 ? 'Create character' : 'Next';
+  $('mortal-next').textContent = mortalStep === creationSteps.length - 1 ? 'Create character' : 'Next';
   if (focused) $('mortal-body').querySelector?.('[aria-label="' + focused.replace(/["\\]/gu, '') + '"]')?.focus();
   else if (!keepFocus) $('mortal-body').scrollTop = 0;
 }
-$('mortal-back').onclick = () => { if (mortalStep > 0) { mortalStep--; renderMortalStep(); } };
+// Existing characters: spend the freebie points the sheet still has (or the starting amount when it never recorded any).
+function openFreebieSpend(sheet) {
+  if (!host || host.rules !== 'v20@1' || !sheet) return;
+  if ($('sheet-dialog').open) $('sheet-dialog').close();
+  mortalDraft = null;
+  freebieSpend = { sheetId: sheet.id, buys: {}, available: ChronicleSheets.freebies.left(sheet) };
+  renderMortalStep();
+  $('mortal-dialog').showModal();
+}
+function renderFreebieSpend(keepFocus = false) {
+  const focused = keepFocus ? document.activeElement?.getAttribute?.('aria-label') : null;
+  const sheet = tableSheets().find(item => item.id === freebieSpend.sheetId);
+  $('mortal-kicker').textContent = 'Freebie points · ' + (sheet?.name ?? '');
+  $('mortal-title').textContent = 'Spend freebie points';
+  $('mortal-steps').hidden = true;
+  const page = element('div');
+  if (sheet) {
+    const field = element('label', '', 'mortal-field freebie-available');
+    const input = document.createElement('input');
+    Object.assign(input, { type: 'number', min: 0, max: 100, step: 1, value: String(freebieSpend.available) });
+    input.setAttribute('aria-label', 'Freebie points to spend');
+    input.onchange = () => {
+      const value = input.valueAsNumber;
+      if (!Number.isInteger(value) || value < 0 || value > 100) { $('mortal-feedback').textContent = 'Enter 0 to 100 points.'; return; }
+      freebieSpend.available = value;
+      if (ChronicleSheets.freebies.cost(freebieSpend.buys) > value) freebieSpend.buys = {};
+      renderMortalStep(true);
+    };
+    field.append(element('span', 'Points to spend'), input,
+      element('small', Number.isInteger(sheet.freebies) ? 'Left over from creation.' : 'This sheet has no freebie record yet: V20 starts ' + (isMortal(sheet) ? 'mortals with 21.' : 'vampires with 15.') + ' Lower it if some were already spent.'));
+    page.append(field, freebieEditor(sheet, freebieSpend.buys, freebieSpend.available, buys => { freebieSpend.buys = buys; renderMortalStep(true); }));
+  } else page.append(element('p', 'That character sheet no longer exists.', 'hint'));
+  $('mortal-body').replaceChildren(page);
+  $('mortal-feedback').textContent = '';
+  $('mortal-back').hidden = true;
+  $('mortal-next').textContent = 'Save';
+  if (focused) $('mortal-body').querySelector?.('[aria-label="' + focused.replace(/["\\]/gu, '') + '"]')?.focus();
+}
+function saveFreebieSpend() {
+  const sheet = tableSheets().find(item => item.id === freebieSpend.sheetId);
+  if (!sheet) throw Error('That character sheet no longer exists.');
+  const spent = ChronicleSheets.freebies.spend(sheet, freebieSpend.buys, freebieSpend.available);
+  const saved = saveHostSheet(sheet.id, { ...spent, joinable: sheet.joinable });
+  freebieSpend = null;
+  $('mortal-dialog').close();
+  refreshRollSheets(saved.id);
+  renderCharacterRoster();
+  updateRoll();
+  openSheetEditor(saved, true);
+}
+$('mortal-dialog').onclose = () => { freebieSpend = null; };
+$('mortal-back').onclick = () => { if (mortalDraft && mortalStep > 0) { mortalStep--; renderMortalStep(); } };
 $('mortal-next').onclick = () => {
+  if (freebieSpend) {
+    try { saveFreebieSpend(); } catch (error) { $('mortal-feedback').textContent = error.message; }
+    return;
+  }
   if (!mortalDraft) return;
   const problem = mortalStepProblem(mortalStep);
   if (problem) {
@@ -2673,14 +2859,14 @@ $('mortal-next').onclick = () => {
     if (mortalStep === 0) $('mortal-body').querySelector?.('[data-key="name"]')?.focus();
     return;
   }
-  if (mortalStep < mortalSteps.length - 1) {
+  if (mortalStep < creationSteps.length - 1) {
     mortalStep++;
     mortalReached = Math.max(mortalReached, mortalStep);
     renderMortalStep();
     return;
   }
   try {
-    const sheet = saveHostSheet(null, ChronicleSheets.mortal.build(mortalDraft));
+    const sheet = saveHostSheet(null, creationKind().build(mortalDraft));
     mortalDraft = null;
     $('mortal-dialog').close();
     actorChoices.set(host.id, sheet.id);
