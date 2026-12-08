@@ -263,6 +263,7 @@
     <button id="tool-world" type="button" aria-haspopup="dialog" aria-controls="world-dialog">Time, calendar &amp; money</button>
     <button id="tool-phone" type="button" aria-haspopup="dialog" aria-controls="phone-dialog" hidden>Phone</button>
     <button id="tool-health" type="button" aria-haspopup="dialog" aria-controls="health-dialog" hidden>Health</button>
+    <button id="tool-sound" type="button" aria-haspopup="dialog" aria-controls="sound-dialog">Sound &amp; music</button>
     <button id="tool-recap" type="button" aria-haspopup="dialog" aria-controls="recap-dialog">Story so far</button>
     <button id="tool-find" type="button" aria-controls="journal-find">Search journal <kbd>Ctrl K</kbd></button>
     <button id="tool-shortcuts" type="button" aria-haspopup="dialog" aria-controls="shortcuts-dialog">Keyboard shortcuts <kbd>?</kbd></button>
@@ -698,6 +699,28 @@
     </section>
     <p id="world-feedback" class="hint" role="status"></p>
   </dialog>
+  <dialog id="sound-dialog" class="table-dialog sound-dialog" aria-labelledby="sound-title">
+    <header class="dialog-header">
+      <div><p class="dialog-kicker">Table</p><h2 id="sound-title">Sound &amp; music</h2></div>
+      <button type="button" class="dialog-close" data-dismiss aria-label="Close sound and music" title="Close (Esc)">&times;</button>
+    </header>
+    <div class="sound-settings">
+      <label class="check sound-switch"><input id="sound-on" type="checkbox"> Sound on this device</label>
+      <label>Music volume<input id="sound-music-volume" type="range" min="0" max="100" step="1"></label>
+      <label>Effects volume<input id="sound-effects-volume" type="range" min="0" max="100" step="1"></label>
+      <label class="check"><input id="sound-auto" type="checkbox"> Automatic effects for dice, texts and wounds</label>
+    </div>
+    <p id="sound-unsupported" class="hint" hidden>This browser cannot play synthesized sound.</p>
+    <p id="sound-now" class="hint" role="status"></p>
+    <section id="sound-host" class="sound-host" aria-labelledby="sound-music-title">
+      <p id="sound-host-hint" class="hint"></p>
+      <h3 id="sound-music-title">Music</h3>
+      <div id="sound-music" class="sound-grid" role="group" aria-labelledby="sound-music-title"></div>
+      <h3 id="sound-effects-title">Effects</h3>
+      <div id="sound-effects" class="sound-grid" role="group" aria-labelledby="sound-effects-title"></div>
+    </section>
+    <p class="hint sound-credits">Every sound is synthesized live in your browser by ChronicleDesk. There are no audio files, and the sounds are free to use (CC0).</p>
+  </dialog>
   <dialog id="health-dialog" class="table-dialog health-dialog" aria-labelledby="health-title">
     <header class="dialog-header">
       <div><p class="dialog-kicker">Storyteller</p><h2 id="health-title">Health</h2></div>
@@ -994,6 +1017,7 @@
 <script src="./src/scene-log.js?v=0.1.7" defer></script>
 <script src="./src/chronicle-turns.js?v=0.1.7" defer></script>
 <script src="./src/chronicle-world.js?v=0.1.7" defer></script>
+<script src="./src/chronicle-audio.js?v=0.1.7" defer></script>
 <script src="./src/chronicle-canon.js?v=0.1.7" defer></script>
 <script src="./src/chronicle-backup.js?v=0.1.7" defer></script>
 <script src="./src/storyteller-provider.js?v=0.1.7" defer></script>

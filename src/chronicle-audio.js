@@ -1,0 +1,406 @@
+// Sound and music for the table. Every sound here is synthesized live in the browser with the Web Audio API:
+// no audio files, no downloads, nothing to license from anyone else. The sounds are part of this project and
+// are dedicated to the public domain (CC0 1.0), as each catalog entry records. A recorded file added later
+// must carry its own license and source the same way.
+//
+// Browsers only start audio after a click or key press, so sound stays off until the person turns it on.
+// Without Web Audio (old browsers, Node tests) every call is a quiet no-op.
+const ChronicleAudio = (() => {
+  const own = Object.freeze({ license: 'CC0-1.0', source: 'Synthesized by ChronicleDesk (src/chronicle-audio.js)' });
+  const entry = item => Object.freeze({ ...item, ...own });
+  const effects = Object.freeze([
+    { id: 'dice', label: 'Dice' },
+    { id: 'message', label: 'Text message' },
+    { id: 'ring', label: 'Phone ring' },
+    { id: 'knock', label: 'Knock at the door' },
+    { id: 'heartbeat', label: 'Heartbeat' },
+    { id: 'hit', label: 'Blow' },
+    { id: 'gunshot', label: 'Gunshot' },
+    { id: 'glass', label: 'Breaking glass' },
+    { id: 'thunder', label: 'Thunder' },
+    { id: 'clock', label: 'Clock ticking' },
+    { id: 'bell', label: 'Church bell' }
+  ].map(entry));
+  const music = Object.freeze([
+    { id: 'elysium', label: 'Elysium', mood: 'Slow, warm strings for court and salon' },
+    { id: 'streets', label: 'Night streets', mood: 'Distant traffic, a low city hum, a far siren' },
+    { id: 'club', label: 'Club', mood: 'A muffled beat through the wall' },
+    { id: 'tension', label: 'Tension', mood: 'A low drone and a slow pulse' },
+    { id: 'rain', label: 'Rain', mood: 'Steady rain with far thunder' }
+  ].map(entry));
+  const effectIds = new Set(effects.map(item => item.id));
+  const musicIds = new Set(music.map(item => item.id));
+
+  // A cue from the Storyteller: { kind: 'sfx', id } or { kind: 'music', id } where a null id means silence.
+  function readCue(cue) {
+    if (!cue || typeof cue !== 'object') return null;
+    if (cue.kind === 'sfx' && effectIds.has(cue.id)) return { kind: 'sfx', id: cue.id };
+    if (cue.kind === 'music' && (cue.id === null || musicIds.has(cue.id))) return { kind: 'music', id: cue.id };
+    return null;
+  }
+  // Which effect a new journal entry plays on its own; null for none.
+  function cueForEntry(item) {
+    if (!item || typeof item.text !== 'string') return null;
+    if (item.kind === 'roll') return 'dice';
+    if (item.kind === 'narration' && item.author === 'Health' && /\btakes \d+ (bashing|lethal|aggravated) damage\b/u.test(item.text)) return 'hit';
+    if (/^\[Text from [^\]]+\]/mu.test(item.text)) return 'message';
+    return null;
+  }
+
+  const settings = { on: false, music: 0.5, effects: 0.7, auto: true };
+  const level = value => Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : null;
+  function configure(next = {}) {
+    if (!next || typeof next !== 'object') return { ...settings };
+    if (typeof next.on === 'boolean') settings.on = next.on;
+    if (typeof next.auto === 'boolean') settings.auto = next.auto;
+    if (level(next.music) !== null) settings.music = level(next.music);
+    if (level(next.effects) !== null) settings.effects = level(next.effects);
+    applyVolumes();
+    if (!settings.on) stopMusic(0.6);
+    else if (wanted && !current) startMusic(wanted);
+    return { ...settings };
+  }
+
+  let ctx = null;
+  let musicBus = null;
+  let effectsBus = null;
+  let room = null;
+  let current = null;
+  let wanted = null;
+  const buffers = new Map();
+  const available = () => Boolean(globalThis.AudioContext ?? globalThis.webkitAudioContext);
+  function context() {
+    if (ctx) return ctx;
+    const Context = globalThis.AudioContext ?? globalThis.webkitAudioContext;
+    if (!Context) return null;
+    try {
+      ctx = new Context();
+      // A soft limiter keeps a gunshot over music from clipping.
+      const limiter = ctx.createDynamicsCompressor();
+      limiter.threshold.value = -10;
+      limiter.ratio.value = 6;
+      limiter.connect(ctx.destination);
+      musicBus = ctx.createGain();
+      effectsBus = ctx.createGain();
+      musicBus.connect(limiter);
+      effectsBus.connect(limiter);
+      room = reverb(2.6);
+      room.connect(limiter);
+      applyVolumes();
+    } catch { ctx = null; }
+    return ctx;
+  }
+  // Call from a click or key press: browsers allow audio to start only then.
+  function unlock() {
+    if (!settings.on || !context()) return false;
+    if (ctx.state === 'suspended') void ctx.resume?.().catch?.(() => {});
+    if (wanted && !current) startMusic(wanted);
+    return true;
+  }
+  const ready = () => settings.on && ctx !== null && ctx.state !== 'closed';
+  function applyVolumes() {
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    musicBus.gain.setTargetAtTime(settings.on ? settings.music ** 2 : 0, now, 0.08);
+    effectsBus.gain.setTargetAtTime(settings.on ? settings.effects ** 2 : 0, now, 0.03);
+  }
+
+  // Building blocks.
+  function noise(kind) {
+    if (buffers.has(kind)) return buffers.get(kind);
+    const length = Math.floor(ctx.sampleRate * 3);
+    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    let brown = 0;
+    let b0 = 0, b1 = 0, b2 = 0;
+    for (let i = 0; i < length; i++) {
+      const white = Math.random() * 2 - 1;
+      if (kind === 'brown') { brown = (brown + 0.02 * white) / 1.02; data[i] = brown * 3.5; }
+      else if (kind === 'pink') { b0 = 0.99765 * b0 + white * 0.099046; b1 = 0.963 * b1 + white * 0.2965164; b2 = 0.57 * b2 + white * 1.0526913; data[i] = (b0 + b1 + b2 + white * 0.1848) * 0.2; }
+      else data[i] = white;
+    }
+    buffers.set(kind, buffer);
+    return buffer;
+  }
+  function reverb(seconds) {
+    const length = Math.floor(ctx.sampleRate * seconds);
+    const impulse = ctx.createBuffer(2, length, ctx.sampleRate);
+    for (let channel = 0; channel < 2; channel++) {
+      const data = impulse.getChannelData(channel);
+      for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / length) ** 2.4;
+    }
+    const convolver = ctx.createConvolver();
+    convolver.buffer = impulse;
+    const gain = ctx.createGain();
+    gain.gain.value = 0.35;
+    convolver.connect(gain);
+    // Sends go into the convolver; its output is the gain node.
+    return Object.assign(gain, { input: convolver });
+  }
+  function envelope(param, at, peak, attack, decay) {
+    param.setValueAtTime(0.0001, at);
+    param.exponentialRampToValueAtTime(Math.max(peak, 0.0002), at + attack);
+    param.exponentialRampToValueAtTime(0.0001, at + attack + decay);
+  }
+  function filter(type, frequency, q = 0.7) {
+    const node = ctx.createBiquadFilter();
+    node.type = type;
+    node.frequency.value = frequency;
+    node.Q.value = q;
+    return node;
+  }
+  // One enveloped oscillator note into out; glide bends the pitch over the note.
+  function tone(out, at, { freq, type = 'sine', peak = 0.3, attack = 0.005, decay = 0.2, glide = null, detune = 0, send = 0 }) {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, at);
+    if (glide) osc.frequency.exponentialRampToValueAtTime(glide, at + attack + decay);
+    osc.detune.value = detune;
+    envelope(gain.gain, at, peak, attack, decay);
+    osc.connect(gain).connect(out);
+    if (send) sendTo(gain, send);
+    osc.start(at);
+    osc.stop(at + attack + decay + 0.05);
+    return osc;
+  }
+  // A short enveloped noise burst through a filter.
+  function burst(out, at, { kind = 'white', peak = 0.3, attack = 0.002, decay = 0.1, type = 'bandpass', freq = 1000, q = 1, send = 0 }) {
+    const source = ctx.createBufferSource();
+    source.buffer = noise(kind);
+    const shape = filter(type, freq, q);
+    const gain = ctx.createGain();
+    envelope(gain.gain, at, peak, attack, decay);
+    source.connect(shape).connect(gain).connect(out);
+    if (send) sendTo(gain, send);
+    source.start(at, Math.random() * 2);
+    source.stop(at + attack + decay + 0.05);
+    return source;
+  }
+  function sendTo(node, amount) {
+    const gain = ctx.createGain();
+    gain.gain.value = amount;
+    node.connect(gain).connect(room.input);
+  }
+  const random = (low, high) => low + Math.random() * (high - low);
+
+  // Effects: each schedules its notes from time `at` into `out`.
+  const synth = {
+    dice(out, at) {
+      let t = at;
+      for (let i = 0; i < 7; i++) {
+        burst(out, t, { peak: 0.5 * (1 - i / 9), decay: 0.025, freq: random(2200, 4200), q: 4 });
+        tone(out, t, { freq: random(900, 1600), type: 'triangle', peak: 0.08, decay: 0.03 });
+        t += random(0.04, 0.11) * (1 + i / 4);
+      }
+    },
+    message(out, at) {
+      tone(out, at, { freq: 1046.5, peak: 0.25, decay: 0.12 });
+      tone(out, at + 0.13, { freq: 1568, peak: 0.22, decay: 0.2 });
+    },
+    ring(out, at) {
+      for (const offset of [0, 0.45]) for (const freq of [440, 480]) tone(out, at + offset, { freq, peak: 0.12, attack: 0.02, decay: 0.36 });
+    },
+    knock(out, at) {
+      for (const offset of [0, 0.24, 0.48]) {
+        burst(out, at + offset, { kind: 'brown', peak: 0.9, decay: 0.09, type: 'lowpass', freq: 500, send: 0.3 });
+        tone(out, at + offset, { freq: 140, glide: 90, peak: 0.5, decay: 0.12 });
+      }
+    },
+    heartbeat(out, at) {
+      for (const beat of [0, 0.95]) {
+        tone(out, at + beat, { freq: 62, glide: 40, peak: 0.9, attack: 0.01, decay: 0.18 });
+        tone(out, at + beat + 0.24, { freq: 55, glide: 38, peak: 0.6, attack: 0.01, decay: 0.2 });
+      }
+    },
+    hit(out, at) {
+      burst(out, at, { kind: 'brown', peak: 1, decay: 0.18, type: 'lowpass', freq: 1200 });
+      tone(out, at, { freq: 95, glide: 38, peak: 0.9, decay: 0.28 });
+    },
+    gunshot(out, at) {
+      burst(out, at, { peak: 1, decay: 0.06, type: 'highpass', freq: 900 });
+      burst(out, at, { kind: 'brown', peak: 1, attack: 0.003, decay: 0.7, type: 'lowpass', freq: 900, send: 0.8 });
+      tone(out, at, { freq: 70, glide: 30, peak: 0.8, decay: 0.25 });
+    },
+    glass(out, at) {
+      for (let i = 0; i < 9; i++) {
+        const t = at + random(0, 0.45) * (i / 9);
+        burst(out, t, { peak: random(0.2, 0.5), decay: random(0.03, 0.12), type: 'highpass', freq: random(3500, 6500), send: 0.2 });
+        tone(out, t, { freq: random(2200, 5200), peak: random(0.03, 0.08), decay: random(0.2, 0.6), send: 0.3 });
+      }
+    },
+    thunder(out, at) {
+      burst(out, at, { kind: 'brown', peak: 0.7, attack: 0.02, decay: 0.5, type: 'lowpass', freq: 1800, send: 0.6 });
+      burst(out, at + 0.1, { kind: 'brown', peak: 1, attack: 0.4, decay: 3.6, type: 'lowpass', freq: 260, send: 0.5 });
+    },
+    clock(out, at) {
+      for (let i = 0; i < 6; i++) burst(out, at + i * 0.5, { peak: 0.35, decay: 0.02, freq: i % 2 ? 1900 : 2900, q: 6 });
+    },
+    bell(out, at) {
+      // A bell's partials are not harmonic; these ratios give the hum, prime, tierce, quint and nominal.
+      for (const [ratio, peak] of [[0.5, 0.25], [1, 0.3], [1.2, 0.18], [1.5, 0.12], [2, 0.14], [2.74, 0.06], [3.76, 0.04]]) {
+        tone(out, at, { freq: 196 * ratio, peak: peak * 0.7, attack: 0.004, decay: 4.5 / Math.sqrt(ratio), send: 0.5 });
+      }
+    }
+  };
+  function play(id) {
+    if (!effectIds.has(id) || !ready()) return false;
+    try { synth[id](effectsBus, ctx.currentTime + 0.02); return true; } catch { return false; }
+  }
+
+  // Music: each track builds a small graph into its own output and keeps itself going with a look-ahead
+  // scheduler. Changing tracks crossfades over a few seconds.
+  function lookahead(track, step, schedule) {
+    let next = ctx.currentTime + 0.1;
+    let index = 0;
+    const tick = () => { while (next < ctx.currentTime + 1.2) { schedule(next, index++); next += typeof step === 'function' ? step(index) : step; } };
+    tick();
+    track.timers.push(setInterval(tick, 300));
+  }
+  function loopNoise(track, kind, chain, gain) {
+    const source = ctx.createBufferSource();
+    source.buffer = noise(kind);
+    source.loop = true;
+    const volume = ctx.createGain();
+    volume.gain.value = gain;
+    let node = source;
+    for (const item of chain) node = node.connect(item);
+    node.connect(volume).connect(track.out);
+    source.start();
+    track.sources.push(source);
+    return volume;
+  }
+  function drone(track, freq, type, peak, out = track.out) {
+    const osc = ctx.createOscillator();
+    osc.type = type;
+    osc.frequency.value = freq;
+    const gain = ctx.createGain();
+    gain.gain.value = peak;
+    osc.connect(gain).connect(out);
+    osc.start();
+    track.sources.push(osc);
+    return { osc, gain };
+  }
+  function wobble(track, param, rate, depth) {
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = rate;
+    const amount = ctx.createGain();
+    amount.gain.value = depth;
+    lfo.connect(amount).connect(param);
+    lfo.start();
+    track.sources.push(lfo);
+  }
+  const tracks = {
+    elysium(track) {
+      // Am, Fmaj7, C, G: slow chords of detuned saws through a soft filter, washed in the room.
+      const chords = [[110, 220, 261.63, 329.63], [87.31, 220, 261.63, 349.23], [130.81, 196, 261.63, 329.63], [98, 196, 246.94, 293.66]];
+      const soft = filter('lowpass', 900, 0.5);
+      soft.connect(track.out);
+      sendTo(soft, 0.6);
+      wobble(track, soft.frequency, 0.05, 250);
+      lookahead(track, 6, (at, index) => {
+        const chord = chords[index % chords.length];
+        chord.forEach((freq, n) => {
+          for (const detune of n ? [-7, 7] : [0]) tone(soft, at, { freq, type: n ? 'sawtooth' : 'sine', peak: n ? 0.05 : 0.22, attack: 2.2, decay: 5.2, detune });
+        });
+        if (index % 2) tone(soft, at + 3, { freq: chord[3] * 2, type: 'triangle', peak: 0.04, attack: 0.6, decay: 2.6, send: 0.6 });
+      });
+    },
+    streets(track) {
+      const swell = loopNoise(track, 'brown', [filter('lowpass', 320)], 0.5);
+      lookahead(track, 4, at => swell.gain.setTargetAtTime(random(0.3, 0.7), at, 1.5));
+      drone(track, 55, 'sine', 0.08);
+      drone(track, 82.4, 'sine', 0.04);
+      // Now and then a car passes, and far away a siren.
+      lookahead(track, () => random(7, 14), at => burst(track.out, at, { kind: 'pink', peak: 0.25, attack: 1.6, decay: 2.2, type: 'bandpass', freq: random(400, 900), q: 0.8 }));
+      lookahead(track, () => random(28, 50), (at, index) => {
+        if (!index) return;
+        const far = filter('lowpass', 1100);
+        const gain = ctx.createGain();
+        far.connect(gain).connect(track.out);
+        sendTo(gain, 0.9);
+        gain.gain.setValueAtTime(0.0001, at);
+        gain.gain.exponentialRampToValueAtTime(0.03, at + 1.2);
+        gain.gain.exponentialRampToValueAtTime(0.0001, at + 5);
+        const osc = ctx.createOscillator();
+        osc.frequency.setValueAtTime(720, at);
+        for (let k = 0; k < 8; k++) osc.frequency.linearRampToValueAtTime(k % 2 ? 720 : 960, at + (k + 1) * 0.6);
+        osc.connect(far);
+        osc.start(at);
+        osc.stop(at + 5.1);
+      });
+    },
+    club(track) {
+      // 120 beats a minute heard through a wall: everything passes one low filter.
+      const wall = filter('lowpass', 700, 0.9);
+      wall.connect(track.out);
+      const bass = [55, 55, 65.41, 55, 49, 49, 58.27, 49];
+      lookahead(track, 0.125, (at, step) => {
+        if (step % 4 === 0) tone(wall, at, { freq: 130, glide: 42, peak: 0.9, attack: 0.002, decay: 0.28 });
+        if (step % 4 === 2) burst(wall, at, { peak: 0.12, decay: 0.05, type: 'highpass', freq: 6000 });
+        if (step % 8 === 4) burst(wall, at, { peak: 0.2, decay: 0.12, freq: 1800, q: 0.8 });
+        if (step % 2 === 0) tone(wall, at, { freq: bass[(step / 2) % bass.length], type: 'sawtooth', peak: 0.18, attack: 0.005, decay: 0.2 });
+      });
+      loopNoise(track, 'pink', [filter('bandpass', 600, 0.5)], 0.02);
+    },
+    tension(track) {
+      const low = filter('lowpass', 220);
+      low.connect(track.out);
+      drone(track, 36.7, 'sawtooth', 0.12, low);
+      drone(track, 37.4, 'sawtooth', 0.12, low);
+      const high = ctx.createGain();
+      high.gain.value = 0.012;
+      high.connect(track.out);
+      sendTo(high, 0.8);
+      drone(track, 1174.7, 'sine', 1, high);
+      drone(track, 1244.5, 'sine', 1, high);
+      wobble(track, high.gain, 0.13, 0.01);
+      lookahead(track, 1.6, at => tone(track.out, at, { freq: 58, glide: 40, peak: 0.35, attack: 0.02, decay: 0.3 }));
+      lookahead(track, () => random(9, 15), (at, index) => { if (index) tone(track.out, at, { freq: random(600, 1400), type: 'triangle', peak: 0.03, attack: 0.01, decay: 3, send: 1 }); });
+    },
+    rain(track) {
+      loopNoise(track, 'pink', [filter('highpass', 400), filter('lowpass', 7000)], 0.35);
+      loopNoise(track, 'brown', [filter('lowpass', 700)], 0.2);
+      lookahead(track, 0.07, at => { if (Math.random() < 0.6) burst(track.out, at + random(0, 0.07), { peak: random(0.02, 0.07), decay: 0.015, freq: random(2500, 6000), q: 3 }); });
+      lookahead(track, () => random(25, 45), (at, index) => { if (index) burst(track.out, at, { kind: 'brown', peak: 0.5, attack: 1, decay: 5, type: 'lowpass', freq: 180, send: 0.4 }); });
+    }
+  };
+  function startMusic(id) {
+    if (!ready() || current?.id === id) return;
+    stopMusic(2.5);
+    const track = { id, out: ctx.createGain(), sources: [], timers: [] };
+    track.out.gain.setValueAtTime(0.0001, ctx.currentTime);
+    track.out.gain.exponentialRampToValueAtTime(1, ctx.currentTime + 2.5);
+    track.out.connect(musicBus);
+    try { tracks[id](track); current = track; } catch { endTrack(track); }
+  }
+  function endTrack(track) {
+    for (const timer of track.timers) clearInterval(timer);
+    for (const source of track.sources) { try { source.stop(); } catch { /* Not started. */ } }
+    try { track.out.disconnect(); } catch { /* Already gone. */ }
+  }
+  function stopMusic(seconds) {
+    const track = current;
+    current = null;
+    if (!track || !ctx) return;
+    for (const timer of track.timers) clearInterval(timer);
+    track.timers = [];
+    track.out.gain.cancelScheduledValues(ctx.currentTime);
+    track.out.gain.setValueAtTime(Math.max(track.out.gain.value, 0.0001), ctx.currentTime);
+    track.out.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + seconds);
+    setTimeout(() => endTrack(track), seconds * 1000 + 200);
+  }
+  // The music the table should hear; it starts as soon as sound is on.
+  function playMusic(id) {
+    if (id !== null && !musicIds.has(id)) return false;
+    wanted = id;
+    if (id === null) { stopMusic(2.5); return true; }
+    startMusic(id);
+    return true;
+  }
+  const nowPlaying = () => wanted;
+  const label = id => effects.find(item => item.id === id)?.label ?? music.find(item => item.id === id)?.label ?? '';
+
+  return Object.freeze({ effects, music, readCue, cueForEntry, configure, settings: () => ({ ...settings }), available, unlock, ready, play, playMusic, nowPlaying, label });
+})();
+if (typeof module !== 'undefined' && module.exports) module.exports = ChronicleAudio;

@@ -1508,6 +1508,7 @@ function appendEntry(entry) {
   journal.append(item);
   if (follow) journal.scrollTop = journal.scrollHeight;
   if (item.dataset.sceneMark) refreshSceneJump();
+  entrySound(entry);
 }
 function refreshSceneJump() {
   const marks = [...$('journal').children].filter(row => row.dataset?.sceneMark);
@@ -3298,6 +3299,7 @@ function admit(peer, seat, assignedNow = false) {
     syncGuestCharacters(assignedNow ? seat.id : '');
     sendCheck(peer);
   }
+  if (tableMusic) send(peer, { type: 'audio', cue: { kind: 'music', id: tableMusic } });
 }
 
 const canDeleteEntry = entry => !entry.turnId && !entry.deleted && ([ "action", "narration" ].includes(entry.kind) || (entry.kind === 'roll' && Boolean(host))) &&
@@ -3497,6 +3499,7 @@ function receiveGuest(peer, packet) {
   if (packet?.type === 'welcome' && !guest.admitted) {
     if (!clean(packet.title, 80) || !clean(packet.rules, 80) || !clean(packet.character, 48)) throw Error('Invalid table invitation.');
     guest.admitted = true;
+    guest.since = Date.now();
     guest.seatId = validId(packet.seatId) ? packet.seatId : '';
     guest.canEdit = packet.editMessages === true && Boolean(guest.seatId);
     $('guest-check-decline').hidden = packet.declineRoll !== true;
@@ -3601,6 +3604,11 @@ function receiveGuest(peer, packet) {
   }
   if (guest.admitted && packet?.type === 'table-feedback') return status(clean(packet.text, 500));
   if (guest.admitted && packet?.type === 'call') { readCallPacket(packet); return; }
+  if (guest.admitted && packet?.type === 'audio') {
+    const cue = ChronicleAudio.readCue(packet.cue);
+    if (cue) playCue(cue);
+    return;
+  }
   if (guest.admitted && packet?.type === 'world') {
     guest.world = readGuestWorld(packet.world);
     refreshWorld();
@@ -5630,6 +5638,11 @@ function renderCallPanel() {
 }
 // A quiet double ring; browsers that block audio before a click simply stay silent.
 function startRingTone() {
+  // With table sound on, the ring follows its effects volume.
+  if (ChronicleAudio.play('ring')) {
+    ringTone = { context: null, timer: typeof setInterval === 'function' ? setInterval(() => ChronicleAudio.play('ring'), 2500) : null };
+    return;
+  }
   try {
     const Audio = globalThis.AudioContext ?? globalThis.webkitAudioContext;
     if (!Audio) return;
@@ -5653,8 +5666,8 @@ function startRingTone() {
 }
 function stopRingTone() {
   if (!ringTone) return;
-  clearInterval(ringTone.timer);
-  try { void ringTone.context.close(); } catch { /* Already closed. */ }
+  if (ringTone.timer) clearInterval(ringTone.timer);
+  try { void ringTone.context?.close(); } catch { /* Already closed. */ }
   ringTone = null;
 }
 // Leaving the table drops a call without a journal line.
@@ -5763,6 +5776,85 @@ function changeHealth(sheetId, change, kind) {
 $('health-amount').addEventListener('input', () => renderHealth());
 $('tool-health').onclick = () => openHealth();
 
+// Sound and music (src/chronicle-audio.js). Sound settings belong to this device. The Storyteller's music and
+// effect cues reach every player at the table, who hears them once their own sound is on.
+let tableMusic = null;
+let soundHinted = false;
+let lastAutoSound = 0;
+const heardEntries = new Set();
+try { ChronicleAudio.configure(read('sound') ?? {}); } catch { /* Defaults: sound off. */ }
+function saveSound() {
+  try { write('sound', ChronicleAudio.settings()); } catch { /* Applies to this tab. */ }
+}
+// Browsers start audio only after a click or key press; the first one wakes sound that was left on.
+for (const kind of ['pointerdown', 'keydown']) document.addEventListener?.(kind, () => ChronicleAudio.unlock(), true);
+function playCue(cue) {
+  if (cue.kind === 'sfx') ChronicleAudio.play(cue.id);
+  else ChronicleAudio.playMusic(cue.id);
+  if (!host && cue.kind === 'music' && cue.id && !ChronicleAudio.settings().on && !soundHinted) {
+    soundHinted = true;
+    status('The Storyteller started music (' + ChronicleAudio.label(cue.id) + '). Turn on sound under More, Sound & music.');
+  }
+  if ($('sound-dialog').open) renderSound();
+}
+// The Storyteller plays music or an effect for the whole table.
+function tableCue(cue) {
+  if (!host || !ChronicleAudio.readCue(cue)) return;
+  if (cue.kind === 'music') tableMusic = cue.id;
+  playCue(cue);
+  for (const peer of peers) {
+    if (peer.seat && !peer.closed && !peer.closing) send(peer, { type: 'audio', cue });
+  }
+}
+// New journal entries play their effect: dice for rolls, a chime for texts, a blow for wounds. History
+// replayed on joining stays quiet, and a burst of entries plays one effect at most.
+function entrySound(entry) {
+  if (!entry?.id || heardEntries.has(entry.id)) return;
+  heardEntries.add(entry.id);
+  const settings = ChronicleAudio.settings();
+  if (!settings.on || !settings.auto || Date.now() - lastAutoSound < 400) return;
+  if (host ? !Number.isFinite(entry.at) || Math.abs(Date.now() - entry.at) > 15000 : Date.now() - (guest?.since ?? 0) < 3000) return;
+  const effect = ChronicleAudio.cueForEntry(entry);
+  if (effect && ChronicleAudio.play(effect)) lastAutoSound = Date.now();
+}
+function openSound() {
+  renderSound();
+  if (!$('sound-dialog').open) $('sound-dialog').showModal();
+}
+function renderSound() {
+  const settings = ChronicleAudio.settings();
+  $('sound-on').checked = settings.on;
+  $('sound-music-volume').value = String(Math.round(settings.music * 100));
+  $('sound-effects-volume').value = String(Math.round(settings.effects * 100));
+  $('sound-auto').checked = settings.auto;
+  $('sound-unsupported').hidden = ChronicleAudio.available();
+  const playing = ChronicleAudio.nowPlaying();
+  $('sound-now').textContent = playing ? 'Now playing: ' + ChronicleAudio.label(playing) + (settings.on ? '.' : ' (sound is off on this device).') : 'No music playing.';
+  $('sound-host').hidden = !host;
+  if (!host) return;
+  $('sound-host-hint').textContent = sessionMode === 'coop' ? 'Music and effects play for everyone at the table who has sound on.' : 'Music and effects play on this device.';
+  const pick = (item, cue, pressed) => {
+    const button = playerButton('', () => tableCue(cue), 'ghost sound-pick');
+    button.append(element('span', item.label), element('small', item.mood ?? ''));
+    if (pressed !== null) button.setAttribute('aria-pressed', String(pressed));
+    return button;
+  };
+  $('sound-music').replaceChildren(...[{ id: null, label: 'Silence', mood: 'Fade the music out' }, ...ChronicleAudio.music]
+    .map(item => pick(item, { kind: 'music', id: item.id }, playing === item.id)));
+  $('sound-effects').replaceChildren(...ChronicleAudio.effects.map(item => pick(item, { kind: 'sfx', id: item.id }, null)));
+}
+$('sound-on').onchange = () => {
+  ChronicleAudio.configure({ on: $('sound-on').checked });
+  if ($('sound-on').checked && ChronicleAudio.unlock()) ChronicleAudio.play('message');
+  saveSound();
+  renderSound();
+};
+$('sound-music-volume').oninput = () => { ChronicleAudio.configure({ music: Number($('sound-music-volume').value) / 100 }); saveSound(); };
+$('sound-effects-volume').oninput = () => { ChronicleAudio.configure({ effects: Number($('sound-effects-volume').value) / 100 }); saveSound(); };
+$('sound-effects-volume').onchange = () => ChronicleAudio.play('message');
+$('sound-auto').onchange = () => { ChronicleAudio.configure({ auto: $('sound-auto').checked }); saveSound(); };
+$('tool-sound').onclick = openSound;
+
 // Development mock: a co-op table with three fake connected players, all in this browser tab. Their packets
 // land in a small panel where you act as them (answer calls and roll requests, send actions). Nothing leaves
 // this tab and no relay or pairing is used.
@@ -5827,7 +5919,8 @@ function mockReceive(peer, packet) {
   const short = packet.type === 'entry' ? 'entry: ' + String(packet.entry?.text ?? '').slice(0, 60) :
     packet.type === 'call' ? 'call: ' + packet.call?.state + (packet.call?.name ? ' from ' + packet.call.name : '') :
     packet.type === 'roll-request' ? 'roll request: ' + (packet.check?.label ?? 'cancelled') :
-    packet.type === 'your-sheet' ? 'sheet: ' + (packet.sheet?.name ?? '') : packet.type;
+    packet.type === 'your-sheet' ? 'sheet: ' + (packet.sheet?.name ?? '') :
+    packet.type === 'audio' ? (packet.cue?.kind === 'music' ? 'music: ' + (ChronicleAudio.label(packet.cue.id) || 'silence') : 'sound: ' + ChronicleAudio.label(packet.cue?.id)) : packet.type;
   // Repeated packets (world updates) collapse into one line with a count.
   const last = peer.log[0]?.match(/^(.*?)(?: ×(\d+))?$/u);
   if (last && last[1] === short) peer.log[0] = short + ' ×' + (Number(last[2] ?? 1) + 1);
@@ -6428,8 +6521,11 @@ for (const editor of [$('entry'), $('turn-consequence')]) {
 function leaveTable() {
   screen++;
   dropCall();
-  for (const dialog of ['health-dialog', 'phone-dialog']) if ($(dialog).open) $(dialog).close();
+  for (const dialog of ['health-dialog', 'phone-dialog', 'sound-dialog']) if ($(dialog).open) $(dialog).close();
   stopMockPlayers();
+  tableMusic = null;
+  ChronicleAudio.playMusic(null);
+  heardEntries.clear();
   closeEntryEdit();
   $('entry-menu').hidePopover?.();
   $('table-more').hidePopover?.();
