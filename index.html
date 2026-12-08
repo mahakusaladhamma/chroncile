@@ -53,6 +53,7 @@
         <button id="import-chronicle" type="button" class="library-action"><span aria-hidden="true">&#x21E3;</span> Import chronicle</button>
         <input id="chronicle-file" type="file" accept=".json,application/json" hidden>
         <span id="quick-playtest-hint" class="hint">Playtest: a separate sample chronicle with a character ready to roll.</span>
+        <button id="mock-coop" type="button" class="library-action library-dev"><span aria-hidden="true">&#x2699;</span> Mock co-op (dev)</button>
       </div>
       <section id="oneshots" class="oneshots" aria-labelledby="oneshots-heading" aria-describedby="oneshots-description">
         <h2 id="oneshots-heading">V20 Oneshots</h2>
@@ -261,11 +262,17 @@
     <button id="tool-intro" type="button" aria-haspopup="dialog" aria-controls="intro-dialog" hidden>Your character</button>
     <button id="tool-world" type="button" aria-haspopup="dialog" aria-controls="world-dialog">Time, calendar &amp; money</button>
     <button id="tool-phone" type="button" aria-haspopup="dialog" aria-controls="phone-dialog" hidden>Phone</button>
+    <button id="tool-health" type="button" aria-haspopup="dialog" aria-controls="health-dialog" hidden>Health</button>
     <button id="tool-recap" type="button" aria-haspopup="dialog" aria-controls="recap-dialog">Story so far</button>
     <button id="tool-find" type="button" aria-controls="journal-find">Search journal <kbd>Ctrl K</kbd></button>
     <button id="tool-shortcuts" type="button" aria-haspopup="dialog" aria-controls="shortcuts-dialog">Keyboard shortcuts <kbd>?</kbd></button>
   </section>
   <section id="entry-menu" role="dialog" aria-label="Message actions" popover></section>
+  <aside id="mock-panel" class="mock-panel" aria-labelledby="mock-title" hidden>
+    <div class="mock-panel-head"><strong id="mock-title">Mock players (dev)</strong>
+      <span><button type="button" id="mock-reconnect" class="ghost small" title="Reconnect all mock players">Reconnect</button><button type="button" id="mock-close" class="ghost small" aria-label="Hide mock players">&times;</button></span></div>
+    <ul id="mock-list" class="mock-list"></ul>
+  </aside>
   <section id="call-panel" class="call-panel" role="dialog" aria-live="polite" hidden>
     <span id="call-avatar" class="call-avatar" aria-hidden="true"></span>
     <div class="call-who"><strong id="call-name"></strong><small id="call-number"></small><span id="call-status" class="call-status"></span></div>
@@ -690,6 +697,20 @@
       </form>
     </section>
     <p id="world-feedback" class="hint" role="status"></p>
+  </dialog>
+  <dialog id="health-dialog" class="table-dialog health-dialog" aria-labelledby="health-title">
+    <header class="dialog-header">
+      <div><p class="dialog-kicker">Storyteller</p><h2 id="health-title">Health</h2></div>
+      <button type="button" class="dialog-close" data-dismiss aria-label="Close health" title="Close (Esc)">&times;</button>
+    </header>
+    <div class="health-options">
+      <label>Levels per click<input id="health-amount" type="number" min="1" max="20" step="1" value="1"></label>
+      <label class="check"><input id="health-journal" type="checkbox" checked> Note it in the journal</label>
+    </div>
+    <p class="hint">Damage fills the boxes from the left: aggravated, then lethal, then bashing. On a full track new damage worsens the mildest box. Heal removes the mildest damage first.</p>
+    <ul id="health-list" class="health-list"></ul>
+    <p id="health-empty" class="hint" hidden>No characters yet.</p>
+    <p id="health-feedback" class="hint" role="status"></p>
   </dialog>
   <dialog id="phone-dialog" class="table-dialog phone-dialog" aria-labelledby="phone-title">
     <div class="phone-device">

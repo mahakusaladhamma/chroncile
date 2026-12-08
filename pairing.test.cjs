@@ -1127,3 +1127,47 @@ test('in solo play the call rings on the same screen and the player can decline 
   assert.match(run('host.entries.at(-1).text'), /^\[Call from Iona\] Ended after 0:0\d$/);
   assert.equal(run('call === null && playerCall === null'), true);
 });
+
+test('the Storyteller marks health boxes; the player gets the sheet and a private journal note', () => {
+  const { run, set } = browser();
+  const packets = [];
+  set('capture', packets);
+  run("host = { id: id(), rules: 'v20@1', title: 'Health', seats: [], entries: [] }; sessionMode = 'coop';" +
+    "var hurt = saveHostSheet(null, { name: 'Ben', attributes: {}, abilities: {} });" +
+    "host.seats.push({ id: id(), token: id(), name: 'Guest', character: 'Ben', sheetId: hurt.id });" +
+    "peers.add({ seat: host.seats[0].id, features: true, relay: { active: true, outbox: capture }, relayId: 'guest' });" +
+    "$('health-amount').valueAsNumber = 2; $('health-journal').checked = true;" +
+    "changeHealth(hurt.id, damage => ChronicleSheets.addDamage(damage, 'lethal', healthAmount()), 'lethal');");
+  assert.equal(run('JSON.stringify(tableSheets()[0].damage)'), '{"bashing":0,"lethal":2,"aggravated":0}');
+  assert.equal(run('host.entries.at(-1).text'), 'Ben takes 2 lethal damage. Health: Hurt, −1 die.');
+  assert.equal(run('host.entries.at(-1).audience'), run('host.seats[0].id'));
+  assert.ok(packets.some(item => item.packet.type === 'your-sheet' && item.packet.sheet.damage?.lethal === 2));
+  assert.equal(run('healthLabel(healthState(tableSheets()[0]))'), 'Hurt · −1 die');
+  run("changeHealth(hurt.id, damage => ChronicleSheets.healDamage(damage, 5), 'heal')");
+  assert.equal(run('host.entries.at(-1).text'), 'Ben heals. Health: Uninjured.');
+  assert.equal(run('healthLabel(healthState(tableSheets()[0]))'), 'Uninjured');
+});
+
+test('the mock co-op table seats three fake players who answer calls and act from the panel', async () => {
+  const { run } = browser();
+  await run('openMockTable()');
+  assert.equal(run('sessionMode'), 'coop');
+  assert.equal(run('host.title'), 'Mock co-op table');
+  assert.equal(run('mockPlayers.size'), 3);
+  assert.equal(run("[...mockPlayers].every(peer => connectedSeat(peer.seat) === peer)"), true);
+  assert.equal(run("World.balance(host, World.accountsOf(host, host.sheets[0].id)[1].id)"), -2400000);
+  assert.equal(run("healthLabel(healthState(host.sheets[1]))"), 'Hurt · −1 die');
+  // Call the first mock player; the panel answers for them.
+  run("phoneContact = World.contacts(host)[0].id; $('phone-call-to').value = host.sheets[0].id; startCall();");
+  const callee = run("[...mockPlayers].find(peer => peer.call)?.seat === call.seatId");
+  assert.equal(callee, true);
+  run("var mp = [...mockPlayers].find(peer => peer.call); mockAct(mp, { type: 'call-answer', id: mp.call.id, accept: true });");
+  assert.equal(run('call.state'), 'active');
+  assert.equal(run("mp.log[0]"), 'call: active from Iona');
+  run("mockAct(mp, { type: 'call-end', id: mp.call.id })");
+  assert.equal(run('call'), null);
+  run("mockAct(mp, { type: 'action', id: id(), text: 'I check the door.', style: '', private: false })");
+  assert.equal(run("host.entries.some(entry => entry.kind === 'action' && entry.text === 'I check the door.')"), true);
+  run('stopMockPlayers()');
+  assert.equal(run('mockPlayers.size'), 0);
+});

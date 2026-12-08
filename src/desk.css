@@ -943,6 +943,52 @@ dialog .notice:empty { margin: 0; padding: 0; border: 0; }
 @media (prefers-reduced-motion: reduce) { .call-panel[data-state="ringing"] .call-avatar { animation: none; outline: 2px solid #4caf6e; } }
 @media (max-width: 650px) { .call-panel { inset-block-start: .6rem; inset-inline: .6rem; width: auto; } }
 
+/* Health boxes the Storyteller controls. */
+.track-damage i { display: grid; place-items: center; font-style: normal; font-size: .62rem; line-height: 1; color: #fff; }
+.track-damage i.bashing { background: #b98a3c; border-color: #b98a3c; }
+.track-damage i.lethal { background: #c0503c; border-color: #c0503c; }
+.track-damage i.aggravated { background: #7d1d2a; border-color: #e06a5a; }
+.track-damage.health-big i { width: 1.6rem; height: 1.6rem; font-size: .95rem; border-radius: .3rem; }
+.health-dialog { width: min(42rem, calc(100vw - 1.5rem)); }
+.health-options { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem 1rem; }
+.health-options label:not(.check) { display: grid; gap: .2rem; font-size: .8rem; color: var(--muted); }
+.health-options input[type="number"] { width: 5rem; }
+.health-list { list-style: none; margin: .6rem 0 0; padding: 0; display: grid; gap: .55rem; max-height: min(60vh, 34rem); overflow: auto; }
+.health-row { display: grid; grid-template-columns: minmax(8rem, 1fr) auto; gap: .45rem .9rem; align-items: center; padding: .6rem .75rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--surface); }
+.health-row[data-focus] { border-color: var(--brass); }
+.health-who { display: grid; min-width: 0; }
+.health-who small { color: var(--muted); }
+.health-note { color: #e08a6a !important; }
+.health-tools { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .3rem; }
+.health-add[data-type="bashing"] { color: #d9a95a; }
+.health-add[data-type="lethal"] { color: #e07a62; }
+.health-add[data-type="aggravated"] { color: #f08b8b; }
+#health-feedback:empty { display: none; }
+#health-feedback { color: #e08a6a; }
+.actor-health { width: 100%; min-height: 0; padding: .1rem 0; border: 0; border-radius: .3rem; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.actor-health:hover .track-health, .actor-health:focus-visible .track-health { filter: brightness(1.25); }
+.seat-health { justify-self: start; min-height: 0; padding: .15rem 0; border: 0; background: transparent; }
+.seat-health .track { flex-wrap: nowrap; gap: 2px; }
+.seat-health .track i { width: .7rem; height: .7rem; font-size: .5rem; }
+.sheet-health-change { margin-top: .4rem; }
+@media (max-width: 650px) { .health-row { grid-template-columns: 1fr; } .track-damage.health-big i { width: 1.45rem; height: 1.45rem; } }
+
+/* Development mock players */
+.library-dev { opacity: .75; }
+.mock-panel { position: fixed; z-index: 55; inset-block-end: 1rem; inset-inline-start: 1rem; width: min(19rem, calc(100vw - 2rem)); max-height: min(52vh, 28rem); overflow: auto; padding: .6rem .7rem; border: 1px dashed var(--brass); border-radius: .6rem; background: color-mix(in srgb, var(--surface) 94%, #000); box-shadow: 0 .6rem 1.8rem rgb(0 0 0 / .4); font-size: .82rem; }
+.mock-panel[hidden] { display: none; }
+.mock-panel-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .4rem; }
+.mock-panel-head button { min-height: 1.8rem; }
+.mock-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
+.mock-player { display: grid; gap: .3rem; padding: .45rem .5rem; border: 1px solid var(--line); border-radius: .45rem; }
+.mock-head { display: grid; }
+.mock-head small, .mock-log { color: var(--muted); }
+.mock-tools { display: flex; flex-wrap: wrap; gap: .25rem; }
+.mock-tools:empty { display: none; }
+.mock-say { display: flex; gap: .3rem; }
+.mock-say input { flex: 1; min-width: 0; min-height: 1.9rem; font-size: .8rem; }
+.mock-log { margin: 0; padding-inline-start: 1rem; font-size: .72rem; max-height: 3.6rem; overflow: auto; }
+
 /* The phone: a device mockup with a messages app. It stays phone-dark in every table theme. */
 .phone-dialog { width: min(23.5rem, calc(100vw - 1rem)); max-height: none; padding: 0; border: 0; background: transparent; box-shadow: none; overflow: visible; }
 .phone-device { position: relative; height: min(47rem, calc(100dvh - 1.5rem)); padding: .62rem; border-radius: 3.3rem; background: linear-gradient(145deg, #3b3b40, #151518 45%, #2a2a2f); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .12), inset 0 0 0 .3rem #0a0a0b, 0 1.8rem 4rem rgb(0 0 0 / .55); }

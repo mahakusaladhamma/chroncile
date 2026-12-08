@@ -1844,7 +1844,7 @@ function refreshActiveCharacter() {
 }
 function resourceSummary(sheet, table) {
   const health = healthState(sheet);
-  return [...(health ? [health.label] : []), ...sheetPools(sheet).map(pool => (pool === 'willpower' ? 'WP ' : 'Blood ') +
+  return [...(health ? [healthLabel(health)] : []), ...sheetPools(sheet).map(pool => (pool === 'willpower' ? 'WP ' : 'Blood ') +
     ((table ? ChronicleTurns.balance(table, sheet.id, pool) : sheet.resources?.[pool]) ?? '?'))].join(' · ');
 }
 // Mortals have no blood pool.
@@ -1858,6 +1858,12 @@ function sheetLine(sheet, extra = []) {
 const healthLevels = ['Bruised', 'Hurt', 'Injured', 'Wounded', 'Mauled', 'Crippled', 'Incapacitated'];
 function healthState(sheet) {
   const text = String(sheet?.health ?? '').trim();
+  // Tracked boxes (set by the Storyteller) win over the free health text.
+  if (ChronicleSheets.tracked(sheet)) {
+    const damage = ChronicleSheets.damageOf(sheet);
+    const wound = ChronicleSheets.woundState(damage);
+    return { level: wound.level, label: wound.label, text, damage, boxes: ChronicleSheets.damageBoxes(damage), penalty: wound.penalty, note: wound.note ?? '' };
+  }
   if (!text) return null;
   const head = text.split(/[(\n·,;]/u)[0].trim();
   if (/^(?:uninjured|unhurt|healthy|unverletzt)$/iu.test(head)) return { level: 0, label: 'Uninjured', text };
@@ -1874,7 +1880,23 @@ function trackBoxes(filled, total, kind, titles = []) {
   }
   return row;
 }
-const healthTrack = level => trackBoxes(level, healthLevels.length, 'health', healthLevels);
+const damageMark = { bashing: '/', lethal: '×', aggravated: '✱' };
+// Seven boxes; tracked damage shows its type: / bashing, × lethal, ✱ aggravated.
+function healthTrack(state) {
+  if (!state?.boxes) return trackBoxes(state?.level ?? 0, healthLevels.length, 'health', healthLevels);
+  const row = element('span', '', 'track track-health track-damage');
+  row.setAttribute('aria-hidden', 'true');
+  for (let n = 0; n < healthLevels.length; n++) {
+    const type = state.boxes[n];
+    const box = element('i', type ? damageMark[type] : '', type ? 'filled ' + type : '');
+    box.title = healthLevels[n] + (type ? ': ' + type : '');
+    row.append(box);
+  }
+  return row;
+}
+// "Hurt · −1 die" for summaries.
+const penaltyText = state => state?.penalty == null ? (state?.level ? 'cannot act' : '') : state.penalty ? '−' + -state.penalty + (state.penalty === -1 ? ' die' : ' dice') : '';
+const healthLabel = state => !state ? 'Not recorded' : [state.label, state.boxes ? penaltyText(state) : ''].filter(Boolean).join(' · ');
 function poolState(sheet, key) {
   const now = host ? ChronicleTurns.balance(host, sheet.id, key) : sheet.resources?.[key];
   return { now, cap: ChronicleTurns.resourceCapacity(sheet, key) };
@@ -1909,7 +1931,16 @@ function renderActorCard(actor) {
   who.append(element('strong', actor.name));
   const kindLabel = isMortal(actor) ? 'Mortal' : clean(actor.clan, 48);
   open.append(who, element('span', kindLabel ? kindLabel + ' · Sheet' : 'Sheet', 'actor-card-hint'));
-  card.append(open, line('Health', health?.label ?? 'Not recorded', Number.isInteger(health?.level) ? healthTrack(health.level) : null));
+  const healthTrackNode = Number.isInteger(health?.level) ? healthTrack(health) : null;
+  let healthRow;
+  if (host?.rules === 'v20@1') {
+    // The Storyteller changes health straight from the card.
+    healthRow = playerButton('', () => openHealth(actor.id), 'ghost actor-track actor-health');
+    healthRow.setAttribute('aria-label', 'Health: ' + healthLabel(health) + '. Change health of ' + actor.name);
+    healthRow.title = 'Change health';
+    healthRow.append(element('span', 'Health', 'actor-track-label'), healthTrackNode ?? element('span', ''), element('span', healthLabel(health), 'actor-track-value'));
+  } else healthRow = line('Health', healthLabel(health), healthTrackNode);
+  card.append(open, healthRow);
   for (const key of sheetPools(actor)) {
     const label = key === 'blood' ? 'Blood' : 'Willpower';
     const { now, cap } = poolState(actor, key);
@@ -2229,8 +2260,10 @@ function renderSheetRead(sheet) {
   const morality = metric(sheet.path || 'Humanity', sheet.humanity, sheet.humanity == null ? null : 10);
   if (Number.isInteger(sheet.humanity)) morality.append(trackBoxes(sheet.humanity, 10, 'humanity'));
   const health = healthState(sheet);
-  const healthStat = metric('Health', health?.label ?? null, null, 'sheet-health');
-  if (Number.isInteger(health?.level)) healthStat.append(healthTrack(health.level));
+  const healthStat = metric('Health', health ? healthLabel(health) : null, null, 'sheet-health');
+  if (Number.isInteger(health?.level)) healthStat.append(healthTrack(health));
+  if (health?.note) healthStat.append(element('p', health.note, 'sheet-health-note'));
+  if (host?.rules === 'v20@1' && sheet.id && tableSheets().some(item => item.id === sheet.id)) healthStat.append(playerButton('Change health', () => openHealth(sheet.id), 'ghost small sheet-health-change'));
   // Free notes beyond the level and its legend stay readable.
   if (health && !/^[^(]*\((?:[^()]*\bBruised\b[^()]*)\)\s*$/u.test(health.text) && health.text !== health.label) healthStat.append(element('p', health.text, 'sheet-health-note'));
   view.append(status);
@@ -2943,6 +2976,13 @@ function renderSeats() {
     dot.title = state;
     const identity = element('div', '');
     identity.append(element('strong', seat.character), element('small', `${seat.name}, ${state.toLowerCase()}`));
+    const seatHealth = seatSheet(seat) && healthState(seatSheet(seat));
+    if (seatHealth && Number.isInteger(seatHealth.level) && host.rules === 'v20@1') {
+      const open = playerButton('', () => openHealth(seat.sheetId), 'ghost seat-health');
+      open.setAttribute('aria-label', 'Health of ' + seat.character + ': ' + healthLabel(seatHealth) + '. Change health');
+      open.append(healthTrack(seatHealth));
+      identity.append(open);
+    }
     const actions = element('div', '', 'seat-menu');
     actions.hidden = openSeat !== seat.id;
     const toggle = playerButton('Manage', () => {
@@ -5010,6 +5050,7 @@ function refreshWorld() {
   card.hidden = !v20 || (!view?.host && !hasAnything);
   $('tool-world').hidden = !v20 || (!host && !guest?.world);
   $('tool-phone').hidden = !v20 || (!host && !hasPhone);
+  $('tool-health').hidden = !host || host.rules !== 'v20@1';
   $('phone-open').hidden = !view?.host && !hasPhone;
   if ($('phone-dialog').open) renderPhone();
   if (card.hidden || !view) return;
@@ -5643,6 +5684,203 @@ $('phone-add').addEventListener('submit', event => {
 $('phone-region').onchange = () => { if (changeWorld(table => World.setPhoneRegion(table, $('phone-region').value))) renderPhone(); };
 $('phone-open').onclick = () => openPhone();
 $('tool-phone').onclick = () => openPhone();
+// Health: the Storyteller fills and heals each character's seven health boxes. Players see theirs on their
+// sheet; the change can be noted in the journal (privately to that player in co-op), where the AI reads it too.
+let healthFocus = null;
+function openHealth(sheetId = null) {
+  if (!host || host.rules !== 'v20@1') return;
+  $('table-more').hidePopover?.();
+  healthFocus = sheetId;
+  $('health-feedback').textContent = '';
+  renderHealth();
+  if (!$('health-dialog').open) $('health-dialog').showModal();
+  if (sheetId) document.getElementById('health-' + sheetId)?.scrollIntoView?.({ block: 'nearest' });
+}
+function renderHealth() {
+  const list = $('health-list');
+  list.replaceChildren();
+  const sheets = tableSheets();
+  for (const sheet of sheets) {
+    const state = healthState({ ...sheet, damage: ChronicleSheets.damageOf(sheet) });
+    const row = element('li', '', 'health-row');
+    row.id = 'health-' + sheet.id;
+    if (sheet.id === healthFocus) row.dataset.focus = '';
+    const seat = host.seats.find(item => item.sheetId === sheet.id && !item.banned);
+    const who = element('div', '', 'health-who');
+    who.append(element('strong', sheet.name), element('small', [seat ? seat.name : sessionMode === 'local' ? 'You' : 'No player', healthLabel(state)].join(' · ')));
+    if (state.note) who.append(element('small', state.note, 'health-note'));
+    const track = healthTrack(state);
+    track.classList.add('health-big');
+    const tools = element('div', '', 'health-tools');
+    const add = (type, label) => {
+      const button = playerButton(label, () => changeHealth(sheet.id, damage => ChronicleSheets.addDamage(damage, type, healthAmount()), type), 'ghost small health-add');
+      button.dataset.type = type;
+      button.setAttribute('aria-label', 'Add ' + healthAmount() + ' ' + type + ' damage to ' + sheet.name);
+      return button;
+    };
+    const heal = playerButton('Heal', () => changeHealth(sheet.id, damage => ChronicleSheets.healDamage(damage, healthAmount()), 'heal'), 'ghost small');
+    heal.setAttribute('aria-label', 'Heal ' + sheet.name + ' by ' + healthAmount());
+    const clear = playerButton('Clear', () => changeHealth(sheet.id, () => ({ bashing: 0, lethal: 0, aggravated: 0 }), 'clear'), 'ghost small');
+    clear.setAttribute('aria-label', 'Clear all damage of ' + sheet.name);
+    tools.append(add('bashing', '/ Bashing'), add('lethal', '× Lethal'), add('aggravated', '✱ Aggravated'), heal, clear);
+    row.append(who, track, tools);
+    list.append(row);
+  }
+  $('health-empty').hidden = sheets.length > 0;
+}
+const healthAmount = () => { const value = $('health-amount').valueAsNumber; return Number.isInteger(value) && value >= 1 && value <= 20 ? value : 1; };
+function healthJournalLine(sheet, before, after, kind) {
+  const now = ChronicleSheets.woundState(after);
+  const diff = type => after[type] - before[type];
+  const added = ChronicleSheets.health.types.filter(type => diff(type) > 0).map(type => diff(type) + ' ' + type);
+  const what = kind === 'clear' ? sheet.name + ' is free of injuries.' : kind === 'heal' ? sheet.name + ' heals.' :
+    sheet.name + ' takes ' + (added.length ? added.join(' and ') : 'more') + ' damage.';
+  const state = now.level ? now.label + ((penaltyText(now) ? ', ' + penaltyText(now) : '')) : 'Uninjured';
+  return what + ' Health: ' + state + (now.note ? ' (' + now.note + ')' : '') + '.';
+}
+function changeHealth(sheetId, change, kind) {
+  try {
+    const sheet = tableSheets().find(item => item.id === sheetId);
+    if (!sheet) throw Error('That character no longer exists.');
+    const before = ChronicleSheets.damageOf(sheet);
+    const after = change(before);
+    if (JSON.stringify(after) === JSON.stringify(before) && ChronicleSheets.tracked(sheet)) { $('health-feedback').textContent = kind === 'heal' ? sheet.name + ' has no damage to heal.' : 'Nothing changed.'; return; }
+    saveHostSheet(sheetId, { ...sheet, damage: after });
+    healthFocus = sheetId;
+    if ($('health-journal').checked) {
+      if (sessionMode === 'local' && ChronicleTurns.active(host)) $('health-feedback').textContent = 'Saved. The journal note waits: resolve the open turn first.';
+      else {
+        const seat = host.seats.find(item => item.sheetId === sheetId && !item.banned);
+        commit({ id: id(), kind: 'narration', style: 'time', author: 'Health', text: healthJournalLine(sheet, before, after, kind), audience: sessionMode === 'local' ? '' : seat?.id ?? '' });
+        $('health-feedback').textContent = '';
+      }
+    } else $('health-feedback').textContent = '';
+    refreshActiveCharacter();
+    renderHealth();
+    if (sessionMode === 'coop') renderSeats();
+  } catch (error) { $('health-feedback').textContent = error.message; }
+}
+$('health-amount').addEventListener('input', () => renderHealth());
+$('tool-health').onclick = () => openHealth();
+
+// Development mock: a co-op table with three fake connected players, all in this browser tab. Their packets
+// land in a small panel where you act as them (answer calls and roll requests, send actions). Nothing leaves
+// this tab and no relay or pairing is used.
+const mockPlayers = new Set();
+function mockTable() {
+  const sheet = (draft, extra = {}) => ({ ...normalizeSheet(draft), id: id(), revision: 1, joinable: true, ...extra });
+  const ana = sheet({ name: 'Ana Kovač', kind: 'mortal', concept: 'Night-shift nursing student', humanity: 7, health: 'Uninjured', resources: { willpower: 5, willpowerMax: 5 },
+    attributes: { Strength: 2, Dexterity: 2, Stamina: 2, Charisma: 2, Manipulation: 2, Appearance: 2, Perception: 3, Intelligence: 3, Wits: 2 }, abilities: { Medicine: 3, Alertness: 2, Empathy: 2, Drive: 1 } });
+  const ben = sheet({ name: 'Ben Ruiz', clan: 'Brujah', generation: 12, concept: 'Bouncer with a grudge', humanity: 6, damage: { bashing: 2 }, resources: { blood: 8, bloodMax: 11, willpower: 4, willpowerMax: 4 },
+    attributes: { Strength: 3, Dexterity: 3, Stamina: 3, Charisma: 2, Manipulation: 2, Appearance: 2, Perception: 2, Intelligence: 2, Wits: 3 }, abilities: { Brawl: 3, Intimidation: 2, Streetwise: 2, Athletics: 2 } });
+  const cleo = sheet({ name: 'Cleo Hart', clan: 'Toreador', generation: 11, concept: 'Gallery owner', humanity: 7, damage: { lethal: 1, aggravated: 1 }, resources: { blood: 10, bloodMax: 12, willpower: 6, willpowerMax: 6 },
+    attributes: { Strength: 1, Dexterity: 3, Stamina: 2, Charisma: 3, Manipulation: 3, Appearance: 4, Perception: 3, Intelligence: 2, Wits: 2 }, abilities: { Expression: 3, Etiquette: 3, Subterfuge: 2, Empathy: 2 } });
+  const sheets = [ana, ben, cleo];
+  const seats = sheets.map((item, n) => ({ id: id(), token: id(), name: 'Mock player ' + (n + 1), character: item.name, sheetId: item.id }));
+  let table = { id: id(), title: 'Mock co-op table', rules: 'v20@1', sheets, seats, entries: [{ id: id(), kind: 'narration', style: 'scene', author: 'Storyteller', audience: '', at: Date.now(),
+    text: 'Development table. Three mock players sit here; act as them in the Mock players panel. Try Health, Phone, calls and roll requests.' }] };
+  table = World.setClock(table, '1999-03-12T22:30', 'Mock night', id(), Date.now());
+  table = World.addContact(table, { name: 'Iona' }, id());
+  table = World.addContact(table, { name: 'Landlord', owner: ana.id }, id());
+  const debt = id();
+  table = World.addAccount(table, { owner: ana.id, name: 'Student debt', kind: 'debt' }, debt);
+  table = World.book(table, debt, '-24000', 'Loan', id(), Date.now());
+  table = World.book(table, ana.id, '180', 'Wages', id(), Date.now());
+  for (const item of sheets) table = World.ensureOwnNumber(table, item.id);
+  return table;
+}
+async function openMockTable() {
+  try {
+    const existing = read('v20-mock');
+    const saved = validId(existing) && readTable(existing);
+    const table = saved?.seats?.length ? saved : mockTable();
+    await openHost(table, !saved, 'local');
+    if (host?.id !== table.id) return;
+    write('v20-mock', table.id);
+    $('enable-coop').onclick();
+    startMockPlayers();
+  } catch (error) { status(error.message); }
+}
+function startMockPlayers() {
+  stopMockPlayers();
+  for (const seat of host.seats.filter(item => item.sheetId && !item.banned)) {
+    const peer = { mock: true, features: true, editMessages: true, characterReset: false, closed: false, closing: false, relayId: 'mock-' + seat.id,
+      log: [], check: null, call: null, sheet: null };
+    peer.relay = { active: true, asHost: true, players: new Map(), rejected: new Set(), outbox: { push: ({ packet }) => { try { mockReceive(peer, packet); } catch (error) { console.warn(error); } } } };
+    peers.add(peer);
+    mockPlayers.add(peer);
+    admit(peer, seat);
+  }
+  syncGuestCharacters();
+  broadcastWorld();
+  $('mock-panel').hidden = false;
+  renderMockPanel();
+}
+function stopMockPlayers() {
+  for (const peer of mockPlayers) { peer.closed = true; peers.delete(peer); }
+  mockPlayers.clear();
+  $('mock-panel').hidden = true;
+}
+// What a mock player's screen would get from the Storyteller.
+function mockReceive(peer, packet) {
+  if (!packet || typeof packet !== 'object') return;
+  const short = packet.type === 'entry' ? 'entry: ' + String(packet.entry?.text ?? '').slice(0, 60) :
+    packet.type === 'call' ? 'call: ' + packet.call?.state + (packet.call?.name ? ' from ' + packet.call.name : '') :
+    packet.type === 'roll-request' ? 'roll request: ' + (packet.check?.label ?? 'cancelled') :
+    packet.type === 'your-sheet' ? 'sheet: ' + (packet.sheet?.name ?? '') : packet.type;
+  // Repeated packets (world updates) collapse into one line with a count.
+  const last = peer.log[0]?.match(/^(.*?)(?: ×(\d+))?$/u);
+  if (last && last[1] === short) peer.log[0] = short + ' ×' + (Number(last[2] ?? 1) + 1);
+  else peer.log = [short, ...peer.log].slice(0, 6);
+  if (packet.type === 'roll-request') peer.check = packet.check && validId(packet.check.id) ? packet.check : null;
+  if (packet.type === 'your-sheet') peer.sheet = packet.sheet;
+  if (packet.type === 'call') peer.call = packet.call?.state === 'ended' ? null : packet.call;
+  if (!$('mock-panel').hidden) void Promise.resolve().then(renderMockPanel);
+}
+function mockAct(peer, packet) {
+  try { receiveHost(peer, packet); } catch (error) { status(error.message); }
+  renderMockPanel();
+}
+function renderMockPanel() {
+  const list = $('mock-list');
+  list.replaceChildren();
+  for (const peer of mockPlayers) {
+    const seat = host?.seats.find(item => item.id === peer.seat);
+    if (!seat) continue;
+    const row = element('li', '', 'mock-player');
+    const sheet = seatSheet(seat);
+    const head = element('div', '', 'mock-head');
+    head.append(element('strong', seat.character), element('small', seat.name + (sheet ? ' · ' + healthLabel(healthState(sheet)) : '')));
+    row.append(head);
+    const tools = element('div', '', 'mock-tools');
+    if (peer.call?.state === 'ringing') tools.append(playerButton('Answer ' + peer.call.name, () => mockAct(peer, { type: 'call-answer', id: peer.call.id, accept: true }), 'small'),
+      playerButton('Decline', () => mockAct(peer, { type: 'call-answer', id: peer.call.id, accept: false }), 'ghost small'));
+    if (peer.call?.state === 'active') tools.append(playerButton('Hang up', () => mockAct(peer, { type: 'call-end', id: peer.call.id }), 'ghost small'));
+    if (peer.check) tools.append(playerButton('Roll: ' + peer.check.label.slice(0, 40), () => { const check = peer.check; peer.check = null; mockAct(peer, { type: 'answer-roll', id: check.id, decline: false, willpower: false }); }, 'small'),
+      playerButton('Decline roll', () => { const check = peer.check; peer.check = null; mockAct(peer, { type: 'answer-roll', id: check.id, decline: true }); }, 'ghost small'));
+    const form = element('form', '', 'mock-say');
+    const input = document.createElement('input');
+    input.placeholder = 'Act as ' + seat.character;
+    input.maxLength = 500;
+    input.setAttribute('aria-label', 'Action for ' + seat.character);
+    const send = element('button', 'Send', 'ghost small');
+    form.append(input, send);
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      const text = input.value.trim();
+      if (!text) return;
+      mockAct(peer, { type: 'action', id: id(), text, style: '', private: false });
+    });
+    row.append(tools, form);
+    const log = element('ol', '', 'mock-log');
+    for (const line of peer.log) log.append(element('li', line));
+    row.append(log);
+    list.append(row);
+  }
+}
+$('mock-coop').onclick = openMockTable;
+$('mock-close').onclick = () => { $('mock-panel').hidden = true; };
+$('mock-reconnect').onclick = () => { if (host && sessionMode === 'coop') startMockPlayers(); };
 $('recap-dismiss').onclick = () => { $('recap-offer').hidden = true; };
 $('ai-status').onclick = () => $('storyteller-settings').onclick();
 $('storyteller-stop').onclick = () => { cancelStoryteller(); $('storyteller-status').textContent = 'AI stopped. Any recorded roll stays in the journal.'; refreshTurnUI(); };
@@ -6190,6 +6428,8 @@ for (const editor of [$('entry'), $('turn-consequence')]) {
 function leaveTable() {
   screen++;
   dropCall();
+  for (const dialog of ['health-dialog', 'phone-dialog']) if ($(dialog).open) $(dialog).close();
+  stopMockPlayers();
   closeEntryEdit();
   $('entry-menu').hidePopover?.();
   $('table-more').hidePopover?.();

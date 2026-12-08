@@ -40,6 +40,9 @@ const abilities = {
     integerField('humanity', 'Humanity / Path rating', 'State', 0, 10),
     integerField('xp', 'Unspent experience', 'State', 0, 100000),
     stringField('health', 'Health / wounds', 'State', 'longtext', 1000),
+    integerField('damage.bashing', 'Bashing damage', 'State', 0, 7),
+    integerField('damage.lethal', 'Lethal damage', 'State', 0, 7),
+    integerField('damage.aggravated', 'Aggravated damage', 'State', 0, 7),
     integerField('resources.blood', 'Blood', 'Resources', 0, 100),
     integerField('resources.bloodMax', 'Blood capacity', 'Resources', 0, 100),
     integerField('resources.willpower', 'Willpower', 'Resources', 0, 10),
@@ -67,6 +70,9 @@ const abilities = {
       if (nested) (metadata[group] ??= {})[nested] = normalized;
       else metadata[group] = normalized;
     }
+    if (metadata.damage && (metadata.damage.bashing ?? 0) + (metadata.damage.lethal ?? 0) + (metadata.damage.aggravated ?? 0) > health.boxes) {
+      throw Error('A character has only ' + health.boxes + ' health levels.');
+    }
     const resources = metadata.resources;
     if (resources) {
       for (const [current, cap, label] of [['blood', 'bloodMax', 'Blood'], ['willpower', 'willpowerMax', 'Willpower']]) {
@@ -76,6 +82,54 @@ const abilities = {
       }
     }
     return metadata;
+  }
+  // V20 health: seven levels filled from the left, aggravated first, then lethal, then bashing.
+  // Damage beyond the last box upgrades the mildest box: bashing becomes lethal, lethal becomes aggravated.
+  const health = Object.freeze({
+    boxes: 7,
+    levels: Object.freeze(['Bruised', 'Hurt', 'Injured', 'Wounded', 'Mauled', 'Crippled', 'Incapacitated']),
+    penalties: Object.freeze([0, -1, -1, -2, -2, -5, null]),
+    types: Object.freeze(['bashing', 'lethal', 'aggravated'])
+  });
+  function damageOf(sheet) {
+    const value = sheet?.damage ?? {};
+    return { bashing: value.bashing ?? 0, lethal: value.lethal ?? 0, aggravated: value.aggravated ?? 0 };
+  }
+  const tracked = sheet => sheet?.damage != null;
+  function damageBoxes(damage) {
+    return [...Array(damage.aggravated).fill('aggravated'), ...Array(damage.lethal).fill('lethal'), ...Array(damage.bashing).fill('bashing')].slice(0, health.boxes);
+  }
+  // { level: 0..7, label, penalty } where penalty is the dice modifier and null means the character cannot act.
+  function woundState(damage) {
+    const level = Math.min(health.boxes, damage.bashing + damage.lethal + damage.aggravated);
+    const dead = damage.aggravated + damage.lethal >= health.boxes && damage.aggravated + damage.lethal > 0 && level === health.boxes && damage.bashing === 0;
+    return { level, label: level ? health.levels[level - 1] : 'Uninjured', penalty: level ? health.penalties[level - 1] : 0,
+      ...(dead ? { note: damage.aggravated === health.boxes ? 'Final death or torpor' : 'Torpor (vampire) or death (mortal)' } : {}) };
+  }
+  function addDamage(damage, type, amount = 1) {
+    if (!health.types.includes(type)) throw Error('Choose bashing, lethal or aggravated damage.');
+    if (!Number.isInteger(amount) || amount < 1 || amount > 20) throw Error('Enter 1 to 20 levels of damage.');
+    const next = { ...damage };
+    for (let i = 0; i < amount; i++) {
+      if (next.bashing + next.lethal + next.aggravated < health.boxes) { next[type]++; continue; }
+      // The track is full: the new wound worsens the mildest box instead.
+      if (type === 'aggravated') {
+        if (next.bashing) { next.bashing--; next.aggravated++; } else if (next.lethal) { next.lethal--; next.aggravated++; }
+      } else if (next.bashing) { next.bashing--; next.lethal++; }
+      else if (next.lethal) { next.lethal--; next.aggravated++; }
+    }
+    return next;
+  }
+  // Healing removes the mildest damage first unless a type is named.
+  function healDamage(damage, amount = 1, type = null) {
+    if (type !== null && !health.types.includes(type)) throw Error('Choose bashing, lethal or aggravated damage.');
+    if (!Number.isInteger(amount) || amount < 1 || amount > 20) throw Error('Heal 1 to 20 levels.');
+    const next = { ...damage };
+    for (let i = 0; i < amount; i++) {
+      const pick = type ?? health.types.find(kind => next[kind] > 0);
+      if (pick && next[pick] > 0) next[pick]--;
+    }
+    return next;
   }
   // A sheet is a vampire unless it says kind "mortal". Mortal sheets keep no vampire-only fields.
   const kinds = Object.freeze(['vampire', 'mortal']);
@@ -189,6 +243,7 @@ const abilities = {
     return sheet;
   }
   const mortal = Object.freeze({ rules: mortalRules, budget: mortalBudget, build: buildMortal });
-  return Object.freeze({ attributes, abilities, sheetFields, kinds, vampireOnly, isMortal, normalizeSheet, derivePool, parseRatedList, mortal });
+  return Object.freeze({ attributes, abilities, sheetFields, kinds, vampireOnly, isMortal, normalizeSheet, derivePool, parseRatedList, mortal,
+    health, damageOf, tracked, damageBoxes, woundState, addDamage, healDamage });
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ChronicleSheets;
