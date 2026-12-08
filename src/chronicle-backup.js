@@ -228,6 +228,8 @@ const ChronicleBackup = (() => {
       const notes = table.npcNotes;
       check(obj(notes) && Object.keys(notes).length <= 60 && Object.entries(notes).every(([name, text]) => string(name, 48) && string(text, 400)), 'Invalid NPC notes.');
     }
+    // In-world clock, calendar and money; money accounts must be saved sheets or the party funds.
+    if (table.world !== undefined) (typeof ChronicleWorld !== 'undefined' ? ChronicleWorld : require('./chronicle-world.js')).validate(table.world, new Set(sheets.map(sheet => sheet.id)));
     const turnIds = unique(turns, turn => turn.id, 'turn');
     check(entries.every(entry => !entry.turnId || turnIds.has(entry.turnId)), 'A journal entry refers to a missing turn.');
     const balances = new Map();
@@ -277,7 +279,8 @@ const ChronicleBackup = (() => {
       ...(table.canon === undefined ? {} : {canon:canonAPI().validate(table.canon)}),
       ...(table.canonCheckpoint === undefined ? {} : {canonCheckpoint:canonAPI().checkpoint(table.canonCheckpoint)}),
       ...(table.sceneBaseline === undefined ? {} : {sceneBaseline:{note:turnsAPI().sceneNote(table.sceneBaseline.note),at:table.sceneBaseline.at,afterTurnId:table.sceneBaseline.afterTurnId ?? null}}),
-      ...(table.npcNotes === undefined ? {} : {npcNotes:{...table.npcNotes}}) };
+      ...(table.npcNotes === undefined ? {} : {npcNotes:{...table.npcNotes}}),
+      ...(table.world === undefined ? {} : {world:JSON.parse(JSON.stringify(table.world))}) };
   }
 
   function serialize(table) {
@@ -285,7 +288,7 @@ const ChronicleBackup = (() => {
     // credentials must never leave the browser as part of this document.
     const normalized = prepare({
       id: table?.id, title: table?.title, rules: table?.rules, entries: table?.entries,
-      sheets: table?.sheets, turns: table?.turns, seats: table?.seats, archivedSeats: table?.archivedSeats, sceneNpcs: table?.sceneNpcs, canon:table?.canon, canonCheckpoint:table?.canonCheckpoint, scenarioId:table?.scenarioId, archiveVersion:table?.archiveVersion, sceneProtocol:table?.sceneProtocol, sceneBaseline:table?.sceneBaseline, npcNotes:table?.npcNotes
+      sheets: table?.sheets, turns: table?.turns, seats: table?.seats, archivedSeats: table?.archivedSeats, sceneNpcs: table?.sceneNpcs, canon:table?.canon, canonCheckpoint:table?.canonCheckpoint, scenarioId:table?.scenarioId, archiveVersion:table?.archiveVersion, sceneProtocol:table?.sceneProtocol, sceneBaseline:table?.sceneBaseline, npcNotes:table?.npcNotes, world:table?.world
     });
     const text = JSON.stringify({ format, version, chronicle: boundedData(normalized, true) }, null, 2);
     check(text.length <= maxChars, 'The chronicle backup is too large.');
@@ -302,7 +305,7 @@ const ChronicleBackup = (() => {
     check(envelope.version === version, 'This ChronicleDesk backup version is not supported.');
     check(Object.keys(envelope).every(key => ['format','version','chronicle'].includes(key)), 'Unexpected fields in backup envelope.');
     const source = boundedData(envelope.chronicle, false);
-    check(obj(source) && Object.keys(source).every(key => ['id','title','rules','entries','sheets','turns','archivedSeats','sceneNpcs','canon','canonCheckpoint','scenarioId','archiveVersion','sceneProtocol','sceneBaseline','npcNotes'].includes(key)),
+    check(obj(source) && Object.keys(source).every(key => ['id','title','rules','entries','sheets','turns','archivedSeats','sceneNpcs','canon','canonCheckpoint','scenarioId','archiveVersion','sceneProtocol','sceneBaseline','npcNotes','world'].includes(key)),
       'Unexpected data in the chronicle backup.');
     const parsed = prepare(source);
     check(parsed.id !== newId, 'Restore must create a separate chronicle.');

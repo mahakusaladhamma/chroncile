@@ -842,6 +842,72 @@ dialog .notice:empty { margin: 0; padding: 0; border: 0; }
 #sheet-fields > .hint { margin: 0 0 .45rem; }
 #sheet-dialog #sheet-footer { border-color: var(--sheet-edge); justify-content: flex-end; gap: .2rem; }
 #sheet-dialog #sheet-footer button { min-height: 2.3rem; padding: .36rem .62rem; }
+/* In-world clock, calendar and money. */
+.world-card { display: grid; gap: .35rem; margin-bottom: 1rem; padding-bottom: .85rem; border-bottom: 1px solid var(--line); font-size: .85rem; }
+.world-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; }
+.world-card-head .scene-kicker { margin: 0; }
+.world-phase { font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.world-phase[data-phase="night"] { color: #9fb4e8; }
+.world-phase[data-phase="day"] { color: #e3b75c; }
+.world-now { margin: 0; font: 600 1.05rem/1.3 var(--serif); }
+.world-next { margin: 0; color: var(--muted); font-size: .8rem; }
+.world-next[data-late] { color: #e08a6a; }
+.world-quick { display: flex; flex-wrap: wrap; gap: .3rem; }
+.world-quick button { min-height: 2rem; padding: .2rem .55rem; font-size: .78rem; }
+.world-money { display: grid; gap: .15rem; margin: .15rem 0 0; }
+.world-money > div, .world-balances > div { display: flex; justify-content: space-between; gap: .5rem; }
+.world-money dt { color: var(--muted); }
+.world-money dd, .world-balances dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 650; }
+.world-open { justify-self: start; }
+.world-dialog { width: min(46rem, calc(100vw - 1.5rem)); }
+.world-tabs { display: flex; gap: .4rem; border-bottom: 1px solid var(--line); margin-bottom: .8rem; }
+.world-tabs button { border-radius: .35rem .35rem 0 0; border-bottom: 2px solid transparent; }
+.world-tabs button[aria-pressed="true"] { color: var(--brass); border-bottom-color: var(--brass); }
+.world-pane { max-height: min(60vh, 34rem); overflow: auto; padding-inline-end: .2rem; }
+.world-big { margin: 0 0 .2rem; font: 600 1.35rem/1.3 var(--serif); }
+.world-form { margin: .9rem 0; padding: .65rem .75rem; border: 1px solid var(--line); border-radius: .45rem; background: var(--surface); }
+.world-form h3 { margin: 0 0 .5rem !important; font-size: .95rem; }
+.world-form .world-quick { margin-bottom: .6rem; }
+.world-row { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem .65rem; }
+.world-row > label:not(.check) { display: grid; gap: .2rem; font-size: .8rem; color: var(--muted); }
+.world-row input[type="number"] { width: 5.5rem; }
+.world-row .world-grow { flex: 1 1 12rem; }
+.world-row .world-grow input { width: 100%; }
+.world-row > button { margin-bottom: .05rem; }
+.world-form > .check { margin-top: .55rem; font-size: .82rem; }
+.world-log { margin: .3rem 0 .6rem; padding-inline-start: 1.2rem; font-size: .85rem; color: var(--muted); }
+.world-log li { margin: .15rem 0; }
+.world-log .world-plus strong { color: #8fc79b; }
+.world-log .world-minus strong { color: #e08a6a; }
+.world-log li strong { display: inline-block; min-width: 6rem; font-variant-numeric: tabular-nums; }
+.world-log .world-log-tools { list-style: none; margin-top: .4rem; margin-inline-start: -1.2rem; }
+.world-agenda { list-style: none; margin: .3rem 0; padding: 0; display: grid; gap: .4rem; }
+.world-event { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr) auto; gap: .6rem; align-items: start; padding: .5rem .65rem; border: 1px solid var(--line); border-radius: .4rem; background: var(--surface); border-inline-start: .25rem solid var(--brass); }
+.world-event[data-state="overdue"] { border-inline-start-color: #e08a6a; }
+.world-event[data-state="done"] { opacity: .6; border-inline-start-color: var(--line); }
+.world-event-when { font-variant-numeric: tabular-nums; font-size: .82rem; color: var(--muted); padding-top: .1rem; }
+.world-event-body { display: grid; gap: .1rem; min-width: 0; }
+.world-event-body small { color: var(--muted); font-size: .75rem; }
+.world-event-body p { margin: .15rem 0 0; font-size: .85rem; }
+.world-event-tools { display: flex; gap: .25rem; }
+.world-balances { display: grid; gap: .3rem; margin: 0 0 .5rem; }
+.world-balances > div { padding: .45rem .65rem; border: 1px solid var(--line); border-radius: .4rem; background: var(--surface); }
+.world-balances .world-empty dd { color: var(--muted); font-weight: 400; }
+.world-currency { display: flex; align-items: end; gap: .5rem; }
+.world-currency label { display: grid; gap: .2rem; font-size: .8rem; color: var(--muted); }
+.world-currency input { width: 5rem; }
+#world-feedback:empty { display: none; }
+#world-feedback { color: #e08a6a; margin: .5rem 0 0; }
+#journal > li[data-style="time"] { padding-block: .35rem; text-align: center; font-size: .85rem; font-style: italic; color: var(--muted); background: transparent; border: 0; }
+#journal > li[data-style="time"] .entry-margin { display: none; }
+#world-money-log { list-style: none; padding-inline-start: 0; }
+#world-money-log .world-log-tools { margin-inline-start: 0; }
+@media (max-width: 650px) {
+  .world-event { grid-template-columns: 1fr; gap: .25rem; }
+  .world-row > label:not(.check) { flex: 1 1 100%; }
+  .world-row input[type="number"] { width: 100%; }
+}
+
 /* Mini character creation, in the sheet's colors. */
 #mortal-dialog { --mortal-ok: #9cc9a5; --mortal-warn: #f0a37f; }
 #mortal-dialog .hint { color: var(--sheet-muted); }

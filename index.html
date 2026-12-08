@@ -198,6 +198,19 @@
         <button id="scene-fill" type="button" class="ghost small" hidden>Fill from journal</button>
         <p id="scene-fill-status" class="hint" role="status"></p>
       </section>
+      <section id="world-card" class="world-card" aria-labelledby="world-card-heading" hidden>
+        <div class="world-card-head"><p class="scene-kicker" id="world-card-heading">In-world time</p><span id="world-phase" class="world-phase"></span></div>
+        <p id="world-now" class="world-now"></p>
+        <p id="world-next" class="world-next" hidden></p>
+        <div id="world-quick" class="world-quick" hidden>
+          <button type="button" class="ghost small" data-advance="10">+10 min</button>
+          <button type="button" class="ghost small" data-advance="60">+1 h</button>
+          <button type="button" class="ghost small" data-until="18:00">To dusk</button>
+          <button type="button" class="ghost small" data-until="06:00">To dawn</button>
+        </div>
+        <dl id="world-money" class="world-money" hidden></dl>
+        <button type="button" id="world-open" class="ghost small world-open">Time, calendar &amp; money</button>
+      </section>
       <section id="actor-card" class="actor-card" aria-label="Active character" hidden></section>
       <section id="npc-cards" class="npc-cards" aria-labelledby="npc-cards-heading" hidden>
         <h3 id="npc-cards-heading">People met</h3>
@@ -245,6 +258,7 @@
     <button id="canon-tool" type="button" aria-haspopup="dialog" aria-controls="canon-dialog" hidden>Chronicle canon</button>
     <button id="storyteller-settings" type="button" aria-haspopup="dialog" hidden>AI settings</button>
     <button id="tool-intro" type="button" aria-haspopup="dialog" aria-controls="intro-dialog" hidden>Your character</button>
+    <button id="tool-world" type="button" aria-haspopup="dialog" aria-controls="world-dialog">Time, calendar &amp; money</button>
     <button id="tool-recap" type="button" aria-haspopup="dialog" aria-controls="recap-dialog">Story so far</button>
     <button id="tool-find" type="button" aria-controls="journal-find">Search journal <kbd>Ctrl K</kbd></button>
     <button id="tool-shortcuts" type="button" aria-haspopup="dialog" aria-controls="shortcuts-dialog">Keyboard shortcuts <kbd>?</kbd></button>
@@ -567,6 +581,94 @@
     <h3>Recent bookings (Storyteller only)</h3>
     <ol id="resource-history"></ol>
   </dialog>
+  <dialog id="world-dialog" class="table-dialog world-dialog" aria-labelledby="world-title">
+    <header class="dialog-header">
+      <div><p class="dialog-kicker">Chronicle</p><h2 id="world-title">Time, calendar &amp; money</h2></div>
+      <button type="button" class="dialog-close" data-dismiss aria-label="Close time, calendar and money" title="Close (Esc)">&times;</button>
+    </header>
+    <div class="world-tabs" role="group" aria-label="Sections">
+      <button type="button" class="ghost small" data-world-tab="clock" aria-pressed="true">Clock</button>
+      <button type="button" class="ghost small" data-world-tab="calendar" aria-pressed="false">Calendar</button>
+      <button type="button" class="ghost small" data-world-tab="money" aria-pressed="false">Money</button>
+    </div>
+    <section id="world-pane-clock" class="world-pane">
+      <p id="world-clock-now" class="world-big"></p>
+      <p id="world-clock-hint" class="hint"></p>
+      <form id="world-advance" class="world-form" data-host-only>
+        <h3>Let time pass</h3>
+        <div class="world-quick">
+          <button type="button" class="ghost small" data-advance="10">+10 min</button>
+          <button type="button" class="ghost small" data-advance="30">+30 min</button>
+          <button type="button" class="ghost small" data-advance="60">+1 h</button>
+          <button type="button" class="ghost small" data-advance="480">+8 h</button>
+          <button type="button" class="ghost small" data-until="18:00">To dusk (18:00)</button>
+          <button type="button" class="ghost small" data-until="06:00">To dawn (06:00)</button>
+        </div>
+        <div class="world-row">
+          <label>Amount<input id="world-amount" type="number" min="1" max="9999" step="1" value="1" required></label>
+          <label>Unit<select id="world-unit"><option value="1">minutes</option><option value="60" selected>hours</option><option value="1440">days</option><option value="10080">weeks</option></select></label>
+          <label class="world-grow">Note (optional)<input id="world-advance-note" maxlength="160" placeholder="e.g. Drive to the harbor"></label>
+          <button class="primary">Advance</button>
+        </div>
+        <label class="check"><input id="world-journal" type="checkbox" checked> Note time changes in the journal</label>
+      </form>
+      <form id="world-set" class="world-form" data-host-only>
+        <h3 id="world-set-heading">Set the date and time</h3>
+        <div class="world-row">
+          <label>Date and time<input id="world-set-when" type="datetime-local" required></label>
+          <label class="world-grow">Note (optional)<input id="world-set-note" maxlength="160" placeholder="e.g. A week later"></label>
+          <button class="ghost">Set clock</button>
+        </div>
+      </form>
+      <h3>History</h3>
+      <ol id="world-clock-log" class="world-log"></ol>
+      <button type="button" id="world-clock-undo" class="ghost small" data-host-only>Undo last change</button>
+    </section>
+    <section id="world-pane-calendar" class="world-pane" hidden>
+      <form id="world-event" class="world-form" data-host-only>
+        <h3>Add an entry</h3>
+        <div class="world-row">
+          <label>When<input id="world-event-when" type="datetime-local" required></label>
+          <label class="world-grow">Title<input id="world-event-title" maxlength="80" required placeholder="e.g. Ship leaves pier 4"></label>
+        </div>
+        <div class="world-row">
+          <label class="world-grow">Note (optional)<input id="world-event-note" maxlength="160"></label>
+          <label class="check"><input id="world-event-secret" type="checkbox"> Storyteller only</label>
+          <button class="primary">Add</button>
+        </div>
+      </form>
+      <ol id="world-agenda" class="world-agenda"></ol>
+      <p id="world-agenda-empty" class="hint">No calendar entries yet.</p>
+    </section>
+    <section id="world-pane-money" class="world-pane" hidden>
+      <dl id="world-balances" class="world-balances"></dl>
+      <form id="world-book" class="world-form" data-host-only>
+        <h3>Book money</h3>
+        <div class="world-row">
+          <label>Account<select id="world-book-account"></select></label>
+          <label>Amount<input id="world-book-amount" inputmode="decimal" required placeholder="+100 or -12.50" maxlength="16"></label>
+          <label class="world-grow">Note (optional)<input id="world-book-note" maxlength="160" placeholder="e.g. Taxi to the docks"></label>
+          <button class="primary">Book</button>
+        </div>
+      </form>
+      <form id="world-transfer" class="world-form" data-host-only>
+        <h3>Move money</h3>
+        <div class="world-row">
+          <label>From<select id="world-transfer-from"></select></label>
+          <label>To<select id="world-transfer-to"></select></label>
+          <label>Amount<input id="world-transfer-amount" inputmode="decimal" required maxlength="16"></label>
+          <button class="ghost">Move</button>
+        </div>
+      </form>
+      <h3 id="world-history-heading">Recent bookings</h3>
+      <ol id="world-money-log" class="world-log"></ol>
+      <form id="world-currency" class="world-form world-currency" data-host-only>
+        <label>Currency<input id="world-currency-symbol" maxlength="6" required></label>
+        <button class="ghost small">Save currency</button>
+      </form>
+    </section>
+    <p id="world-feedback" class="hint" role="status"></p>
+  </dialog>
   <dialog id="mortal-dialog" class="table-dialog" aria-labelledby="mortal-title">
     <header class="dialog-header sheet-heading">
       <div>
@@ -794,6 +896,7 @@
 <script src="./src/archive-scene.js?v=0.1.7" defer></script>
 <script src="./src/scene-log.js?v=0.1.7" defer></script>
 <script src="./src/chronicle-turns.js?v=0.1.7" defer></script>
+<script src="./src/chronicle-world.js?v=0.1.7" defer></script>
 <script src="./src/chronicle-canon.js?v=0.1.7" defer></script>
 <script src="./src/chronicle-backup.js?v=0.1.7" defer></script>
 <script src="./src/storyteller-provider.js?v=0.1.7" defer></script>

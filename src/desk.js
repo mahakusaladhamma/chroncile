@@ -1391,7 +1391,7 @@ function makeEntry(entry) {
   const mark = host ? sceneTimeline(host).get(entry.id) : null;
   const divider = mark?.divider || (entry.style === 'scene' && !(host && sceneTimeline(host).size) ? 'Scene' : '');
   if (divider) item.dataset.sceneMark = divider;
-  if (entry.style === 'scene' || entry.style === 'speech' || (entry.kind === 'narration' && entry.style === 'script')) item.dataset.style = entry.style;
+  if (entry.style === 'scene' || entry.style === 'speech' || (entry.kind === 'narration' && ['script', 'time'].includes(entry.style))) item.dataset.style = entry.style;
   const margin = element('div', '', 'entry-margin');
   const author = element('strong', entryAuthor(entry));
   const authorSheet = ['action', 'roll'].includes(entry.kind) ? (host?.sheets ?? []).find(sheet => sheet.name === author.textContent) : null;
@@ -1654,6 +1654,7 @@ async function openHost(table, create = false, playMode = 'local') {
           else renderLocalAudience();
           restoreComposerDraft();
           renderCharacterRoster();
+          refreshWorld();
           status(sessionMode === 'local'
             ? (host.scenarioId && !aiSettings.model ? 'To play this Oneshot, choose a local model under More > AI settings.' : '')
             : 'Use Invite above the journal to add a player.');
@@ -3139,6 +3140,7 @@ function guestSheet(seat) {
 }
 function syncGuestCharacters(selectFor = "") {
   if (host?.rules !== "v20@1") return;
+  void Promise.resolve().then(broadcastWorld);
   const available = unclaimedSheets().filter(sheet => sheet.joinable === true);
   for (const peer of peers) {
     if (!peer.features || !peer.seat || peer.closed || peer.closing) continue;
@@ -3476,6 +3478,11 @@ function receiveGuest(peer, packet) {
     return;
   }
   if (guest.admitted && packet?.type === 'table-feedback') return status(clean(packet.text, 500));
+  if (guest.admitted && packet?.type === 'world') {
+    guest.world = readGuestWorld(packet.world);
+    refreshWorld();
+    return;
+  }
   const entry = packet?.entry;
   const updated = guest.canEdit && packet?.type === 'entry-edited';
   if (!guest.admitted || (packet?.type !== 'entry' && !updated) || !entry || !clean(entry.id, 80) ||
@@ -4005,6 +4012,7 @@ function saveNpcNote(name, value) {
 }
 function refreshScenePanel() {
   renderNpcCards();
+  refreshWorld();
   const local = sessionMode === 'local' && host?.rules === 'v20@1';
   const view = local ? sceneView(host) : null;
   const notes = local && !engineScene(host);
@@ -4676,7 +4684,7 @@ async function runStoryteller(_event, researchApproval) {
       if (!results.length) { $('storyteller-status').textContent = 'No matching sources. The turn is still open.'; return; }
       reviewedResearch = {source:researchApproval.source,results};
     }
-    const propose = () => ChronicleStoryteller.requestProposal({ allowResearch:ChronicleStoryteller.canResearch() && researchedTurn !== turn.id, reviewedResearch, endpoint:config.endpoint, provider:config.provider, model:config.model, action: action.text, character, canon, checkpoint, archiveScene:ArchiveScene.context(table), sceneState:SceneLog.state(table), sceneNotes:ChronicleTurns.sceneNotes(table), graded:true,
+    const propose = () => ChronicleStoryteller.requestProposal({ allowResearch:ChronicleStoryteller.canResearch() && researchedTurn !== turn.id, reviewedResearch, endpoint:config.endpoint, provider:config.provider, model:config.model, action: action.text, character, canon, checkpoint, archiveScene:ArchiveScene.context(table), sceneState:SceneLog.state(table), sceneNotes:ChronicleTurns.sceneNotes(table), world:ChronicleWorld.storytellerView(table, turn.actorId), graded:true,
       profile:config.profiles?.[modelProfileKey(config.endpoint ?? defaultStorytellerEndpoint(config.provider),config.model,config.provider)], systemPrompt:config.prompts?.[table.id], scenarioGuide:guide, scenarioId:scenario?.scenarioId, responseLanguage:scenario?.language,
       ...(guide ? { historyLimit: 36 } : {}),
       compaction:contextSettings(config),
@@ -4873,6 +4881,275 @@ $('recap-refresh').onclick = async () => {
 $('recap-dialog').addEventListener('close', () => recapRun?.abort());
 $('close-recap').onclick = () => $('recap-dialog').close();
 $('tool-recap').onclick = $('recap-open').onclick = showRecap;
+
+// In-world clock, calendar and money. The Storyteller (or the solo player) changes them; co-op players see
+// the clock, public calendar entries, their own money and the party funds.
+const World = ChronicleWorld;
+const worldPeers = () => [...peers].filter(peer => peer.features && peer.seat && !peer.closed && !peer.closing);
+function worldFor(seatId) {
+  const seat = host?.seats.find(item => item.id === seatId);
+  const view = World.publicView(host, seatSheet(seat)?.id);
+  // Keep the packet within the pairing transport: nearest open entries first, then trim notes.
+  view.calendar = view.calendar.filter(event => !event.done).slice(0, 20);
+  while (JSON.stringify(view).length > limits.packet - 1500 && view.calendar.length) view.calendar.pop();
+  return view;
+}
+function broadcastWorld() {
+  if (!host) return;
+  for (const peer of worldPeers()) send(peer, { type: 'world', world: worldFor(peer.seat) });
+}
+// What this screen shows: the table itself, or the last view the Storyteller sent a guest.
+function worldView() {
+  if (host) {
+    const actor = activeCharacter();
+    return { ...World.publicView(host, sessionMode === 'local' ? actor?.id : null), calendar: World.agenda(host, { secret: true }), host: true };
+  }
+  return guest?.world ? { ...guest.world, host: false } : null;
+}
+const worldMoney = (view, cents) => {
+  const symbol = view.currency || '$';
+  const table = { world: { currency: symbol } };
+  return World.formatMoney(table, cents);
+};
+function relative(minutes) {
+  if (minutes == null) return '';
+  return minutes === 0 ? 'now' : minutes > 0 ? 'in ' + World.duration(minutes) : World.duration(-minutes) + ' ago';
+}
+function refreshWorld() {
+  const view = worldView();
+  const v20 = (host?.rules ?? '') === 'v20@1' || Boolean(guest?.world);
+  const card = $('world-card');
+  const hasAnything = view && (view.now || view.calendar.length || view.accounts.length);
+  card.hidden = !v20 || (!view?.host && !hasAnything);
+  $('tool-world').hidden = !v20 || (!host && !guest?.world);
+  if (card.hidden || !view) return;
+  $('world-now').textContent = view.now ? World.shortWhen(view.now, true) : view.host ? 'Not set yet' : 'Not set';
+  $('world-phase').textContent = view.now ? (World.phase(view.now) === 'night' ? 'Night' : 'Day') : '';
+  $('world-phase').dataset.phase = view.now ? World.phase(view.now) : '';
+  const here = view.now ? World.toMinutes(view.now) : null;
+  const next = view.calendar.filter(event => !event.done && (here == null || World.toMinutes(event.at) >= here))[0];
+  const late = here == null ? [] : view.calendar.filter(event => !event.done && World.toMinutes(event.at) < here);
+  $('world-next').hidden = !next && !late.length;
+  $('world-next').textContent = late.length ? 'Passed: ' + late.map(event => event.title).join(', ') :
+    next ? 'Next: ' + next.title + (here == null ? ' · ' + World.shortWhen(next.at) : ' ' + relative(World.toMinutes(next.at) - here)) : '';
+  $('world-next').toggleAttribute('data-late', late.length > 0);
+  $('world-quick').hidden = !view.host || !view.now;
+  const money = $('world-money');
+  money.replaceChildren();
+  for (const account of view.accounts) {
+    const row = element('div');
+    row.append(element('dt', account.name), element('dd', worldMoney(view, account.balance)));
+    money.append(row);
+  }
+  money.hidden = !view.accounts.length;
+  if ($('world-dialog').open) renderWorldDialog();
+}
+let worldTab = 'clock';
+function openWorld(tab = worldTab) {
+  $('table-more').hidePopover?.();
+  worldTab = tab;
+  $('world-feedback').textContent = '';
+  renderWorldDialog();
+  if (!$('world-dialog').open) $('world-dialog').showModal();
+}
+const toInput = when => when ? when : '';
+function worldAccounts() {
+  return [['party', 'Party funds'], ...tableSheets().map(sheet => [sheet.id, sheet.name])];
+}
+function renderWorldDialog() {
+  const view = worldView();
+  if (!view) return;
+  for (const button of document.querySelectorAll?.('[data-world-tab]') ?? []) button.setAttribute('aria-pressed', String(button.dataset.worldTab === worldTab));
+  for (const tab of ['clock', 'calendar', 'money']) $('world-pane-' + tab).hidden = tab !== worldTab;
+  for (const node of $('world-dialog').querySelectorAll?.('[data-host-only]') ?? []) node.hidden = !view.host;
+  // Clock
+  $('world-clock-now').textContent = view.now ? World.longWhen(view.now) : 'The in-world date and time are not set yet.';
+  $('world-clock-hint').textContent = !view.now ? (view.host ? 'Set when the story starts. Then let time pass as the story moves on.' : 'The Storyteller has not set the date yet.') :
+    World.phase(view.now) === 'night' ? 'Night: between dusk (18:00) and dawn (06:00).' : 'Day: between dawn (06:00) and dusk (18:00).';
+  $('world-advance').hidden = !view.host || !view.now;
+  $('world-set-heading').textContent = view.now ? 'Jump to a date and time' : 'Set the date and time';
+  if (view.host && document.activeElement !== $('world-set-when')) $('world-set-when').value = toInput(view.now);
+  const log = $('world-clock-log');
+  log.replaceChildren();
+  const history = host ? World.clockLog(host).slice(-12).reverse() : [];
+  for (const item of history) {
+    const minutes = item.from ? World.toMinutes(item.to) - World.toMinutes(item.from) : null;
+    log.append(element('li', (item.kind === 'set' || minutes == null ? 'Set to ' : (minutes >= 0 ? '+' : '') + World.duration(minutes) + ' → ') + World.shortWhen(item.to, true) + (item.note ? ' · ' + item.note : '')));
+  }
+  log.hidden = !history.length;
+  log.previousElementSibling.hidden = !history.length;
+  $('world-clock-undo').hidden = !view.host || !history.length;
+  // Calendar
+  if (view.host && !$('world-event-when').value) $('world-event-when').value = toInput(view.now);
+  const here = view.now ? World.toMinutes(view.now) : null;
+  const agenda = $('world-agenda');
+  agenda.replaceChildren();
+  for (const event of view.calendar) {
+    const minutes = here == null ? null : World.toMinutes(event.at) - here;
+    const state = event.done ? 'done' : minutes == null ? 'open' : minutes < 0 ? 'overdue' : 'upcoming';
+    const row = element('li', '', 'world-event');
+    row.dataset.state = state;
+    const when = element('span', World.shortWhen(event.at, true), 'world-event-when');
+    const what = element('div', '', 'world-event-body');
+    what.append(element('strong', event.title));
+    const meta = [event.done ? 'Done' : relative(minutes), event.hidden ? 'Storyteller only' : ''].filter(Boolean).join(' · ');
+    if (meta) what.append(element('small', meta));
+    if (event.note) what.append(element('p', event.note));
+    row.append(when, what);
+    if (view.host) {
+      const tools = element('div', '', 'world-event-tools');
+      tools.append(playerButton(event.done ? 'Reopen' : 'Done', () => changeWorld(table => World.updateEvent(table, event.id, { done: !event.done })), 'ghost small'),
+        playerButton('Remove', () => changeWorld(table => World.removeEvent(table, event.id)), 'ghost small'));
+      tools.lastChild.setAttribute('aria-label', 'Remove ' + event.title);
+      row.append(tools);
+    }
+    agenda.append(row);
+  }
+  $('world-agenda-empty').hidden = view.calendar.length > 0;
+  // Money
+  const balances = $('world-balances');
+  balances.replaceChildren();
+  const shown = view.host ? worldAccounts().map(([account, name]) => ({ account, name, balance: World.balance(host, account) })) : view.accounts;
+  for (const account of shown) {
+    const row = element('div', '', account.balance == null ? 'world-empty' : '');
+    row.append(element('dt', account.name), element('dd', account.balance == null ? 'No bookings' : worldMoney(view, account.balance)));
+    balances.append(row);
+  }
+  if (!shown.length) balances.append(element('p', 'No money has been booked for you yet.', 'hint'));
+  if (view.host) {
+    $('world-currency-symbol').value = document.activeElement === $('world-currency-symbol') ? $('world-currency-symbol').value : view.currency;
+    for (const picker of ['world-book-account', 'world-transfer-from', 'world-transfer-to']) {
+      const select = $(picker);
+      const keep = select.value;
+      select.replaceChildren();
+      for (const [account, name] of worldAccounts()) option(select, account, name);
+      select.value = worldAccounts().some(([account]) => account === keep) ? keep : picker === 'world-transfer-to' ? (worldAccounts()[1]?.[0] ?? 'party') : (sessionMode === 'local' && activeCharacter()?.id) || 'party';
+    }
+  }
+  const moneyLog = $('world-money-log');
+  moneyLog.replaceChildren();
+  const account = view.host ? $('world-book-account').value : null;
+  const items = view.host ? World.history(host, account, 15) : view.accounts.flatMap(item => item.recent.map(row => ({ ...row, name: item.name }))).sort((a, b) => b.at - a.at).slice(0, 15);
+  $('world-history-heading').textContent = view.host ? 'Recent bookings: ' + (World.accountName(host, account) ?? '') : 'Recent bookings';
+  for (const item of items) {
+    const row = element('li', '', item.amount < 0 ? 'world-minus' : 'world-plus');
+    row.append(element('strong', (item.amount > 0 ? '+' : '') + worldMoney(view, item.amount)), element('span', [item.name, item.note].filter(Boolean).join(' · ')));
+    moneyLog.append(row);
+  }
+  if (view.host && items.length) {
+    const undo = playerButton('Undo latest', () => changeWorld(table => World.undoMoney(table, account, Date.now())), 'ghost small');
+    undo.setAttribute('aria-label', 'Undo the latest booking of ' + World.accountName(host, account));
+    const row = element('li', '', 'world-log-tools');
+    row.append(undo);
+    moneyLog.append(row);
+  }
+  if (!items.length) moneyLog.append(element('li', 'No bookings yet.', 'hint'));
+}
+// Applies one world change, notes it in the journal if asked, refreshes this screen and tells the players.
+function changeWorld(change, journalText = '') {
+  try {
+    if (!host) throw Error('Only the Storyteller can change this.');
+    let next = change(host);
+    if (journalText && $('world-journal').checked) {
+      const entry = { id: id(), kind: 'narration', style: 'time', author: 'Clock', text: journalText, audience: '' };
+      const log = World.clockLog(next);
+      if (log.length) next = { ...next, world: { ...next.world, clock: { ...next.world.clock, log: [...log.slice(0, -1), { ...log.at(-1), entryId: entry.id }] } } };
+      setHost(next);
+      commit(entry);
+    } else setHost(next);
+    $('world-feedback').textContent = '';
+    refreshWorld();
+    refreshActiveCharacter();
+    broadcastWorld();
+    return true;
+  } catch (error) {
+    $('world-feedback').textContent = error.message;
+    if (!$('world-dialog').open) status(error.message);
+    return false;
+  }
+}
+// "Two hours pass. It is now Friday, 12 March 1999, 23:40. Reached: Ship leaves."
+function clockLine(before, after, note) {
+  const minutes = before ? World.toMinutes(after.now) - World.toMinutes(before) : null;
+  const reached = World.reached(after.table, before, after.now);
+  return [minutes != null && minutes > 0 ? World.duration(minutes) + ' later.' : 'The date is set.', 'It is now ' + World.longWhen(after.now) + '.',
+    note ? note.endsWith('.') ? note : note + '.' : '', reached.length ? 'Reached: ' + reached.map(event => event.title).join(', ') + '.' : ''].filter(Boolean).join(' ');
+}
+// The journal line needs the new time, so advancing builds the change first and then applies it.
+function moveClock(build, note = '') {
+  if (!host) return;
+  const before = World.now(host);
+  let next;
+  try { next = build(host); } catch (error) { $('world-feedback').textContent = error.message; if (!$('world-dialog').open) status(error.message); return; }
+  changeWorld(() => next, clockLine(before, { now: World.now(next), table: next }, note));
+}
+const clockAdvance = (minutes, note = '') => moveClock(table => World.advanceClock(table, minutes, note, id(), Date.now()), note);
+const clockUntil = hhmm => { try { clockAdvance(World.untilTimeOfDay(host, hhmm), hhmm === '18:00' ? 'Dusk' : hhmm === '06:00' ? 'Dawn' : ''); } catch (error) { $('world-feedback').textContent = error.message; } };
+document.addEventListener?.('click', event => {
+  const button = event.target?.closest?.('[data-advance],[data-until],[data-world-tab]');
+  if (!button) return;
+  if (button.dataset.worldTab) { worldTab = button.dataset.worldTab; renderWorldDialog(); return; }
+  if (!host) return;
+  if (button.dataset.advance) clockAdvance(Number(button.dataset.advance));
+  else clockUntil(button.dataset.until);
+});
+$('world-open').onclick = () => openWorld();
+$('tool-world').onclick = () => openWorld();
+$('world-advance').addEventListener('submit', event => {
+  event.preventDefault();
+  const minutes = $('world-amount').valueAsNumber * Number($('world-unit').value);
+  if (!Number.isInteger(minutes) || minutes < 1) { $('world-feedback').textContent = 'Enter a whole number.'; return; }
+  const note = $('world-advance-note').value.trim();
+  clockAdvance(minutes, note);
+  if (!$('world-feedback').textContent) $('world-advance-note').value = '';
+});
+$('world-set').addEventListener('submit', event => {
+  event.preventDefault();
+  const note = $('world-set-note').value.trim();
+  moveClock(table => World.setClock(table, $('world-set-when').value, note, id(), Date.now()), note);
+  if (!$('world-feedback').textContent) $('world-set-note').value = '';
+});
+$('world-clock-undo').onclick = () => {
+  if (!host) return;
+  const last = World.clockLog(host).at(-1);
+  if (changeWorld(table => World.undoClock(table)) && last?.entryId) deleteEntry(last.entryId);
+};
+$('world-event').addEventListener('submit', event => {
+  event.preventDefault();
+  const ok = changeWorld(table => World.addEvent(table, { at: $('world-event-when').value, title: $('world-event-title').value, note: $('world-event-note').value, hidden: $('world-event-secret').checked }, id()));
+  if (ok) { $('world-event-title').value = ''; $('world-event-note').value = ''; $('world-event-secret').checked = false; }
+});
+$('world-book').addEventListener('submit', event => {
+  event.preventDefault();
+  const ok = changeWorld(table => World.book(table, $('world-book-account').value, $('world-book-amount').value, $('world-book-note').value, id(), Date.now()));
+  if (ok) { $('world-book-amount').value = ''; $('world-book-note').value = ''; }
+});
+$('world-book-account').onchange = () => renderWorldDialog();
+$('world-transfer').addEventListener('submit', event => {
+  event.preventDefault();
+  const ok = changeWorld(table => World.transferMoney(table, $('world-transfer-from').value, $('world-transfer-to').value, $('world-transfer-amount').value, '', { from: id(), to: id() }, Date.now()));
+  if (ok) $('world-transfer-amount').value = '';
+});
+$('world-currency').addEventListener('submit', event => {
+  event.preventDefault();
+  changeWorld(table => World.setCurrency(table, $('world-currency-symbol').value));
+});
+// A guest keeps only a checked copy of what the Storyteller sent.
+function readGuestWorld(input) {
+  const when = value => { try { return typeof value === 'string' && World.normalizeWhen(value) === value ? value : null; } catch { return null; } };
+  const text = (value, max) => typeof value === 'string' ? value.trim().slice(0, max) : '';
+  const cents = value => Number.isInteger(value) && Math.abs(value) <= World.limits.maxCents ? value : null;
+  if (!input || typeof input !== 'object') return null;
+  return {
+    now: when(input.now),
+    currency: text(input.currency, 6) || '$',
+    calendar: (Array.isArray(input.calendar) ? input.calendar : []).slice(0, 40).filter(event => when(event?.at) && text(event?.title, 80))
+      .map(event => ({ id: text(event.id, 80), at: event.at, title: text(event.title, 80), note: text(event.note, 160), done: event.done === true, hidden: false })),
+    accounts: (Array.isArray(input.accounts) ? input.accounts : []).slice(0, 2).filter(item => text(item?.name, 48) && cents(item?.balance) != null)
+      .map(item => ({ account: item.account === 'party' ? 'party' : 'own', name: text(item.name, 48), balance: item.balance,
+        recent: (Array.isArray(item.recent) ? item.recent : []).slice(0, 8).filter(row => cents(row?.amount) && Number.isFinite(row?.at)).map(row => ({ amount: row.amount, note: text(row.note, 160), at: row.at })) }))
+  };
+}
 $('recap-dismiss').onclick = () => { $('recap-offer').hidden = true; };
 $('ai-status').onclick = () => $('storyteller-settings').onclick();
 $('storyteller-stop').onclick = () => { cancelStoryteller(); $('storyteller-status').textContent = 'AI stopped. Any recorded roll stays in the journal.'; refreshTurnUI(); };
@@ -5430,6 +5707,9 @@ function leaveTable() {
   if ($('recap-dialog').open) $('recap-dialog').close();
   introThen = null;
   if ($('intro-dialog').open) $('intro-dialog').close();
+  if ($('world-dialog').open) $('world-dialog').close();
+  if (guest) guest.world = null;
+  $('world-card').hidden = true;
   closeJournalFind(false);
   delete document.body.dataset.writingRole;
   dismissJoinNotice();
