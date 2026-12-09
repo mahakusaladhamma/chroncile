@@ -1714,3 +1714,11 @@ button.mortal-kind:hover { border-color: var(--sheet-gold); }
 .world-strip .world-money { flex-wrap: nowrap; overflow: hidden; }
 .world-strip .world-block .world-quick button { padding-inline: .35rem; }
 .world-strip #world-inventory { max-width: none; }
+/* The time reads like every other value in the bar: same font, size and middle line as the buttons. */
+.world-strip .world-now { font: 600 .8rem/1.2 system-ui, -apple-system, 'Segoe UI', sans-serif; }
+.world-strip .world-next, .world-strip .world-money { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: .8rem; line-height: 1.2; }
+.world-strip .world-block { align-items: center; }
+.world-strip .world-block-open, .world-strip .world-block-head { align-items: center; }
+.world-strip .world-block .world-quick { align-items: center; align-self: center; }
+.world-strip .world-block .world-quick button { display: inline-flex; align-items: center; min-height: 1.6rem; padding-block: 0; font: 500 .76rem/1 system-ui, -apple-system, 'Segoe UI', sans-serif; }
+.world-strip .world-block .world-quick button { margin: 0; }
