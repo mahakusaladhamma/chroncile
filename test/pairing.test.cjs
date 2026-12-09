@@ -1561,3 +1561,11 @@ test('time, calendar and money sit in a bar under the journal header, not in the
   assert.ok(at('id="world-card"') < at('id="table-sidebar"') || at('id="table-sidebar"') < at('class="panel journal-panel"'));
   assert.match(html, /id="world-card" class="world-card world-strip"/);
 });
+
+test('the roll dialog can call for frenzy, Rötschreck and Humanity checks, and small round buttons stay round', () => {
+  assert.match(html, /id="roll-check"/);
+  const desk = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'src', 'desk.js'), 'utf8');
+  for (const word of ["id: 'frenzy'", "id: 'rotschreck'", "id: 'humanity'", "['Direct sunlight', 8]", "['Outright public humiliation', 8]"]) assert.ok(desk.includes(word), word);
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'src', 'desk.css'), 'utf8');
+  assert.match(css, /\.phone-app-head \.dialog-close \{ min-width: 0;/);
+});

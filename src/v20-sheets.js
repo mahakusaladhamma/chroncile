@@ -13,6 +13,28 @@ const abilities = {
   for (const group of [...Object.values(attributes), ...Object.values(abilities)]) Object.freeze(group);
   Object.freeze(attributes); Object.freeze(abilities);
   const names = groups => Object.values(groups).flat();
+  // Beyond Attribute + Ability: a Virtue, Humanity (or the Path rating) or Willpower can be rolled alone, as in a
+  // frenzy (Self-Control), Rötschreck (Courage) or degeneration (Conscience) check; Backgrounds pair with an Attribute
+  // like an Ability (Manipulation + Contacts). V20 pp. 297–300 and 309–313.
+  const backgroundNames = Object.freeze(['Allies', 'Alternate Identity', 'Contacts', 'Domain', 'Fame', 'Generation', 'Herd', 'Influence', 'Mentor', 'Resources', 'Retainers', 'Status']);
+  const rollTraits = Object.freeze({ ...attributes, Virtues: Object.freeze(['Conscience', 'Conviction', 'Self-Control', 'Instinct', 'Courage', 'Humanity', 'Willpower']) });
+  const rollAbilities = Object.freeze({ ...abilities, Backgrounds: backgroundNames });
+  const listedDots = (text, name) => {
+    const parsed = parseRatedList(text);
+    const hit = parsed?.find(([label]) => label.toLowerCase() === name.toLowerCase());
+    return hit ? hit[1] : null;
+  };
+  // A sheet's rating for any rollable trait; null when the sheet does not say.
+  function traitDots(sheet, name) {
+    if (names(attributes).includes(name)) return own(sheet?.attributes, name);
+    if (names(abilities).includes(name)) return own(sheet?.abilities, name);
+    if (name === 'Humanity') return Number.isInteger(sheet?.humanity) ? sheet.humanity : null;
+    if (name === 'Willpower') return Number.isInteger(sheet?.resources?.willpowerMax) ? sheet.resources.willpowerMax : Number.isInteger(sheet?.resources?.willpower) ? sheet.resources.willpower : null;
+    if (rollTraits.Virtues.includes(name)) return listedDots(sheet?.virtues, name);
+    // A Background the sheet does not list is simply 0 dots.
+    if (backgroundNames.includes(name)) return String(sheet?.backgrounds ?? '').trim() && !parseRatedList(sheet.backgrounds) ? null : listedDots(sheet?.backgrounds, name) ?? 0;
+    return null;
+  }
   const own = (map, name) => map && Object.hasOwn(map,name) ? map[name] : null;
   const rating = value => Number.isInteger(value) && value >= 0 && value <= 10;
   const stringField = (key, label, group, type = 'text', maxLength = 100) => ({ key, label, group, type, maxLength });
@@ -159,10 +181,12 @@ const abilities = {
     return { name: sheet.name.trim(), ...(kind === 'mortal' ? { kind } : {}), attributes: normalize(sheet.attributes, attributes), abilities: normalize(sheet.abilities, abilities), ...metadata };
   }
   function derivePool(sheet, attribute, ability = '', difficulty = 6) {
-    if (!names(attributes).includes(attribute) || (ability !== '' && !names(abilities).includes(ability))) throw Error('Unknown V20 trait.');
+    if (!names(rollTraits).includes(attribute) || (ability !== '' && !names(rollAbilities).includes(ability))) throw Error('Unknown V20 trait.');
     if (!Number.isInteger(difficulty) || difficulty < 2 || difficulty > 10) throw Error('Enter a difficulty from 2 to 10.');
-    const attributeDots = own(sheet?.attributes,attribute);
-    const abilityDots = ability ? own(sheet?.abilities,ability) : 0;
+    const attributeDots = traitDots(sheet, attribute);
+    const abilityDots = ability ? traitDots(sheet, ability) : 0;
+    if (!rating(attributeDots) && rollTraits.Virtues.includes(attribute)) throw Error((sheet?.name || 'This character') + ' has no ' + attribute + ' rating on the sheet' +
+      (attribute === 'Conviction' || attribute === 'Instinct' ? ' (it may use ' + (attribute === 'Conviction' ? 'Conscience' : 'Self-Control') + ' instead).' : '.'));
     if (!rating(attributeDots) || !rating(abilityDots)) throw Error('Add the missing trait rating on this sheet. Blank does not mean zero.');
     if (abilityDots === 0 && abilities.Knowledges.includes(ability)) throw Error('Untrained Knowledge requires a Storyteller ruling; use the manual roll for an exception.');
     const adjustment = abilityDots === 0 && abilities.Skills.includes(ability) ? 1 : 0;
@@ -645,7 +669,7 @@ const abilities = {
   const vampire = Object.freeze({ rules: vampireRules, budget: draft => creationBudget(vampireRules, draft), base: draft => baseCharacter(vampireRules, draft), build: draft => buildCharacter(vampireRules, draft) });
   const freebies = Object.freeze({ costs: freebieCosts, total: freebieTotal, left: freebiesLeft, traits: freebieTraits, cost: freebieCost, spend: spendFreebies,
     merits, flaws, flawCap, flawBonus, takenFlawPoints, pointRange, pointOptions });
-  return Object.freeze({ attributes, abilities, sheetFields, kinds, vampireOnly, isMortal, normalizeSheet, derivePool, parseRatedList, mortal, vampire, freebies, archetypes, archetype: findArchetype,
+  return Object.freeze({ attributes, abilities, rollTraits, rollAbilities, traitDots, sheetFields, kinds, vampireOnly, isMortal, normalizeSheet, derivePool, parseRatedList, mortal, vampire, freebies, archetypes, archetype: findArchetype,
     clans, clanDisciplines, bloodPool,
     health, damageOf, tracked, damageBoxes, woundState, addDamage, healDamage });
 })();

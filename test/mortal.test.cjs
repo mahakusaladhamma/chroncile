@@ -225,3 +225,20 @@ test('Nature and Demeanor come from the 42 V20 Archetypes; Nature names how Will
   assert.equal(Sheets.archetype('Night Owl'), null);
   assert.equal(Sheets.mortal.build({ ...draft(), nature: 'Caregiver', demeanor: 'Night Owl' }).demeanor, 'Night Owl');
 });
+
+test('virtues, Humanity, Willpower and backgrounds are rollable from the sheet', () => {
+  const S = require('../src/v20-sheets.js');
+  const sheet = { name: 'Ana', attributes: { Manipulation: 3, Wits: 2 }, abilities: {}, virtues: 'Conscience 3, Self-Control 2, Courage 4', backgrounds: 'Contacts 2, Resources 1', humanity: 6, resources: { willpower: 3, willpowerMax: 4 } };
+  assert.equal(S.traitDots(sheet, 'Self-Control'), 2);
+  assert.equal(S.traitDots(sheet, 'Instinct'), null);
+  assert.equal(S.traitDots(sheet, 'Allies'), 0);
+  assert.equal(S.traitDots(sheet, 'Humanity'), 6);
+  assert.equal(S.traitDots(sheet, 'Willpower'), 4);
+  assert.equal(S.derivePool(sheet, 'Courage', '', 5).attributeDots, 4);
+  const contacts = S.derivePool(sheet, 'Manipulation', 'Contacts', 6);
+  assert.equal(contacts.attributeDots + contacts.abilityDots, 5);
+  assert.equal(contacts.adjustment, 0);
+  assert.throws(() => S.derivePool(sheet, 'Instinct', '', 6), /no Instinct rating.*Self-Control/);
+  assert.throws(() => S.derivePool(sheet, 'Wits', 'Bogus', 6), /Unknown V20 trait/);
+  assert.ok(S.rollAbilities.Backgrounds.includes('Herd'));
+});

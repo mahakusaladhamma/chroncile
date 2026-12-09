@@ -139,15 +139,15 @@ const clean = (value, max) => typeof value === 'string' && value.length <= max ?
 
 const { drawDie, rollV20, resolve: resolveV20, formatOutcome } = ChronicleDice;
 
-const { attributes, abilities, normalizeSheet, derivePool, sheetFields, isMortal, vampireOnly, parseRatedList } = ChronicleSheets;
+const { attributes, abilities, rollTraits, rollAbilities, traitDots, normalizeSheet, derivePool, sheetFields, isMortal, vampireOnly, parseRatedList } = ChronicleSheets;
 
 const rulesets = {
   'v20@1': {
     label: 'Vampire V20',
     fields: [
-      { name: 'attribute', label: 'Attribute', groups: attributes, initial: 'Dexterity' },
+      { name: 'attribute', label: 'Attribute', groups: rollTraits, initial: 'Dexterity' },
       { name: 'attributeDots', label: 'Attribute dots', min: 0, max: 10, initial: 2 },
-      { name: 'ability', label: 'Ability', groups: abilities, initial: 'Stealth', none: 'None' },
+      { name: 'ability', label: 'Ability', groups: rollAbilities, initial: 'Stealth', none: 'None' },
       { name: 'abilityDots', label: 'Ability dots', min: 0, max: 10, initial: 1 },
       { name: 'difficulty', label: 'Difficulty', min: 2, max: 10, initial: 6 },
       { name: 'specialty', label: 'Specialty' }
@@ -1758,13 +1758,60 @@ async function openHost(table, create = false, playMode = 'local') {
   } finally { openingHost = false; }
 }
 
+// Virtue checks the Storyteller calls for, with the trigger difficulties from V20 pp. 298–300 and 313.
+// The first Virtue the character has is rolled alone (Self-Control or Instinct, Courage, Conscience or Conviction).
+const v20Checks = Object.freeze([
+  { id: 'frenzy', label: 'Frenzy', virtues: ['Self-Control', 'Instinct'],
+    note: 'Five successes resist the frenzy; each success short of five holds it off for one turn, then roll again. Failure: the character frenzies. Botch: frenzy until the Storyteller ends it.',
+    triggers: [['Smell of blood (hungry)', 3], ['Sight of blood (hungry)', 4], ['Being harassed', 4], ['Life-threatening situation', 4], ['Malicious taunts', 4],
+      ['Physical provocation', 6], ['Taste of blood (hungry)', 6], ['Loved one in danger', 7], ['Outright public humiliation', 8], ['Urge to an atrocity (9 minus Conscience)', 'atrocity']] },
+  { id: 'rotschreck', label: 'Rötschreck', virtues: ['Courage'],
+    note: 'Five successes overcome the Red Fear, as with frenzy. Failure: the character flees in panic. Botch: frenzy until the Storyteller ends it. One Willpower keeps control for one turn.',
+    triggers: [['Lighting a cigarette', 3], ['Sight of a torch', 5], ['Bonfire', 6], ['Obscured sunlight', 7], ['Being burned', 7], ['Direct sunlight', 8], ['Trapped in a burning building', 9]] },
+  { id: 'humanity', label: 'Humanity', virtues: ['Conscience', 'Conviction'],
+    note: 'Degeneration: success keeps the Humanity or Path rating; failure loses one dot; a botch also costs a dot of Conscience and may bring a derangement. No Willpower on this roll.',
+    triggers: [['Act against the Hierarchy of Sins', 8]] }
+]);
+let lastCheck = null;
+let checkPickerFilled = false;
+function fillCheckPicker() {
+  const picker = $('roll-check');
+  picker.replaceChildren(new Option('Choose a check…', ''));
+  for (const check of v20Checks) {
+    const group = document.createElement('optgroup');
+    group.label = check.label + ' (' + check.virtues.join(' / ') + ')';
+    check.triggers.forEach(([trigger, difficulty], index) => group.append(new Option(trigger + (typeof difficulty === 'number' ? ' · ' + difficulty : ''), check.id + ':' + index)));
+    picker.append(group);
+  }
+}
+// Fills the roll form for a check: the Virtue alone, the trigger's difficulty and a heading for the journal.
+function applyCheck(value) {
+  const [checkId, index] = String(value).split(':');
+  const check = v20Checks.find(item => item.id === checkId);
+  const trigger = check?.triggers[Number(index)];
+  if (!check || !trigger) return;
+  const target = host.seats.find(item => item.id === $('roll-target').value);
+  const sheet = target ? seatSheet(target) : selectedSheet();
+  const virtue = check.virtues.find(name => Number.isInteger(traitDots(sheet, name))) ?? check.virtues[0];
+  const conscience = traitDots(sheet, 'Conscience') ?? traitDots(sheet, 'Conviction');
+  const difficulty = trigger[1] === 'atrocity' ? Math.max(2, 9 - (conscience ?? 3)) : trigger[1];
+  const form = $('roll');
+  for (const input of form.querySelectorAll?.('input[name="attribute"]') ?? []) input.checked = input.value === virtue;
+  for (const input of form.querySelectorAll?.('input[name="ability"]') ?? []) input.checked = input.value === '';
+  form.elements.namedItem('difficulty').value = String(difficulty);
+  $('stakes').value = (check.label + ' check: ' + trigger[0].replace(/ \(9 minus Conscience\)$/u, '')).slice(0, 80);
+  lastCheck = { ...check, virtue };
+  $('roll-check-note').textContent = check.note;
+  $('roll-check-note').hidden = false;
+  $('roll-check').value = '';
+  updateRoll();
+}
 const difficultyWords = { 2: 'Trivial', 3: 'Easy', 4: 'Routine', 5: 'Straightforward', 6: 'Standard', 7: 'Challenging', 8: 'Difficult', 9: 'Extremely difficult', 10: 'Nearly impossible' };
 // Each trait chip shows the selected character's rating; zero-rated choices are dimmed, not hidden.
 function annotateTraitChips(sheet) {
   for (const input of $('rule-fields').querySelectorAll?.('.trait-chip input') ?? []) {
     const chip = input.parentElement;
-    const group = input.name === 'attribute' ? 'attributes' : input.name === 'ability' ? 'abilities' : '';
-    const value = group && input.value ? sheet?.[group]?.[input.value] : undefined;
+    const value = (input.name === 'attribute' || input.name === 'ability') && input.value && sheet ? traitDots(sheet, input.value) : undefined;
     let tag = chip.querySelector('.chip-rating');
     chip.toggleAttribute('data-zero', value === 0);
     if (!Number.isInteger(value)) { tag?.remove(); continue; }
@@ -3046,6 +3093,9 @@ function updateRoll() {
   const v20 = host.rules === 'v20@1';
   const traits = v20 ? checkLabel(values) : '';
   $('roll-group').hidden = true;
+  $('roll-check-row').hidden = !v20;
+  if (v20 && !checkPickerFilled) { fillCheckPicker(); checkPickerFilled = true; }
+  if (lastCheck && !lastCheck.virtues.includes(values.attribute)) { lastCheck = null; $('roll-check-note').hidden = true; }
   if ($('roll-target').value === 'group') return updateGroupRoll(values, traits);
   const target = host.seats.find(item => item.id === $('roll-target').value);
   $('roll-sheet-row').hidden = host.rules !== 'v20@1' || Boolean(target);
@@ -3105,7 +3155,7 @@ function updateRoll() {
       }
       $('roll-willpower-row').hidden = false;
       const current = ChronicleTurns.balance(host, sheet.id, 'willpower');
-      $('roll-willpower').disabled = !(current > 0) || Boolean(active?.rollSpend);
+      $('roll-willpower').disabled = !(current > 0) || Boolean(active?.rollSpend) || lastCheck?.id === 'humanity';
       if ($('roll-willpower').disabled) $('roll-willpower').checked = false;
       $('roll-willpower-hint').textContent = current === null ? 'Set current Willpower on the sheet first.' : current === 0 ? 'No Willpower left.' : current + ' Willpower available. One spend per turn; it adds one success that a 1 cannot cancel.';
       const specialtyBox = $('roll').elements.namedItem('specialty');
@@ -4444,8 +4494,8 @@ function executeManualV20Roll(requestId, values, stakes = "", audience = "") {
   if (!host || host.rules !== 'v20@1') throw Error('Open a V20 table as Storyteller to roll.');
   if (!validId(requestId)) throw Error('Invalid roll request ID.');
   const { attribute, attributeDots, ability, abilityDots, difficulty, specialty } = values;
-  if (!Object.values(attributes).flat().includes(attribute) ||
-      (ability !== '' && !Object.values(abilities).flat().includes(ability)) ||
+  if (!Object.values(rollTraits).flat().includes(attribute) ||
+      (ability !== '' && !Object.values(rollAbilities).flat().includes(ability)) ||
       ![attributeDots, abilityDots].every(dots => Number.isInteger(dots) && dots >= 0 && dots <= 10)) {
     throw Error('Invalid V20 trait or dot rating.');
   }
@@ -7339,7 +7389,9 @@ $('roll').addEventListener('submit', event => {
     $('entry').focus();
   } catch (error) { $('roll-error').textContent = error.message; }
 });
-$('roll').addEventListener('input', () => { $('roll-error').textContent = ''; updateRoll(); });
+$('roll').addEventListener('input', event => { if (event.target === $('roll-check')) return; $('roll-error').textContent = ''; updateRoll(); });
+
+$('roll-check').addEventListener('change', () => applyCheck($('roll-check').value));
 function refreshRollTargets(selection = "") {
   const picker = $("roll-target");
   picker.replaceChildren();
@@ -7499,9 +7551,9 @@ function openPlayerRoll(attribute = '', ability = '') {
   const traits = $('player-roll-attribute');
   const skills = $('player-roll-ability');
   if (!traits.options.length) {
-    for (const name of Object.values(attributes).flat()) option(traits, name, name);
+    for (const name of Object.values(rollTraits).flat()) option(traits, name, name);
     option(skills, '', 'No ability');
-    for (const name of Object.values(abilities).flat()) option(skills, name, name);
+    for (const name of Object.values(rollAbilities).flat()) option(skills, name, name);
   }
   if (attribute) { traits.value = attribute; skills.value = ability; }
   $('player-roll-error').textContent = '';

@@ -1722,3 +1722,17 @@ button.mortal-kind:hover { border-color: var(--sheet-gold); }
 .world-strip .world-block .world-quick { align-items: center; align-self: center; }
 .world-strip .world-block .world-quick button { display: inline-flex; align-items: center; min-height: 1.6rem; padding-block: 0; font: 500 .76rem/1 system-ui, -apple-system, 'Segoe UI', sans-serif; }
 .world-strip .world-block .world-quick button { margin: 0; }
+
+/* Virtue checks and Backgrounds in the roll dialog. */
+.roll-check-row { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: .35rem .6rem; }
+.roll-check-row[hidden] { display: none; }
+.roll-check-row label { font-size: .88rem; font-weight: 700; }
+.roll-check-row .hint { grid-column: 1 / -1; margin: 0; }
+.trait-picker-ability .trait-groups { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 760px) {
+  .trait-picker-ability[data-ability-group="Backgrounds"] .trait-group:not([aria-label="Backgrounds"]),
+  .trait-picker-ability:not([data-ability-group="Backgrounds"]) .trait-group[aria-label="Backgrounds"] { display: none; }
+}
+
+/* Round controls stay round: the generic close button's 2.5rem minimum must not stretch smaller circles. */
+.phone-app-head .dialog-close { min-width: 0; flex: 0 0 1.9rem; }
