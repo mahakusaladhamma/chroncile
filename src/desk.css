@@ -1691,3 +1691,26 @@ button.mortal-kind:hover { border-color: var(--sheet-gold); }
 :root:not([data-theme="dark"]) .fin-accounts .fin-line strong { color: #1f7a4a; }
 :root:not([data-theme="dark"]) .fin-accounts .fin-line.world-owed strong { color: #b2412b; }
 .fin-modes label { white-space: nowrap; }
+
+/* Inventory: the Finances layout, one row per item with its count. */
+.inv-line { align-items: center; }
+.inv-name { display: grid; gap: .05rem; min-width: 0; }
+.inv-note { font-size: .75rem; color: var(--muted); }
+.inv-tools { display: inline-flex; align-items: center; gap: .2rem; flex: none; }
+.inv-step { min-width: 1.9rem; min-height: 1.9rem; padding: 0 .4rem; font-size: 1rem; line-height: 1; }
+.fin-accounts .inv-line .inv-qty { min-width: 2.2rem; text-align: center; color: inherit; font-variant-numeric: tabular-nums; }
+.inv-give { max-width: 8rem; min-height: 1.9rem; padding: .1rem .4rem; font-size: .78rem; }
+.inv-qty-field input { width: 4.5rem; }
+.inv-list:empty + .hint { margin: 0; }
+.world-strip #world-money-block { flex: 0 1 auto; }
+.world-strip #world-inventory-block { flex: 1 1 auto; }
+.world-strip #world-inventory { max-width: 14rem; }
+.world-strip .world-block-open { padding-inline-end: .3rem; }
+/* One line: the time block keeps its size, the others shorten their text. */
+.journal-panel > .world-strip { flex-wrap: nowrap; overflow: hidden; }
+.world-strip .world-block:first-child { flex: none; }
+.world-strip .world-block { min-width: 0; }
+.world-strip .world-block-open { min-width: 0; overflow: hidden; }
+.world-strip .world-money { flex-wrap: nowrap; overflow: hidden; }
+.world-strip .world-block .world-quick button { padding-inline: .35rem; }
+.world-strip #world-inventory { max-width: none; }

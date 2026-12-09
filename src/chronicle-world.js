@@ -2,7 +2,7 @@
 // table.world = { clock: { now, log }, calendar: [...], currency, accounts: [...], money: [...], phone: { region, contacts, numbers } }
 // A time is "YYYY-MM-DDTHH:MM" in the story's own calendar (Gregorian, no time zones).
 const ChronicleWorld = (() => {
-  const limits = Object.freeze({ clockLog: 500, events: 200, money: 2000, note: 160, title: 80, maxMinutes: 10 * 366 * 24 * 60, maxCents: 100_000_000_00, accounts: 100, accountsPerOwner: 12, contacts: 120 });
+  const limits = Object.freeze({ clockLog: 500, events: 200, money: 2000, note: 160, title: 80, maxMinutes: 10 * 366 * 24 * 60, maxCents: 100_000_000_00, accounts: 100, accountsPerOwner: 12, contacts: 120, items: 400, itemsPerOwner: 60, maxQuantity: 99999 });
   const pattern = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/u;
   const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -280,6 +280,52 @@ const ChronicleWorld = (() => {
   const resourceLines = (table, owner) => accountsOf(table, owner).filter(item => balance(table, item.id) != null || item.id !== owner)
     .map(item => item.name + ' ' + formatAmount(table, item.id, balance(table, item.id) ?? 0) + (item.kind === 'debt' ? ' (debt)' : ''));
 
+  // Inventory: named things a character or the group carries, each with a quantity and an optional short note.
+  const inventory = table => Array.isArray(world(table).inventory) ? world(table).inventory : [];
+  const itemsOf = (table, owner) => inventory(table).filter(item => item.owner === owner);
+  function quantity(input) {
+    const value = typeof input === 'number' ? input : typeof input === 'string' && input.trim() ? Number(input.trim()) : 1;
+    if (!Number.isInteger(value) || value < 1 || value > limits.maxQuantity) fail('Enter a whole number from 1 to ' + limits.maxQuantity + '.');
+    return value;
+  }
+  function addItem(table, input, id) {
+    const owner = input?.owner;
+    if (owner !== 'party' && ownerName(table, owner) == null) fail('Choose a character or the ' + groupName(table).toLowerCase() + '.');
+    const name = text(input?.name, 60, 'Name');
+    const qty = quantity(input?.qty);
+    const note = text(input?.note, 120, 'Note', false);
+    const same = itemsOf(table, owner).find(item => item.name.toLowerCase() === name.toLowerCase() && item.note === note);
+    // The same thing again stacks: "Stake" + "Stake" is "Stake ×2".
+    if (same) return setQuantity(table, same.id, same.qty + qty);
+    if (inventory(table).length >= limits.items || itemsOf(table, owner).length >= limits.itemsPerOwner) fail('That is the most items this chronicle can track.');
+    return withWorld(table, { inventory: [...inventory(table), { id, owner, name, qty, note }] });
+  }
+  function updateItem(table, id, patch) {
+    const item = inventory(table).find(entry => entry.id === id);
+    if (!item) fail('That item is gone.');
+    const next = { ...item };
+    if (patch.name !== undefined) next.name = text(patch.name, 60, 'Name');
+    if (patch.note !== undefined) next.note = text(patch.note, 120, 'Note', false);
+    if (patch.qty !== undefined) next.qty = quantity(patch.qty);
+    if (patch.owner !== undefined) {
+      if (patch.owner !== 'party' && ownerName(table, patch.owner) == null) fail('Choose who gets it.');
+      if (patch.owner !== item.owner && itemsOf(table, patch.owner).length >= limits.itemsPerOwner) fail('They cannot carry more items.');
+      next.owner = patch.owner;
+    }
+    return withWorld(table, { inventory: inventory(table).map(entry => entry.id === id ? next : entry) });
+  }
+  // Setting a quantity to zero or less removes the item: used up, lost or given away.
+  function setQuantity(table, id, qty) {
+    if (Number.isInteger(qty) && qty < 1) return removeItem(table, id);
+    return updateItem(table, id, { qty });
+  }
+  function removeItem(table, id) {
+    if (!inventory(table).some(item => item.id === id)) fail('That item is gone.');
+    return withWorld(table, { inventory: inventory(table).filter(item => item.id !== id) });
+  }
+  const itemLine = item => item.name + (item.qty > 1 ? ' ×' + item.qty : '') + (item.note ? ' (' + item.note + ')' : '');
+  const itemLines = (table, owner) => itemsOf(table, owner).map(itemLine);
+
   // Phone: contacts with numbers from ranges that regulators reserve for fiction, so no real person can be reached.
   // US: 555-0100 to 555-0199 in any area code (NANPA). UK: 07700 900000 to 900999 (Ofcom drama numbers).
   // Germany: the Bundesnetzagentur drama numbers (landline blocks in five cities, two mobile blocks of 100).
@@ -369,7 +415,8 @@ const ChronicleWorld = (() => {
     const accounts = owners.flatMap(owner => accountsOf(table, owner)).filter(item => balance(table, item.id) != null || item.id !== item.owner)
       .map(item => ({ id: item.id, owner: item.owner === 'party' ? 'party' : 'own', ownerName: ownerName(table, item.owner), name: item.name, kind: item.kind, unit: item.unit,
         balance: balance(table, item.id) ?? 0, recent: history(table, item.id, 5).map(({ amount, note, at }) => ({ amount, note, at })) }));
-    return { now: clock, currency: currency(table), calendar: agenda(table).map(({ id, at, title, note, done }) => ({ id, at, title, note, done })), accounts,
+    const items = owners.flatMap(owner => itemsOf(table, owner).map(({ id, name, qty, note }) => ({ id, owner: owner === 'party' ? 'party' : 'own', ownerName: ownerName(table, owner), name, qty, note })));
+    return { now: clock, currency: currency(table), items, calendar: agenda(table).map(({ id, at, title, note, done }) => ({ id, at, title, note, done })), accounts,
       phone: { own: actorId ? ownNumbers(table)[actorId] ?? null : null, contacts: visibleContacts(table, actorId).map(({ id, name, number }) => ({ id, name, number })) } };
   }
   // The Storyteller's view for the model: plain strings, public calendar only, the acting character's resources and phone book.
@@ -378,17 +425,18 @@ const ChronicleWorld = (() => {
     const upcoming = agenda(table).filter(event => event.status === 'upcoming' || event.status === 'now' || event.status === 'overdue').slice(0, 5)
       .map(event => event.title + ' — ' + shortWhen(event.at) + (event.minutes == null ? '' : event.minutes < 0 ? ' (passed ' + duration(-event.minutes) + ' ago)' : event.minutes === 0 ? ' (now)' : ' (in ' + duration(event.minutes) + ')'));
     const resources = actorId != null ? resourceLines(table, actorId) : [];
+    const carried = actorId != null ? [...itemLines(table, actorId), ...itemLines(table, 'party').map(line => line + ' — ' + groupName(table).toLowerCase())] : [];
     const phoneBook = actorId != null ? visibleContacts(table, actorId).map(item => item.name + ' ' + item.number) : [];
     const own = actorId != null ? ownNumbers(table)[actorId] : null;
-    if (!clock && !upcoming.length && !resources.length && !phoneBook.length) return null;
+    if (!clock && !upcoming.length && !resources.length && !carried.length && !phoneBook.length) return null;
     return { ...(clock ? { now: longWhen(clock), daylight: phase(clock) } : {}), ...(upcoming.length ? { calendar: upcoming } : {}),
-      ...(resources.length ? { characterResources: resources } : {}), ...(phoneBook.length ? { phoneContacts: phoneBook, ...(own ? { phoneNumber: own } : {}) } : {}) };
+      ...(resources.length ? { characterResources: resources } : {}), ...(carried.length ? { characterItems: carried } : {}), ...(phoneBook.length ? { phoneContacts: phoneBook, ...(own ? { phoneNumber: own } : {}) } : {}) };
   }
   // Checks a world object from a backup against the sheets it may refer to.
   function validate(value, sheetIds = new Set()) {
     if (value === undefined) return;
     const ok = (condition, message) => { if (!condition) fail(message); };
-    ok(value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).every(key => ['clock', 'calendar', 'currency', 'money', 'accounts', 'names', 'phone'].includes(key)), 'Invalid world data.');
+    ok(value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).every(key => ['clock', 'calendar', 'currency', 'money', 'accounts', 'names', 'inventory', 'phone'].includes(key)), 'Invalid world data.');
     if (value.clock !== undefined) {
       ok(value.clock && typeof value.clock === 'object' && Array.isArray(value.clock.log) && value.clock.log.length <= limits.clockLog, 'Invalid in-world clock.');
       normalizeWhen(value.clock.now);
@@ -410,6 +458,15 @@ const ChronicleWorld = (() => {
         ok(item && typeof item.id === 'string' && item.id !== 'party' && !sheetIds.has(item.id) && !extra.has(item.id) && owner(item.owner) && typeof item.name === 'string' && item.name.trim() &&
           item.name.length <= 40 && kinds.includes(item.kind) && typeof item.unit === 'string' && item.unit.length <= 24 && (item.kind === 'count') === Boolean(item.unit), 'Invalid resource.');
         extra.set(item.id, item);
+      }
+    }
+    if (value.inventory !== undefined) {
+      ok(Array.isArray(value.inventory) && value.inventory.length <= limits.items, 'Invalid inventory.');
+      const seen = new Set();
+      for (const item of value.inventory) {
+        ok(item && typeof item.id === 'string' && !seen.has(item.id) && owner(item.owner) && typeof item.name === 'string' && item.name.trim() && item.name.length <= 60 &&
+          Number.isInteger(item.qty) && item.qty >= 1 && item.qty <= limits.maxQuantity && typeof item.note === 'string' && item.note.length <= 120, 'Invalid inventory item.');
+        seen.add(item.id);
       }
     }
     if (value.names !== undefined) ok(value.names && typeof value.names === 'object' && !Array.isArray(value.names) &&
@@ -436,7 +493,7 @@ const ChronicleWorld = (() => {
       ok(p.numbers === undefined || (p.numbers && typeof p.numbers === 'object' && Object.entries(p.numbers).every(([id, number]) => sheetIds.has(id) && fictional(number))), 'Invalid phone number.');
     }
   }
-  return Object.freeze({ groupName, renameAccount, netWorth, setBalance, limits, toMinutes, fromMinutes, normalizeWhen, longWhen, shortWhen, timeAt, duration, phase, now, clockLog, setClock, advanceClock, untilTimeOfDay, undoClock,
+  return Object.freeze({ groupName, inventory, itemsOf, addItem, updateItem, setQuantity, removeItem, itemLines, renameAccount, netWorth, setBalance, limits, toMinutes, fromMinutes, normalizeWhen, longWhen, shortWhen, timeAt, duration, phase, now, clockLog, setClock, advanceClock, untilTimeOfDay, undoClock,
     calendar, addEvent, updateEvent, removeEvent, agenda, reached, currency, setCurrency, parseAmount, formatMoney, formatAmount, account, accountsOf, allAccounts, accountName, ownerName,
     addAccount, removeAccount, balance, book, transferMoney, undoMoney, history, resourceLines,
     regions, fictional, phoneRegion, contacts, visibleContacts, ownNumbers, newNumber, setPhoneRegion, addContact, renumberContact, removeContact, ensureOwnNumber, parseText, textTo, textFrom, parseCall, callText, callClock,

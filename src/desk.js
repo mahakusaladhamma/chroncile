@@ -5453,11 +5453,12 @@ function refreshWorld() {
   const v20 = (host?.rules ?? '') === 'v20@1' || Boolean(guest?.world);
   const card = $('world-card');
   const hasPhone = Boolean(view?.phone?.own || view?.phone?.contacts?.length);
-  const hasAnything = view && (view.now || view.calendar.length || view.accounts.length || hasPhone);
+  const hasAnything = view && (view.now || view.calendar.length || view.accounts.length || view.items?.length || hasPhone);
   card.hidden = !v20 || (!view?.host && !hasAnything);
   $('tool-world').hidden = !v20 || (!host && !guest?.world);
   $('tool-calendar').hidden = $('tool-world').hidden;
   $('tool-money').hidden = $('tool-world').hidden;
+  $('tool-inventory').hidden = $('tool-world').hidden;
   // The Storyteller bar has Phone and Health for the host; the menu keeps them only for players.
   // Players get the phone next to Characters: guests once they have one, and in solo play always,
   // since the person at the screen plays the characters too. The co-op Storyteller uses the bar.
@@ -5492,11 +5493,63 @@ function refreshWorld() {
     });
   money.replaceChildren(...(parts.length ? parts : [element('span', 'Nothing booked yet', 'world-next')]));
   $('world-money-block').hidden = !view.host && !view.accounts.length;
+  // Inventory: how many things each owner carries.
+  const carried = inventoryOwners(view).map(owner => [owner.name, inventoryLines(view, owner.id).length]).filter(([, count]) => count);
+  $('world-inventory').textContent = carried.length ? carried.map(([name, count]) => name + ' ' + count).join(' · ') : 'Nothing carried';
+  $('world-inventory-block').hidden = !view.host && !view.items?.length;
   if ($('world-dialog').open) renderWorldDialog();
 }
 let worldTab = 'clock';
 let worldPick = 'party';
-const worldTitles = { clock: 'Time', calendar: 'Calendar', money: 'Finances' };
+const worldTitles = { clock: 'Time', calendar: 'Calendar', money: 'Finances', inventory: 'Inventory' };
+let invOwner = null;
+// The same owners as Finances; a player always sees their own pack and the group's.
+function inventoryOwners(view) {
+  if (view.host) return financeOwners(view);
+  const items = view.items ?? [];
+  const named = owner => items.find(item => item.owner === owner)?.ownerName ?? view.accounts.find(item => item.owner === owner)?.ownerName;
+  return [{ id: 'own', name: named('own') ?? 'You' }, { id: 'party', name: named('party') ?? 'Coterie' }];
+}
+function inventoryLines(view, owner) {
+  return view.host ? World.itemsOf(host, owner) : (view.items ?? []).filter(item => item.owner === owner);
+}
+function renderInventory(view) {
+  const owners = inventoryOwners(view);
+  if (!owners.some(owner => owner.id === invOwner)) invOwner = (owners.find(owner => owner.id === (view.host ? (sessionMode === 'local' && activeCharacter()?.id) || 'party' : 'own')) ?? owners[0])?.id ?? null;
+  $('inv-owners').replaceChildren(...owners.map(owner => {
+    const tab = playerButton(owner.name + (inventoryLines(view, owner.id).length ? ' · ' + inventoryLines(view, owner.id).length : ''), () => { invOwner = owner.id; $('world-feedback').textContent = ''; renderWorldDialog(); }, 'fin-owner');
+    tab.setAttribute('aria-pressed', String(owner.id === invOwner));
+    return tab;
+  }));
+  $('inv-owners').hidden = owners.length < 2;
+  const ownerName = owners.find(owner => owner.id === invOwner)?.name ?? '';
+  const lines = inventoryLines(view, invOwner);
+  $('inv-list').replaceChildren(...lines.map(item => {
+    const row = element('div', '', 'world-line fin-line inv-line');
+    const name = element('span', '', 'inv-name');
+    name.append(element('span', item.name));
+    if (item.note) name.append(element('small', item.note, 'inv-note'));
+    row.append(name);
+    if (!view.host) { row.append(element('strong', '×' + item.qty, 'inv-qty')); return row; }
+    const tools = element('span', '', 'inv-tools');
+    const less = playerButton('−', () => changeWorld(table => World.setQuantity(table, item.id, item.qty - 1)), 'ghost small inv-step');
+    less.setAttribute('aria-label', (item.qty > 1 ? 'One less ' : 'Remove ') + item.name);
+    const more = playerButton('+', () => changeWorld(table => World.setQuantity(table, item.id, item.qty + 1)), 'ghost small inv-step');
+    more.setAttribute('aria-label', 'One more ' + item.name);
+    const give = document.createElement('select');
+    give.className = 'inv-give';
+    give.setAttribute('aria-label', 'Give ' + item.name + ' to');
+    give.append(new Option('Give to…', ''), ...owners.filter(owner => owner.id !== invOwner).map(owner => new Option(owner.name, owner.id)));
+    give.onchange = () => { if (give.value) changeWorld(table => World.updateItem(table, item.id, { owner: give.value })); };
+    const drop = playerButton('×', () => changeWorld(table => World.removeItem(table, item.id)), 'ghost small inv-step');
+    drop.setAttribute('aria-label', 'Remove ' + item.name);
+    tools.append(less, element('strong', String(item.qty), 'inv-qty'), more, give, drop);
+    row.append(tools);
+    return row;
+  }));
+  $('inv-empty').textContent = lines.length ? '' : view.host ? ownerName + ' carries nothing yet.' : 'Nothing here yet.';
+  $('inv-add-heading').textContent = 'Add an item for ' + ownerName;
+}
 let finOwner = null;
 // Whose finances can be shown: the Storyteller sees the group and every character, a player their own and the group's.
 function financeOwners(view) {
@@ -5530,7 +5583,8 @@ function renderWorldDialog() {
   const view = worldView();
   if (!view) return;
   $('world-title').textContent = worldTitles[worldTab];
-  for (const tab of ['clock', 'calendar', 'money']) $('world-pane-' + tab).hidden = tab !== worldTab;
+  for (const tab of ['clock', 'calendar', 'money', 'inventory']) $('world-pane-' + tab).hidden = tab !== worldTab;
+  renderInventory(view);
   for (const node of $('world-dialog').querySelectorAll?.('[data-host-only]') ?? []) node.hidden = !view.host;
   // Clock
   $('world-clock-now').textContent = view.now ? World.longWhen(view.now) : 'The in-world date and time are not set yet.';
@@ -5692,6 +5746,13 @@ $('world-money-open').onclick = () => openWorld('money');
 $('tool-world').onclick = () => openWorld('clock');
 $('tool-calendar').onclick = () => openWorld('calendar');
 $('tool-money').onclick = () => openWorld('money');
+$('tool-inventory').onclick = () => openWorld('inventory');
+$('world-inventory-open').onclick = () => openWorld('inventory');
+$('inv-add').addEventListener('submit', event => {
+  event.preventDefault();
+  const ok = changeWorld(table => World.addItem(table, { owner: invOwner ?? 'party', name: $('inv-name').value, qty: $('inv-qty').value, note: $('inv-note').value }, id()));
+  if (ok) { $('inv-name').value = ''; $('inv-qty').value = ''; $('inv-note').value = ''; $('inv-name').focus?.(); }
+});
 $('world-set').addEventListener('submit', event => {
   event.preventDefault();
   moveClock(table => World.setClock(table, $('world-set-when').value, '', id(), Date.now()));
@@ -5751,6 +5812,8 @@ function readGuestWorld(input) {
       .map(item => ({ id: text(item.id, 80), owner: item.owner === 'party' ? 'party' : 'own', ownerName: text(item.ownerName, 60) || null, name: text(item.name, 40), kind: ['money', 'debt', 'count'].includes(item.kind) ? item.kind : 'money',
         unit: item.kind === 'count' ? text(item.unit, 24) : '', balance: item.balance,
         recent: (Array.isArray(item.recent) ? item.recent : []).slice(0, 8).filter(row => cents(row?.amount) && Number.isFinite(row?.at)).map(row => ({ amount: row.amount, note: text(row.note, 160), at: row.at })) })),
+    items: (Array.isArray(input.items) ? input.items : []).slice(0, 120).filter(item => text(item?.name, 60) && Number.isInteger(item?.qty) && item.qty >= 1 && item.qty <= World.limits.maxQuantity)
+      .map(item => ({ id: text(item.id, 80), owner: item.owner === 'party' ? 'party' : 'own', ownerName: text(item.ownerName, 60) || null, name: text(item.name, 60), qty: item.qty, note: text(item.note, 120) })),
     phone: {
       own: World.fictional(input.phone?.own) ? input.phone.own : null,
       contacts: (Array.isArray(input.phone?.contacts) ? input.phone.contacts : []).slice(0, World.limits.contacts)

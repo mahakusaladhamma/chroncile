@@ -314,3 +314,23 @@ test('the finances page is a banking screen with owner tabs and a net worth card
   assert.doesNotMatch(html, /value="count"/);
   assert.match(html, /scene-kicker">Finances</);
 });
+
+test('inventory: items per character and group stack, change hands, vanish at zero and reach the Storyteller', () => {
+  let t = table();
+  t = World.addItem(t, { owner: ANA, name: 'Stake', qty: '2', note: '' }, 'i1');
+  t = World.addItem(t, { owner: ANA, name: 'stake' }, 'i2');
+  assert.deepEqual(World.itemsOf(t, ANA).map(item => [item.name, item.qty]), [['Stake', 3]]);
+  t = World.addItem(t, { owner: 'party', name: 'Blood bag', qty: 4, note: 'in the fridge' }, 'i3');
+  assert.throws(() => World.addItem(t, { owner: ANA, name: 'Gun', qty: '0' }, 'i4'), /whole number/);
+  assert.throws(() => World.addItem(t, { owner: 'nobody', name: 'Gun' }, 'i4'), /Choose a character or the coterie/);
+  t = World.updateItem(t, 'i3', { owner: ANA });
+  assert.equal(World.itemsOf(t, 'party').length, 0);
+  t = World.setQuantity(t, 'i1', 0);
+  assert.deepEqual(World.itemLines(t, ANA), ['Blood bag ×4 (in the fridge)']);
+  const view = World.publicView(t, ANA);
+  assert.deepEqual(view.items.map(item => [item.owner, item.name, item.qty]), [['own', 'Blood bag', 4]]);
+  assert.deepEqual(World.publicView(t, BEN).items, []);
+  assert.deepEqual(World.storytellerView(t, ANA).characterItems, ['Blood bag ×4 (in the fridge)']);
+  World.validate(t.world, new Set(t.sheets.map(sheet => sheet.id)));
+  assert.throws(() => World.validate({ ...t.world, inventory: [{ id: 'x', owner: ANA, name: 'X', qty: 0, note: '' }] }, new Set(t.sheets.map(sheet => sheet.id))), /Invalid inventory item/);
+});
