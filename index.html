@@ -499,6 +499,7 @@
       <dt><kbd>R</kbd></dt><dd>Roll dice</dd>
       <dt><kbd>S</kbd></dt><dd>Show or hide the scene and table sidebar</dd>
       <dt><kbd>W</kbd></dt><dd>Jump to the message box</dd>
+      <dt><kbd>M</kbd></dt><dd>Open the map on the phone</dd>
       <dt><kbd>?</kbd></dt><dd>This list</dd>
       <dt><kbd>Esc</kbd></dt><dd>Close a dialog or the search</dd>
     </dl>
@@ -974,7 +975,35 @@
             </form>
             <p id="phone-send-hint" class="phone-note" hidden></p>
           </section>
+          <section id="phone-map-view" class="phone-map" aria-label="Maps" hidden>
+            <p class="phone-app-title" aria-hidden="true">Maps</p>
+            <p id="map-here" class="phone-own"></p>
+            <div id="map-frame" class="map-frame">
+              <svg id="map-svg" class="map-svg" role="group" aria-label="City map"></svg>
+              <p id="map-empty" class="map-empty" hidden></p>
+              <div class="map-zoom"><button type="button" id="map-zoom-in" aria-label="Zoom in" title="Zoom in">+</button><button type="button" id="map-zoom-out" aria-label="Zoom out" title="Zoom out">&minus;</button><button type="button" id="map-zoom-fit" aria-label="Show the whole map" title="Show the whole map">&#9635;</button></div>
+            </div>
+            <p id="map-edit-hint" class="phone-note" hidden>Tap an empty spot to add a place there. Drag a place to move it, drag the map to pan. Distances follow the map in kilometres.</p>
+            <div id="map-card" class="map-card" hidden></div>
+            <form id="map-add" class="phone-group" data-host-only hidden>
+              <h3>New place</h3>
+              <label>Name<input id="map-add-name" maxlength="48" required placeholder="e.g. Home, Elysium, The Lantern"></label>
+              <label>Kind<select id="map-add-kind"></select></label>
+              <label>Known by<select id="map-add-known"></select></label>
+              <input id="map-add-x" type="hidden"><input id="map-add-y" type="hidden">
+              <div class="map-actions"><button class="phone-pill">Add place</button><button type="button" id="map-add-cancel" class="phone-pill ghost-pill">Cancel</button></div>
+            </form>
+            <div id="map-tools" class="phone-group" data-host-only>
+              <label class="map-switch"><input id="map-editing" type="checkbox"> Edit the map</label>
+              <button type="button" id="map-brooklyn" class="phone-pill ghost-pill">Add Brooklyn starter map</button>
+              <p class="phone-note">Places are points, routes join them and carry a distance in kilometres. Travel takes the shortest known route; on foot 4.8 km/h, subway 22 km/h plus 8 min waiting, car 24 km/h plus 5 min parking.</p>
+            </div>
+          </section>
           <p id="phone-feedback" class="phone-feedback" role="status"></p>
+          <nav class="phone-dock" aria-label="Phone apps">
+            <button type="button" id="phone-app-messages" class="phone-dock-app" aria-pressed="true"><span class="phone-dock-icon messages" aria-hidden="true">&#9993;</span>Messages</button>
+            <button type="button" id="phone-app-maps" class="phone-dock-app" title="Maps (M)" aria-pressed="false"><span class="phone-dock-icon maps" aria-hidden="true">&#10148;</span>Maps</button>
+          </nav>
         </div>
         <span class="phone-home" aria-hidden="true"></span>
       </div>
@@ -1208,6 +1237,7 @@
 <script src="./src/archive-scene.js?v=0.1.7" defer></script>
 <script src="./src/scene-log.js?v=0.1.7" defer></script>
 <script src="./src/chronicle-turns.js?v=0.1.7" defer></script>
+<script src="./src/chronicle-map.js?v=0.1.7" defer></script>
 <script src="./src/chronicle-world.js?v=0.1.7" defer></script>
 <script src="./src/chronicle-audio.js?v=0.1.7" defer></script>
 <script src="./src/chronicle-tools.js?v=0.1.7" defer></script>

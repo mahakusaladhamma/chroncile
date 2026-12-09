@@ -5402,6 +5402,7 @@ function tableShortcut(event) {
   if (letter === 'r' && !$('tool-dice').hidden) { event.preventDefault(); $('tool-dice').onclick(); }
   else if (letter === 's') { event.preventDefault(); toggleTableSidebar($('table-sidebar').hidden); }
   else if (letter === 'w' && !$('composer').hidden) { event.preventDefault(); $('entry').focus(); }
+  else if (letter === 'm' && (host?.rules === 'v20@1' || guest?.world)) { event.preventDefault(); openMaps(); }
 }
 document.addEventListener?.('keydown', tableShortcut);
 
@@ -5473,6 +5474,14 @@ function worldFor(seatId) {
   // Keep the packet within the pairing transport: nearest open entries first, then trim notes.
   view.calendar = view.calendar.filter(event => !event.done).slice(0, 20);
   while (JSON.stringify(view).length > limits.packet - 1500 && view.calendar.length) view.calendar.pop();
+  // A big map loses its notes first, then the places farthest from the character.
+  if (view.map && JSON.stringify(view).length > limits.packet - 1500) view.map.places = view.map.places.map(place => ({ ...place, note: '' }));
+  while (view.map && JSON.stringify(view).length > limits.packet - 1500 && view.map.places.length > 1) {
+    const here = view.map.places.find(place => place.id === view.map.here) ?? view.map.places[0];
+    const far = view.map.places.reduce((a, b) => b.id !== here.id && Math.hypot(b.x - here.x, b.y - here.y) >= Math.hypot(a.x - here.x, a.y - here.y) ? b : a, here);
+    view.map.places = view.map.places.filter(place => place.id !== far.id);
+    view.map.routes = view.map.routes.filter(route => route.a !== far.id && route.b !== far.id);
+  }
   return view;
 }
 function broadcastWorld() {
@@ -5502,7 +5511,7 @@ function refreshWorld() {
   const view = worldView();
   const v20 = (host?.rules ?? '') === 'v20@1' || Boolean(guest?.world);
   const card = $('world-card');
-  const hasPhone = Boolean(view?.phone?.own || view?.phone?.contacts?.length);
+  const hasPhone = Boolean(view?.phone?.own || view?.phone?.contacts?.length || view?.map);
   const hasAnything = view && (view.now || view.calendar.length || view.accounts.length || view.items?.length || hasPhone);
   card.hidden = !v20 || (!view?.host && !hasAnything);
   $('tool-world').hidden = !v20 || (!host && !guest?.world);
@@ -5745,11 +5754,11 @@ function renderWorldDialog() {
   if (!items.length) moneyLog.append(element('li', 'Nothing yet.', 'hint'));
 }
 // Applies one world change, notes it in the journal if asked, refreshes this screen and tells the players.
-function changeWorld(change, journalText = '') {
+function changeWorld(change, journalText = '', { journal = false } = {}) {
   try {
     if (!host) throw Error('Only the Storyteller can change this.');
     let next = change(host);
-    if (journalText && $('world-journal').checked) {
+    if (journalText && (journal || $('world-journal').checked)) {
       const entry = { id: id(), kind: 'narration', style: 'time', author: 'Clock', text: journalText, audience: '' };
       const log = World.clockLog(next);
       if (log.length) next = { ...next, world: { ...next.world, clock: { ...next.world.clock, log: [...log.slice(0, -1), { ...log.at(-1), entryId: entry.id }] } } };
@@ -5875,6 +5884,7 @@ function readGuestWorld(input) {
 // ("[Text to Iona] …" from a character, "[Text from Iona] …" from the Storyteller), so it reaches co-op
 // players, the AI Storyteller and backups like any other entry; the phone only gathers them per contact.
 let phoneContact = null;
+let phoneApp = 'messages';
 let phoneQueued = false;
 function queuePhone() {
   if (phoneQueued) return;
@@ -5914,8 +5924,10 @@ function ensurePhoneNumbers() {
 // The phone opens as the Storyteller (every contact, writing for them too) or as a player, who sees only
 // their character's contacts and only ever texts or calls as that character.
 let phoneAsPlayer = false;
-function openPhone(contactId = null, { asPlayer = false } = {}) {
+function openPhone(contactId = null, { asPlayer = false, app = contactId ? 'messages' : phoneApp } = {}) {
   phoneAsPlayer = asPlayer || !host;
+  if (app === 'maps' && phoneApp !== 'maps') mapView = null;
+  phoneApp = app;
   $('table-more').hidePopover?.();
   if (phoneUnread) { phoneUnread = 0; renderStBar(); }
   ensurePhoneNumbers();
@@ -5938,6 +5950,9 @@ function renderPhone() {
   const world = host ? World.now(host) : guest?.world?.now;
   $('phone-clock').textContent = world ? world.slice(11, 16) : new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
   $('phone-own').hidden = !$('phone-own').textContent;
+  for (const [name, button] of [['messages', $('phone-app-messages')], ['maps', $('phone-app-maps')]]) button.setAttribute('aria-pressed', String(phoneApp === name));
+  $('phone-map-view').hidden = phoneApp !== 'maps';
+  if (phoneApp === 'maps') { $('phone-list-view').hidden = true; $('phone-thread-view').hidden = true; renderMap(); return; }
   const current = contacts.find(item => item.id === phoneContact);
   if (phoneContact && !current) phoneContact = null;
   $('phone-list-view').hidden = Boolean(current);
@@ -6076,6 +6091,358 @@ $('phone-receive').onclick = () => {
   } catch (error) { $('phone-feedback').textContent = error.message; }
 };
 $('phone-back').onclick = () => { phoneContact = null; renderPhone(); };
+$('phone-app-messages').onclick = () => { phoneApp = 'messages'; $('phone-feedback').textContent = ''; renderPhone(); };
+$('phone-app-maps').onclick = () => { phoneApp = 'maps'; $('phone-feedback').textContent = ''; renderPhone(); };
+
+// Maps: the city as places (nodes) and routes (edges with kilometres), in the phone. Players see the places their
+// character knows and where they are; the Storyteller sees and edits everything.
+const CityMap = ChronicleMap;
+const svgNS = 'http://www.w3.org/2000/svg';
+let mapSelected = null;
+let mapEditing = false;
+let mapMode = 'walk';
+function openMaps() {
+  openPhone(null, { asPlayer: !host || sessionMode === 'local', app: 'maps' });
+}
+const mapEditor = () => Boolean(host) && !phoneAsPlayer;
+// The map this screen may show: all of it for the Storyteller, the character's view for a player.
+function mapData() {
+  if (host) {
+    if (!CityMap.hasMap(host) && !mapEditor()) return null;
+    if (mapEditor()) return { places: CityMap.places(host), routes: CityMap.routes(host), at: CityMap.positions(host), here: phoneOwner() ? CityMap.positions(host)[phoneOwner().id] ?? null : null };
+    const view = CityMap.publicView(host, phoneOwner()?.id ?? null);
+    return view && { ...view, at: {} };
+  }
+  const view = guest?.world?.map;
+  return view ? { ...view, at: {} } : null;
+}
+const svg = (tag, attributes = {}) => {
+  const node = document.createElementNS(svgNS, tag);
+  for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, String(value));
+  return node;
+};
+function mapPoint(event) {
+  const frame = $('map-svg');
+  const matrix = frame.getScreenCTM?.();
+  if (!matrix) return null;
+  const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
+  return { x: Math.round(point.x * 100) / 100, y: Math.round(point.y * 100) / 100 };
+}
+const minutesText = minutes => minutes < 60 ? minutes + ' min' : World.duration(minutes);
+function renderMap() {
+  const data = mapData();
+  const editor = mapEditor();
+  const owner = phoneOwner();
+  for (const node of $('phone-map-view').querySelectorAll('[data-host-only]')) node.hidden = !editor;
+  if (!editor) mapEditing = false;
+  $('map-editing').checked = mapEditing;
+  $('map-edit-hint').hidden = !mapEditing;
+  if (!mapEditing) $('map-add').hidden = true;
+  $('map-brooklyn').hidden = !editor || (data?.places ?? []).some(place => place.name === 'Williamsburg');
+  const places = data?.places ?? [];
+  const byId = new Map(places.map(place => [place.id, place]));
+  if (mapSelected && !byId.has(mapSelected)) mapSelected = null;
+  const here = data?.here ? byId.get(data.here) : null;
+  $('map-here').textContent = here ? (owner ? owner.name + ' is at ' : 'You are at ') + here.name : owner ? owner.name + ' is not on the map yet.' : editor ? 'Storyteller view: every place and every character.' : '';
+  $('map-here').hidden = !$('map-here').textContent;
+  $('map-empty').hidden = places.length > 0;
+  $('map-empty').textContent = editor ? 'No places yet. Turn on Edit the map and tap where a place goes, or add the Brooklyn starter map.' : 'No map yet. The Storyteller adds places as you learn about them.';
+  const frame = $('map-svg');
+  frame.replaceChildren();
+  frame.toggleAttribute('data-editing', mapEditing);
+  if (!places.length && !mapEditing) { frame.setAttribute('viewBox', '0 0 10 10'); renderMapCard(data, byId); return; }
+  // Fit every place, with room for labels; an empty map in edit mode shows a 10 km square. Zoom and pan change mapView.
+  const xs = places.map(place => place.x); const ys = places.map(place => place.y);
+  let [minX, maxX, minY, maxY] = places.length ? [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)] : [0, 10, 0, 10];
+  const fullSpan = Math.max(maxX - minX, maxY - minY, 2);
+  const pad = fullSpan * 0.1;
+  mapFit = { x: (minX + maxX) / 2, y: (minY + maxY) / 2, w: maxX - minX + 2 * pad, h: maxY - minY + 2 * pad };
+  const view = mapBox(mapView ?? mapFit);
+  ({ minX, minY } = { minX: view.x, minY: view.y });
+  maxX = view.x + view.w; maxY = view.y + view.h;
+  frame.setAttribute('viewBox', [view.x, view.y, view.w, view.h].join(' '));
+  frame.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+  const span = Math.max(view.w, view.h);
+  const unit = Math.min(view.w, view.h) / 22;
+  frame.style.setProperty('--map-unit', String(unit));
+  const path = here && mapSelected && mapSelected !== here.id ? CityMap.shortestPath(data, here.id, mapSelected) : null;
+  const onPath = new Set(path?.legs.map(route => route.id) ?? []);
+  const grid = svg('g', { class: 'map-grid' });
+  const step = span > 60 ? 5 : 1;
+  for (let x = Math.ceil(minX / step) * step; x <= maxX; x += step) grid.append(svg('line', { x1: x, y1: minY, x2: x, y2: maxY, 'stroke-width': unit * (x % 5 ? .04 : .09) }));
+  for (let y = Math.ceil(minY / step) * step; y <= maxY; y += step) grid.append(svg('line', { x1: minX, y1: y, x2: maxX, y2: y, 'stroke-width': unit * (y % 5 ? .04 : .09) }));
+  frame.append(grid);
+  const lines = svg('g', { class: 'map-routes' });
+  for (const route of data.routes) {
+    const a = byId.get(route.a); const b = byId.get(route.b);
+    if (!a || !b) continue;
+    const line = svg('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, 'stroke-width': unit * (onPath.has(route.id) ? .32 : .16), class: onPath.has(route.id) ? 'map-route on-path' : 'map-route' });
+    lines.append(line);
+    if (span < 14 || onPath.has(route.id)) {
+      const label = svg('text', { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, 'font-size': unit * .62, class: 'map-km', 'text-anchor': 'middle', 'dominant-baseline': 'middle' });
+      label.textContent = route.km + ' km';
+      lines.append(label);
+    }
+  }
+  frame.append(lines);
+  const nodes = svg('g', { class: 'map-places' });
+  const crowd = new Map();
+  for (const [sheetId, placeId] of Object.entries(data.at ?? {})) crowd.set(placeId, [...(crowd.get(placeId) ?? []), tableSheets().find(sheet => sheet.id === sheetId)?.name ?? '?']);
+  for (const place of places) {
+    const group = svg('g', { class: 'map-place', 'data-kind': place.kind, tabindex: 0, role: 'button', 'aria-label': place.name + ', ' + CityMap.kinds[place.kind].label + (place.id === here?.id ? ', you are here' : '') });
+    if (place.id === mapSelected) group.classList.add('selected');
+    if (place.hidden) group.classList.add('secret');
+    if (place.id === here?.id || crowd.has(place.id)) group.append(svg('circle', { cx: place.x, cy: place.y, r: unit * 1.25, class: 'map-here-ring' }));
+    group.append(svg('circle', { cx: place.x, cy: place.y, r: unit * .78, class: 'map-dot', 'stroke-width': unit * .12 }));
+    const icon = svg('text', { x: place.x, y: place.y, 'font-size': unit * .9, 'text-anchor': 'middle', 'dominant-baseline': 'central', class: 'map-icon' });
+    icon.textContent = CityMap.kinds[place.kind].icon;
+    const label = svg('text', { x: place.x, y: place.y + unit * 1.55, 'font-size': unit * .78, 'text-anchor': 'middle', 'dominant-baseline': 'hanging', class: 'map-label', 'stroke-width': unit * .22 });
+    label.textContent = place.name;
+    group.append(icon, label);
+    if (crowd.has(place.id)) {
+      const who = svg('text', { x: place.x, y: place.y - unit * 1.5, 'font-size': unit * .66, 'text-anchor': 'middle', class: 'map-who', 'stroke-width': unit * .2 });
+      who.textContent = crowd.get(place.id).join(', ');
+      group.append(who);
+    }
+    const choose = () => { mapSelected = mapSelected === place.id && !mapEditing ? null : place.id; $('map-add').hidden = true; renderMap(); };
+    group.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); choose(); } });
+    group.addEventListener('pointerdown', event => {
+      event.stopPropagation();
+      if (!mapEditing) return;
+      // Dragging moves the place; a tap without movement selects it.
+      const start = mapPoint(event);
+      let moved = null;
+      group.setPointerCapture?.(event.pointerId);
+      group.onpointermove = move => {
+        const point = mapPoint(move);
+        if (!point || !start || (!moved && Math.hypot(point.x - start.x, point.y - start.y) < unit * .5)) return;
+        moved = point;
+        group.setAttribute('transform', 'translate(' + (point.x - place.x) + ' ' + (point.y - place.y) + ')');
+      };
+      group.onpointerup = () => {
+        group.onpointermove = group.onpointerup = null;
+        if (moved) { mapSelected = place.id; changeWorld(table => CityMap.updatePlace(table, place.id, { x: moved.x, y: moved.y })); renderMap(); }
+        else choose();
+      };
+    });
+    group.addEventListener('click', event => { event.stopPropagation(); if (!mapEditing) choose(); });
+    nodes.append(group);
+  }
+  frame.append(nodes);
+  renderMapCard(data, byId, path);
+}
+// The visible part of the map, in kilometres: centre and size, stretched to the frame's shape.
+let mapView = null;
+let mapFit = null;
+function mapBox(view) {
+  const rect = $('map-frame').getBoundingClientRect?.();
+  const aspect = rect?.width && rect?.height ? rect.width / rect.height : 1;
+  let { w, h } = view;
+  if (w / h < aspect) w = h * aspect; else h = w / aspect;
+  return { x: view.x - w / 2, y: view.y - h / 2, w, h };
+}
+function zoomMap(factor, around = null) {
+  if (!mapFit) return;
+  const view = mapView ?? mapFit;
+  const box = mapBox(view);
+  const span = Math.max(box.w, box.h) * factor;
+  if (span < 0.4 || span > Math.max(mapFit.w, mapFit.h) * 3) return;
+  const focus = around ?? { x: view.x, y: view.y };
+  mapView = { x: focus.x + (view.x - focus.x) * factor, y: focus.y + (view.y - focus.y) * factor, w: box.w * factor, h: box.h * factor };
+  renderMap();
+}
+// Empty map: drag or pinch to move and zoom; a tap adds a place in edit mode and clears the selection otherwise.
+const mapPointers = new Map();
+let mapGesture = null;
+$('map-svg').addEventListener('pointerdown', event => {
+  if (event.target.closest?.('.map-place')) return;
+  mapPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  $('map-svg').setPointerCapture?.(event.pointerId);
+  const rect = $('map-svg').getBoundingClientRect();
+  const box = mapBox(mapView ?? mapFit ?? { x: 5, y: 5, w: 10, h: 10 });
+  mapGesture = { start: [...mapPointers.values()].map(point => ({ ...point })), box, perPixel: Math.max(box.w / rect.width, box.h / rect.height), moved: false, tap: mapPoint(event) };
+});
+$('map-svg').addEventListener('pointermove', event => {
+  if (!mapGesture || !mapPointers.has(event.pointerId)) return;
+  mapPointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  const now = [...mapPointers.values()];
+  const { start, box, perPixel } = mapGesture;
+  if (now.length !== start.length) { mapGesture = null; return; }
+  const centre = list => ({ x: list.reduce((sum, p) => sum + p.x, 0) / list.length, y: list.reduce((sum, p) => sum + p.y, 0) / list.length });
+  const a = centre(start); const b = centre(now);
+  const spread = list => list.length > 1 ? Math.hypot(list[0].x - list[1].x, list[0].y - list[1].y) : 1;
+  const factor = now.length > 1 ? Math.min(4, Math.max(.25, spread(start) / Math.max(1, spread(now)))) : 1;
+  if (!mapGesture.moved && Math.hypot(b.x - a.x, b.y - a.y) < 6 && factor === 1) return;
+  mapGesture.moved = true;
+  const w = box.w * factor; const h = box.h * factor;
+  mapView = { x: box.x + box.w / 2 - (b.x - a.x) * perPixel, y: box.y + box.h / 2 - (b.y - a.y) * perPixel, w, h };
+  const live = mapBox(mapView);
+  $('map-svg').setAttribute('viewBox', [live.x, live.y, live.w, live.h].join(' '));
+});
+const endMapGesture = event => {
+  if (!mapPointers.delete(event.pointerId) || !mapGesture) return;
+  const { moved, tap } = mapGesture;
+  if (mapPointers.size) return;
+  mapGesture = null;
+  if (moved) { renderMap(); return; }
+  if (mapEditing && tap) {
+    mapSelected = null;
+    $('map-add-x').value = tap.x;
+    $('map-add-y').value = tap.y;
+    fillKnown($('map-add-known'), null);
+    renderMap();
+    $('map-add').hidden = false;
+    $('map-add-name').focus();
+  } else if (!mapEditing && mapSelected) { mapSelected = null; renderMap(); }
+};
+$('map-svg').addEventListener('pointerup', endMapGesture);
+$('map-svg').addEventListener('pointercancel', event => { mapPointers.delete(event.pointerId); mapGesture = null; });
+$('map-svg').addEventListener('wheel', event => { event.preventDefault(); zoomMap(event.deltaY > 0 ? 1.2 : 1 / 1.2, mapPoint(event)); }, { passive: false });
+$('map-zoom-in').onclick = () => zoomMap(1 / 1.5);
+$('map-zoom-out').onclick = () => zoomMap(1.5);
+$('map-zoom-fit').onclick = () => { mapView = null; renderMap(); };
+$('map-editing').onchange = () => { mapEditing = $('map-editing').checked; renderMap(); };
+$('map-add-cancel').onclick = () => { $('map-add').hidden = true; };
+$('map-brooklyn').onclick = () => { if (changeWorld(table => CityMap.loadBrooklyn(table, id))) renderMap(); };
+function fillKinds(select, value) {
+  select.replaceChildren();
+  for (const [key, item] of Object.entries(CityMap.kinds)) option(select, key, item.icon + ' ' + item.label);
+  select.value = value;
+}
+function fillKnown(select, place) {
+  select.replaceChildren();
+  option(select, 'all', 'Everyone');
+  option(select, 'secret', 'Storyteller only');
+  for (const sheet of tableSheets()) option(select, sheet.id, 'Only ' + sheet.name);
+  select.value = !place || !place.hidden ? 'all' : place.known.length === 1 ? place.known[0] : 'secret';
+}
+const knownPatch = value => value === 'all' ? { hidden: false, known: [] } : value === 'secret' ? { hidden: true, known: [] } : { hidden: true, known: [value] };
+$('map-add').addEventListener('submit', event => {
+  event.preventDefault();
+  const placeId = id();
+  const ok = changeWorld(table => CityMap.addPlace(table, { name: $('map-add-name').value, kind: $('map-add-kind').value, x: Number($('map-add-x').value), y: Number($('map-add-y').value), ...knownPatch($('map-add-known').value) }, placeId));
+  if (!ok) { $('phone-feedback').textContent = $('world-feedback').textContent; return; }
+  $('map-add-name').value = '';
+  $('map-add').hidden = true;
+  mapSelected = placeId;
+  renderMap();
+});
+// Applies a map change from the phone and shows its error there.
+function mapChange(change) {
+  const ok = changeWorld(change);
+  $('phone-feedback').textContent = ok ? '' : $('world-feedback').textContent;
+  renderMap();
+  return ok;
+}
+// Solo play: the character travels at once, the clock moves on and the journal says so.
+function travelTo(placeId, mode) {
+  const owner = phoneOwner();
+  if (!host || !owner) return;
+  let moved;
+  try { moved = CityMap.travel(host, [owner.id], placeId, mode); } catch (error) { $('phone-feedback').textContent = error.message; return; }
+  const note = owner.name + ' ' + CityMap.modes[mode].verb + ' from ' + moved.from.name + ' to ' + moved.to.name + ' (' + moved.km + ' km' + (moved.path.length > 2 ? ', via ' + moved.path.slice(1, -1).join(', ') : '') + ')';
+  const before = World.now(host);
+  if (before) {
+    const next = World.advanceClock(moved.table, moved.minutes, note, id(), Date.now());
+    changeWorld(() => next, clockLine(before, { now: World.now(next), table: next }, note), { journal: true });
+  } else changeWorld(() => moved.table, note + ', ' + minutesText(moved.minutes) + '.', { journal: true });
+  $('phone-feedback').textContent = '';
+  renderMap();
+}
+// Co-op player: the trip is an action for the Storyteller, written into the message box.
+function headTo(place, mode, minutes) {
+  const line = 'I head to ' + place.name + ' ' + (mode === 'walk' ? 'on foot' : mode === 'transit' ? 'by subway' : 'by car') + (minutes ? ' (about ' + minutesText(minutes) + ')' : '') + '.';
+  $('phone-dialog').close();
+  $('entry').value = $('entry').value.trim() ? $('entry').value.trim() + ' ' + line : line;
+  $('entry').focus();
+}
+function renderMapCard(data, byId, path = null) {
+  const card = $('map-card');
+  card.replaceChildren();
+  const place = mapSelected ? byId.get(mapSelected) : null;
+  card.hidden = !place;
+  if (!place) return;
+  const editor = mapEditor();
+  const owner = phoneOwner();
+  const head = element('div', '', 'map-card-head');
+  head.append(element('strong', CityMap.kinds[place.kind].icon + ' ' + place.name), element('small', CityMap.kinds[place.kind].label + (place.hidden ? ' · secret' : '')));
+  card.append(head);
+  if (place.note && !mapEditing) card.append(element('p', place.note, 'map-note'));
+  const here = data.here;
+  if (!mapEditing) {
+    if (here === place.id) card.append(element('p', (owner ? owner.name + ' is' : 'You are') + ' here.', 'map-note'));
+    else if (here && !path) card.append(element('p', 'No known route leads here yet.', 'map-note'));
+    else if (path) {
+      card.append(element('p', path.km + ' km' + (path.path.length > 2 ? ' via ' + path.path.slice(1, -1).map(item => byId.get(item)?.name).join(', ') : ''), 'map-note'));
+      const modes = element('div', '', 'map-modes');
+      modes.setAttribute('role', 'radiogroup');
+      modes.setAttribute('aria-label', 'How to travel');
+      for (const [key, mode] of Object.entries(CityMap.modes)) {
+        const chip = playerButton(mode.label + ' · ' + minutesText(CityMap.minutes(path.km, key)), () => { mapMode = key; renderMap(); }, 'phone-chip');
+        chip.setAttribute('role', 'radio');
+        chip.setAttribute('aria-checked', String(mapMode === key));
+        modes.append(chip);
+      }
+      card.append(modes);
+      const minutes = CityMap.minutes(path.km, mapMode);
+      if (host && owner) card.append(playerButton('Go there · ' + minutesText(minutes), () => travelTo(place.id, mapMode), 'phone-pill map-go'));
+      else if (!host) card.append(playerButton('Head there', () => headTo(place, mapMode, minutes), 'phone-pill map-go'));
+    }
+  }
+  if (!editor) return;
+  // The Storyteller's tools for the chosen place: details, who knows it, who is there, its routes.
+  if (!mapEditing) { card.append(playerButton('Edit this place', () => { mapEditing = true; renderMap(); }, 'phone-pill ghost-pill')); }
+  if (!mapEditing) return;
+  const form = element('form', '', 'map-edit');
+  const name = Object.assign(document.createElement('input'), { value: place.name, maxLength: 48, required: true });
+  const kind = document.createElement('select'); fillKinds(kind, place.kind);
+  const known = document.createElement('select'); fillKnown(known, place);
+  const note = Object.assign(document.createElement('textarea'), { value: place.note, maxLength: 200, rows: 2, placeholder: 'What the characters know about it' });
+  const field = (label, input) => { const row = element('label', label); row.append(input); return row; };
+  form.append(field('Name', name), field('Kind', kind), field('Known by', known), field('Note', note), Object.assign(element('button', 'Save', 'phone-pill'), { type: 'submit' }));
+  form.onsubmit = event => { event.preventDefault(); mapChange(table => CityMap.updatePlace(table, place.id, { name: name.value, kind: kind.value, note: note.value, ...knownPatch(known.value) })); };
+  card.append(form);
+  const sheets = tableSheets();
+  if (sheets.length) {
+    const who = element('div', '', 'map-modes');
+    who.append(element('small', 'Here now:'));
+    for (const sheet of sheets) {
+      const there = CityMap.positions(host)[sheet.id] === place.id;
+      const chip = playerButton(sheet.name, () => mapChange(table => CityMap.setPosition(table, sheet.id, there ? null : place.id)), 'phone-chip');
+      chip.setAttribute('aria-pressed', String(there));
+      who.append(chip);
+    }
+    card.append(who);
+  }
+  const list = element('ul', '', 'map-route-list');
+  for (const route of CityMap.routes(host).filter(item => item.a === place.id || item.b === place.id)) {
+    const other = CityMap.place(host, route.a === place.id ? route.b : route.a);
+    const row = element('li', '');
+    const km = Object.assign(document.createElement('input'), { value: String(route.km), inputMode: 'decimal', size: 4 });
+    km.setAttribute('aria-label', 'Kilometres to ' + other.name);
+    km.onchange = () => mapChange(table => CityMap.updateRoute(table, route.id, km.value));
+    const remove = playerButton('×', () => mapChange(table => CityMap.removeRoute(table, route.id)), 'map-x');
+    remove.setAttribute('aria-label', 'Remove the route to ' + other.name);
+    row.append(element('span', '→ ' + other.name), km, element('small', 'km'), remove);
+    list.append(row);
+  }
+  card.append(element('small', 'Routes', 'map-sub'), list);
+  const others = CityMap.places(host).filter(item => item.id !== place.id && !CityMap.routeBetween(host, place.id, item.id))
+    .sort((a, b) => Math.hypot(a.x - place.x, a.y - place.y) - Math.hypot(b.x - place.x, b.y - place.y));
+  if (others.length) {
+    const connect = element('form', '', 'map-connect');
+    const to = document.createElement('select');
+    for (const item of others) option(to, item.id, item.name + ' (' + CityMap.suggestedKm(place, item) + ' km)');
+    const km = Object.assign(document.createElement('input'), { placeholder: 'km', inputMode: 'decimal', size: 4 });
+    km.setAttribute('aria-label', 'Distance in kilometres (empty: from the map)');
+    connect.append(to, km, Object.assign(element('button', 'Connect', 'phone-pill'), { type: 'submit' }));
+    connect.onsubmit = event => { event.preventDefault(); mapChange(table => CityMap.addRoute(table, place.id, to.value, km.value.trim() || null, id())); };
+    card.append(connect);
+  }
+  card.append(playerButton('Remove place', () => { if (mapChange(table => CityMap.removePlace(table, place.id))) { mapSelected = null; renderMap(); } }, 'phone-pill danger-pill'));
+}
+fillKinds($('map-add-kind'), 'other');
+
 
 // Phone calls: the Storyteller rings a character as one of the contacts. The player answers or declines on
 // their own screen (in solo play, on this one); while the call lasts both sides see a running timer. The call

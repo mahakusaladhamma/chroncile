@@ -7,6 +7,7 @@ const ChronicleWorld = (() => {
   const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   const fail = message => { throw Error(message); };
+  const mapAPI = () => typeof ChronicleMap !== 'undefined' ? ChronicleMap : require('./chronicle-map.js');
   const text = (value, max, label, required = true) => {
     if (value == null || value === '') return required ? fail(label + ' is required.') : '';
     if (typeof value !== 'string') fail(label + ' must be text.');
@@ -417,7 +418,8 @@ const ChronicleWorld = (() => {
         balance: balance(table, item.id) ?? 0, recent: history(table, item.id, 5).map(({ amount, note, at }) => ({ amount, note, at })) }));
     const items = owners.flatMap(owner => itemsOf(table, owner).map(({ id, name, qty, note }) => ({ id, owner: owner === 'party' ? 'party' : 'own', ownerName: ownerName(table, owner), name, qty, note })));
     return { now: clock, currency: currency(table), items, calendar: agenda(table).map(({ id, at, title, note, done }) => ({ id, at, title, note, done })), accounts,
-      phone: { own: actorId ? ownNumbers(table)[actorId] ?? null : null, contacts: visibleContacts(table, actorId).map(({ id, name, number }) => ({ id, name, number })) } };
+      phone: { own: actorId ? ownNumbers(table)[actorId] ?? null : null, contacts: visibleContacts(table, actorId).map(({ id, name, number }) => ({ id, name, number })) },
+      ...(mapAPI().hasMap(table) ? { map: mapAPI().publicView(table, actorId ?? null) } : {}) };
   }
   // The Storyteller's view for the model: plain strings, public calendar only, the acting character's resources and phone book.
   function storytellerView(table, actorId) {
@@ -428,15 +430,17 @@ const ChronicleWorld = (() => {
     const carried = actorId != null ? [...itemLines(table, actorId), ...itemLines(table, 'party').map(line => line + ' — ' + groupName(table).toLowerCase())] : [];
     const phoneBook = actorId != null ? visibleContacts(table, actorId).map(item => item.name + ' ' + item.number) : [];
     const own = actorId != null ? ownNumbers(table)[actorId] : null;
-    if (!clock && !upcoming.length && !resources.length && !carried.length && !phoneBook.length) return null;
-    return { ...(clock ? { now: longWhen(clock), daylight: phase(clock) } : {}), ...(upcoming.length ? { calendar: upcoming } : {}),
+    const place = mapAPI().storytellerView(table, actorId);
+    if (!clock && !upcoming.length && !resources.length && !carried.length && !phoneBook.length && !place) return null;
+    return { ...(place ? { map: place } : {}), ...(clock ? { now: longWhen(clock), daylight: phase(clock) } : {}), ...(upcoming.length ? { calendar: upcoming } : {}),
       ...(resources.length ? { characterResources: resources } : {}), ...(carried.length ? { characterItems: carried } : {}), ...(phoneBook.length ? { phoneContacts: phoneBook, ...(own ? { phoneNumber: own } : {}) } : {}) };
   }
   // Checks a world object from a backup against the sheets it may refer to.
   function validate(value, sheetIds = new Set()) {
     if (value === undefined) return;
     const ok = (condition, message) => { if (!condition) fail(message); };
-    ok(value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).every(key => ['clock', 'calendar', 'currency', 'money', 'accounts', 'names', 'inventory', 'phone'].includes(key)), 'Invalid world data.');
+    ok(value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).every(key => ['clock', 'calendar', 'currency', 'money', 'accounts', 'names', 'inventory', 'phone', 'map'].includes(key)), 'Invalid world data.');
+    if (value.map !== undefined) mapAPI().validate(value.map, sheetIds);
     if (value.clock !== undefined) {
       ok(value.clock && typeof value.clock === 'object' && Array.isArray(value.clock.log) && value.clock.log.length <= limits.clockLog, 'Invalid in-world clock.');
       normalizeWhen(value.clock.now);

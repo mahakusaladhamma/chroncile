@@ -50,6 +50,14 @@ Choose **New chronicle > Create & play locally** or **Quick V20 playtest** to tr
 
 The **V20 rules** toolbar opens a short offline reference with PDF page numbers. On a manually adjudicated solo check, the Storyteller can opt into an applicable 4+ specialty and explicitly spend one current Willpower before rolling. The receipt includes the automatic success and abort/undo restores the point. The AI cannot choose these options for the player.
 
+## City map
+
+Press **M** at the table, or tap **Maps** at the bottom of the phone. The map is a graph: places are points, and routes join two places with a distance in kilometres. Travel always takes the shortest route the character knows. Times are door to door: on foot at 4.8 km/h, subway or bus at 22 km/h plus 8 minutes of waiting, car or taxi at 24 km/h plus 5 minutes for parking.
+
+- **Storyteller:** open the Storyteller phone, switch on **Edit the map**, tap an empty spot to add a place there, and drag a place to move it. A place has a kind (home, haven, Elysium, bar, station and so on), a note and who knows it: everyone, only the Storyteller, or one character. **Here now** puts characters at the place. **Connect** adds a route; leave the kilometres empty to take the straight line times 1.3 for real streets. **Add Brooklyn starter map** adds 18 neighbourhoods at their real positions, joined to their neighbours.
+- **Players** see the places their character knows and where they are. Tap a place to see the route, the distance and the time for each way of travel. In solo play **Go there** moves the character, moves the clock on by the travel time and writes it in the journal. In co-op, **Head there** writes the trip into the message box for the Storyteller.
+- A character who arrives at a secret place learns where it is. The AI Storyteller hears where the character is and how far the places they know are.
+
 ## Appearance
 
 In **Settings > Appearance**, choose **System**, **Light**, or **Dark**. System follows the device preference; Dark includes the journal, sheets, forms and menus. The choice is saved in this browser.
