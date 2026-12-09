@@ -1484,12 +1484,28 @@ test('the Storyteller bar shows icons and unfolds a button when something is new
   toolsTable(run, set, packets);
   run("var label = { textContent: '' }; $('st-phone').querySelector = () => label; $('st-phone').title = 'Phone'; renderStBar();");
   assert.equal(run("label.textContent + '|' + ('alert' in $('st-phone').dataset)"), 'Phone|false');
+  // With nothing else open, a player's text opens the phone on that conversation.
+  run("host = ChronicleWorld.addContact(host, { name: 'Iona' }, id()); appendEntry({ id: id(), kind: 'action', author: 'Ana', at: Date.now(), text: '[Text to Iona] Are you there?' })");
+  assert.equal(run("$('phone-dialog').open + '|' + (phoneContact === ChronicleWorld.contacts(host)[0].id)"), 'true|true');
+  run("$('phone-dialog').close(); phoneContact = null; var realAll = document.querySelectorAll; document.querySelectorAll = selector => selector === 'dialog[open]' ? [{}] : realAll(selector);");
+  // While another dialog is open, it only marks the phone button.
   run("appendEntry({ id: id(), kind: 'action', author: 'Ana', at: Date.now(), text: '[Text to Iona] Where are you?' })");
   run("appendEntry({ id: id(), kind: 'action', author: 'Ana', at: Date.now() - 600000, text: '[Text to Iona] An old text' })");
   run("appendEntry({ id: id(), kind: 'narration', author: 'Storyteller', at: Date.now(), text: 'Rain on the window.' })");
   assert.equal(run("label.textContent + '|' + $('st-phone').dataset.alert + '|' + $('st-phone')['aria-label']"), 'Phone · 1 new|1 new|Phone, 1 new');
-  run("openPhone()");
+  assert.equal(run("$('phone-dialog').open"), false);
+  run("document.querySelectorAll = realAll; openPhone()");
   assert.equal(run("label.textContent + '|' + ('alert' in $('st-phone').dataset)"), 'Phone|false');
   run("rollValues = () => ({ attribute: 'Wits', ability: 'Alertness', difficulty: 6 }); showDice(true, 'group'); $('roll-target').value = 'group'; updateRoll(); $('request-roll').onclick();");
   assert.equal(run("$('st-group').dataset.alert"), '2 waiting');
+});
+
+test('a player\'s phone opens when a text arrives for their character, not for their own texts or old ones', () => {
+  const { run } = browser();
+  run("guest = { admitted: true, peer: { closed: false }, world: { phone: { contacts: [{ id: 'c1', name: 'Iona', number: '' }] } } };");
+  run("appendEntry({ id: id(), kind: 'action', author: 'Ana', at: Date.now(), text: '[Text to Iona] On my way.' })");
+  run("appendEntry({ id: id(), kind: 'narration', author: 'Storyteller', at: Date.now() - 600000, text: '[Text from Iona] Old news.' })");
+  assert.equal(run("Boolean($('phone-dialog').open)"), false);
+  run("appendEntry({ id: id(), kind: 'narration', author: 'Storyteller', at: Date.now(), text: 'The bus is late.\\n[Text from Iona] Hurry.' })");
+  assert.equal(run("$('phone-dialog').open + '|' + phoneContact"), 'true|c1');
 });

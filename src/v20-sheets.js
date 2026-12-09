@@ -300,6 +300,99 @@ const abilities = {
   // and whatever is left stays on the sheet as unspent freebie points.
   const buildCharacter = (rules, draft = {}) => spendFreebies(baseCharacter(rules, draft), draft.freebies ?? {}, rules.freebies);
 
+  // Merits cost freebie points; Flaws give freebie points back, at most 7 in all (V20 optional rules).
+  // points is a number or [min, max] for traits that come in degrees. vampire: true means mortals cannot take it.
+  // Any other merit or flaw can be added by name with 1 to 7 points, as the Storyteller allows.
+  const trait = (name, points, group, hint, vampire = false) => Object.freeze({ name, points: Array.isArray(points) ? Object.freeze(points) : points, group, hint, ...(vampire ? { vampire } : {}) });
+  const merits = Object.freeze([
+    trait('Acute Sense', 1, 'Physical', 'One sense is unusually sharp.'),
+    trait('Ambidextrous', 1, 'Physical', 'No off-hand penalty.'),
+    trait('Catlike Balance', 1, 'Physical', 'Hard to knock off your feet.'),
+    trait('Eat Food', 1, 'Physical', 'Can eat and keep food down, for show.', true),
+    trait('Blush of Health', 2, 'Physical', 'You look alive and warm.', true),
+    trait('Enchanting Voice', 2, 'Physical', 'People want to listen to you.'),
+    trait('Daredevil', 3, 'Physical', 'Risky stunts go better than they should.'),
+    trait('Efficient Digestion', 3, 'Physical', 'More blood from every feeding.', true),
+    trait('Huge Size', 4, 'Physical', 'Big enough for an extra health level.'),
+    trait('Common Sense', 1, 'Mental', 'A quiet voice warns you off bad ideas.'),
+    trait('Concentration', 1, 'Mental', 'Distractions do not shake you.'),
+    trait('Time Sense', 1, 'Mental', 'You always know the time.'),
+    trait('Code of Honor', 2, 'Mental', 'A personal code steadies your will.'),
+    trait('Eidetic Memory', 2, 'Mental', 'You remember what you saw and heard.'),
+    trait('Light Sleeper', 2, 'Mental', 'You wake at once when something is wrong.'),
+    trait('Natural Linguist', 2, 'Mental', 'Languages come easily.'),
+    trait('Calm Heart', 3, 'Mental', 'Hard to drive into rage.'),
+    trait('Iron Will', 3, 'Mental', 'Mind control has a hard time with you.'),
+    trait('Natural Leader', 1, 'Social', 'People follow your lead.'),
+    trait('Prestigious Sire', 1, 'Social', 'Your sire carries weight among the Kindred.', true),
+    trait('Reputation', 2, 'Social', 'A good name in your circles.'),
+    trait('Medium', 2, 'Supernatural', 'You sense and hear the dead.'),
+    trait('Magic Resistance', 2, 'Supernatural', 'Spells and rituals slide off you.'),
+    trait('Oracular Ability', 3, 'Supernatural', 'Signs and omens speak to you.'),
+    trait('Lucky', 3, 'Supernatural', 'Three times a story, a failed roll can be tried again.'),
+    trait('Unbondable', 3, 'Supernatural', 'No blood bond can hold you.', true),
+    trait('Nine Lives', 6, 'Supernatural', 'Death misses you, a few times.'),
+    trait('True Faith', 7, 'Supernatural', 'A faith that holds the unholy at bay.')
+  ]);
+  const flaws = Object.freeze([
+    trait('Hard of Hearing', 1, 'Physical', 'Hearing rolls are harder.'),
+    trait('Short', 1, 'Physical', 'Small and easy to overlook, slower on foot.'),
+    trait('Smell of the Grave', 1, 'Physical', 'You smell of damp earth.', true),
+    trait('Bad Sight', [1, 3], 'Physical', 'Poor eyesight; 3 points is near blind.'),
+    trait('Disfigured', 2, 'Physical', 'A scar or mark people remember.'),
+    trait('Infectious Bite', 2, 'Physical', 'Your bite can fester.', true),
+    trait('Child', 3, 'Physical', 'Embraced or living as a child.'),
+    trait('Lame', 3, 'Physical', 'You cannot run and walk with effort.'),
+    trait('Monstrous', 3, 'Physical', 'Your vampiric nature shows on you.', true),
+    trait('Permanent Wound', 3, 'Physical', 'A wound that never heals.'),
+    trait('Addiction', 3, 'Physical', 'You need a substance, or blood laced with it.'),
+    trait('Mute', 4, 'Physical', 'You cannot speak.'),
+    trait('Deep Sleeper', 1, 'Mental', 'Hard to wake when it matters.'),
+    trait('Nightmares', 1, 'Mental', 'Bad dreams leave you shaken.'),
+    trait('Prey Exclusion', 1, 'Mental', 'You refuse to feed on one kind of person.', true),
+    trait('Shy', 1, 'Mental', 'Crowds and attention unsettle you.'),
+    trait('Soft-Hearted', 1, 'Mental', 'Others\' pain is hard for you to watch.'),
+    trait('Speech Impediment', 1, 'Mental', 'Talking well is harder for you.'),
+    trait('Amnesia', 2, 'Mental', 'Your past is a blank.'),
+    trait('Phobia', 2, 'Mental', 'One thing terrifies you.'),
+    trait('Short Fuse', 2, 'Mental', 'Quick to anger.'),
+    trait('Vengeful', 2, 'Mental', 'You cannot let a wrong go.'),
+    trait('Weak-Willed', 3, 'Mental', 'Easy to push around and to control.'),
+    trait('Dark Secret', 1, 'Social', 'Something that would ruin you if it came out.'),
+    trait('Infamous Sire', 1, 'Social', 'Your sire\'s name brings trouble.', true),
+    trait('Mistaken Identity', 1, 'Social', 'People take you for someone else.'),
+    trait('Sire\'s Resentment', 1, 'Social', 'Your sire wants you to fail.', true),
+    trait('Enemy', [1, 5], 'Social', 'Someone wants you harmed; more points, a worse enemy.'),
+    trait('Hunted', 4, 'Social', 'A hunter is on your trail.'),
+    trait('Cursed', [1, 5], 'Supernatural', 'A curse that follows you.'),
+    trait('Repulsed by Garlic', 1, 'Supernatural', 'The smell drives you off.', true),
+    trait('Haunted', 3, 'Supernatural', 'A ghost will not leave you alone.'),
+    trait('Repelled by Crosses', 3, 'Supernatural', 'Holy symbols drive you back.', true),
+    trait('Can\'t Cross Running Water', 3, 'Supernatural', 'Rivers and streams stop you.', true),
+    trait('Light-Sensitive', 5, 'Supernatural', 'Even moonlight and bright lamps hurt.', true)
+  ]);
+  const flawCap = 7;
+  const pointRange = item => Array.isArray(item.points) ? item.points : [item.points, item.points];
+  // "Iron Will (3), Enemy (2)" on the sheet; points in brackets let the sheet remember what was paid.
+  const takenList = text => String(text ?? '').split(/[,;\n]+/u).map(part => /^(.{1,40}?)\s*\((\d)\)$/u.exec(part.trim())).filter(Boolean).map(match => [match[1].trim(), Number(match[2])]);
+  const takenFlawPoints = sheet => sum(takenList(sheet?.flaws).map(([, points]) => points));
+  // Checks merit or flaw purchases ({ name: points }) against the catalog and the sheet; returns their points.
+  function checkTaken(sheet, kind, wanted = {}) {
+    const catalog = kind === 'merits' ? merits : flaws;
+    const owned = new Set([...takenList(sheet?.[kind]).map(([name]) => name.toLowerCase()), ...String(sheet?.[kind] ?? '').split(/[,;\n]+/u).map(part => part.trim().toLowerCase())]);
+    let total = 0;
+    for (const [name, points] of Object.entries(wanted)) {
+      const label = kind === 'merits' ? 'merit' : 'flaw';
+      if (!/^[^,;()\n]{1,40}$/u.test(name) || !name.trim()) throw Error('Give the ' + label + ' a name of 1 to 40 characters without commas or brackets.');
+      const known = catalog.find(item => item.name.toLowerCase() === name.trim().toLowerCase());
+      const [min, max] = known ? pointRange(known) : [1, 7];
+      if (!Number.isInteger(points) || points < min || points > max) throw Error(name + ' is worth ' + (min === max ? min : min + ' to ' + max) + (max === 1 ? ' point.' : ' points.'));
+      if (known?.vampire && isMortal(sheet)) throw Error(name + ' is only for vampires.');
+      if (owned.has(name.trim().toLowerCase())) throw Error(name + ' is already on the sheet.');
+      total += points;
+    }
+    return total;
+  }
   // Freebie points, for new characters and for existing sheets that still have points to spend.
   // Raising a Virtue with freebies does not raise Humanity or Willpower; buy those separately.
   const freebieCosts = Object.freeze({ attributes: 5, abilities: 2, disciplines: 7, backgrounds: 1, virtues: 2, humanity: 2, willpower: 1 });
@@ -328,8 +421,10 @@ const abilities = {
     if (vampire) groups.disciplines = { values: listed(sheet?.disciplines, clanDisciplines(sheet?.clan), 0), max: () => 5 };
     return groups;
   }
-  function freebieCost(buys = {}) {
-    let total = 0;
+  // Points the new flaws give back: at most 7 in all, counting flaws the sheet already paid out.
+  const flawBonus = (buys = {}, sheet = null) => Math.min(sum(Object.values(buys.flaws ?? {})), Math.max(0, flawCap - takenFlawPoints(sheet)));
+  function freebieCost(buys = {}, sheet = null) {
+    let total = sum(Object.values(buys.merits ?? {})) - flawBonus(buys, sheet);
     for (const [kind, cost] of Object.entries(freebieCosts)) {
       const value = buys[kind];
       total += cost * (typeof value === 'number' ? value : sum(Object.values(value ?? {})));
@@ -340,7 +435,7 @@ const abilities = {
   // buys: { attributes: { Strength: 1 }, abilities: {...}, disciplines, backgrounds, virtues, humanity: 1, willpower: 2 } in extra dots.
   function spendFreebies(sheet, buys = {}, available = freebiesLeft(sheet)) {
     if (!Number.isInteger(available) || available < 0 || available > 100) throw Error('Freebie points must be a whole number from 0 to 100.');
-    for (const kind of Object.keys(buys)) if (!Object.hasOwn(freebieCosts, kind)) throw Error('Unknown freebie purchase: ' + kind + '.');
+    for (const kind of Object.keys(buys)) if (!Object.hasOwn(freebieCosts, kind) && kind !== 'merits' && kind !== 'flaws') throw Error('Unknown freebie purchase: ' + kind + '.');
     const traits = freebieTraits(sheet);
     const next = { ...sheet, attributes: { ...sheet.attributes }, abilities: { ...sheet.abilities }, ...(sheet.resources ? { resources: { ...sheet.resources } } : {}) };
     for (const kind of Object.keys(groupLabel)) {
@@ -375,14 +470,21 @@ const abilities = {
       if (next.generation < 4) throw Error('Generation cannot go below 4th.');
       if (next.resources && Number.isInteger(sheet.resources.bloodMax)) next.resources.bloodMax = bloodPool(next.generation);
     }
-    const cost = freebieCost(buys);
+    for (const kind of ['merits', 'flaws']) {
+      const wanted = Object.entries(buys[kind] ?? {});
+      if (!wanted.length) continue;
+      checkTaken(sheet, kind, buys[kind]);
+      next[kind] = [String(sheet[kind] ?? '').trim(), ...wanted.map(([name, points]) => name.trim() + ' (' + points + ')')].filter(Boolean).join(', ');
+    }
+    const cost = freebieCost(buys, sheet);
     if (cost > available) throw Error('That costs ' + cost + ' freebie points; only ' + available + ' left.');
     next.freebies = available - cost;
     return normalizeSheet(next);
   }
   const mortal = Object.freeze({ rules: mortalRules, budget: draft => creationBudget(mortalRules, draft), base: draft => baseCharacter(mortalRules, draft), build: draft => buildCharacter(mortalRules, draft) });
   const vampire = Object.freeze({ rules: vampireRules, budget: draft => creationBudget(vampireRules, draft), base: draft => baseCharacter(vampireRules, draft), build: draft => buildCharacter(vampireRules, draft) });
-  const freebies = Object.freeze({ costs: freebieCosts, total: freebieTotal, left: freebiesLeft, traits: freebieTraits, cost: freebieCost, spend: spendFreebies });
+  const freebies = Object.freeze({ costs: freebieCosts, total: freebieTotal, left: freebiesLeft, traits: freebieTraits, cost: freebieCost, spend: spendFreebies,
+    merits, flaws, flawCap, flawBonus, takenFlawPoints, pointRange });
   return Object.freeze({ attributes, abilities, sheetFields, kinds, vampireOnly, isMortal, normalizeSheet, derivePool, parseRatedList, mortal, vampire, freebies,
     clans, clanDisciplines, bloodPool,
     health, damageOf, tracked, damageBoxes, woundState, addDamage, healDamage });

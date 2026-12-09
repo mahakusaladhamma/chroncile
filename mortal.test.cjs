@@ -179,3 +179,22 @@ test('existing characters spend freebie points they still have, or the starting 
 test('rated lists keep names that end in x', () => {
   assert.deepEqual(Sheets.parseRatedList('Auspex 1, Vicissitude x2, Celerity: 3'), [['Auspex', 1], ['Vicissitude', 2], ['Celerity', 3]]);
 });
+
+test('merits cost freebie points, flaws give at most 7 back, and both land on the sheet', () => {
+  const sheet = Sheets.vampire.build({ ...vampireDraft(), freebies: { merits: { 'Iron Will': 3 }, flaws: { Enemy: 3, Hunted: 4, Shy: 1 } } });
+  // 15 − 3 + 7 (8 flaw points, capped at 7) = 19.
+  assert.equal(sheet.freebies, 19);
+  assert.equal(sheet.merits, 'Iron Will (3)');
+  assert.equal(sheet.flaws, 'Enemy (3), Hunted (4), Shy (1)');
+  // Fixed costs, ranges and vampire-only picks are checked; other merits may be added by name.
+  assert.throws(() => Sheets.vampire.build({ ...vampireDraft(), freebies: { merits: { Lucky: 2 } } }), /Lucky is worth 3 points/);
+  assert.throws(() => Sheets.vampire.build({ ...vampireDraft(), freebies: { flaws: { Enemy: 6 } } }), /Enemy is worth 1 to 5 points/);
+  assert.throws(() => Sheets.mortal.build({ ...draft(), freebies: { merits: { 'Eat Food': 1 } } }), /only for vampires/);
+  assert.equal(Sheets.mortal.build({ ...draft(), freebies: { merits: { 'Lucky Charm': 2 } } }).merits, 'Lucky Charm (2)');
+  // Merits cannot be paid for with points the sheet does not have.
+  assert.throws(() => Sheets.vampire.build({ ...vampireDraft(), freebies: { merits: { 'True Faith': 7, 'Nine Lives': 6, 'Iron Will': 3 } } }), /costs 16 freebie points; only 15 left/);
+  // Later, flaws already on the sheet count toward the cap, and the same merit cannot be taken twice.
+  assert.equal(Sheets.freebies.flawBonus({ flaws: { Nightmares: 1 } }, sheet), 0);
+  assert.throws(() => Sheets.freebies.spend(sheet, { merits: { 'Iron Will': 3 } }), /already on the sheet/);
+  assert.equal(Sheets.freebies.spend(sheet, { merits: { 'Common Sense': 1 } }).merits, 'Iron Will (3), Common Sense (1)');
+});

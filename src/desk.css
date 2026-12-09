@@ -1515,3 +1515,23 @@ button.mortal-kind:hover { border-color: var(--sheet-gold); }
   .mortal-columns, .mortal-columns-two, .mortal-kinds, .mortal-fields { grid-template-columns: 1fr; }
 }
 .mortal-steps[hidden] { display: none; }
+
+/* Merits & flaws on the freebie page. */
+.merit-flaw { margin-top: .55rem; }
+.merit-chosen { display: flex; flex-wrap: wrap; gap: .35rem; margin: .2rem 0 .5rem; }
+.merit-chosen .hint { margin: 0; }
+.merit-pick { display: inline-flex; align-items: center; gap: .35rem; padding: .15rem .25rem .15rem .6rem; border: 1px solid var(--sheet-edge); border-radius: 1rem; font-size: .82rem; }
+.merit-pick.merits { border-color: var(--sheet-gold); }
+.merit-pick.flaws { border-color: #b4646e; }
+.merit-pick select { width: auto; min-height: 0; padding: .05rem .3rem; font-size: .78rem; }
+.merit-points { color: var(--sheet-muted); font-size: .78rem; }
+#mortal-dialog .merit-remove { min-height: 0; width: 1.5rem; height: 1.5rem; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--sheet-muted); }
+.merit-catalog { margin-top: .4rem; }
+.merit-catalog summary { cursor: pointer; color: var(--sheet-gold); font-size: .88rem; padding: .2rem 0; }
+.merit-catalog h4 { margin: .5rem 0 .25rem; font-size: .74rem; letter-spacing: .08em; text-transform: uppercase; color: var(--sheet-muted); }
+.merit-chips { display: flex; flex-wrap: wrap; gap: .3rem; }
+#mortal-dialog .merit-chip { color: #f5ebe9; border-color: var(--sheet-edge); background: var(--sheet-card); }
+#mortal-dialog .merit-chip:hover { border-color: var(--sheet-gold); }
+.merit-own { display: flex; gap: .35rem; align-items: center; margin-top: .6rem; }
+.merit-own input { flex: 1; min-width: 0; }
+.merit-own select { width: auto; }

@@ -2548,7 +2548,7 @@ function mortalSet(kind, name, value, base, groupNames, budget) {
   }
   map[name] = value;
   // Dots bought with freebies sit on top of the creation dots; changing the base starts them over.
-  mortalDraft.freebies = {};
+  mortalDraft.freebies = keptMeritsFlaws();
   renderMortalStep(true);
 }
 function mortalBudgetLine(spent, budget) {
@@ -2575,7 +2575,7 @@ function renderRankedStep(kind, groups, priorities, base, max, intro) {
       next[order.indexOf(group)] = order[to];
       next[to] = group;
       mortalDraft[kind + 'Priority'] = next;
-      mortalDraft.freebies = {};
+      mortalDraft.freebies = keptMeritsFlaws();
       renderMortalStep();
     };
     head.append(element('h3', group), pick);
@@ -2642,7 +2642,7 @@ function renderClanPicker() {
   for (const clan of ChronicleSheets.clans) {
     const chip = playerButton(clan.name, () => {
       if (mortalDraft.clan === clan.name) return;
-      Object.assign(mortalDraft, { clan: clan.name, disciplines: {}, freebies: {} });
+      Object.assign(mortalDraft, { clan: clan.name, disciplines: {}, freebies: keptMeritsFlaws() });
       delete mortalDraft.attributes.Appearance;
       renderMortalStep(true);
     }, 'phone-chip mortal-clan-chip');
@@ -2693,13 +2693,16 @@ function freebieEditor(sheet, buys, available, change) {
   const page = element('div');
   const sheets = ChronicleSheets.freebies;
   const traits = sheets.traits(sheet);
-  const left = available - sheets.cost(buys);
+  const left = available - sheets.cost(buys, sheet);
   page.append(element('p', 'Freebie points raise any trait. Per dot: Attribute 5, Ability 2' + (traits.disciplines ? ', Discipline 7' : '') +
     ', Background 1, Virtue 2, Humanity 2, Willpower 1. A Virtue bought here does not raise Humanity or Willpower.', 'hint'));
-  page.append(element('p', left === 0 ? 'All ' + available + ' freebie points spent' : left + ' of ' + available + ' freebie points left', 'mortal-budget freebie-left' + (left === 0 ? ' done' : '')));
+  // Flaws add to the pool: "16 of 18 freebie points left (3 from flaws)".
+  const pool = available + sheets.flawBonus(buys, sheet);
+  const fromFlaws = pool > available ? ' (' + (pool - available) + ' from flaws)' : '';
+  page.append(element('p', (left === 0 ? 'All ' + pool + ' freebie points spent' : left + ' of ' + pool + ' freebie points left') + fromFlaws, 'mortal-budget freebie-left' + (left === 0 ? ' done' : '')));
   const set = (kind, name, base, value) => {
     const next = { ...buys, [kind]: name ? { ...buys[kind], [name]: Math.max(0, value - base) } : Math.max(0, value - base) };
-    if (sheets.cost(next) > available) { $('mortal-feedback').textContent = 'Not enough freebie points left. Take a dot away first.'; return; }
+    if (sheets.cost(next, sheet) > available) { $('mortal-feedback').textContent = 'Not enough freebie points left. Take a dot away first.'; return; }
     try { sheets.spend(sheet, next, available); } catch (error) { $('mortal-feedback').textContent = error.message; return; }
     change(next);
   };
@@ -2729,8 +2732,87 @@ function freebieEditor(sheet, buys, available, change) {
     state.append(mortalDotRow(label, trait.value + (buys[kind] ?? 0), trait.value, trait.max, value => set(kind, '', trait.value, value), sheets.costs[kind] + ' per dot'));
   }
   columns.append(state);
-  page.append(columns);
+  page.append(columns, meritFlawCard(sheet, buys, available, change));
   return page;
+}
+const keptMeritsFlaws = () => {
+  const { merits, flaws } = mortalDraft?.freebies ?? {};
+  return { ...(merits ? { merits } : {}), ...(flaws ? { flaws } : {}) };
+};
+// Merits cost freebie points; flaws give some back, at most 7 in all. Catalog chips plus any merit or flaw by name.
+function meritFlawCard(sheet, buys, available, change) {
+  const sheets = ChronicleSheets.freebies;
+  const box = element('section', '', 'mortal-card merit-flaw');
+  const head = element('div', '', 'mortal-card-head');
+  const room = Math.max(0, sheets.flawCap - sheets.takenFlawPoints(sheet));
+  head.append(element('h3', 'Merits & Flaws'), element('small', 'Flaws give back ' + sheets.flawBonus(buys, sheet) + ' of at most ' + room + (room === 1 ? ' point' : ' points'), 'freebie-cost'));
+  box.append(head, element('p', 'Merits cost freebie points. Flaws give points back, at most ' + sheets.flawCap + ' in all. Hover a name to see what it means.', 'hint'));
+  const apply = (kind, name, points) => {
+    const map = { ...buys[kind] };
+    if (points == null) delete map[name]; else map[name] = points;
+    const next = { ...buys, [kind]: map };
+    if (!Object.keys(map).length) delete next[kind];
+    try { sheets.spend(sheet, next, available); } catch (error) { $('mortal-feedback').textContent = error.message; return; }
+    change(next);
+  };
+  const catalogs = { merits: sheets.merits, flaws: sheets.flaws };
+  const chosen = element('div', '', 'merit-chosen');
+  for (const kind of ['merits', 'flaws']) for (const [name, points] of Object.entries(buys[kind] ?? {})) {
+    const item = element('span', '', 'merit-pick ' + kind);
+    item.append(element('span', (kind === 'merits' ? 'Merit · ' : 'Flaw · ') + name));
+    const known = catalogs[kind].find(entry => entry.name === name);
+    const [min, max] = known ? sheets.pointRange(known) : [1, 7];
+    if (min !== max) {
+      const pick = document.createElement('select');
+      pick.setAttribute('aria-label', name + ' points');
+      for (let n = min; n <= max; n++) option(pick, String(n), String(n));
+      pick.value = String(points);
+      pick.onchange = () => apply(kind, name, Number(pick.value));
+      item.append(pick);
+    } else item.append(element('span', (kind === 'merits' ? '−' : '+') + points, 'merit-points'));
+    const remove = playerButton('×', () => apply(kind, name, null), 'merit-remove');
+    remove.setAttribute('aria-label', 'Remove ' + name);
+    item.append(remove);
+    chosen.append(item);
+  }
+  if (!chosen.children?.length && !chosen.childNodes?.length) chosen.append(element('p', 'None chosen yet.', 'hint'));
+  box.append(chosen);
+  const sheetHas = kind => String(sheet[kind] ?? '').toLowerCase();
+  for (const kind of ['merits', 'flaws']) {
+    const more = document.createElement('details');
+    more.className = 'merit-catalog';
+    const summary = document.createElement('summary');
+    summary.textContent = kind === 'merits' ? 'Add a merit' : 'Add a flaw';
+    more.append(summary);
+    let group = '';
+    let row = null;
+    for (const entry of catalogs[kind]) {
+      if (entry.vampire && isMortal(sheet)) continue;
+      if (Object.hasOwn(buys[kind] ?? {}, entry.name) || sheetHas(kind).includes(entry.name.toLowerCase())) continue;
+      if (entry.group !== group) {
+        group = entry.group;
+        more.append(element('h4', group));
+        row = element('div', '', 'merit-chips');
+        more.append(row);
+      }
+      const [min, max] = sheets.pointRange(entry);
+      const chip = playerButton(entry.name + ' · ' + (min === max ? min : min + '–' + max), () => apply(kind, entry.name, min), 'phone-chip merit-chip');
+      chip.title = entry.hint;
+      row.append(chip);
+    }
+    // Anything else the Storyteller allows, by name.
+    const own = element('div', '', 'merit-own');
+    const name = document.createElement('input');
+    Object.assign(name, { maxLength: 40, placeholder: kind === 'merits' ? 'Another merit' : 'Another flaw' });
+    name.setAttribute('aria-label', kind === 'merits' ? 'Other merit name' : 'Other flaw name');
+    const points = document.createElement('select');
+    points.setAttribute('aria-label', kind === 'merits' ? 'Other merit points' : 'Other flaw points');
+    for (let n = 1; n <= 7; n++) option(points, String(n), String(n));
+    own.append(name, points, playerButton('Add', () => { if (name.value.trim()) apply(kind, name.value.trim(), Number(points.value)); }, 'ghost small'));
+    more.append(own);
+    box.append(more);
+  }
+  return box;
 }
 function renderMortalFreebies() {
   let base;
@@ -2756,6 +2838,8 @@ function renderMortalReview() {
   if (vampire) row('Disciplines', sheet.disciplines);
   row('Virtues', sheet.virtues);
   row('Backgrounds', sheet.backgrounds);
+  row('Merits', sheet.merits);
+  row('Flaws', sheet.flaws);
   row('Humanity', String(sheet.humanity));
   row('Willpower', sheet.resources.willpower + ' / ' + sheet.resources.willpowerMax);
   if (vampire) row('Blood pool', sheet.resources.blood + ' / ' + sheet.resources.bloodMax + ' (rolled ' + mortalDraft.bloodRoll + ' on a d10)');
@@ -2820,7 +2904,7 @@ function renderFreebieSpend(keepFocus = false) {
       const value = input.valueAsNumber;
       if (!Number.isInteger(value) || value < 0 || value > 100) { $('mortal-feedback').textContent = 'Enter 0 to 100 points.'; return; }
       freebieSpend.available = value;
-      if (ChronicleSheets.freebies.cost(freebieSpend.buys) > value) freebieSpend.buys = {};
+      if (ChronicleSheets.freebies.cost(freebieSpend.buys, sheet) > value) freebieSpend.buys = {};
       renderMortalStep(true);
     };
     field.append(element('span', 'Points to spend'), input,
@@ -6255,12 +6339,24 @@ function stAlert(key, news) {
 }
 // Texts and missed calls that arrive while the phone is closed count as new until it is opened.
 let phoneUnread = 0;
+// A new message opens the phone on that conversation. In co-op the Storyteller gets what players text out;
+// players (and solo play) get what arrives for their character. Old entries from a replay never open it,
+// and while another dialog is open the message only marks the phone button.
 function notePhoneEntry(entry) {
-  if (!host || $('phone-dialog').open || !Number.isFinite(entry?.at) || Math.abs(Date.now() - entry.at) > 15000) return;
-  const lines = String(entry.text ?? '').split('\n');
-  if (!lines.some(line => World.parseText(line) || /^\[Missed call/u.test(line.trim()))) return;
-  phoneUnread++;
-  renderStBar();
+  if ($('phone-dialog').open || !Number.isFinite(entry?.at) || Math.abs(Date.now() - entry.at) > 15000) return;
+  const incoming = host && sessionMode !== 'local' ? 'out' : 'in';
+  let name = null;
+  for (const line of String(entry.text ?? '').split('\n')) {
+    const text = World.parseText(line);
+    const call = World.parseCall(line);
+    if (text?.dir === incoming || (incoming === 'in' && call?.call === 'missed' && call.dir === 'in')) { name = (text ?? call).name; break; }
+  }
+  if (!name) return;
+  if (document.querySelectorAll?.('dialog[open]')?.length) {
+    if (host) { phoneUnread++; renderStBar(); }
+    return;
+  }
+  openPhone(phoneContacts().find(contact => contact.name === name)?.id ?? null);
 }
 $('st-group').onclick = () => showDice(true, 'group');
 $('st-fight').onclick = () => openCombat();
