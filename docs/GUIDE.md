@@ -1,0 +1,155 @@
+# ChronicleDesk guide
+
+The full reference for every feature. For a quick overview, see the [README](../README.md).
+
+See [BACKLOG.md](../BACKLOG.md) for implemented and planned work.
+
+## Web build
+
+For GitHub Pages, choose **Settings > Pages > Deploy from a branch > main > / (root)**. The root index.html loads the stylesheet and scripts from src/ directly. The version in the asset URLs keeps a new release from mixing with cached copies. No build step is required.
+
+Run node --test test/ before releasing.
+
+New games of **The Last Carbon Copy** have a versioned archive scene ledger. Try “I follow Nessa inside,” then “I skip the routine paperwork,” then “I refuse the hold.” The offer, clock and custody survive reload and backup. Undo restores the previous state. These supported beats are engine-authored; other actions still go to the Storyteller as free play. Older games keep their current rules and are not backfilled from prose. If you want one self-contained file to open locally, run node build.mjs to generate ChronicleDesk-Standalone.html. That file is not needed for GitHub Pages.
+
+At a V20 table, open **Characters** to manage the roster and **Roll dice** to roll from a character sheet or a manual pool. Pick one Attribute and one Ability directly from their grouped buttons, or choose Attribute only. The pool updates before you roll. Both dialogs close with Esc. The sidebar can be collapsed independently of both. Save explicit character ratings: blank is unknown and zero is a known value. Manual pools remain available for Storyteller rulings and specialties. Character sheets are stored in the host browser.
+
+In co-op, **Invite** in the journal toolbar opens a popover for creating and copying a link or exchanging a manual pairing code. Closing it does not cancel an active invite. The Players sidebar can stay closed.
+
+For co-op, check **Offer this sheet to joining players** on a player sheet. After approval, a guest can pick one of the available characters and lands directly on its read-only sheet. The sheet is reserved for that seat, and the Notes field stays with the Storyteller. In **Players > Manage > Release character**, the Storyteller can free the sheet without disconnecting the guest or changing past journal entries. **Debug Generate** in a new sheet fills a test character; nothing is added until you save.
+
+In **Roll dice**, select a connected player with a character, then choose the Attribute, Ability and difficulty and press **Request roll**. Only that player sees the request, and they can roll or decline. The Storyteller host rolls against the saved sheet when the player presses **Roll**, then posts the receipt to the chosen audience. Authors can edit or delete their own messages; the Storyteller can also delete other table messages. Rolls and adjudicated solo turns are not deleted individually. Use the same app version on all clients to sync deletions.
+
+The composer restores unsent text locally, with its message type and recipient. A private draft with an unavailable recipient cannot be sent until you explicitly pick a recipient. Drafts are not included in exported chronicle files.
+
+## Storyteller posts
+
+The composer labels the current writing role. Narration uses a plum and gold Storyteller theme; player actions keep the green desk. In solo, use the Player and Storyteller buttons to switch.
+
+Write scene description and NPC dialogue in the same message. Start each speech line with `Name: dialogue`, for example:
+
+```text
+Vanessa stands and offers you her hand.
+Vanessa: Care for a dance?
+She waits for an answer.
+```
+
+This saves as one journal entry with the speaker marked inline. To leave a line like `Vanessa: ...` as plain narration, prefix it with a backslash. The same format works when resolving a solo turn. Players still have their normal action and speech controls.
+
+Use **Scene NPCs** or enter `/npc Vanessa` by itself to add a name without posting to the journal. Type `Van` at the start of a new line and press **Tab**, or select a visible match. It inserts `Vanessa: `. The Storyteller can remove individual names or clear the list for a new scene. The list is saved per chronicle; it is not broadcast to guests.
+
+## Co-op reconnect
+
+A brief disconnect leaves the WebRTC connection open for up to 12 seconds. If it does not recover, an admitted Metered guest retries automatically and keeps their seat, journal, and last unconfirmed action. Admission links still expire after 30 minutes for new guests. Rejoin remains available if automatic attempts stop. Leaving voluntarily, getting kicked or banned, or having the invite revoked prevents automatic return through that invite.
+
+Use a Metered publishable key with **Send**, **Publish**, and **Subscribe** (channel pattern `chronicledesk-*`, or `*`) and issue new links once after upgrading. Send-only keys still support initial joins and guest recovery while the Storyteller keeps the same Metered connection. If the Storyteller's connection changes, the extra permissions let the guest find the same host session again. Closing or reloading the Storyteller's tab ends that hosting session; it does not run in the background independently of the browser.
+
+## Local play
+
+Choose **New chronicle > Create & play locally** or **Quick V20 playtest** to try a separate sample chronicle with a ready-made character. The Characters panel has New sheet, Edit sheet, and Roll. In local play, choose the active character next to the composer. Rolling for someone else or saving a sheet does not change it. Act records player actions and the narration tools record the Storyteller side manually. The browser does not open a network session until you choose co-op and create an invite. Local V20 actions start a durable turn. Roll for action, resolve with a manual consequence and optional explicit blood or Willpower spend, abort, or undo. Undo archives the entries and restores the current resource balance.
+
+The **V20 rules** toolbar opens a short offline reference with PDF page numbers. On a manually adjudicated solo check, the Storyteller can opt into an applicable 4+ specialty and explicitly spend one current Willpower before rolling. The receipt includes the automatic success and abort/undo restores the point. The AI cannot choose these options for the player.
+
+## Appearance
+
+In **Settings > Appearance**, choose **System**, **Light**, or **Dark**. System follows the device preference; Dark includes the journal, sheets, forms and menus. The choice is saved in this browser.
+
+## V20 Oneshots
+
+On the library screen under **V20 Oneshots**, pick **Start new game**. Each click creates an independent solo chronicle with a character and an English opening. The Storyteller plays these editions in English. Existing German saves keep their original guides and are not rewritten. Under **More > AI settings**, pick a downloaded local model and send your first action. No Storyteller prompt needs to be pasted. Backups preserve the scenario ID; restore in a build that includes Oneshots. The Storyteller notes are not copied into the journal or backup. This is a local solo playtest, not a way to hide spoilers from someone inspecting the bundled source.
+
+For the reproducible local-model playtest see [benchmark/oneshots/README.md](../benchmark/oneshots/README.md).
+
+## Resource book
+
+Open **Characters > Resources** for a V20 character in solo or as co-op Storyteller. Confirm an event to post a private receipt. No balance changes just because a chronicle opens.
+
+- **Awakening** costs one Blood. Use a consistent in-fiction night label; each character can book that night once. If Blood is zero, resolve the exceptional outcome separately.
+- **Feeding** credits only an amount already confirmed at the table, up to capacity. The app does not decide the amount obtained.
+- **Willpower recovery** records an explicitly approved amount or restores the pool at the end of a story. A night, scene or ordinary session ending does not automatically grant recovery.
+- **Undo booking** reverses the most recent active booking for that character. Undo any dependent spend or booking first. The assigned guest sees their own updated balance, not the Storyteller note or receipt. Full backups keep the receipt; public transcripts do not.
+
+## Optional cloud models (Windows tray only)
+
+Lemonade is the default and does not require an API key. Optionally enter your own key in the Windows tray menu **API keys**, then open a solo V20 game and choose **AI settings > Provider > OpenAI (cloud)** or **Claude (cloud)**. Load models, select one, and confirm the warning before **Use model**. Cloud permission is cleared when you leave the table or reload. GitHub Pages and the standalone HTML do not offer cloud access. Keys stay in Windows Credential Manager rather than the browser, repository, or saves; remove them from the tray menu.
+
+Selecting a cloud model sends the action, character traits, recent public journal, selected canon excerpts, current resume checkpoint and Storyteller instructions to the chosen provider. It does not upload the entire save. Usage is separately metered by the provider. There is no automatic cloud fallback. The game state, dice, and validation are still local. The read-only canon tool remains Lemonade-only. Without a configured key you can keep playing locally.
+
+## AI and chronicle backups
+
+AI settings supports downloaded local Lemonade chat models. Load models and choose one. By default, the Storyteller responds to each new action and decides whether a check is warranted. Valid ordinary checks roll through the same engine as manual play, followed by a consequence draft. Select Ask before rolling or turn off automatic replies in AI settings if preferred. Review all prose before saving. No AI reply can alter resources. Stop AI cancels the request without altering the current turn.
+
+**Public transcript** downloads a plain-text copy of visible public messages, without whispers, rolled-back turns, character sheets or settings. Review public prose for anything sensitive before sharing.
+
+**Export chronicle** writes a versioned JSON backup of the journal, sheets, and turn history, including archived turns and private journal entries. Keep it private. Import chronicle restores a separate local copy; it does not overwrite your saves. Provider settings and invitation credentials are excluded. Co-op seats must be invited again.
+
+### Local model setup
+
+Start Lemonade, then run node local.mjs in this repository and open http://127.0.0.1:4173/. Add --live to reload open pages when a source file changes, and --port to pick another port. This serves only the app assets on loopback; the browser talks directly to Lemonade. The local site and the GitHub Pages site use separate browser saves, so export and import if needed.
+
+To use AI from GitHub Pages, add the exact site origin (https://mahakusaladhamma.github.io, without a path) to Lemonade allowed_origins, preserving existing entries, and grant the browser local-network access if asked. Do not bind Lemonade publicly. See https://github.com/lemonade-sdk/lemonade/blob/main/docs/guide/configuration/README.md#allowed-origins.
+
+AI settings also includes a chronicle-specific system prompt plus endpoint/model-specific sampling overrides. With Thinking left at Default, a reasoning model that uses its whole first reply budget on thinking is retried once with thinking turned off. Set Thinking to On to keep it on for the retry. The Server defaults, Balanced, Precise and Creative presets mirror the Godot model profiles for the settings supported here. The app always enforces the V20 turn and receipt contract.
+
+In **AI settings > Context & auto-compacting**, set the model's actual context window (default: 16,384 tokens) and the trigger (default: 80%, 0 disables). The meter estimates input and reserves space for the reply; it is not the model's exact token counter. Compacting keeps a recent tail and selects verbatim excerpts of older public entries matching the current action. It never writes to the original chat, save, or canon and does not send an extra request. Cloud providers may receive these older public excerpts when cloud use is explicitly enabled.
+
+New **The Last Carbon Copy** games use a replayable scene log for movement, the fire door, the clock and the tape/hold. Storyteller proposals can name a single scene event; the engine checks the declared action, consent and verified dice before saving it with narration. Questions cannot roll or change state. Actions that need an object in another room (for example the desk paperwork from the side entrance) get a fixed out-of-character reply instead of free narration, and nothing changes. If the model states a wrong clock time, it gets one repair attempt, after which the app restamps the logged time. Older saves keep their original rules. For a same-model comparison with identical inputs and fixed test dice, run `node benchmark/oneshots/scene-ab.mjs <model-id> <new-report.json> [local|llamacpp] [endpoint]` and review the transcript against its criteria; completion does not score narrative quality.
+
+## Windows tray app
+
+Download the portable Windows x64 executable from [GitHub Releases](https://github.com/mahakusaladhamma/chroncile/releases/latest). Double-click it to open ChronicleDesk in your default browser. Use the tray icon to reopen it, see local Lemonade status, or quit. Node, .NET setup, administrator rights and an installer are not required. Lemonade remains a separate optional app for AI.
+
+The app uses http://127.0.0.1:4173/ so saves made at that address in the same browser profile are preserved. Export from the web edition and import locally to move a GitHub Pages save. The tray app does not open your browser saves directly or stop Lemonade.
+
+**LAN guest access (opt-in):** In the tray choose **Share on local network** and select your private Wi-Fi or Ethernet address. If Windows Firewall prompts, allow only **Private networks**; ChronicleDesk does not change firewall rules or configure your router. Copy the address from the tray and open it on a guest device on the same subnet. Do not forward the port or use this HTTP mode on an untrusted network. On your host PC, stay at the usual loopback URL and enable **Settings > Manual pairing codes (fallback)**, then use **Invite > Pairing code** at the table. Games and saves remain on the host. Guests choose **Join a table** on the LAN page and exchange the offer and answer with the host. A LAN address is not itself a seat invitation. Metered invite links still require HTTPS for guests; the Windows AI bridge is not served on the LAN. Use **Stop LAN sharing** or quit the tray app to close the listener. Sharing is off the next time ChronicleDesk starts.
+
+**Full private Wi-Fi access (no VPN):** In the Windows tray choose **Full access on Wi-Fi** and pick the private IPv4 address. Choose the port of the PC's llama-server (default 9931; Lemonade remains 13305). The HTTPS address uses port 4443; do not forward it in your router. If Windows Firewall prompts, allow Private networks only. This is separate from the HTTP guest page.
+
+1. Choose **Show public certificate file** in the tray. Transfer only the exported `.cer` from your own PC to your device over a trusted channel, and install it as a trusted CA certificate. On Android, find *Install a certificate → CA certificate* under *Encryption & credentials*; menu wording varies by device. On iOS/iPadOS see [Apple's certificate trust instructions](https://support.apple.com/en-us/102390). If the browser still shows a certificate warning, do not bypass it. A changed PC IP or expired certificate can require installing the new export.
+2. Open the **HTTPS** address in your mobile browser, not the HTTP guest URL. Generate a one-use code with **Copy one-time pairing code** in the tray. Paste it on the phone within ten minutes. Pair only devices that may use models configured on this Windows PC. Paired browsers stay authorized for up to seven days; **Forget all paired browsers** revokes them. Disabling or quitting the app stops network access. The listener is off after the app restarts.
+3. Choose `llama.cpp` or Lemonade under **AI Storyteller** or **LLM Lab** and load models. The PC runs inference; neither local AI server needs to listen on the network. Optional cloud keys still stay on the PC and every cloud table requires consent. The Windows tray is still required to manage keys.
+4. Solo and table hosting use the same browser features as on the PC. Saves are **per browser and address**, not synced. Export/import to move a chronicle. Unpaired players should use the HTTP LAN guest page with manual pairing codes, not your personal HTTPS pairing code.
+
+Build on Windows with .NET 10: dotnet publish desktop/ChronicleDesk.csproj -c Release -o artifacts/desktop. Test the result with desktop/Smoke-Test.ps1 -Executable artifacts/desktop/ChronicleDesk.exe. For the optional LAN smoke test, run desktop/Smoke-Test-Lan.ps1 with the executable and a private IPv4 address assigned to this PC. Tags matching desktop-v* run the Windows release workflow. The first release is portable and unsigned.
+
+## Solo continuity: pin and resume
+
+In a local V20 chronicle, open **More → Chronicle canon**. Import and review a snapshot, then select **Use this pinned snapshot**. The revision is shown with its full commit. To change it, review another snapshot from the same repository between turns. There is no background fetch, repository write, or automatic rebase.
+
+To create a snapshot from a local GitHub checkout, create a selection JSON outside the application repository. List the precise committed Markdown, text or JSON files that are appropriate for the chronicle and local model. Include each of the five roles: `policy`, `ledger`, `character`, `world`, and `pending`. For example:
+
+```json
+[
+  {"role":"policy","path":"POLICY.md"},
+  {"role":"ledger","path":"history/events.md"},
+  {"role":"character","path":"characters/player.md"},
+  {"role":"world","path":"world/current.md"},
+  {"role":"pending","path":"history/pending.md"}
+]
+```
+
+From the app directory: `node canon-pack.mjs "C:\path\to\campaign" main selection.json canon-snapshot.json`. This reads the **local** branch tip and only selected blobs at that commit, never dirty files. Use your normal Git workflow separately if you need to bring that checkout up to date. The exporter never overwrites an existing output. Select concise sources: up to 32 files, 15,000 characters per file, 170,000 total. A large long-running ledger should use small committed chapter or current-state files. Import is a local review, not external authentication of a hand-crafted snapshot.
+
+**Look up established history** is a keyword search independent of the model and the journal. Results are source excerpts linked to their commit and line range, not a judgment about which account is right. No match shows **Unknown**. Model drafts may cite only the excerpt IDs sent in that request; a valid citation is not proof that the generated prose is correct. The selected files can contain spoilers: do not include material that you do not want sent to the local model.
+
+Save the current scene and open threads under **Resume checkpoint**. It survives reopening and full JSON backup/restore. It is local practice context, not a canon change. After a canon revision changes, the old checkpoint is still available for review but is held out of AI requests until you save it for the new revision. Snapshots and checkpoints are included in private full backups, not in public transcripts or co-op messages.
+
+For questions instead of actions, use **Ask local AI** inside **Chronicle canon**. This read-only path never starts a turn, reads the recent journal, makes a roll or saves narration. If keyword search finds no matching source, it reports Unknown without requesting a model answer. Drafts that name a canon source show the linked file and lines; drafts without source references are labeled. Links validate provenance IDs, not the truth of the prose. Both structured citation IDs and validated inline markers such as [C2] are supported.
+
+With a local AI model, the **Player** sends an action and receives the Storyteller's reply directly, without approving narration. The optional **Ask before rolling** setting still lets the player trigger an agreed ordinary check; manual adjudication and Undo are available in **Storyteller** mode. Character pronouns are optional and passed to the local Storyteller when set.
+
+Use the small flag on an AI reply for a rules or continuity mistake. The Storyteller can revise only the latest reply before dependent play and can never reroll or spend a resource to do so. Older reports are local flags only. Full backups keep reports and the original text of a correction; public transcripts contain the currently visible narration, not the report.
+
+### Scoped, graded AI checks
+
+For solo AI turns the Storyteller submits the exact check objective and five distinct outcomes before any dice roll. ChronicleDesk stores that plan with the roll and posts the one branch selected by the engine (botch, failure, 1 net success, 2–3, or 4+). These are app narration bands, not new V20 resolution rules. The player does not need to approve a consequence. The GM should keep prior facts and NPC knowledge across all branches. Free-form planning is still model-generated; arbitrary offensive intent or continuity cannot be inferred reliably from natural language.
+
+Recognized ordinary intents get a fit check (Stealth, social, or perception). Clear attack declarations cannot be resolved by a substitute generic roll. A separately declared approach can still be resolved with Stealth, using only the app's approach outcomes; applying damage or resolving the attack is not part of this harness. Older rolls and manual / co-op play retain their existing handling.
+
+### Local Storyteller with llama.cpp
+
+Use the [llama.cpp server](https://github.com/ggml-org/llama.cpp/tree/master/tools/server) with a local GGUF **Instruct** model. In PowerShell, from the folder with the server binary:
+
+    .\llama-server.exe -m "C:\Models\your-instruct-model.gguf" --host 127.0.0.1 --port 8080 -c 8192 --cors-origins http://127.0.0.1:4173
+
+Open the ChronicleDesk Windows tray app, then **AI Storyteller → llama.cpp (local) → Load models → Use model**. The prefilled address is http://127.0.0.1:8080/v1. Match the context setting in ChronicleDesk to the server's -c value. If your llama-server build predates --cors-origins, update the server if the browser blocks it. Do not bind the server to your LAN or widen CORS to fix local connectivity. This connection expects no llama-server API key; ChronicleDesk does not launch or download llama.cpp or the model for you.
