@@ -276,3 +276,41 @@ test('an entry shows the in-world time it was written at, read from the clock lo
   assert.equal(World.timeAt(table, 7000), '1999-03-12T23:30');
   assert.equal(World.timeAt(table, 99999), '1999-03-13T00:00');
 });
+
+test('finances: rename any resource, enter balances directly, debts count against the net worth', () => {
+  let t = table();
+  t = World.renameAccount(t, ANA, 'Loose cash');
+  assert.equal(World.account(t, ANA).name, 'Loose cash');
+  t = World.setBalance(t, ANA, '180', '', 'f1', 1);
+  assert.equal(World.balance(t, ANA), 18000);
+  t = World.setBalance(t, ANA, '150.50', 'Cab', 'f2', 2);
+  assert.equal(World.history(t, ANA)[0].amount, -2950);
+  assert.equal(World.history(t, ANA)[0].note, 'Cab');
+  assert.throws(() => World.setBalance(t, ANA, '150.5', '', 'f3', 3), /already the balance/);
+  assert.throws(() => World.setBalance(t, ANA, '-5', '', 'f3', 3), /Only a debt/);
+  t = World.addAccount(t, { owner: ANA, name: 'Bank account', kind: 'money' }, 'f-bank');
+  t = World.setBalance(t, 'f-bank', '2000', '', 'f4', 4);
+  t = World.addAccount(t, { owner: ANA, name: 'Loan from Vale', kind: 'debt' }, 'f-loan');
+  t = World.setBalance(t, 'f-loan', '500', '', 'f5', 5);
+  assert.equal(World.balance(t, 'f-loan'), -50000);
+  assert.equal(World.netWorth(t, ANA), 15050 + 200000 - 50000);
+  t = World.renameAccount(t, 'f-loan', 'Debt to Vale');
+  assert.equal(World.account(t, 'f-loan').name, 'Debt to Vale');
+  assert.throws(() => World.renameAccount(t, 'f-loan', 'bank account'), /already has/);
+  t = World.renameAccount(t, 'party', 'War chest');
+  assert.equal(World.accountName(t, 'party'), 'War chest');
+  // Renames survive a backup check, and a bad name does not.
+  World.validate(t.world, new Set(t.sheets.map(sheet => sheet.id)));
+  assert.throws(() => World.validate({ ...t.world, names: { nobody: 'X' } }, new Set(t.sheets.map(sheet => sheet.id))), /Invalid resource name/);
+  // Undo still works on a set balance.
+  t = World.undoMoney(t, 'f-loan', 6);
+  assert.equal(World.balance(t, 'f-loan'), null);
+});
+
+test('the finances page is a banking screen with owner tabs and a net worth card', () => {
+  const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'index.html'), 'utf8');
+  for (const id of ['fin-owners', 'fin-net', 'fin-split', 'fin-rename', 'fin-rename-save', 'world-account-start']) assert.match(html, new RegExp('id="' + id + '"'));
+  assert.match(html, /name="fin-mode" value="set" checked/);
+  assert.doesNotMatch(html, /value="count"/);
+  assert.match(html, /scene-kicker">Finances</);
+});

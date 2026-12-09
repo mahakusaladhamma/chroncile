@@ -146,6 +146,8 @@ const ChronicleWorld = (() => {
   // of something else with its own unit (Favors, Ammo).
   const money = table => Array.isArray(world(table).money) ? world(table).money : [];
   const extraAccounts = table => Array.isArray(world(table).accounts) ? world(table).accounts : [];
+  // Custom names for the default accounts ("Cash" → "Loose cash"); added accounts carry their own name.
+  const customNames = table => world(table).names && typeof world(table).names === 'object' && !Array.isArray(world(table).names) ? world(table).names : {};
   const currency = table => world(table).currency || '$';
   const kinds = Object.freeze(['money', 'debt', 'count']);
   function setCurrency(table, symbol) {
@@ -176,10 +178,37 @@ const ChronicleWorld = (() => {
   const ownerName = (table, owner) => owner === 'party' ? groupName(table) : table?.sheets?.find(sheet => sheet.id === owner)?.name ?? null;
   // The account record for an id, including the implicit default accounts.
   function account(table, id) {
-    if (id === 'party') return { id, owner: 'party', name: groupName(table) + ' funds', kind: 'money', unit: '' };
+    const named = typeof customNames(table)[id] === 'string' && Object.hasOwn(customNames(table), id) ? customNames(table)[id] : null;
+    if (id === 'party') return { id, owner: 'party', name: named ?? groupName(table) + ' funds', kind: 'money', unit: '' };
     const extra = extraAccounts(table).find(item => item.id === id);
     if (extra) return ownerName(table, extra.owner) == null ? null : extra;
-    return ownerName(table, id) == null ? null : { id, owner: id, name: 'Cash', kind: 'money', unit: '' };
+    return ownerName(table, id) == null ? null : { id, owner: id, name: named ?? 'Cash', kind: 'money', unit: '' };
+  }
+  function renameAccount(table, id, input) {
+    const item = account(table, id);
+    if (!item) fail('Choose a resource to rename.');
+    const name = text(input, 40, 'Name');
+    if (accountsOf(table, item.owner).some(other => other.id !== id && other.name.toLowerCase() === name.toLowerCase())) fail(ownerName(table, item.owner) + ' already has ' + name + '.');
+    if (extraAccounts(table).some(other => other.id === id)) return withWorld(table, { accounts: extraAccounts(table).map(other => other.id === id ? { ...other, name } : other) });
+    return withWorld(table, { names: { ...customNames(table), [id]: name } });
+  }
+  // Net worth of a character or the group: money minus debts. Counted things (favors, ammo) are not money.
+  const netWorth = (table, owner) => accountsOf(table, owner).filter(item => item.kind !== 'count').reduce((sum, item) => sum + (balance(table, item.id) ?? 0), 0);
+  // Enter what is there now instead of a change: "Loose cash: 180" or, for a debt, "owed: 24000".
+  // It books the difference, so the ledger and undo keep working.
+  function setBalance(table, id, input, note, bookingId, at) {
+    const item = account(table, id);
+    if (!item) fail('Choose a resource.');
+    const value = typeof input === 'string' ? input.trim().replace(',', '.') : String(input ?? '');
+    const match = /^([+-])?(\d{1,11})(?:\.(\d{1,2}))?$/u.exec(value);
+    if (!match) fail(item.kind === 'debt' ? 'Enter what is owed, like 24000 or 0.' : 'Enter an amount like 180 or 12.50.');
+    const cents = Number(match[2]) * 100 + Number((match[3] ?? '').padEnd(2, '0'));
+    if (cents > limits.maxCents) fail('That amount is too large.');
+    if (match[1] === '-' && item.kind !== 'debt') fail('Only a debt can be below zero. Add a debt for what is owed.');
+    const target = item.kind === 'debt' ? -cents : cents;
+    const delta = target - (balance(table, id) ?? 0);
+    if (!delta) fail('That is already the balance.');
+    return book(table, id, delta, typeof note === 'string' && note.trim() ? note : (item.kind === 'debt' ? 'Owed set to ' : 'Balance set to ') + formatAmount(table, id, cents), bookingId, at);
   }
   const accountsOf = (table, owner) => [...(owner === 'party' || ownerName(table, owner) != null ? [account(table, owner)] : []),
     ...extraAccounts(table).filter(item => item.owner === owner)];
@@ -359,7 +388,7 @@ const ChronicleWorld = (() => {
   function validate(value, sheetIds = new Set()) {
     if (value === undefined) return;
     const ok = (condition, message) => { if (!condition) fail(message); };
-    ok(value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).every(key => ['clock', 'calendar', 'currency', 'money', 'accounts', 'phone'].includes(key)), 'Invalid world data.');
+    ok(value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).every(key => ['clock', 'calendar', 'currency', 'money', 'accounts', 'names', 'phone'].includes(key)), 'Invalid world data.');
     if (value.clock !== undefined) {
       ok(value.clock && typeof value.clock === 'object' && Array.isArray(value.clock.log) && value.clock.log.length <= limits.clockLog, 'Invalid in-world clock.');
       normalizeWhen(value.clock.now);
@@ -383,6 +412,8 @@ const ChronicleWorld = (() => {
         extra.set(item.id, item);
       }
     }
+    if (value.names !== undefined) ok(value.names && typeof value.names === 'object' && !Array.isArray(value.names) &&
+      Object.entries(value.names).every(([id, name]) => owner(id) && typeof name === 'string' && name.trim() && name.length <= 40), 'Invalid resource name.');
     if (value.money !== undefined) {
       ok(Array.isArray(value.money) && value.money.length <= limits.money, 'Invalid money ledger.');
       const balances = new Map();
@@ -405,7 +436,7 @@ const ChronicleWorld = (() => {
       ok(p.numbers === undefined || (p.numbers && typeof p.numbers === 'object' && Object.entries(p.numbers).every(([id, number]) => sheetIds.has(id) && fictional(number))), 'Invalid phone number.');
     }
   }
-  return Object.freeze({ groupName, limits, toMinutes, fromMinutes, normalizeWhen, longWhen, shortWhen, timeAt, duration, phase, now, clockLog, setClock, advanceClock, untilTimeOfDay, undoClock,
+  return Object.freeze({ groupName, renameAccount, netWorth, setBalance, limits, toMinutes, fromMinutes, normalizeWhen, longWhen, shortWhen, timeAt, duration, phase, now, clockLog, setClock, advanceClock, untilTimeOfDay, undoClock,
     calendar, addEvent, updateEvent, removeEvent, agenda, reached, currency, setCurrency, parseAmount, formatMoney, formatAmount, account, accountsOf, allAccounts, accountName, ownerName,
     addAccount, removeAccount, balance, book, transferMoney, undoMoney, history, resourceLines,
     regions, fictional, phoneRegion, contacts, visibleContacts, ownNumbers, newNumber, setPhoneRegion, addContact, renumberContact, removeContact, ensureOwnNumber, parseText, textTo, textFrom, parseCall, callText, callClock,

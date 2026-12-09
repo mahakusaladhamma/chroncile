@@ -5482,26 +5482,39 @@ function refreshWorld() {
   $('world-next').toggleAttribute('data-late', late.length > 0);
   $('world-quick').hidden = !view.host || !view.now;
   const money = $('world-money');
-  const lines = view.host ? World.allAccounts(host).map(item => ({ ...item, balance: World.balance(host, item.id) })).filter(item => item.balance != null)
-    .map(item => ({ ...item, owner: item.owner === 'party' ? World.groupName(host) : tableSheets().find(sheet => sheet.id === item.owner)?.name ?? '' })) :
-    view.accounts.map(item => ({ ...item, owner: item.ownerName ?? '' }));
-  const parts = [];
-  let lastOwner = null;
-  for (const item of lines) {
-    // "Coterie funds" already names its owner.
-    if (item.owner !== lastOwner && item.id !== 'party') parts.push(element('span', item.owner, 'world-money-owner'));
-    lastOwner = item.owner;
-    const row = element('span', '', 'world-money-row' + (item.balance < 0 ? ' world-owed' : ''));
-    row.append(element('span', item.name), element('strong', worldAmount(view, item, item.balance)));
-    parts.push(row);
-  }
+  // One net worth per owner who has anything booked; the details are one click away.
+  const parts = financeOwners(view).map(owner => ({ owner, lines: financeLines(view, owner.id) }))
+    .filter(({ lines }) => lines.some(item => item.balance != null)).map(({ owner, lines }) => {
+      const net = financeTotals(lines).net;
+      const row = element('span', '', 'world-money-row' + (net < 0 ? ' world-owed' : ''));
+      row.append(element('span', owner.name), element('strong', worldMoney(view, net)));
+      return row;
+    });
   money.replaceChildren(...(parts.length ? parts : [element('span', 'Nothing booked yet', 'world-next')]));
   $('world-money-block').hidden = !view.host && !view.accounts.length;
   if ($('world-dialog').open) renderWorldDialog();
 }
 let worldTab = 'clock';
 let worldPick = 'party';
-const worldTitles = { clock: 'Time', calendar: 'Calendar', money: 'Money' };
+const worldTitles = { clock: 'Time', calendar: 'Calendar', money: 'Finances' };
+let finOwner = null;
+// Whose finances can be shown: the Storyteller sees the group and every character, a player their own and the group's.
+function financeOwners(view) {
+  if (view.host) return [{ id: 'party', name: World.groupName(host) }, ...tableSheets().map(sheet => ({ id: sheet.id, name: sheet.name || 'Unnamed character' }))];
+  return ['own', 'party'].filter(owner => view.accounts.some(item => item.owner === owner))
+    .map(owner => ({ id: owner, name: view.accounts.find(item => item.owner === owner)?.ownerName ?? (owner === 'own' ? 'You' : 'Coterie') }));
+}
+function financeLines(view, owner) {
+  if (view.host) return World.allAccounts(host).filter(item => item.owner === owner).map(item => ({ ...item, balance: World.balance(host, item.id) }));
+  return view.accounts.filter(item => item.owner === owner);
+}
+function financeTotals(lines) {
+  const money = lines.filter(item => item.kind !== 'count').map(item => item.balance ?? 0);
+  const assets = money.filter(value => value > 0).reduce((sum, value) => sum + value, 0);
+  const debts = money.filter(value => value < 0).reduce((sum, value) => sum + value, 0);
+  return { assets, debts, net: assets + debts };
+}
+const financeMode = () => [...(document.querySelectorAll?.('input[name="fin-mode"]') ?? [])].find(input => input.checked)?.value ?? 'set';
 function openWorld(tab = worldTab) {
   $('table-more').hidePopover?.();
   worldTab = worldTitles[tab] ? tab : 'clock';
@@ -5563,48 +5576,56 @@ function renderWorldDialog() {
     agenda.append(row);
   }
   $('world-agenda-empty').hidden = view.calendar.length > 0;
-  // Money
-  const balances = $('world-balances');
-  if (view.host && !World.account(host, worldPick)) worldPick = (sessionMode === 'local' && activeCharacter()?.id) || 'party';
-  const shown = view.host ? World.allAccounts(host).map(item => ({ ...item, label: item.name, ownerLabel: item.owner === 'party' ? World.groupName(host) : tableSheets().find(sheet => sheet.id === item.owner)?.name ?? '', balance: World.balance(host, item.id) })) :
-    view.accounts.map(item => ({ ...item, label: item.name, ownerLabel: item.owner === 'party' ? item.ownerName ?? 'Coterie' : item.ownerName ?? 'You' }));
-  const groups = new Map();
-  for (const item of shown) groups.set(item.ownerLabel, [...(groups.get(item.ownerLabel) ?? []), item]);
-  balances.replaceChildren(...[...groups].map(([owner, items]) => {
-    const group = element('section', '', 'world-group');
-    group.append(element('h3', owner));
-    for (const item of items) {
-      const amount = item.balance == null ? (item.kind === 'debt' ? 'Nothing owed' : '—') : worldAmount(view, item, item.balance);
-      const row = view.host ? document.createElement('button') : element('div', '');
-      row.className = 'world-line' + (item.balance == null ? ' world-empty' : item.balance < 0 ? ' world-owed' : '');
-      if (view.host) {
-        row.type = 'button';
-        row.setAttribute('aria-pressed', String(item.id === worldPick));
-        row.onclick = () => { worldPick = item.id; $('world-feedback').textContent = ''; renderWorldDialog(); $('world-book-amount').focus?.(); };
-      }
-      const name = element('span', item.label, 'world-line-name');
-      if (item.kind !== 'money') name.append(element('small', item.kind === 'debt' ? 'Debt' : item.unit, 'world-kind'));
-      row.append(name, element('strong', amount));
-      group.append(row);
-    }
-    return group;
+  // Finances: one owner at a time, like a banking app. The net worth is money minus debts.
+  const owners = financeOwners(view);
+  if (!owners.some(owner => owner.id === finOwner)) finOwner = (owners.find(owner => owner.id === (view.host ? (sessionMode === 'local' && activeCharacter()?.id) || 'party' : 'own')) ?? owners[0])?.id ?? null;
+  $('fin-owners').replaceChildren(...owners.map(owner => {
+    const tab = playerButton(owner.name, () => { finOwner = owner.id; worldPick = null; $('world-feedback').textContent = ''; $('fin-rename-row').hidden = true; renderWorldDialog(); }, 'fin-owner');
+    tab.setAttribute('aria-pressed', String(owner.id === finOwner));
+    return tab;
   }));
-  if (!shown.length) balances.append(element('p', 'Nothing has been booked for you yet.', 'hint'));
+  $('fin-owners').hidden = owners.length < 2;
+  const shown = financeLines(view, finOwner);
+  if (view.host && !shown.some(item => item.id === worldPick)) worldPick = shown[0]?.id ?? null;
+  const totals = financeTotals(shown);
+  $('fin-owner-name').textContent = owners.find(owner => owner.id === finOwner)?.name ?? '';
+  $('fin-net').textContent = worldMoney(view, totals.net);
+  $('fin-net').toggleAttribute('data-owed', totals.net < 0);
+  $('fin-split').textContent = totals.debts ? 'Assets ' + worldMoney(view, totals.assets) + ' · Debts ' + worldMoney(view, totals.debts) : shown.length ? '' : view.host ? 'Add a resource below, like Loose cash or a Bank account.' : 'Nothing has been booked for you yet.';
+  $('world-balances').replaceChildren(...shown.map(item => {
+    const amount = item.balance == null ? (item.kind === 'debt' ? 'Nothing owed' : '—') : worldAmount(view, item, item.balance);
+    const row = view.host ? document.createElement('button') : element('div', '');
+    row.className = 'world-line fin-line' + (item.balance == null ? ' world-empty' : item.balance < 0 ? ' world-owed' : '');
+    if (view.host) {
+      row.type = 'button';
+      row.setAttribute('aria-pressed', String(item.id === worldPick));
+      row.onclick = () => { worldPick = item.id; $('world-feedback').textContent = ''; $('fin-rename-row').hidden = true; renderWorldDialog(); $('world-book-amount').focus?.(); };
+    }
+    const name = element('span', item.name, 'world-line-name');
+    if (item.kind !== 'money') name.append(element('small', item.kind === 'debt' ? 'Debt' : item.unit, 'world-kind'));
+    row.append(name, element('strong', amount));
+    return row;
+  }));
   if (view.host) {
     $('world-currency-symbol').value = document.activeElement === $('world-currency-symbol') ? $('world-currency-symbol').value : view.currency;
-    const picked = World.account(host, worldPick);
-    const removable = picked && picked.id !== picked.owner && World.balance(host, picked.id) == null;
-    $('world-book-heading').textContent = 'Book on ' + World.accountName(host, worldPick);
-    $('world-account-heading').textContent = 'Add a line for ' + (picked?.owner === 'party' ? 'the ' + World.groupName(host).toLowerCase() : tableSheets().find(sheet => sheet.id === picked?.owner)?.name ?? 'the ' + World.groupName(host).toLowerCase());
-    const remove = $('world-remove-line');
-    if (remove) remove.hidden = !removable;
+    const picked = worldPick ? World.account(host, worldPick) : null;
+    $('world-book').hidden = !picked;
+    $('world-book-heading').textContent = picked?.name ?? '';
+    const debt = picked?.kind === 'debt';
+    const setting = financeMode() === 'set';
+    $('fin-mode-set').textContent = debt ? 'Set what is owed' : 'Set balance';
+    $('fin-mode-change').textContent = debt ? 'Borrow or repay' : 'Add or spend';
+    $('world-book-label').textContent = setting ? (debt ? 'Owed now' : 'New balance') : 'Change';
+    $('world-book-amount').placeholder = setting ? (debt ? 'e.g. 24000' : 'e.g. 180') : (debt ? '-500 borrows, +200 repays' : '+100 or -12.50');
+    $('world-remove-line').hidden = !(picked && picked.id !== picked.owner && World.balance(host, picked.id) == null);
+    $('world-account-heading').textContent = 'Add a resource for ' + ($('fin-owner-name').textContent || 'the ' + World.groupName(host).toLowerCase());
   }
   const moneyLog = $('world-money-log');
   moneyLog.replaceChildren();
   const account = view.host ? worldPick : null;
-  const bookedIn = view.host ? World.account(host, account) : null;
-  const items = view.host ? World.history(host, account, 15).map(row => ({ ...row, item: bookedIn })) : view.accounts.flatMap(item => item.recent.map(row => ({ ...row, name: item.name, item }))).sort((a, b) => b.at - a.at).slice(0, 15);
-  $('world-history-heading').textContent = view.host ? 'Recent bookings: ' + (World.accountName(host, account) ?? '') : 'Recent bookings';
+  const bookedIn = view.host && account ? World.account(host, account) : null;
+  const items = view.host ? (account ? World.history(host, account, 15).map(row => ({ ...row, item: bookedIn })) : []) : shown.flatMap(item => (item.recent ?? []).map(row => ({ ...row, name: item.name, item }))).sort((a, b) => b.at - a.at).slice(0, 15);
+  $('world-history-heading').textContent = view.host && bookedIn ? 'Recent activity: ' + bookedIn.name : 'Recent activity';
   for (const item of items) {
     const row = element('li', '', item.amount < 0 ? 'world-minus' : 'world-plus');
     row.append(element('strong', (item.amount > 0 ? '+' : '') + worldAmount(view, item.item, item.amount)), element('span', [item.name, item.note].filter(Boolean).join(' · ')));
@@ -5617,7 +5638,7 @@ function renderWorldDialog() {
     row.append(undo);
     moneyLog.append(row);
   }
-  if (!items.length) moneyLog.append(element('li', 'No bookings yet.', 'hint'));
+  if (!items.length) moneyLog.append(element('li', 'Nothing yet.', 'hint'));
 }
 // Applies one world change, notes it in the journal if asked, refreshes this screen and tells the players.
 function changeWorld(change, journalText = '') {
@@ -5687,17 +5708,29 @@ $('world-event').addEventListener('submit', event => {
 });
 $('world-book').addEventListener('submit', event => {
   event.preventDefault();
-  const ok = changeWorld(table => World.book(table, worldPick, $('world-book-amount').value, $('world-book-note').value, id(), Date.now()));
+  const ok = changeWorld(table => financeMode() === 'set' ? World.setBalance(table, worldPick, $('world-book-amount').value, $('world-book-note').value, id(), Date.now()) :
+    World.book(table, worldPick, $('world-book-amount').value, $('world-book-note').value, id(), Date.now()));
   if (ok) { $('world-book-amount').value = ''; $('world-book-note').value = ''; }
 });
-$('world-remove-line').onclick = () => { if (changeWorld(table => World.removeAccount(table, worldPick))) { worldPick = 'party'; renderWorldDialog(); } };
+$('world-remove-line').onclick = () => { if (changeWorld(table => World.removeAccount(table, worldPick))) { worldPick = null; renderWorldDialog(); } };
+for (const input of document.querySelectorAll?.('input[name="fin-mode"]') ?? []) input.onchange = () => renderWorldDialog();
+$('fin-rename').onclick = () => {
+  const row = $('fin-rename-row');
+  row.hidden = !row.hidden;
+  if (!row.hidden) { $('fin-rename-name').value = World.account(host, worldPick)?.name ?? ''; $('fin-rename-name').focus?.(); }
+};
+$('fin-rename-save').onclick = () => { if (changeWorld(table => World.renameAccount(table, worldPick, $('fin-rename-name').value))) $('fin-rename-row').hidden = true; };
 $('world-account').addEventListener('submit', event => {
   event.preventDefault();
-  const owner = World.account(host, worldPick)?.owner ?? 'party';
+  const owner = finOwner ?? 'party';
   const kind = [...(document.querySelectorAll?.('input[name="world-account-kind"]') ?? [])].find(input => input.checked)?.value ?? 'money';
   const resourceId = id();
-  const ok = changeWorld(table => World.addAccount(table, { owner, name: $('world-account-name').value, kind, unit: '' }, resourceId));
-  if (ok) { $('world-account-name').value = ''; worldPick = resourceId; renderWorldDialog(); }
+  const start = $('world-account-start').value.trim();
+  const ok = changeWorld(table => {
+    const added = World.addAccount(table, { owner, name: $('world-account-name').value, kind, unit: '' }, resourceId);
+    return start && Number(start.replace(',', '.')) !== 0 ? World.setBalance(added, resourceId, start, '', id(), Date.now()) : added;
+  });
+  if (ok) { $('world-account-name').value = ''; $('world-account-start').value = ''; worldPick = resourceId; renderWorldDialog(); }
 });
 $('world-currency').addEventListener('submit', event => {
   event.preventDefault();
@@ -5715,7 +5748,7 @@ function readGuestWorld(input) {
     calendar: (Array.isArray(input.calendar) ? input.calendar : []).slice(0, 40).filter(event => when(event?.at) && text(event?.title, 80))
       .map(event => ({ id: text(event.id, 80), at: event.at, title: text(event.title, 80), note: text(event.note, 160), done: event.done === true, hidden: false })),
     accounts: (Array.isArray(input.accounts) ? input.accounts : []).slice(0, 26).filter(item => text(item?.name, 40) && cents(item?.balance) != null)
-      .map(item => ({ id: text(item.id, 80), owner: item.owner === 'party' ? 'party' : 'own', name: text(item.name, 40), kind: ['money', 'debt', 'count'].includes(item.kind) ? item.kind : 'money',
+      .map(item => ({ id: text(item.id, 80), owner: item.owner === 'party' ? 'party' : 'own', ownerName: text(item.ownerName, 60) || null, name: text(item.name, 40), kind: ['money', 'debt', 'count'].includes(item.kind) ? item.kind : 'money',
         unit: item.kind === 'count' ? text(item.unit, 24) : '', balance: item.balance,
         recent: (Array.isArray(item.recent) ? item.recent : []).slice(0, 8).filter(row => cents(row?.amount) && Number.isFinite(row?.at)).map(row => ({ amount: row.amount, note: text(row.note, 160), at: row.at })) })),
     phone: {

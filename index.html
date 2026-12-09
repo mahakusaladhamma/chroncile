@@ -121,7 +121,7 @@
           <button id="sidebar-toggle" type="button" class="table-tool" aria-label="Toggle table sidebar" aria-controls="table-sidebar" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M15 5v14"/></svg><span id="sidebar-label">Table</span></button>
         </div>
       </div>
-      <section id="world-card" class="world-card world-strip" aria-label="Time, calendar and money" hidden>
+      <section id="world-card" class="world-card world-strip" aria-label="Time, calendar and finances" hidden>
         <div class="world-block">
           <button type="button" id="world-time-open" class="world-block-open" aria-haspopup="dialog">
             <span class="world-block-head"><span class="scene-kicker">Time</span><span id="world-phase" class="world-phase"></span></span>
@@ -142,7 +142,7 @@
         </div>
         <div id="world-money-block" class="world-block">
           <button type="button" id="world-money-open" class="world-block-open" aria-haspopup="dialog">
-            <span class="world-block-head"><span class="scene-kicker">Money</span></span>
+            <span class="world-block-head"><span class="scene-kicker">Finances</span></span>
             <span id="world-money" class="world-money"></span>
           </button>
         </div>
@@ -330,7 +330,7 @@
     <button id="tool-intro" type="button" aria-haspopup="dialog" aria-controls="intro-dialog" hidden>Your character</button>
     <button id="tool-world" type="button" aria-haspopup="dialog" aria-controls="world-dialog">Time</button>
     <button id="tool-calendar" type="button" aria-haspopup="dialog" aria-controls="world-dialog">Calendar</button>
-    <button id="tool-money" type="button" aria-haspopup="dialog" aria-controls="world-dialog">Money</button>
+    <button id="tool-money" type="button" aria-haspopup="dialog" aria-controls="world-dialog">Finances</button>
     <button id="tool-phone" type="button" aria-haspopup="dialog" aria-controls="phone-dialog" hidden>Phone</button>
     <button id="tool-health" type="button" aria-haspopup="dialog" aria-controls="health-dialog" hidden>Health</button>
     <button id="tool-sound" type="button" aria-haspopup="dialog" aria-controls="sound-dialog">Sound &amp; music</button>
@@ -719,32 +719,50 @@
         </div>
       </form>
     </section>
-    <section id="world-pane-money" class="world-pane" hidden>
-      <p id="world-money-hint" class="hint" data-host-only>Pick a line to book on it.</p>
-      <div id="world-balances" class="world-balances"></div>
-      <form id="world-book" class="world-form" data-host-only>
-        <h3 id="world-book-heading">Book</h3>
+    <section id="world-pane-money" class="world-pane fin" hidden>
+      <div id="fin-owners" class="fin-owners" role="group" aria-label="Whose finances"></div>
+      <div class="fin-card">
+        <div class="fin-card-top"><span id="fin-owner-name" class="fin-owner-name"></span><span class="fin-card-label">Net worth</span></div>
+        <p id="fin-net" class="fin-net"></p>
+        <p id="fin-split" class="fin-split"></p>
+      </div>
+      <div id="world-balances" class="fin-accounts"></div>
+      <form id="world-book" class="fin-form" data-host-only>
+        <div class="fin-form-head">
+          <h3 id="world-book-heading">Book</h3>
+          <span class="fin-line-tools">
+            <button type="button" id="fin-rename" class="ghost small">Rename</button>
+            <button type="button" id="world-remove-line" class="ghost small" hidden>Remove</button>
+          </span>
+        </div>
+        <div id="fin-rename-row" class="world-row" hidden>
+          <label class="world-grow">New name<input id="fin-rename-name" maxlength="40"></label>
+          <button type="button" id="fin-rename-save" class="ghost">Save name</button>
+        </div>
+        <span class="world-kinds fin-modes" role="radiogroup" aria-label="How to enter it">
+          <label><input type="radio" name="fin-mode" value="set" checked> <span id="fin-mode-set">Set balance</span></label>
+          <label><input type="radio" name="fin-mode" value="change"> <span id="fin-mode-change">Add or spend</span></label>
+        </span>
         <div class="world-row">
-          <label>Amount<input id="world-book-amount" inputmode="decimal" required placeholder="+100 or -12.50" maxlength="16"></label>
-          <label class="world-grow">Note (optional)<input id="world-book-note" maxlength="160" placeholder="e.g. Taxi to the docks"></label>
-          <button class="primary">Book</button>
-          <button type="button" id="world-remove-line" class="ghost small" hidden>Remove this line</button>
+          <label><span id="world-book-label">New balance</span><input id="world-book-amount" inputmode="decimal" required placeholder="e.g. 180" maxlength="16"></label>
+          <label class="world-grow">Note (optional)<input id="world-book-note" maxlength="160" placeholder="e.g. Paid at the docks"></label>
+          <button class="primary">Save</button>
         </div>
       </form>
-      <h3 id="world-history-heading">Recent bookings</h3>
+      <h3 id="world-history-heading">Recent activity</h3>
       <ol id="world-money-log" class="world-log"></ol>
-      <form id="world-account" class="world-form" data-host-only>
-        <h3 id="world-account-heading">Add a line</h3>
+      <form id="world-account" class="fin-form" data-host-only>
+        <h3 id="world-account-heading">Add a resource</h3>
         <div class="world-row">
-          <label class="world-grow">Name<input id="world-account-name" maxlength="40" required placeholder="e.g. Savings, Student debt, Favors owed"></label>
+          <label class="world-grow">Name<input id="world-account-name" maxlength="40" required placeholder="e.g. Loose cash, Bank account, Loan from Vale"></label>
           <span class="world-kinds" role="radiogroup" aria-label="Kind">
             <label><input type="radio" name="world-account-kind" value="money" checked> Money</label>
             <label><input type="radio" name="world-account-kind" value="debt"> Debt</label>
-            <label><input type="radio" name="world-account-kind" value="count"> Count</label>
           </span>
+          <label class="fin-start"><span id="world-account-start-label">Amount</span><input id="world-account-start" inputmode="decimal" maxlength="16" placeholder="0"></label>
           <button class="ghost">Add</button>
         </div>
-        <p class="hint">Debt starts at nothing owed: book what is owed as a negative amount, repayments as positive ones. Count tracks anything else, like favors.</p>
+        <p class="hint">A debt counts against the net worth. Enter what is owed as a plain number.</p>
       </form>
       <form id="world-currency" class="world-form world-currency" data-host-only>
         <label>Currency<input id="world-currency-symbol" maxlength="6" required></label>
