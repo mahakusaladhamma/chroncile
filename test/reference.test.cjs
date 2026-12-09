@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const reference = require('./src/v20-reference');
+const reference = require('../src/v20-reference');
 
 test('offline almanac retains the checked source page for each revised card',()=>{
   const results=reference.search('');

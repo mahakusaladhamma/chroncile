@@ -1,10 +1,10 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {randomUUID:id} = require('node:crypto');
-const archive = require('./src/archive-scene.js');
-const turns = require('./src/chronicle-turns.js');
-const backup = require('./src/chronicle-backup.js');
-const {requestProposal} = require('./src/storyteller-provider.js');
+const archive = require('../src/archive-scene.js');
+const turns = require('../src/chronicle-turns.js');
+const backup = require('../src/chronicle-backup.js');
+const {requestProposal} = require('../src/storyteller-provider.js');
 const setup = (version = 1) => ({
   id:id(), title:'Archive test', rules:'v20@1', scenarioId:archive.scenarioId,
   ...(version ? {archiveVersion:version} : {}), sheets:[], entries:[], turns:[], seats:[]

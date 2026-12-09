@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { derivePool, normalizeSheet, sheetFields } = require('./src/v20-sheets.js');
+const { derivePool, normalizeSheet, sheetFields } = require('../src/v20-sheets.js');
 
 test('legacy sheets preserve existing numeric traits and omit unknown metadata', () => {
   const legacy = { name: 'Wanderer', attributes: { Dexterity: 2 }, abilities: { Stealth: 3, Drive: 0 } };

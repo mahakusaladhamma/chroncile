@@ -4,9 +4,9 @@ const fs = require('node:fs');
 const os = require('node:os');
 const {join} = require('node:path');
 const {execFileSync} = require('node:child_process');
-const canon = require('./src/chronicle-canon.js');
-const {requestProposal} = require('./src/storyteller-provider.js');
-const backup = require('./src/chronicle-backup.js');
+const canon = require('../src/chronicle-canon.js');
+const {requestProposal} = require('../src/storyteller-provider.js');
+const backup = require('../src/chronicle-backup.js');
 const files = [
   ['policy','POLICY.md','Keep unresolved events open.'],
   ['ledger','events.md','# Night 4\n\nFor the Negatives, Mara asked Rowan to return the sealed envelope to locker 12.\n\nThe later evening ended without delivery.'],
@@ -64,7 +64,7 @@ test('AI sees selected canon separately from recent speculation and cannot cite 
   assert.equal(calls,3);
 });
 test('packer pins a synthetic Git commit and excludes dirty contents', async () => {
-  const {makeSnapshot} = await import('./canon-pack.mjs');
+  const {makeSnapshot} = await import('../canon-pack.mjs');
   const cwd = fs.mkdtempSync(join(os.tmpdir(),'chronicle-canon-'));
   const git = (...args) => execFileSync('git',args,{cwd,encoding:'utf8'}).trim();
   try {

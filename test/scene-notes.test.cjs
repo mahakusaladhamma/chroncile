@@ -1,11 +1,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {randomUUID:id} = require('node:crypto');
-const Turns = require('./src/chronicle-turns');
-const Sheets = require('./src/v20-sheets');
-const Backup = require('./src/chronicle-backup');
-const Storyteller = require('./src/storyteller-provider');
-const player = require('./scenarios/oneshots.json').scenarios[0].player;
+const Turns = require('../src/chronicle-turns');
+const Sheets = require('../src/v20-sheets');
+const Backup = require('../src/chronicle-backup');
+const Storyteller = require('../src/storyteller-provider');
+const player = require('../scenarios/oneshots.json').scenarios[0].player;
 const fresh = () => ({id:id(),title:'Free chronicle',rules:'v20@1',seats:[],turns:[],entries:[],sheets:[{...Sheets.normalizeSheet(player),id:id(),revision:1}]});
 const play = (table,action,text,note) => Turns.finish(Turns.start(table,table.sheets[0].id,action,{turn:id(),action:id(),roll:id()},100),text,null,id(),101,'script',true,null,undefined,note);
 const models = {data:[{id:'m',downloaded:true,recipe:'llamacpp',labels:['chat']}]};

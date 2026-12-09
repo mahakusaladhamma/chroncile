@@ -5,16 +5,16 @@ const { test } = require('node:test');
 const { setImmediate } = require('node:timers/promises');
 const vm = require('node:vm');
 
-const html = readFileSync(join(__dirname, 'index.html'), 'utf8');
+const html = readFileSync(join(__dirname, '..', 'index.html'), 'utf8');
 const assets = [...html.matchAll(/<script src="([^"]+)" defer><\/script>/g)].map(match => match[1].split('?')[0]);
-const script = assets.map(asset => readFileSync(join(__dirname, asset), 'utf8')).join('\n\n');
+const script = assets.map(asset => readFileSync(join(__dirname, '..', asset), 'utf8')).join('\n\n');
 test('GitHub Pages root loads only relative source assets from a project subpath', () => {
   assert.deepEqual(assets, ['./src/v20-dice.js','./src/v20-sheets.js','./src/narration-audit.js','./src/archive-scene.js', './src/scene-log.js','./src/chronicle-turns.js','./src/chronicle-world.js','./src/chronicle-audio.js','./src/chronicle-tools.js','./src/chronicle-canon.js','./src/chronicle-backup.js','./src/storyteller-provider.js','./src/v20-reference.js','./src/desk.js','./src/llm-lab.js']);
   const css = html.match(/<link rel="stylesheet" href="([^"]+)">/)[1].split('?')[0];
   assert.equal(css, './src/desk.css');
   for (const asset of [...assets, css]) {
     assert.match(new URL(asset, 'https://example.github.io/chroncile/').pathname, /^\/chroncile\/src\//);
-    assert.ok(readFileSync(join(__dirname, asset), 'utf8').trim());
+    assert.ok(readFileSync(join(__dirname, '..', asset), 'utf8').trim());
   }
 });
 const sdp = [
@@ -1061,7 +1061,7 @@ test('text messages in the journal render as chat bubbles and gather per contact
   assert.equal(run("phoneLines(host.entries[1].text).length"), 2);
   assert.ok(ChronicleWorldNumber(run("ChronicleWorld.contacts(host)[0].number")));
 });
-function ChronicleWorldNumber(number) { return require('./src/chronicle-world.js').fictional(number); }
+function ChronicleWorldNumber(number) { return require('../src/chronicle-world.js').fictional(number); }
 
 test('the Storyteller calls a co-op player as a contact; the player answers, the timer runs and the journal keeps the call', async () => {
   const author = browser();

@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { drawDie, resolve, rollV20 } = require('./src/v20-dice.js');
+const { drawDie, resolve, rollV20 } = require('../src/v20-dice.js');
 test('V20 parity: failures, botches, cancellation, specialties and uncancellable Willpower', () => {
   assert.equal(resolve([1, 2], 6).outcome, 'botch');
   assert.equal(resolve([2, 3], 6).outcome, 'failure');
@@ -30,7 +30,7 @@ test('resolution snapshots immutable results without mutating caller data', () =
 });
 
 test('sheet pools distinguish unset from untrained and enforce the untrained category rules', () => {
-  const { normalizeSheet, derivePool } = require('./src/v20-sheets.js');
+  const { normalizeSheet, derivePool } = require('../src/v20-sheets.js');
   const sheet = normalizeSheet({ name: 'Test', attributes: { Dexterity: 2 }, abilities: { Stealth: 3, Drive: 0, Occult: 0, Brawl: 0 } });
   const stealth = derivePool(sheet,'Dexterity','Stealth',6);
   assert.equal(stealth.attributeDots + stealth.abilityDots,5);
@@ -42,7 +42,7 @@ test('sheet pools distinguish unset from untrained and enforce the untrained cat
 });
 
 test('odds match every possible roll of small pools', () => {
-  const { odds, resolve: settle } = require('./src/v20-dice.js');
+  const { odds, resolve: settle } = require('../src/v20-dice.js');
   for (const [pool, difficulty, specialty, willpower] of [[1, 6, false, false], [3, 6, false, false], [4, 8, true, false], [3, 3, false, true], [2, 10, true, false]]) {
     const tally = { success: 0, botch: 0, failure: 0 };
     const dice = Array(pool).fill(1);

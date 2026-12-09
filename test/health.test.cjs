@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const Sheets = require('./src/v20-sheets.js');
-const Backup = require('./src/chronicle-backup.js');
+const Sheets = require('../src/v20-sheets.js');
+const Backup = require('../src/chronicle-backup.js');
 
 test('damage fills seven boxes by severity and gives the V20 wound penalty', () => {
   let damage = Sheets.damageOf({});

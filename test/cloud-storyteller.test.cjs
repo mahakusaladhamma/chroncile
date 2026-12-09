@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {cloudStatus,listModels,requestProposal} = require('./src/storyteller-provider.js');
+const {cloudStatus,listModels,requestProposal} = require('../src/storyteller-provider.js');
 const reply = (text='The room is quiet.') => Response.json({
   choices:[{finish_reason:'stop',message:{content:JSON.stringify({kind:'narrate',text})}}]
 });

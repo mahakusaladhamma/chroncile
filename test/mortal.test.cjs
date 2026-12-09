@@ -1,9 +1,9 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const Sheets = require('./src/v20-sheets.js');
-const { DEFAULT_ENDPOINT, requestProposal } = require('./src/storyteller-provider.js');
-const Turns = require('./src/chronicle-turns.js');
+const Sheets = require('../src/v20-sheets.js');
+const { DEFAULT_ENDPOINT, requestProposal } = require('../src/storyteller-provider.js');
+const Turns = require('../src/chronicle-turns.js');
 
 // A complete mortal: attributes 6/4/3 (Mental first), abilities 11/7/4, virtues +7, backgrounds 5.
 const draft = () => ({
@@ -88,8 +88,8 @@ test('the Storyteller is told when the player character is a mortal human', asyn
 });
 
 test('creation dialog and roster entry exist; resources hide blood bookings for mortals', () => {
-  const html = fs.readFileSync(__dirname + '/index.html', 'utf8');
-  const desk = fs.readFileSync(__dirname + '/src/desk.js', 'utf8');
+  const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
+  const desk = fs.readFileSync(__dirname + '/../src/desk.js', 'utf8');
   assert.match(html, /<dialog id="mortal-dialog"/);
   assert.match(html, /id="roster-create"/);
   assert.match(desk, /isMortal\(sheet\) && \['awaken', 'feed'\]\.includes\(choice\.value\)/);

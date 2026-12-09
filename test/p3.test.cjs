@@ -1,11 +1,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {randomUUID:id} = require('node:crypto');
-const Turns = require('./src/chronicle-turns');
-const Sheets = require('./src/v20-sheets');
-const Backup = require('./src/chronicle-backup');
-const Storyteller = require('./src/storyteller-provider');
-const player = require('./scenarios/oneshots.json').scenarios[0].player;
+const Turns = require('../src/chronicle-turns');
+const Sheets = require('../src/v20-sheets');
+const Backup = require('../src/chronicle-backup');
+const Storyteller = require('../src/storyteller-provider');
+const player = require('../scenarios/oneshots.json').scenarios[0].player;
 const fresh = () => ({id:id(),title:'Free chronicle',rules:'v20@1',seats:[],turns:[],entries:[],sheets:[{...Sheets.normalizeSheet(player),id:id(),revision:1}]});
 const play = (table,action,text) => Turns.finish(Turns.start(table,table.sheets[0].id,action,{turn:id(),action:id(),roll:id()},100),text,null,id(),101,'script',true,null);
 const models = {data:[{id:'m',downloaded:true,recipe:'llamacpp',labels:['chat']}]};
@@ -36,7 +36,7 @@ test('NPC notes survive a backup round trip and are validated',()=>{
 });
 
 test('each prebuilt character has a short, spoiler-free introduction',()=>{
-  const {scenarios} = require('./scenarios/oneshots.json');
+  const {scenarios} = require('../scenarios/oneshots.json');
   // Names and facts that only the private guides know.
   const hidden = /\b(Danny|Vale|Magpie|Keir|Noor|Ruth|Calder|Clause 9|pump house|H-17|ghoul|leaseholder's appendix|feeding rights)\b/i;
   for (const scenario of scenarios) {
@@ -51,7 +51,7 @@ test('each prebuilt character has a short, spoiler-free introduction',()=>{
 });
 
 test('every dialog opens with the shared header: its title and a close button on one line',()=>{
-  const html = require('node:fs').readFileSync(require('node:path').join(__dirname,'index.html'),'utf8');
+  const html = require('node:fs').readFileSync(require('node:path').join(__dirname,'..','index.html'),'utf8');
   const dialogs = [...html.matchAll(/<dialog id="([^"]+)"[\s\S]*?<\/dialog>/g)];
   assert.ok(dialogs.length >= 20);
   for (const [body, name] of dialogs) {

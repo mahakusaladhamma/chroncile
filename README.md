@@ -6,7 +6,7 @@ See [BACKLOG.md](BACKLOG.md) for implemented and planned work.
 
 For GitHub Pages, choose **Settings > Pages > Deploy from a branch > main > / (root)**. The root index.html loads the stylesheet and scripts from src/ directly. The version in the asset URLs keeps a new release from mixing with cached copies. No build step is required.
 
-Run node --test *.test.cjs before releasing.
+Run node --test test/ before releasing.
 
 New games of **The Last Carbon Copy** have a versioned archive scene ledger. Try “I follow Nessa inside,” then “I skip the routine paperwork,” then “I refuse the hold.” The offer, clock and custody survive reload and backup. Undo restores the previous state. These supported beats are engine-authored; other actions still go to the Storyteller as free play. Older games keep their current rules and are not backfilled from prose. If you want one self-contained file to open locally, run node build.mjs to generate ChronicleDesk-Standalone.html. That file is not needed for GitHub Pages.
 

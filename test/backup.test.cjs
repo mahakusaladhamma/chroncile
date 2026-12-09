@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { serialize, restore, maxChars } = require('./src/chronicle-backup.js');
-const { resolve } = require('./src/v20-dice.js');
+const { serialize, restore, maxChars } = require('../src/chronicle-backup.js');
+const { resolve } = require('../src/v20-dice.js');
 const id = n => 'b4fd43c0-6a32-4e8d-a5b1-' + String(n).padStart(12, '0');
 function fixture() {
   const actorId = id(2), seatId = id(3), turnId = id(4), actionId = id(5), rollId = id(6), consequenceId = id(8);
@@ -78,11 +78,11 @@ test('keeps archive turn records even when their journal entries were undone', (
 
 
 test('the real turn reducer can resume a restored active turn without new dice', () => {
-  const turns = require('./src/chronicle-turns.js');
+  const turns = require('../src/chronicle-turns.js');
   const mechanics = {
-    derivePool: require('./src/v20-sheets.js').derivePool,
+    derivePool: require('../src/v20-sheets.js').derivePool,
     roll: (count, difficulty, specialty) => resolve(Array(count).fill(8), difficulty, specialty),
-    format: require('./src/v20-dice.js').formatOutcome
+    format: require('../src/v20-dice.js').formatOutcome
   };
   const table = fixture();
   table.entries = [];
@@ -110,20 +110,20 @@ test("deletion keeps the replay ID but not the original text, and stays hidden a
   table.entries.push(removed);
   const copy = restore(serialize(table), id(99));
   assert.deepEqual(copy.entries.at(-1), removed);
-  assert.ok(!require("./src/chronicle-turns.js").visible(copy).some(entry => entry.id === removed.id));
+  assert.ok(!require("../src/chronicle-turns.js").visible(copy).some(entry => entry.id === removed.id));
   table.entries.at(-1).text = "Unexpected retained message";
   assert.throws(() => serialize(table), /Invalid journal entry/);
 });
 
 test('Willpower is reserved with the dice, survives restore, never spends twice, and returns on rollback', () => {
-  const turns = require('./src/chronicle-turns.js');
-  const dice = require('./src/v20-dice.js');
+  const turns = require('../src/chronicle-turns.js');
+  const dice = require('../src/v20-dice.js');
   const sheet = fixture().sheets[0];
   sheet.attributes.Dexterity = 4;
   sheet.resources.willpower = 2;
   const table = { ...fixture(), sheets: [sheet], turns: [], entries: [] };
   let draws = 0;
-  const mechanics = { derivePool: require('./src/v20-sheets.js').derivePool, resolve: dice.resolve, format: dice.formatOutcome,
+  const mechanics = { derivePool: require('../src/v20-sheets.js').derivePool, resolve: dice.resolve, format: dice.formatOutcome,
     roll: (count, difficulty, specialty) => { draws++; return dice.resolve([10,1,1,...Array(count-3).fill(2)], difficulty, specialty); } };
   const open = turns.start(table, id(2), 'Sneak in.', { turn: id(10), action: id(11), roll: id(12) }, 100);
   const request = { attribute: 'Dexterity', ability: 'Stealth', difficulty: 6, specialty: true, willpower: true };
@@ -149,7 +149,7 @@ test('Willpower is reserved with the dice, survives restore, never spends twice,
 });
 
 test('public text transcript never contains private posts, hidden turns or character metadata', () => {
-  const turns = require('./src/chronicle-turns.js');
+  const turns = require('../src/chronicle-turns.js');
   const table = fixture();
   table.turns[0].status = 'undone';
   table.entries.push({ id: id(30), kind: 'narration', author: 'Storyteller', text: 'Vanessa: The door is open.' });
@@ -159,14 +159,14 @@ test('public text transcript never contains private posts, hidden turns or chara
 });
 
 test('offline reference finds V20 terms without guessing on unknown queries', () => {
-  const { search } = require('./src/v20-reference.js');
+  const { search } = require('../src/v20-reference.js');
   assert.ok(search('Willpower wp').some(card => card[1] === 'Willpower'));
   assert.ok(search('forgetful mind')[0][3].includes('Wits + Subterfuge'));
   assert.equal(search('not-a-v20-rule').length, 0);
 });
 
 test('validated resource bookings survive backups and undo without becoming public', () => {
-  const turns = require('./src/chronicle-turns.js');
+  const turns = require('../src/chronicle-turns.js');
   const sample = fixture();
   sample.turns = []; sample.entries = [];
   const sheet = sample.sheets[0];
@@ -197,7 +197,7 @@ test('validated resource bookings survive backups and undo without becoming publ
 });
 
 test('resource journal refuses unknowable changes and protects turn dependencies in both directions', () => {
-  const turns = require('./src/chronicle-turns.js');
+  const turns = require('../src/chronicle-turns.js');
   const t = fixture(); t.turns = []; t.entries = [];
   const actor = t.sheets[0].id;
   assert.throws(() => turns.previewResource(t, actor, { kind:'recover', amount:1, note:'approved' }), /current willpower/);
@@ -217,7 +217,7 @@ test('resource journal refuses unknowable changes and protects turn dependencies
 });
 
 test('AI reply flags keep the receipt, original prose and private note, and never rewrite later play', () => {
-  const turns = require('./src/chronicle-turns.js');
+  const turns = require('../src/chronicle-turns.js');
   const table = fixture();
   table.sheets[0].pronouns = 'they/them';
   delete table.turns[0].resource;
@@ -241,7 +241,7 @@ test('AI reply flags keep the receipt, original prose and private note, and neve
 });
 
 test('planned social outcomes preserve the guard context and use net successes', () => {
-  const turns = require('./src/chronicle-turns.js');
+  const turns = require('../src/chronicle-turns.js');
   const outcomes = {
     botch:'The suspicious guard calls for help and recognizes the lie.',
     failure:'The guard still does not believe the excuse and demands an explanation.',
@@ -249,7 +249,7 @@ test('planned social outcomes preserve the guard context and use net successes',
     solid:'The guard buys the excuse for now but remembers the scuffle.',
     strong:'The guard lets Rowan pass, still remembering the encounter.'
   };
-  const branch = (dice, scope) => turns.plannedOutcome({request:{outcomes},result:require('./src/v20-dice.js').resolve(dice,6)},scope);
+  const branch = (dice, scope) => turns.plannedOutcome({request:{outcomes},result:require('../src/v20-dice.js').resolve(dice,6)},scope);
   assert.deepEqual(branch([2,4,5,3]),{level:'failure',text:outcomes.failure});
   assert.deepEqual(branch([1,8,7,3]),{level:'marginal',text:outcomes.marginal});
   assert.deepEqual(branch([9,9,7,8]),{level:'strong',text:outcomes.strong});
@@ -269,11 +269,11 @@ test('planned social outcomes preserve the guard context and use net successes',
   assert.doesNotThrow(()=>turns.validateAiPool(scope,{attribute:'Dexterity',ability:'Stealth'}));
 });
 test('graded receipt keeps the plan and an inapplicable pool cannot trigger RNG', () => {
-  const turns = require('./src/chronicle-turns.js');
+  const turns = require('../src/chronicle-turns.js');
   const source = fixture();
   const table = turns.start({...source,entries:[],turns:[]},source.sheets[0].id,'I sneak around the guard.',{turn:id(51),action:id(52),roll:id(53)},10);
   let draws = 0;
-  const mechanics = {derivePool:require('./src/v20-sheets.js').derivePool,roll:()=>{++draws;return resolve([2,3,4,5,7],6)},format:()=>''};
+  const mechanics = {derivePool:require('../src/v20-sheets.js').derivePool,roll:()=>{++draws;return resolve([2,3,4,5,7],6)},format:()=>''};
   const outcomes = {botch:'There is an alarm.',failure:'The route stays blocked.',marginal:'Rowan moves one step closer.',solid:'Rowan passes quietly.',strong:'Rowan slips past without anyone turning.'};
   const args = {aiCheck:true,attribute:'Dexterity',ability:'Stealth',difficulty:6,stakes:'Get closer',outcomes};
   assert.throws(()=>turns.roll(table,{...args,ability:'Awareness'},mechanics,10),/pool/);

@@ -1,6 +1,6 @@
 # Oneshot playtest
 
-Two complete German solo adventures shipped in the library. Source modules: [When the tide bell rings](../../scenarios/flutglocke.md) and [The last carbon copy](../../scenarios/kohlekopie.md). The in-app catalog contains a shorter Storyteller edition of each guide. Full module text contains spoilers. The Storyteller asset is not a security boundary: anyone with access to the application source can read it. The guides are not written into the journal, exported backup or co-op messages.
+Two complete German solo adventures shipped in the library. Source modules: [When the tide bell rings](../../scenarios/de/flutglocke.md) and [The last carbon copy](../../scenarios/de/kohlekopie.md). The in-app catalog contains a shorter Storyteller edition of each guide. Full module text contains spoilers. The Storyteller asset is not a security boundary: anyone with access to the application source can read it. The guides are not written into the journal, exported backup or co-op messages.
 
 ## Replay against a real local model
 

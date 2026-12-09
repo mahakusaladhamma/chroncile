@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const Audio = require('./src/chronicle-audio.js');
+const Audio = require('../src/chronicle-audio.js');
 
 // A strict stand-in for the Web Audio API: it rejects what real browsers reject (non-finite values,
 // exponential ramps to zero, starting a source twice) and counts what was played.

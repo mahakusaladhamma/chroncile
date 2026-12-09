@@ -1,13 +1,13 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {randomUUID:id} = require('node:crypto');
-const Scene = require('./src/scene-log');
-const Turns = require('./src/chronicle-turns');
-const Dice = require('./src/v20-dice');
-const Sheets = require('./src/v20-sheets');
-const Backup = require('./src/chronicle-backup');
-const Storyteller = require('./src/storyteller-provider');
-const scenario = require('./scenarios/oneshots.json').scenarios.find(item=>item.id===Scene.scenarioId);
+const Scene = require('../src/scene-log');
+const Turns = require('../src/chronicle-turns');
+const Dice = require('../src/v20-dice');
+const Sheets = require('../src/v20-sheets');
+const Backup = require('../src/chronicle-backup');
+const Storyteller = require('../src/storyteller-provider');
+const scenario = require('../scenarios/oneshots.json').scenarios.find(item=>item.id===Scene.scenarioId);
 const open = (table,action) => Turns.start(table,table.sheets[0].id,action,{turn:id(),action:id(),roll:id()},100);
 const fresh = () => ({id:id(),title:scenario.title,scenarioId:scenario.id,sceneProtocol:Scene.version,rules:'v20@1',seats:[],turns:[],entries:[],
   sheets:[{...Sheets.normalizeSheet(scenario.player),id:id(),revision:1}]});
@@ -121,7 +121,7 @@ test('Noor admits Eden without teleporting them; only a separate entry changes r
 });
 
 test('the A/B runner holds model, profile, actions and dice constant and only sends scene state in B',async()=>{
-  const {compare}=await import('./benchmark/oneshots/scene-ab.mjs');
+  const {compare}=await import('../benchmark/oneshots/scene-ab.mjs');
   const plans={botch:'The frame jams.',failure:'The latch holds.',marginal:'The door gives.',solid:'The door swings.',strong:'The latch breaks.'};
   const seen=[[],[]];
   const reports=await compare('fixture',{propose:async (args,on)=>{
@@ -279,7 +279,7 @@ test('an untagged but declared and unobstructed move is recorded; blocked or unr
 });
 
 test('prose claims are reconciled with the log for any tracked change, not one phrasing',()=>{
-  const Audit = require('./src/narration-audit');
+  const Audit = require('../src/narration-audit');
   const shaft = Scene.state(portal()), desk = Scene.state(onDesk());
   // A declared, allowed change narrated without its tag is recorded; the door opening is recognised in several forms.
   for (const text of ['You hear a bolt sliding back, and the fire door begins to groan open.','Noor unlocks the fire door from inside.','Noor buzzes you through.'])

@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const S = require('./src/storyteller-provider');
+const S = require('../src/storyteller-provider');
 const mock = (responses,bodies) => async (url,options) => {
   if (url.includes('/models')) return Response.json({data:[{id:'local-fixture',downloaded:true,recipe:'llamacpp'}]});
   bodies.push(JSON.parse(options.body));

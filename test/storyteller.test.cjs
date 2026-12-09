@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { DEFAULT_ENDPOINT, normalizeEndpoint, listModels, requestProposal } = require('./src/storyteller-provider.js');
+const { DEFAULT_ENDPOINT, normalizeEndpoint, listModels, requestProposal } = require('../src/storyteller-provider.js');
 
 const model = { id: 'my-local-model', downloaded: true, recipe: 'llamacpp', labels: ['chat'] };
 const models = { data: [model, model, { ...model, id: 'cloud', cloud_provider: 'external' },
@@ -187,7 +187,7 @@ test('GM correction reuses the exact existing check and may not ask for a new ro
 
 
 test('auto-compacting respects the percentage, keeps history when it fits and supports off', async () => {
-  const {normalizeCompaction,defaultCompaction} = require('./src/storyteller-provider.js');
+  const {normalizeCompaction,defaultCompaction} = require('../src/storyteller-provider.js');
   assert.deepEqual(normalizeCompaction(),{window:16384,threshold:80});
   assert.deepEqual(normalizeCompaction({...defaultCompaction,threshold:0}),{window:16384,threshold:0});
   for (const cfg of [null,{window:1,threshold:80},{window:16384,threshold:49},{window:16384,threshold:96}]) assert.throws(() => normalizeCompaction(cfg));
@@ -272,7 +272,7 @@ test('fixed context that cannot fit is not silently stripped or sent', async () 
 
 
 test('German movement, reading and quoted dialogue do not trigger the combat guard', () => {
-  const { actionScope } = require('./src/chronicle-turns.js');
+  const { actionScope } = require('../src/chronicle-turns.js');
   for (const action of ['Ich trete einen Schritt weiter.', 'Ich trete zwei Schritte zurück.',
     'Ich trete näher und frage nach der Kassette.', 'Ich trete aus dem Raum.',
     'Ich schlage das Buch auf.', 'Ich schlage die Mappe auf und lese.',
@@ -284,7 +284,7 @@ test('German movement, reading and quoted dialogue do not trigger the combat gua
 
 
 test('reported Disciplines stop before a model request or unrelated engine roll', async () => {
-  const turns = require('./src/chronicle-turns.js');
+  const turns = require('../src/chronicle-turns.js');
   const attack = 'Ich knocke sie aus, mit einem gezielten Schlag unter der Verwendung von Potence.';
   const vanish = 'Ich habe keinen Vorwand geäußert. Ich bin Nosferatu. Ich würde Obfuscate benutzen um zu verschwinden.';
   assert.equal(turns.actionScope('Ich knocke sie aus.').blocked,true);
@@ -308,7 +308,7 @@ test('reported Disciplines stop before a model request or unrelated engine roll'
 });
 
 test('llama.cpp uses the standard model list, text filtering, and native JSON chat', async () => {
-  const {LLAMA_CPP_ENDPOINT} = require('./src/storyteller-provider.js');
+  const {LLAMA_CPP_ENDPOINT} = require('../src/storyteller-provider.js');
   const model = 'local-gguf';
   const calls = [];
   const fetchImpl = async (url,options) => {
@@ -348,7 +348,7 @@ test('llama.cpp gives its own auth and loading errors without trying another bac
 });
 
 test('Lab uses only explicit messages, preserves raw data and shows returned reasoning', async () => {
-  const {runLab,LLAMA_CPP_ENDPOINT} = require('./src/storyteller-provider');
+  const {runLab,LLAMA_CPP_ENDPOINT} = require('../src/storyteller-provider');
   const model = 'gguf-alias';
   const upstream = {choices:[{message:{content:'Final answer.',reasoning_content:'Local trace.'},finish_reason:'stop'}],
     usage:{prompt_tokens:4,completion_tokens:10},timings:{predicted_per_second:12}};
@@ -373,7 +373,7 @@ test('Lab uses only explicit messages, preserves raw data and shows returned rea
 });
 
 test('Lab displays inline and incomplete thinking without treating it as an answer', async () => {
-  const {runLab} = require('./src/storyteller-provider');
+  const {runLab} = require('../src/storyteller-provider');
   const attempt = (content,finish_reason,thinking) => runLab({model:model.id,prompt:'test',profile:thinking === undefined ? {} : {thinking},fetchImpl:async(url,opts)=>{
     if (url.endsWith('downloaded=true')) return Response.json(models);
     const sent = JSON.parse(opts.body);
@@ -393,7 +393,7 @@ test('Lab displays inline and incomplete thinking without treating it as an answ
 });
 
 test('Lab refuses cloud and nonloopback endpoints without a request', async () => {
-  const {runLab} = require('./src/storyteller-provider');
+  const {runLab} = require('../src/storyteller-provider');
   const fetchImpl = () => { throw Error('Unexpected request'); };
   await assert.rejects(runLab({provider:'openai',prompt:'test',fetchImpl}),/local only/);
   await assert.rejects(runLab({provider:'llamacpp',endpoint:'http://192.168.1.1:8080',prompt:'test',fetchImpl}),/loopback/);
@@ -411,7 +411,7 @@ function labSSE(fetchBody, onRequest = ()=>{}) {
 }
 const eventFrame = (delta,finish_reason=null) => 'data: '+JSON.stringify({choices:[{index:0,delta,finish_reason}]})+'\r\n\r\n';
 test('Lab streams structured Reasoning before the answer and preserves raw events', async () => {
-  const {runLab} = require('./src/storyteller-provider');
+  const {runLab} = require('../src/storyteller-provider');
   const bytes = new TextEncoder();
   const reason = eventFrame({reasoning_content:'Prüfung'});
   const progress = [];
@@ -438,7 +438,7 @@ test('Lab streams structured Reasoning before the answer and preserves raw event
 });
 
 test('Lab never puts split think delimiters or inline reasoning into the answer', async () => {
-  const {runLab} = require('./src/storyteller-provider');
+  const {runLab} = require('../src/storyteller-provider');
   const chunks = ['<th','ink>One',' thought</th','ink>','Final answer'];
   const bytes = new TextEncoder();
   const updates = [];
@@ -456,7 +456,7 @@ test('Lab never puts split think delimiters or inline reasoning into the answer'
 });
 
 test('Lab cancels an open stream and rejects a disconnected stream without losing its progress', async () => {
-  const {runLab} = require('./src/storyteller-provider');
+  const {runLab} = require('../src/storyteller-provider');
   const bytes = new TextEncoder();
   let cancelled = false;
   const abort = new AbortController();
@@ -476,7 +476,7 @@ test('Lab cancels an open stream and rejects a disconnected stream without losin
 });
 
 test('Lab shows a compatible server single response without falsely labelling it as streamed', async () => {
-  const {runLab} = require('./src/storyteller-provider');
+  const {runLab} = require('../src/storyteller-provider');
   const r = await runLab({model:model.id,prompt:'test',stream:true,fetchImpl:async(url)=>url.endsWith('downloaded=true')
     ? Response.json(models)
     : Response.json({choices:[{message:{content:'Whole answer'},finish_reason:'stop'}]})});
@@ -522,7 +522,7 @@ test('a private guide stays private: branch and schedule leaks get one repair, t
 });
 
 test('a question gets an answer first: no roll until the player declares the action', async () => {
-  const { questionOnly, checkOffer } = require('./src/narration-audit.js');
+  const { questionOnly, checkOffer } = require('../src/narration-audit.js');
   for (const text of ['Can I climb over it?', 'Is the gate locked? How high is it?', 'Kann ich darüber klettern?', 'OOC: what does Athletics cover?'])
     assert.equal(questionOnly(text), true, text);
   for (const text of ['I climb over the gate.', 'I climb over it. Will it hold?', 'I ask Noor, "Can you open it?"', 'Climb over it!'])

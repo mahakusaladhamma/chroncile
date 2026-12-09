@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const Tools = require('./src/chronicle-tools.js');
-const Backup = require('./src/chronicle-backup.js');
+const Tools = require('../src/chronicle-tools.js');
+const Backup = require('../src/chronicle-backup.js');
 
 const table = () => ({ id: '00000000-0000-4000-8000-000000000001', title: 'Tools', rules: 'v20@1', seats: [], entries: [], sheets: [] });
 let next = 0;

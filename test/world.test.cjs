@@ -1,9 +1,9 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const World = require('./src/chronicle-world.js');
-const Backup = require('./src/chronicle-backup.js');
-const { DEFAULT_ENDPOINT, requestProposal } = require('./src/storyteller-provider.js');
+const World = require('../src/chronicle-world.js');
+const Backup = require('../src/chronicle-backup.js');
+const { DEFAULT_ENDPOINT, requestProposal } = require('../src/storyteller-provider.js');
 
 const table = () => ({ id: '00000000-0000-4000-8000-000000000001', title: 'Test', rules: 'v20@1', entries: [], seats: [],
   sheets: [{ id: '00000000-0000-4000-8000-00000000000a', name: 'Ana', revision: 1, attributes: {}, abilities: {} }, { id: '00000000-0000-4000-8000-00000000000b', name: 'Ben', revision: 1, attributes: {}, abilities: {} }] });
@@ -127,8 +127,8 @@ test('the AI Storyteller gets the in-world time and money', async () => {
 });
 
 test('the table has the time, calendar and money UI and shares it with co-op players', () => {
-  const html = fs.readFileSync(__dirname + '/index.html', 'utf8');
-  const desk = fs.readFileSync(__dirname + '/src/desk.js', 'utf8');
+  const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
+  const desk = fs.readFileSync(__dirname + '/../src/desk.js', 'utf8');
   for (const id of ['world-card', 'world-dialog', 'world-advance', 'world-event', 'world-book', 'world-time-open', 'world-calendar-open', 'world-money-open', 'tool-world', 'tool-calendar', 'tool-money']) assert.match(html, new RegExp('id="' + id + '"'));
   assert.match(desk, /send\(peer, \{ type: 'world', world: worldFor\(peer\.seat\) \}\)/);
   assert.match(desk, /packet\?\.type === 'world'/);
@@ -241,7 +241,7 @@ test('text message lines are plain journal text that the table can recognise', (
 });
 
 test('the phone dialog and its entry points exist', () => {
-  const html = fs.readFileSync(__dirname + '/index.html', 'utf8');
+  const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
   for (const id of ['phone-dialog', 'phone-contacts', 'phone-bubbles', 'phone-send', 'phone-receive', 'phone-add', 'phone-region', 'tool-phone', 'phone-open', 'world-account'])
     assert.match(html, new RegExp('id="' + id + '"'));
 });
@@ -255,12 +255,12 @@ test('call lines are journal text with a readable duration', () => {
   assert.deepEqual(World.parseCall('[Call from Iona] Ended after 3:12'), { call: 'call', dir: 'in', name: 'Iona', detail: 'Ended after 3:12' });
   assert.deepEqual(World.parseCall('[Missed call from Iona]'), { call: 'missed', dir: 'in', name: 'Iona', detail: '' });
   assert.equal(World.parseCall('Iona calls.'), null);
-  const provider = fs.readFileSync(__dirname + '/src/storyteller-provider.js', 'utf8');
+  const provider = fs.readFileSync(__dirname + '/../src/storyteller-provider.js', 'utf8');
   assert.match(provider, /\[Call from NAME\] Answered/);
 });
 
 test('an entry shows the in-world time it was written at, read from the clock log', () => {
-  const World = require('./src/chronicle-world.js');
+  const World = require('../src/chronicle-world.js');
   let table = { id: 't', rules: 'v20@1', sheets: [], entries: [] };
   assert.equal(World.timeAt(table, 1000), null);
   table = World.setClock(table, '1999-03-12T22:30', '', 'c1', 1000);
