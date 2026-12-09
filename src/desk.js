@@ -2,6 +2,10 @@
 
 const $ = id => document.getElementById(id);
 const key = 'chronicledesk-web-v1:';
+// The AI Storyteller and LLM Lab need the Windows app (or a paired Wi-Fi browser): a hosted web page such as
+// GitHub Pages cannot reach the local model servers, so it hides every AI control.
+const webOnly = globalThis.location?.protocol === 'https:' && !['127.0.0.1', 'localhost', '[::1]'].includes(globalThis.location.hostname) && !ChronicleStoryteller.pairedWifi;
+document.documentElement.toggleAttribute?.('data-web-only', webOnly);
 
 const theme = $('appearance-theme');
 const deviceTheme = globalThis.matchMedia?.('(prefers-color-scheme: dark)');
@@ -5455,7 +5459,10 @@ function refreshWorld() {
   $('tool-calendar').hidden = $('tool-world').hidden;
   $('tool-money').hidden = $('tool-world').hidden;
   // The Storyteller bar has Phone and Health for the host; the menu keeps them only for players.
-  $('tool-phone').hidden = !v20 || Boolean(host) || !hasPhone;
+  // Players get the phone next to Characters: guests once they have one, and in solo play always,
+  // since the person at the screen plays the characters too. The co-op Storyteller uses the bar.
+  $('player-phone').hidden = !v20 || (host ? sessionMode !== 'local' : !hasPhone);
+  $('tool-phone').hidden = true;
   $('tool-health').hidden = true;
   renderStBar();
   renderCombatBar();
@@ -5735,7 +5742,7 @@ function phoneOwner() {
 function phoneContacts() {
   if (!host) return guest?.world?.phone?.contacts ?? [];
   const owner = phoneOwner();
-  return owner ? World.visibleContacts(host, owner.id) : World.contacts(host);
+  return owner ? World.visibleContacts(host, owner.id) : phoneAsPlayer ? [] : World.contacts(host);
 }
 function phoneEntries() {
   if (host) return (sessionMode === 'local' ? ChronicleTurns.visible(host) : host.entries ?? []).filter(entry => !entry.deleted);
@@ -5757,7 +5764,11 @@ function ensurePhoneNumbers() {
   const missing = tableSheets().filter(sheet => !World.ownNumbers(host)[sheet.id]);
   if (missing.length) changeWorld(table => missing.reduce((next, sheet) => World.ensureOwnNumber(next, sheet.id), table));
 }
-function openPhone(contactId = null) {
+// The phone opens as the Storyteller (every contact, writing for them too) or as a player, who sees only
+// their character's contacts and only ever texts or calls as that character.
+let phoneAsPlayer = false;
+function openPhone(contactId = null, { asPlayer = false } = {}) {
+  phoneAsPlayer = asPlayer || !host;
   $('table-more').hidePopover?.();
   if (phoneUnread) { phoneUnread = 0; renderStBar(); }
   ensurePhoneNumbers();
@@ -5769,11 +5780,13 @@ function openPhone(contactId = null) {
 function renderPhone() {
   const owner = phoneOwner();
   const contacts = phoneContacts();
-  const isHost = Boolean(host);
+  const isHost = Boolean(host) && !phoneAsPlayer;
+  $('phone-dialog').toggleAttribute?.('data-player', phoneAsPlayer);
   for (const node of $('phone-dialog').querySelectorAll?.('[data-host-only]') ?? []) node.hidden = !isHost;
   const own = host ? (owner ? World.ownNumbers(host)[owner.id] : null) : guest?.world?.phone?.own;
   $('phone-title').textContent = owner ? owner.name + '’s phone' : 'Phones';
-  $('phone-own').textContent = own ? (owner ? owner.name + ' · ' : '') + own : owner ? owner.name : 'Storyteller view: every contact of every character.';
+  $('phone-own').textContent = own ? (owner ? owner.name + ' · ' : '') + own : owner ? owner.name :
+    phoneAsPlayer ? 'Choose who you are playing as next to the composer.' : 'Storyteller view: every contact of every character.';
   // The status bar shows the in-world time once the Storyteller has set it.
   const world = host ? World.now(host) : guest?.world?.now;
   $('phone-clock').textContent = world ? world.slice(11, 16) : new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
@@ -5852,8 +5865,8 @@ function renderPhone() {
   renderCallTargets(current);
   // One input, one send button. Who writes is fixed for players (their character) and the co-op Storyteller
   // (the contact); in solo play two chips choose between the character and the contact.
-  const solo = host && sessionMode === 'local';
-  if (!solo) phoneFrom = host ? 'in' : 'out';
+  const solo = host && sessionMode === 'local' && !phoneAsPlayer;
+  if (!solo) phoneFrom = host && !phoneAsPlayer ? 'in' : 'out';
   const me = owner?.name ?? 'You';
   const who = $('phone-who');
   who.hidden = !solo;
@@ -5935,6 +5948,14 @@ function callTargets(contact) {
     .map(seat => ({ sheetId: seat.sheetId, name: seatSheet(seat).name, seatId: seat.id }));
 }
 function renderCallTargets(contact) {
+  if (host && phoneAsPlayer) {
+    $('phone-call-to').hidden = true;
+    $('phone-call-targets').hidden = true;
+    $('phone-call-row').hidden = false;
+    $('phone-call').disabled = Boolean(call) || !phoneOwner();
+    $('phone-call').title = call ? 'Hang up the current call first.' : phoneOwner() ? 'Call ' + contact.name : 'Choose who you are playing as first.';
+    return;
+  }
   const targets = host ? callTargets(contact) : [];
   const picker = $('phone-call-to');
   const keep = picker.value;
@@ -5990,6 +6011,22 @@ function startPlayerCall() {
     $('phone-feedback').textContent = '';
     tickCall();
     renderPhone();
+  } catch (error) { $('phone-feedback').textContent = error.message; }
+}
+// Solo play: the character rings a contact; the person at the screen picks up as the contact, or lets it ring out.
+function startSoloCallOut() {
+  const contact = phoneContacts().find(item => item.id === phoneContact);
+  const me = phoneOwner();
+  if (!host || sessionMode !== 'local' || !contact) return;
+  try {
+    if (!me) throw Error('Choose who you are playing as first.');
+    if (call) throw Error('Hang up the current call first.');
+    if (ChronicleTurns.active(host)) throw Error('Resolve the open turn first, then call.');
+    call = { id: id(), name: contact.name, number: contact.number, sheetId: me.id, target: me.name, seatId: null, peer: null, state: 'ringing', startedAt: Date.now(), incoming: true };
+    playerCall = { id: call.id, name: contact.name, number: contact.number ?? '', state: 'ringing', since: Date.now(), local: true, outgoing: true };
+    $('phone-feedback').textContent = '';
+    $('phone-dialog').close();
+    tickCall();
   } catch (error) { $('phone-feedback').textContent = error.message; }
 }
 // The Storyteller picks up or turns down a player's call.
@@ -6051,7 +6088,14 @@ function endCall(reason = 'ended') {
 function playerCallAction(action) {
   if (!playerCall) return;
   if (playerCall.local) {
-    if (action === 'hangup') return endCall(playerCall.state === 'active' ? 'ended' : 'declined');
+    if (action === 'hangup') return endCall(playerCall.state === 'active' ? 'ended' : playerCall.outgoing ? 'missed' : 'declined');
+    // Solo call-out: whoever picks up answers as the contact.
+    if (playerCall.outgoing) {
+      if (action !== 'accept') return endCall('missed');
+      answerIncoming(true);
+      playerCall = { ...playerCall, state: 'active', since: call?.answeredAt ?? Date.now() };
+      return tickCall();
+    }
     return answerCall(playerCall.id, action === 'accept');
   }
   if (!guest?.admitted || guest.peer.closed) { playerCall = null; tickCall(); return; }
@@ -6092,7 +6136,7 @@ function renderCallPanel() {
   const panel = $('call-panel');
   // The player's view wins on a shared screen; the Storyteller sees their own side in co-op.
   const mine = playerCall ?? null;
-  const view = mine ? { name: mine.name, number: mine.number, state: mine.state, since: mine.since, player: true, answer: !mine.outgoing } :
+  const view = mine ? { name: mine.name, number: mine.number, state: mine.state, since: mine.since, player: true, answer: !mine.outgoing || mine.local } :
     call ? { name: call.target, number: (call.incoming ? 'calls ' : 'as ') + call.name, state: call.state, since: call.answeredAt ?? call.startedAt, player: false, answer: Boolean(call.incoming) } : null;
   panel.hidden = !view;
   if (!view) { panel.removeAttribute('data-state'); return; }
@@ -6101,7 +6145,10 @@ function renderCallPanel() {
   $('call-name').textContent = view.name;
   $('call-number').textContent = view.number;
   const pickUp = view.answer && view.state === 'ringing';
-  $('call-status').textContent = view.state === 'active' ? World.callClock((Date.now() - view.since) / 1000) : pickUp ? 'Incoming call…' : 'Calling…';
+  const soloOut = Boolean(mine?.local && mine.outgoing);
+  $('call-status').textContent = view.state === 'active' ? World.callClock((Date.now() - view.since) / 1000) : soloOut ? 'Calling… pick up as ' + view.name + '?' : pickUp ? 'Incoming call…' : 'Calling…';
+  $('call-accept').setAttribute('aria-label', soloOut ? 'Pick up as ' + view.name : 'Answer call');
+  $('call-decline').setAttribute('aria-label', soloOut ? 'No answer from ' + view.name : 'Decline call');
   $('call-accept').hidden = !pickUp;
   $('call-decline').hidden = !pickUp;
   $('call-hangup').hidden = pickUp;
@@ -6152,7 +6199,8 @@ function dropCall() {
   playerCall = null;
   tickCall();
 }
-$('phone-call').onclick = () => host ? startCall() : startPlayerCall();
+$('phone-call').onclick = () => !host ? startPlayerCall() : phoneAsPlayer ? startSoloCallOut() : startCall();
+$('player-phone').onclick = () => openPhone(null, { asPlayer: true });
 $('phone-call-to').onchange = () => { const contact = phoneContacts().find(item => item.id === phoneContact); if (contact) renderCallTargets(contact); };
 $('call-accept').onclick = () => playerCall ? playerCallAction('accept') : answerIncoming(true);
 $('call-decline').onclick = () => playerCall ? playerCallAction('decline') : answerIncoming(false);

@@ -1612,3 +1612,8 @@ button.mortal-kind:hover { border-color: var(--sheet-gold); }
 #sheet-dialog #sheet-footer button.ghost:not(#cancel-sheet) { border: 1px solid #5b3d48; background: #2b1f26; color: #f0dcd6; }
 #sheet-dialog #sheet-footer button.ghost:not(#cancel-sheet):hover { border-color: var(--sheet-gold); color: #fff3ef; }
 .archetype-rule { margin: .3rem 0 0; font-size: .8rem; }
+
+/* Hosted web version (GitHub Pages): no AI controls, they only work with the Windows app. */
+:root[data-web-only] [data-ai] { display: none !important; }
+/* Players' phone opens without the Storyteller's contact tools. */
+.phone-dialog[data-player] [data-host-only] { display: none; }

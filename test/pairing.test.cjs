@@ -1129,6 +1129,31 @@ test('in solo play the call rings on the same screen and the player can decline 
   assert.equal(run('call === null && playerCall === null'), true);
 });
 
+test('in solo play the player\'s own phone texts and calls only as their character', () => {
+  const { run } = browser();
+  run("host = { id: id(), rules: 'v20@1', title: 'Player phone', seats: [], entries: [] }; sessionMode = 'local';" +
+    "var me = saveHostSheet(null, { name: 'Rowan', attributes: {}, abilities: {} }); $('active-character').value = me.id;" +
+    "host = ChronicleWorld.addContact(host, { name: 'Iona' }, id()); refreshWorld();");
+  // The Phone button sits with the table tools for the person playing the characters.
+  assert.equal(run("$('player-phone').hidden"), false);
+  run("$('player-phone').onclick(); phoneContact = ChronicleWorld.contacts(host)[0].id; renderPhone();");
+  // No chips to write as the contact: the player is always the sender.
+  assert.equal(run("$('phone-who').hidden + '|' + phoneFrom + '|' + $('phone-text').placeholder"), 'true|out|Text Iona');
+  // Calling rings Iona; the same screen can pick up as her, and the journal reads from Rowan's side.
+  run("$('phone-call').onclick()");
+  assert.equal(run("$('call-status').textContent"), 'Calling… pick up as Iona?');
+  run("$('call-decline').onclick()");
+  assert.equal(run('host.entries.at(-1).text'), '[Missed call to Iona]');
+  run("openPhone(null, { asPlayer: true }); phoneContact = ChronicleWorld.contacts(host)[0].id; renderPhone(); $('phone-call').onclick(); $('call-accept').onclick();");
+  assert.equal(run('host.entries.at(-1).text'), '[Call to Iona] Answered');
+  assert.equal(run("playerCall.state"), 'active');
+  run("$('call-hangup').onclick()");
+  assert.equal(run('call === null && playerCall === null'), true);
+  // The Storyteller bar still opens the full phone, with the contact chips.
+  run("openPhone(); phoneContact = ChronicleWorld.contacts(host)[0].id; renderPhone();");
+  assert.equal(run("$('phone-who').hidden"), false);
+});
+
 test('a co-op player calls a contact: the caller hears ringback, the Storyteller rings and answers as the contact', () => {
   const author = browser();
   const visitor = browser();
@@ -1514,4 +1539,17 @@ test('a player\'s phone opens when a text arrives for their character, not for t
   assert.equal(run("Boolean($('phone-dialog').open)"), false);
   run("appendEntry({ id: id(), kind: 'narration', author: 'Storyteller', at: Date.now(), text: 'The bus is late.\\n[Text from Iona] Hurry.' })");
   assert.equal(run("$('phone-dialog').open + '|' + phoneContact"), 'true|c1');
+});
+
+test('a hosted web page hides the AI controls; the Windows app on the loopback address keeps them', () => {
+  const flag = page => {
+    const { run } = browser({ page });
+    return run("webOnly");
+  };
+  assert.equal(flag('https://mahakusaladhamma.github.io/chroncile/'), true);
+  assert.equal(flag('http://127.0.0.1:4173/'), false);
+  assert.equal(flag('https://localhost:4443/'), false);
+  const css = readFileSync(join(__dirname, '..', 'src', 'desk.css'), 'utf8');
+  assert.match(css, /:root\[data-web-only\] \[data-ai\] \{ display: none !important; \}/);
+  for (const id of ['nav-llm-lab', 'ai-status', 'storyteller-ask', 'storyteller-settings', 'canon-ask']) assert.match(html, new RegExp('id="' + id + '"[^>]*data-ai|data-ai[^>]*id="' + id + '"'));
 });

@@ -14,8 +14,8 @@
       <a id="download-windows" class="ghost" href="https://github.com/mahakusaladhamma/chroncile/releases/latest/download/ChronicleDesk-Windows-x64.exe">Download for Windows</a>
       <button id="leave" class="ghost" hidden>Back to library</button>
       <button id="nav-join" class="ghost" aria-haspopup="dialog">Join a table</button>
-      <button id="nav-llm-lab" class="ghost" aria-haspopup="dialog">LLM Lab</button>
-      <button id="ai-status" class="ghost ai-status" type="button" aria-haspopup="dialog" data-state="unset" hidden><span class="status-dot" aria-hidden="true"></span><span id="ai-status-label">AI not set up</span></button>
+      <button id="nav-llm-lab" class="ghost" data-ai aria-haspopup="dialog">LLM Lab</button>
+      <button id="ai-status" data-ai class="ghost ai-status" type="button" aria-haspopup="dialog" data-state="unset" hidden><span class="status-dot" aria-hidden="true"></span><span id="ai-status-label">AI not set up</span></button>
       <button id="nav-settings" class="ghost" aria-haspopup="dialog">Settings</button>
     </nav>
   </div>
@@ -58,7 +58,7 @@
       </div>
       <section id="oneshots" class="oneshots" aria-labelledby="oneshots-heading" aria-describedby="oneshots-description">
         <h2 id="oneshots-heading">V20 Oneshots</h2>
-        <p id="oneshots-description" class="muted">Standalone solo adventures, 3&ndash;4 hours each. Start with a ready character and your local AI Storyteller.</p>
+        <p id="oneshots-description" class="muted">Standalone solo adventures, 3&ndash;4 hours each. Start with a ready character<span data-ai> and your local AI Storyteller</span>.</p>
         <p id="oneshots-status" class="hint" role="status">Loading adventures&hellip;</p>
         <button id="oneshots-retry" type="button" class="ghost" hidden>Retry loading adventures</button>
         <div id="oneshots-list" class="oneshots-grid"></div>
@@ -105,6 +105,7 @@
         <div class="table-tools" role="group" aria-label="Table tools">
           <button type="button" id="tool-dice" class="table-tool" aria-haspopup="dialog" aria-controls="mechanics" aria-label="Roll dice" title="Roll dice"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 8.5h.01M15.5 15.5h.01M12 12h.01M15.5 8.5h.01M8.5 15.5h.01"/></svg><span>Roll dice</span></button>
           <button id="character-shortcut" type="button" class="table-tool" aria-haspopup="dialog" aria-controls="character-panel guest-character-dialog sheet-dialog" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 19v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m1-14a3 3 0 0 1 0 6m5 8v-2a4 4 0 0 0-3-4"/></svg><span>Characters</span></button>
+          <button id="player-phone" type="button" class="table-tool" aria-haspopup="dialog" aria-controls="phone-dialog" title="Your character's phone: text or call your contacts" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></svg><span>Phone</span></button>
           <button id="invite-toggle" type="button" class="table-tool" popovertarget="invite-popover" aria-haspopup="dialog" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 19v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m4-12v8m-4-4h8"/></svg><span>Invite</span></button>
           <select id="scene-jump" class="table-tool scene-jump" aria-label="Jump to a place in the journal" hidden></select>
           <select id="journal-filter" class="table-tool journal-filter" aria-label="Show in the journal">
@@ -194,8 +195,8 @@
           <div class="turn-controls" role="group" aria-label="Turn controls">
             <button id="turn-roll" type="button" class="ghost small">Roll for action</button>
             <button id="turn-finish" type="button" class="primary small">Resolve turn</button>
-            <button id="storyteller-ask" type="button" class="ghost small">Ask AI Storyteller</button>
-            <button id="storyteller-stop" type="button" class="ghost small" hidden>Stop AI</button>
+            <button id="storyteller-ask" data-ai type="button" class="ghost small">Ask AI Storyteller</button>
+            <button id="storyteller-stop" data-ai type="button" class="ghost small" hidden>Stop AI</button>
             <button id="turn-abort" type="button" class="ghost small">Abort turn</button>
             <button id="turn-undo" type="button" class="ghost small">Undo last turn</button>
           </div>
@@ -325,7 +326,7 @@
   <section id="table-more" role="dialog" aria-label="More table tools" popover>
     <button id="tool-rules" type="button" aria-haspopup="dialog" aria-controls="rules-dialog" hidden>V20 rules</button>
     <button id="canon-tool" type="button" aria-haspopup="dialog" aria-controls="canon-dialog" hidden>Chronicle canon</button>
-    <button id="storyteller-settings" type="button" aria-haspopup="dialog" hidden>AI settings</button>
+    <button id="storyteller-settings" data-ai type="button" aria-haspopup="dialog" hidden>AI settings</button>
     <button id="tool-intro" type="button" aria-haspopup="dialog" aria-controls="intro-dialog" hidden>Your character</button>
     <button id="tool-world" type="button" aria-haspopup="dialog" aria-controls="world-dialog">Time</button>
     <button id="tool-calendar" type="button" aria-haspopup="dialog" aria-controls="world-dialog">Calendar</button>
@@ -1009,10 +1010,10 @@
       <div class="button-row canon-search">
         <input id="canon-query" type="search" maxlength="160" placeholder="e.g. Negatives, a name, or a place">
         <button type="submit">Search</button>
-        <button id="canon-ask" type="button" class="ghost">Ask local AI</button>
+        <button id="canon-ask" data-ai type="button" class="ghost">Ask local AI</button>
       </div>
     </form>
-    <section id="canon-ai-result" hidden aria-label="Read-only canon answer">
+    <section id="canon-ai-result" data-ai hidden aria-label="Read-only canon answer">
       <p id="canon-ai-status" class="hint" role="status"></p>
       <p id="canon-ai-answer"></p>
       <p id="canon-ai-source-status" class="hint" hidden></p>
