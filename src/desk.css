@@ -1617,3 +1617,40 @@ button.mortal-kind:hover { border-color: var(--sheet-gold); }
 :root[data-web-only] [data-ai] { display: none !important; }
 /* Players' phone opens without the Storyteller's contact tools. */
 .phone-dialog[data-player] [data-host-only] { display: none; }
+
+/* Time, calendar and money as a slim bar under the journal header instead of the sidebar. */
+.journal-panel > .world-strip {
+  display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 0; padding: 0;
+  border-bottom: 1px solid var(--line); font-size: .8rem; background: color-mix(in srgb, var(--surface) 88%, transparent);
+}
+.journal-panel > .world-strip[hidden] { display: none; }
+.world-strip .world-block { display: flex; align-items: center; gap: .1rem .4rem; min-width: 0; border: 0; border-radius: 0; padding-inline-end: .5rem; }
+.world-strip .world-block + .world-block { border-inline-start: 1px solid var(--line); }
+.world-strip .world-block-open { display: flex; align-items: baseline; gap: .45rem; width: auto; min-height: 2.3rem; padding: .3rem .4rem .3rem clamp(.8rem, 2vw, 1.35rem); border: 0; border-radius: 0; }
+.world-strip .world-block + .world-block .world-block-open { padding-inline-start: .75rem; }
+.world-strip .world-block-head { gap: .35rem; }
+.world-strip .scene-kicker { font-size: .66rem; }
+.world-strip .world-now { font-size: .86rem; font-weight: 650; line-height: 1.2; white-space: nowrap; }
+.world-strip .world-next { font-size: .8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 18rem; }
+.world-strip .world-block .world-quick { display: flex; gap: .15rem; padding: 0; }
+.world-strip .world-block .world-quick button { min-height: 1.75rem; padding: .1rem .45rem; font-size: .72rem; }
+.world-strip #world-money-block { flex: 1 1 auto; }
+.world-strip .world-money { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .6rem; margin: 0; }
+.world-strip .world-money-owner { margin: 0; font-size: .64rem; }
+.world-strip .world-money-row { gap: .3rem; }
+.world-strip .world-phone { display: none; }
+@media (max-width: 760px) {
+  .journal-panel > .world-strip { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .world-strip .world-block { flex: none; }
+  .world-strip .world-block .world-quick { display: none; }
+}
+
+/* Journal typography: story text in the reading font, everything around it smaller and quieter. */
+#journal > li[data-style="time"] .entry-body { padding: 0; }
+#journal > li[data-style="time"] .entry-body p { max-width: none; margin: 0 auto; text-align: center; font: italic .86rem/1.45 var(--reading-font); color: var(--muted); }
+/* Texts look like a phone thread: the phone's own font and size, kept within reading width. */
+.entry-texts { max-width: 42rem; }
+.entry-body .text-bubble p { font: .95rem/1.38 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; max-width: none; }
+.entry-body .text-head { font: .68rem/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
+#journal > li[data-texts] { padding-block: .55rem .7rem; }
+#journal > li[data-texts] .entry-body { padding-top: .1rem; }

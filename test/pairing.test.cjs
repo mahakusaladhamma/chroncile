@@ -1553,3 +1553,11 @@ test('a hosted web page hides the AI controls; the Windows app on the loopback a
   assert.match(css, /:root\[data-web-only\] \[data-ai\] \{ display: none !important; \}/);
   for (const id of ['nav-llm-lab', 'ai-status', 'storyteller-ask', 'storyteller-settings', 'canon-ask']) assert.match(html, new RegExp('id="' + id + '"[^>]*data-ai|data-ai[^>]*id="' + id + '"'));
 });
+
+test('time, calendar and money sit in a bar under the journal header, not in the sidebar', () => {
+  const at = text => html.indexOf(text);
+  assert.ok(at('class="journal-heading table-journal-heading"') < at('id="world-card"'));
+  assert.ok(at('id="world-card"') < at('id="journal"'));
+  assert.ok(at('id="world-card"') < at('id="table-sidebar"') || at('id="table-sidebar"') < at('class="panel journal-panel"'));
+  assert.match(html, /id="world-card" class="world-card world-strip"/);
+});

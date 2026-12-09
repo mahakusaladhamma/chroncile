@@ -83,7 +83,7 @@ test('players see the clock, public calendar, their own money and the party fund
   t = World.book(t, 'party', '20', 'Shared', 'm3', 1);
   const ana = World.publicView(t, '00000000-0000-4000-8000-00000000000a');
   assert.deepEqual(ana.calendar.map(event => event.title), ['Archive sold']);
-  assert.deepEqual(ana.accounts.map(item => [item.owner, item.name, item.balance]), [['party', 'Party funds', 2000], ['own', 'Cash', 5000]]);
+  assert.deepEqual(ana.accounts.map(item => [item.owner, item.name, item.balance]), [['party', 'Coterie funds', 2000], ['own', 'Cash', 5000]]);
   assert.doesNotMatch(JSON.stringify(ana), /Ben|Vale/);
   const view = World.storytellerView(t, '00000000-0000-4000-8000-00000000000a');
   assert.deepEqual(view, { now: 'Friday, 12 March 1999, 22:00', daylight: 'night', calendar: ['Archive sold — Sat 13 Mar, 02:00 (in 4 h)'], characterResources: ['Cash $50'] });
@@ -167,7 +167,12 @@ test('characters hold several resources: debts go below zero, counted things kee
   t = World.undoMoney(t, 'r-favor', 7);
   t = World.undoMoney(t, 'r-debt', 8);
   assert.equal(World.balance(t, 'r-debt'), -2400000);
-  assert.equal(World.accountName(t, 'r-ammo'), 'Party · Ammo');
+  assert.equal(World.accountName(t, 'r-ammo'), 'Coterie · Ammo');
+  // When every character is mortal, the shared group is a party.
+  const mortals = { ...t, sheets: t.sheets.map(sheet => ({ ...sheet, kind: 'mortal' })) };
+  assert.equal(World.accountName(mortals, 'r-ammo'), 'Party · Ammo');
+  assert.equal(World.accountName(mortals, 'party'), 'Party funds');
+  assert.equal(World.groupName(t), 'Coterie');
   const view = World.publicView(t, BEN);
   assert.doesNotMatch(JSON.stringify(view), /Student debt|Favors/);
   World.validate(t.world, sheetIds);

@@ -5483,12 +5483,13 @@ function refreshWorld() {
   $('world-quick').hidden = !view.host || !view.now;
   const money = $('world-money');
   const lines = view.host ? World.allAccounts(host).map(item => ({ ...item, balance: World.balance(host, item.id) })).filter(item => item.balance != null)
-    .map(item => ({ ...item, owner: item.owner === 'party' ? 'Party' : tableSheets().find(sheet => sheet.id === item.owner)?.name ?? '' })) :
-    view.accounts.map(item => ({ ...item, owner: item.owner === 'party' ? 'Party' : item.ownerName ?? '' }));
+    .map(item => ({ ...item, owner: item.owner === 'party' ? World.groupName(host) : tableSheets().find(sheet => sheet.id === item.owner)?.name ?? '' })) :
+    view.accounts.map(item => ({ ...item, owner: item.ownerName ?? '' }));
   const parts = [];
   let lastOwner = null;
   for (const item of lines) {
-    if (item.owner !== lastOwner) parts.push(element('span', item.owner, 'world-money-owner'));
+    // "Coterie funds" already names its owner.
+    if (item.owner !== lastOwner && item.id !== 'party') parts.push(element('span', item.owner, 'world-money-owner'));
     lastOwner = item.owner;
     const row = element('span', '', 'world-money-row' + (item.balance < 0 ? ' world-owed' : ''));
     row.append(element('span', item.name), element('strong', worldAmount(view, item, item.balance)));
@@ -5565,8 +5566,8 @@ function renderWorldDialog() {
   // Money
   const balances = $('world-balances');
   if (view.host && !World.account(host, worldPick)) worldPick = (sessionMode === 'local' && activeCharacter()?.id) || 'party';
-  const shown = view.host ? World.allAccounts(host).map(item => ({ ...item, label: item.name, ownerLabel: item.owner === 'party' ? 'Party' : tableSheets().find(sheet => sheet.id === item.owner)?.name ?? '', balance: World.balance(host, item.id) })) :
-    view.accounts.map(item => ({ ...item, label: item.name, ownerLabel: item.owner === 'party' ? 'Party' : item.ownerName ?? 'You' }));
+  const shown = view.host ? World.allAccounts(host).map(item => ({ ...item, label: item.name, ownerLabel: item.owner === 'party' ? World.groupName(host) : tableSheets().find(sheet => sheet.id === item.owner)?.name ?? '', balance: World.balance(host, item.id) })) :
+    view.accounts.map(item => ({ ...item, label: item.name, ownerLabel: item.owner === 'party' ? item.ownerName ?? 'Coterie' : item.ownerName ?? 'You' }));
   const groups = new Map();
   for (const item of shown) groups.set(item.ownerLabel, [...(groups.get(item.ownerLabel) ?? []), item]);
   balances.replaceChildren(...[...groups].map(([owner, items]) => {
@@ -5594,7 +5595,7 @@ function renderWorldDialog() {
     const picked = World.account(host, worldPick);
     const removable = picked && picked.id !== picked.owner && World.balance(host, picked.id) == null;
     $('world-book-heading').textContent = 'Book on ' + World.accountName(host, worldPick);
-    $('world-account-heading').textContent = 'Add a line for ' + (picked?.owner === 'party' ? 'the party' : tableSheets().find(sheet => sheet.id === picked?.owner)?.name ?? 'the party');
+    $('world-account-heading').textContent = 'Add a line for ' + (picked?.owner === 'party' ? 'the ' + World.groupName(host).toLowerCase() : tableSheets().find(sheet => sheet.id === picked?.owner)?.name ?? 'the ' + World.groupName(host).toLowerCase());
     const remove = $('world-remove-line');
     if (remove) remove.hidden = !removable;
   }

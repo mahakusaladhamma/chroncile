@@ -171,10 +171,12 @@ const ChronicleWorld = (() => {
     const symbol = currency(table);
     return (cents < 0 ? '-' : '') + (symbol.length === 1 ? symbol + grouped(cents) : grouped(cents) + ' ' + symbol);
   }
-  const ownerName = (table, owner) => owner === 'party' ? 'Party' : table?.sheets?.find(sheet => sheet.id === owner)?.name ?? null;
+  // The shared group: a coterie of Kindred, or a party when every character is mortal.
+  const groupName = table => (table?.sheets?.length && table.sheets.every(sheet => sheet?.kind === 'mortal')) ? 'Party' : 'Coterie';
+  const ownerName = (table, owner) => owner === 'party' ? groupName(table) : table?.sheets?.find(sheet => sheet.id === owner)?.name ?? null;
   // The account record for an id, including the implicit default accounts.
   function account(table, id) {
-    if (id === 'party') return { id, owner: 'party', name: 'Party funds', kind: 'money', unit: '' };
+    if (id === 'party') return { id, owner: 'party', name: groupName(table) + ' funds', kind: 'money', unit: '' };
     const extra = extraAccounts(table).find(item => item.id === id);
     if (extra) return ownerName(table, extra.owner) == null ? null : extra;
     return ownerName(table, id) == null ? null : { id, owner: id, name: 'Cash', kind: 'money', unit: '' };
@@ -186,7 +188,7 @@ const ChronicleWorld = (() => {
   function accountName(table, id) {
     const item = account(table, id);
     if (!item) return null;
-    return item.owner === 'party' ? (item.id === 'party' ? item.name : 'Party · ' + item.name) : ownerName(table, item.owner) + ' · ' + item.name;
+    return item.owner === 'party' ? (item.id === 'party' ? item.name : groupName(table) + ' · ' + item.name) : ownerName(table, item.owner) + ' · ' + item.name;
   }
   function formatAmount(table, id, cents) {
     const item = account(table, id);
@@ -195,7 +197,7 @@ const ChronicleWorld = (() => {
   }
   function addAccount(table, input, id) {
     const owner = input?.owner;
-    if (owner !== 'party' && ownerName(table, owner) == null) fail('Choose a character or the party.');
+    if (owner !== 'party' && ownerName(table, owner) == null) fail('Choose a character or the ' + groupName(table).toLowerCase() + '.');
     const name = text(input?.name, 40, 'Name');
     const kind = kinds.includes(input?.kind) ? input.kind : fail('Choose money, debt or something else to count.');
     const unit = kind === 'count' ? text(input?.unit || name, 24, 'Unit') : '';
@@ -403,7 +405,7 @@ const ChronicleWorld = (() => {
       ok(p.numbers === undefined || (p.numbers && typeof p.numbers === 'object' && Object.entries(p.numbers).every(([id, number]) => sheetIds.has(id) && fictional(number))), 'Invalid phone number.');
     }
   }
-  return Object.freeze({ limits, toMinutes, fromMinutes, normalizeWhen, longWhen, shortWhen, timeAt, duration, phase, now, clockLog, setClock, advanceClock, untilTimeOfDay, undoClock,
+  return Object.freeze({ groupName, limits, toMinutes, fromMinutes, normalizeWhen, longWhen, shortWhen, timeAt, duration, phase, now, clockLog, setClock, advanceClock, untilTimeOfDay, undoClock,
     calendar, addEvent, updateEvent, removeEvent, agenda, reached, currency, setCurrency, parseAmount, formatMoney, formatAmount, account, accountsOf, allAccounts, accountName, ownerName,
     addAccount, removeAccount, balance, book, transferMoney, undoMoney, history, resourceLines,
     regions, fictional, phoneRegion, contacts, visibleContacts, ownNumbers, newNumber, setPhoneRegion, addContact, renumberContact, removeContact, ensureOwnNumber, parseText, textTo, textFrom, parseCall, callText, callClock,
