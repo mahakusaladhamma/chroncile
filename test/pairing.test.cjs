@@ -48,8 +48,9 @@ function browser({ page, WebSocket, saved, tabStorage = new Map() } = {}) {
     add(option) { this.options.push(option); },
     addEventListener(event, listener) { this[event] = listener; },
     setAttribute(name, value) { this[name] = value; },
-    toggleAttribute() {},
-    removeAttribute() {},
+    toggleAttribute(name, on) { (this.flags ??= new Set())[on ? 'add' : 'delete'](name); },
+    removeAttribute(name) { this.flags?.delete(name); },
+    hasAttribute(name) { return Boolean(this.flags?.has(name)); },
     querySelector() { return element(); },
     focus() {},
     showModal() { this.open = true; },
@@ -1379,6 +1380,11 @@ test('the player sees their vitals, gets roll ideas while writing, filters the j
   run("$('journal-filter').value = 'mine'; $('journal-filter').onchange();");
   assert.equal(run("$('journal').children.map(row => row.dataset.entryId + (row.hidden ? '-' : '+')).join(' ')"), 'e1- e2- e3+ e4-');
   run("$('journal-filter').value = 'all'; $('journal-filter').onchange();");
+  // Players' view marks the table so the Storyteller tools step aside; any other filter clears it.
+  run("$('journal-filter').value = 'player'; $('journal-filter').onchange();");
+  assert.equal(run("$('table').hasAttribute('data-player-view')"), true);
+  run("$('journal-filter').value = 'all'; $('journal-filter').onchange();");
+  assert.equal(run("$('table').hasAttribute('data-player-view')"), false);
   assert.equal(run("$('journal').children.every(row => !row.hidden)"), true);
   run('showRecapCard()');
   assert.equal(run("$('recap-card').hidden + '|' + $('recap-card-story').children.length + '|' + $('recap-card-who').textContent"), 'false|2|Last to act: Ana.');

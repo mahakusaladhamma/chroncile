@@ -6817,7 +6817,12 @@ function applyJournalFilter() {
     row.hidden = journalFilter !== 'all' && Boolean(entry) && !ChronicleTools.shows(entry, journalFilter, names);
   }
 }
-$('journal-filter').onchange = () => { journalFilter = ChronicleTools.filters.includes($('journal-filter').value) ? $('journal-filter').value : 'all'; applyJournalFilter(); };
+$('journal-filter').onchange = () => {
+  journalFilter = ChronicleTools.filters.includes($('journal-filter').value) ? $('journal-filter').value : 'all';
+  // Players' view also hides the Storyteller tools, so the table looks as it does from a player's seat.
+  $('table').toggleAttribute('data-player-view', journalFilter === 'player');
+  applyJournalFilter();
+};
 
 // End of session: what happened, experience per character, and a summary in the journal.
 let summaryAwards = [];
@@ -7680,6 +7685,7 @@ function leaveTable() {
   combatNpcs = [];
   journalFilter = 'all';
   $('journal-filter').value = 'all';
+  $('table').removeAttribute('data-player-view');
   for (const panel of ['recap-card', 'combat-bar', 'turn-signal', 'group-roll-panel', 'vitals', 'pool-hints', 'st-bar']) $(panel).hidden = true;
   clearTurnSignal();
   stopMockPlayers();

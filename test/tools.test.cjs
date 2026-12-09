@@ -82,6 +82,8 @@ test('journal filters pick story, own entries, rolls and private lines', () => {
   assert.equal(pick('mine'), 'I wait.|psst');
   assert.equal(pick('rolls'), 'x');
   assert.equal(pick('private'), 'psst');
+  assert.equal(pick('player'), 'Rain.|I wait.|Hey.|x');
+  assert.equal(Tools.shows({ kind: 'narration', private: true, text: 'note' }, 'player'), false);
 });
 
 test('the last-time card takes the last scene, three story beats and who acted', () => {

@@ -161,9 +161,11 @@ const ChronicleTools = (() => {
     return found;
   }
 
-  // Journal filters. mine: names of the viewer's own characters.
-  const filters = Object.freeze(['all', 'story', 'mine', 'rolls', 'private']);
+  // Journal filters. mine: names of the viewer's own characters. player: the journal as a player at the table
+  // sees it, without anything private to the Storyteller or to one seat.
+  const filters = Object.freeze(['all', 'player', 'story', 'mine', 'rolls', 'private']);
   function shows(entry, filter, mine = []) {
+    if (filter === 'player') return !entry.audience && entry.private !== true;
     if (filter === 'story') return entry.kind === 'narration' || (entry.kind === 'action' && entry.style === 'speech');
     if (filter === 'mine') return mine.includes(entry.author);
     if (filter === 'rolls') return entry.kind === 'roll';

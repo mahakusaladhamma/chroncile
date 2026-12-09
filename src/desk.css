@@ -1535,3 +1535,20 @@ button.mortal-kind:hover { border-color: var(--sheet-gold); }
 .merit-own { display: flex; gap: .35rem; align-items: center; margin-top: .6rem; }
 .merit-own input { flex: 1; min-width: 0; }
 .merit-own select { width: auto; }
+
+/* Journal header as one bar: title, the Storyteller's icons, then the table tools on the right. */
+.journal-panel > .table-journal-heading { flex-wrap: wrap; justify-content: flex-start; gap: .35rem .6rem; }
+.table-journal-heading > .st-bar { flex-wrap: nowrap; gap: .1rem; margin: 0; padding: 0 0 0 .6rem; border: 0; border-inline-start: 1px solid var(--line); }
+.table-journal-heading > .st-bar .st-tool { min-height: 2.25rem; border-color: transparent; background: transparent; }
+.table-journal-heading > .st-bar .st-tool:hover:not(:disabled) { border-color: var(--line); }
+.table-journal-heading > .table-tools { margin-inline-start: auto; flex-wrap: nowrap; gap: .15rem; }
+.table-tools select.table-tool { width: auto; margin: 0; min-height: 2.25rem; padding: .2rem .4rem .2rem .55rem; border-color: var(--line); border-radius: .4rem; background-color: transparent; font-size: .79rem; }
+.table-tools .scene-jump { max-width: 8.5rem; }
+.table-tools .journal-filter { max-width: 9.5rem; }
+/* Players' view: no Storyteller tools, and the filter shows that the view is on. */
+.table-grid[data-player-view] #st-bar { display: none; }
+.table-grid[data-player-view] .journal-filter { border-color: var(--brass); color: var(--brass); font-weight: 600; }
+@media (max-width: 760px) {
+  .journal-panel > .table-journal-heading { flex-wrap: wrap; }
+  .table-journal-heading > .st-bar { order: 2; flex-basis: 100%; overflow-x: auto; padding: .15rem 0 0; border-inline-start: 0; border-top: 1px solid var(--line); }
+}
