@@ -300,79 +300,237 @@ const abilities = {
   // and whatever is left stays on the sheet as unspent freebie points.
   const buildCharacter = (rules, draft = {}) => spendFreebies(baseCharacter(rules, draft), draft.freebies ?? {}, rules.freebies);
 
-  // Merits cost freebie points; Flaws give freebie points back, at most 7 in all (V20 optional rules).
-  // points is a number or [min, max] for traits that come in degrees. vampire: true means mortals cannot take it.
+  // Personality Archetypes (V20 core, pp. 87-96). Nature is the true self: when a character acts on it as
+  // described, the Storyteller may let them regain a point of Willpower. Demeanor is the face shown to others
+  // and has no rule of its own. Players may also invent their own Archetype.
+  const archetype = (name, regain) => Object.freeze({ name, regain });
+  const archetypes = Object.freeze([
+    archetype('Architect', 'Build something of importance or lasting value.'),
+    archetype('Autocrat', 'Take control of a group or organization.'),
+    archetype('Bon Vivant', 'Truly enjoy yourself and show it; a great revel may give more.'),
+    archetype('Bravo', 'Get your way through brute force or intimidation, physical or social.'),
+    archetype('Capitalist', 'Close a profitable deal; goods, favors and secrets all count.'),
+    archetype('Caregiver', 'Protect or look after someone else.'),
+    archetype('Celebrant', 'Pursue your passion or win someone over to it; losing it costs a point.'),
+    archetype('Chameleon', 'Pass yourself off as someone else to your own or your group\'s gain.'),
+    archetype('Child', 'Get someone to help or look after you for nothing in return.'),
+    archetype('Competitor', 'Win a real contest or challenge, not just a roll.'),
+    archetype('Conformist', 'Your group or leader reaches a goal thanks to your support.'),
+    archetype('Conniver', 'Trick someone into doing your work, or into helping you against their own interest.'),
+    archetype('Creep Show', 'Someone recoils from you in horror or fear.'),
+    archetype('Curmudgeon', 'Someone fails in a specific way you predicted out loud.'),
+    archetype('Dabbler', 'Find a new enthusiasm and drop the old one completely.'),
+    archetype('Deviant', 'Flout social norms and get away with it.'),
+    archetype('Director', 'Help a group or an important person finish a hard task.'),
+    archetype('Enigma', 'Baffle someone with an odd action that later pays off.'),
+    archetype('Eye of the Storm', 'Chaos, a riot or an uproar breaks out around you.'),
+    archetype('Fanatic', 'Do something that directly furthers your cause.'),
+    archetype('Gallant', 'Truly impress someone.'),
+    archetype('Guru', 'Your spiritual guidance moves someone to act, or you reach a personal epiphany.'),
+    archetype('Idealist', 'Act on your ideals in a way that brings them closer.'),
+    archetype('Judge', 'Solve a problem by weighing the evidence, or unite quarrelling sides.'),
+    archetype('Loner', 'Achieve something alone that still helps your group.'),
+    archetype('Martyr', 'Suffer harm or loss for your ideals or for someone else.'),
+    archetype('Masochist', 'Your suffering gains you something; truly new pain gives two points.'),
+    archetype('Monster', 'Give in to the one atrocity you chose. Storyteller, reward this sparingly.'),
+    archetype('Pedagogue', 'Someone benefits from what you taught them.'),
+    archetype('Penitent', 'Atone for a wrong in a way that matches its weight.'),
+    archetype('Perfectionist', 'Finish a task flawlessly, or inspire someone to succeed by your example.'),
+    archetype('Rebel', 'Hurt the authority you chose to oppose.'),
+    archetype('Rogue', 'Profit from looking out for yourself, or help your group at another\'s cost.'),
+    archetype('Sadist', 'Cause pain purely for your own pleasure.'),
+    archetype('Scientist', 'Solve a problem through a logical, methodical approach.'),
+    archetype('Sociopath', 'Account for the most deaths once the dust settles.'),
+    archetype('Soldier', 'Carry out your orders; harder orders may give more.'),
+    archetype('Survivor', 'Come through danger by sheer tenacity, or help someone else hold on.'),
+    archetype('Thrill-Seeker', 'Succeed at a danger you chose to face, not one you stumbled into.'),
+    archetype('Traditionalist', 'The proven way, or a position you held, turns out to be right.'),
+    archetype('Trickster', 'Lift others\' spirits, especially while easing your own pain.'),
+    archetype('Visionary', 'Get others to believe in your vision and follow it.')
+  ]);
+  const findArchetype = name => archetypes.find(item => item.name.toLowerCase() === String(name ?? '').trim().toLowerCase()) ?? null;
+
+  // Merits and Flaws (V20 core, Appendix pp. 479-495, optional rules). Merits cost freebie points; Flaws give
+  // freebie points back, at most 7 in all. points is a number, [min, max] for a range ("1-5pt."), or
+  // { or: [a, b] } when the book offers only those values ("1 or 3pt."). vampire: true means mortals cannot take it.
   // Any other merit or flaw can be added by name with 1 to 7 points, as the Storyteller allows.
-  const trait = (name, points, group, hint, vampire = false) => Object.freeze({ name, points: Array.isArray(points) ? Object.freeze(points) : points, group, hint, ...(vampire ? { vampire } : {}) });
+  const trait = (name, points, group, hint, vampire = false) => {
+    const options = typeof points === 'number' ? [points] : Array.isArray(points)
+      ? Array.from({ length: points[1] - points[0] + 1 }, (_, i) => points[0] + i) : [...points.or];
+    return Object.freeze({ name, points: options.length === 1 ? options[0] : Object.freeze(options), options: Object.freeze(options), group, hint, ...(vampire ? { vampire } : {}) });
+  };
+  const V = true;
   const merits = Object.freeze([
     trait('Acute Sense', 1, 'Physical', 'One sense is unusually sharp.'),
-    trait('Ambidextrous', 1, 'Physical', 'No off-hand penalty.'),
+    trait('Ambidextrous', 1, 'Physical', 'No penalty for using the off hand.'),
+    trait('Bruiser', 1, 'Physical', 'You look menacing; easier to intimidate.'),
     trait('Catlike Balance', 1, 'Physical', 'Hard to knock off your feet.'),
-    trait('Eat Food', 1, 'Physical', 'Can eat and keep food down, for show.', true),
-    trait('Blush of Health', 2, 'Physical', 'You look alive and warm.', true),
+    trait('Early Riser', 1, 'Physical', 'You wake first at dusk and need less day-sleep.', V),
+    trait('Eat Food', 1, 'Physical', 'Can eat and keep food down, for show.', V),
+    trait('Friendly Face', 1, 'Physical', 'Strangers feel they know you; easier first meetings.'),
+    trait('Blush of Health', 2, 'Physical', 'You look alive and warm.', V),
     trait('Enchanting Voice', 2, 'Physical', 'People want to listen to you.'),
     trait('Daredevil', 3, 'Physical', 'Risky stunts go better than they should.'),
-    trait('Efficient Digestion', 3, 'Physical', 'More blood from every feeding.', true),
+    trait('Efficient Digestion', 3, 'Physical', 'More blood from every feeding.', V),
     trait('Huge Size', 4, 'Physical', 'Big enough for an extra health level.'),
+    trait('Coldly Logical', 1, 'Mental', 'You separate facts from emotion.'),
     trait('Common Sense', 1, 'Mental', 'A quiet voice warns you off bad ideas.'),
     trait('Concentration', 1, 'Mental', 'Distractions do not shake you.'),
+    trait('Introspection', 1, 'Mental', 'You understand your own motives, and others\'.'),
+    trait('Language', 1, 'Mental', 'One more language; take it again for each.'),
     trait('Time Sense', 1, 'Mental', 'You always know the time.'),
+    trait('Useful Knowledge', 1, 'Mental', 'Expertise that makes elders want to talk to you.', V),
     trait('Code of Honor', 2, 'Mental', 'A personal code steadies your will.'),
+    trait('Computer Aptitude', 2, 'Mental', 'Computers come naturally to you.'),
     trait('Eidetic Memory', 2, 'Mental', 'You remember what you saw and heard.'),
     trait('Light Sleeper', 2, 'Mental', 'You wake at once when something is wrong.'),
     trait('Natural Linguist', 2, 'Mental', 'Languages come easily.'),
-    trait('Calm Heart', 3, 'Mental', 'Hard to drive into rage.'),
+    trait('Calm Heart', 3, 'Mental', 'Hard to drive into frenzy.', V),
     trait('Iron Will', 3, 'Mental', 'Mind control has a hard time with you.'),
+    trait('Precocious', 3, 'Mental', 'You learn Abilities in half the time and for half the XP.'),
+    trait('Elysium Regular', 1, 'Social', 'You are a familiar face in Elysium.', V),
+    trait('Former Ghoul', 1, 'Social', 'Years as a ghoul taught you Kindred ways.', V),
+    trait('Harmless', 1, 'Social', 'Nobody sees you as a threat.', V),
     trait('Natural Leader', 1, 'Social', 'People follow your lead.'),
-    trait('Prestigious Sire', 1, 'Social', 'Your sire carries weight among the Kindred.', true),
-    trait('Reputation', 2, 'Social', 'A good name in your circles.'),
+    trait('Prestigious Sire', 1, 'Social', 'Your sire carries weight among the Kindred.', V),
+    trait('Protégé', 1, 'Social', 'An older Kindred looks out for you.', V),
+    trait('Rep', 1, 'Social', 'Your name is known beyond your own Sect.', V),
+    trait('Sabbat Survivor', 1, 'Social', 'You lived through the Sabbat and spot its danger.', V),
+    trait('Boon', [1, 6], 'Social', 'Someone owes you a favor; more points, a mightier debtor.', V),
+    trait('Bullyboy', 2, 'Social', 'Part of the Sheriff\'s or Bishop\'s muscle.', V),
+    trait('Lawman\'s Friend', 2, 'Social', 'The Sheriff or Bishop likes you.', V),
+    trait('Old Pal', 2, 'Social', 'A friend from your living days was Embraced with you.', V),
+    trait('Open Road', 2, 'Social', 'You know safe routes and havens for travel.', V),
+    trait('Sanctity', 2, 'Social', 'Everyone sees you as pure and innocent.'),
+    trait('Scholar of Enemies', 2, 'Social', 'You know one enemy of your Sect well.', V),
+    trait('Scholar of Others', 2, 'Social', 'You know one other group well.', V),
+    trait('Friend of the Underground', 3, 'Social', 'You know the tunnels, and the Nosferatu tolerate you.', V),
+    trait('Mole', 3, 'Social', 'An informer inside an enemy group.', V),
+    trait('Rising Star', 3, 'Social', 'An up-and-comer everyone wants to know.', V),
+    trait('Broken Bond', 4, 'Social', 'You secretly slipped a blood bond.', V),
+    trait('Clan Friendship', 4, 'Social', 'Another clan likes you.', V),
+    trait('Primogen/Bishop Friendship', 4, 'Social', 'The city\'s rulers value your opinion.', V),
+    trait('Deceptive Aura', 1, 'Supernatural', 'Your aura looks like a living person\'s.', V),
+    trait('Healing Touch', 1, 'Supernatural', 'You close feeding wounds with a touch.', V),
+    trait('Inoffensive to Animals', 1, 'Supernatural', 'Animals do not shy away from you.', V),
     trait('Medium', 2, 'Supernatural', 'You sense and hear the dead.'),
     trait('Magic Resistance', 2, 'Supernatural', 'Spells and rituals slide off you.'),
-    trait('Oracular Ability', 3, 'Supernatural', 'Signs and omens speak to you.'),
+    trait('Hidden Diablerie', 3, 'Supernatural', 'Diablerie leaves no mark on your aura.', V),
     trait('Lucky', 3, 'Supernatural', 'Three times a story, a failed roll can be tried again.'),
-    trait('Unbondable', 3, 'Supernatural', 'No blood bond can hold you.', true),
+    trait('Oracular Ability', 3, 'Supernatural', 'Signs and omens speak to you.'),
+    trait('Spirit Mentor', 3, 'Supernatural', 'A ghost advises you.'),
+    trait('True Love', 4, 'Supernatural', 'A true love gives you strength to resist.'),
+    trait('Additional Discipline', 5, 'Supernatural', 'One more Discipline counts as a clan Discipline.', V),
+    trait('Unbondable', 5, 'Supernatural', 'No blood bond can hold you.', V),
     trait('Nine Lives', 6, 'Supernatural', 'Death misses you, a few times.'),
     trait('True Faith', 7, 'Supernatural', 'A faith that holds the unholy at bay.')
   ]);
   const flaws = Object.freeze([
     trait('Hard of Hearing', 1, 'Physical', 'Hearing rolls are harder.'),
     trait('Short', 1, 'Physical', 'Small and easy to overlook, slower on foot.'),
-    trait('Smell of the Grave', 1, 'Physical', 'You smell of damp earth.', true),
-    trait('Bad Sight', [1, 3], 'Physical', 'Poor eyesight; 3 points is near blind.'),
+    trait('Smell of the Grave', 1, 'Physical', 'You smell of damp earth.', V),
+    trait('Tic/Twitch', 1, 'Physical', 'A nervous habit that gives you away.'),
+    trait('Bad Sight', { or: [1, 3] }, 'Physical', 'Poor eyesight; 3 points is near blind.'),
+    trait('Fourteenth Generation', 2, 'Physical', 'Very thin blood from a recent Embrace.', V),
     trait('Disfigured', 2, 'Physical', 'A scar or mark people remember.'),
-    trait('Infectious Bite', 2, 'Physical', 'Your bite can fester.', true),
-    trait('Child', 3, 'Physical', 'Embraced or living as a child.'),
-    trait('Lame', 3, 'Physical', 'You cannot run and walk with effort.'),
-    trait('Monstrous', 3, 'Physical', 'Your vampiric nature shows on you.', true),
-    trait('Permanent Wound', 3, 'Physical', 'A wound that never heals.'),
+    trait('Dulled Bite', 2, 'Physical', 'Your fangs never grew in properly.', V),
+    trait('Infectious Bite', 2, 'Physical', 'Your bite can fester.', V),
+    trait('One Eye', 2, 'Physical', 'No depth perception; sight rolls are harder.'),
+    trait('Vulnerability to Silver', 2, 'Physical', 'Silver burns you like sunlight.', V),
+    trait('Open Wound', { or: [2, 4] }, 'Physical', 'A wound that bleeds and costs blood every night.', V),
     trait('Addiction', 3, 'Physical', 'You need a substance, or blood laced with it.'),
+    trait('Child', 3, 'Physical', 'Embraced or living as a child.'),
+    trait('Deformity', 3, 'Physical', 'A misshapen body hampers you.'),
+    trait('Glowing Eyes', 3, 'Physical', 'Your eyes glow and give you away.', V),
+    trait('Lame', 3, 'Physical', 'You cannot run and walk with effort.'),
+    trait('Lazy', 3, 'Physical', 'You avoid effort whenever you can.'),
+    trait('Monstrous', 3, 'Physical', 'Your vampiric nature shows on you.', V),
+    trait('Permanent Fangs', 3, 'Physical', 'Your fangs never retract.', V),
+    trait('Permanent Wound', 3, 'Physical', 'A wound that never heals.'),
+    trait('Slow Healing', 3, 'Physical', 'Healing costs you twice the blood.', V),
+    trait('Deaf', 4, 'Physical', 'You cannot hear.'),
+    trait('Disease Carrier', 4, 'Physical', 'Your blood carries a disease.', V),
+    trait('Fifteenth Generation', 4, 'Physical', 'Blood so thin it barely works.', V),
     trait('Mute', 4, 'Physical', 'You cannot speak.'),
+    trait('Thin Blood', 4, 'Physical', 'All blood costs are doubled.', V),
+    trait('Flesh of the Corpse', 5, 'Physical', 'Damage leaves your flesh scarred for good.', V),
+    trait('Infertile Vitae', 5, 'Physical', 'Anyone you try to Embrace dies.', V),
+    trait('Blind', 6, 'Physical', 'You cannot see.'),
     trait('Deep Sleeper', 1, 'Mental', 'Hard to wake when it matters.'),
+    trait('Impatient', 1, 'Mental', 'Waiting is torture; you act too soon.'),
     trait('Nightmares', 1, 'Mental', 'Bad dreams leave you shaken.'),
-    trait('Prey Exclusion', 1, 'Mental', 'You refuse to feed on one kind of person.', true),
+    trait('Prey Exclusion', 1, 'Mental', 'You refuse to feed on one kind of person.', V),
     trait('Shy', 1, 'Mental', 'Crowds and attention unsettle you.'),
     trait('Soft-Hearted', 1, 'Mental', 'Others\' pain is hard for you to watch.'),
     trait('Speech Impediment', 1, 'Mental', 'Talking well is harder for you.'),
+    trait('Unconvinced', 1, 'Mental', 'You doubt your Sect\'s ideals, and it shows.', V),
     trait('Amnesia', 2, 'Mental', 'Your past is a blank.'),
+    trait('Lunacy', 2, 'Mental', 'The moon makes frenzy more likely.', V),
     trait('Phobia', 2, 'Mental', 'One thing terrifies you.'),
-    trait('Short Fuse', 2, 'Mental', 'Quick to anger.'),
+    trait('Short Fuse', 2, 'Mental', 'Quick to anger and frenzy.'),
+    trait('Stereotype', 2, 'Mental', 'You act like a storybook vampire.', V),
+    trait('Territorial', 2, 'Mental', 'You guard your hunting ground fiercely.', V),
+    trait('Thirst for Innocence', 2, 'Mental', 'Innocence wakes a terrible hunger in you.', V),
     trait('Vengeful', 2, 'Mental', 'You cannot let a wrong go.'),
+    trait('Victim of the Masquerade', 2, 'Mental', 'You refuse to believe you are a vampire.', V),
     trait('Weak-Willed', 3, 'Mental', 'Easy to push around and to control.'),
+    trait('Conspicuous Consumption', 4, 'Mental', 'You must eat your victim\'s organs too.', V),
+    trait('Guilt-Wracked', 4, 'Mental', 'Every feeding fills you with guilt.', V),
+    trait('Flashbacks', 6, 'Mental', 'Small things throw you back into old trauma.'),
+    trait('Botched Presentation', 1, 'Social', 'You flubbed your presentation to the Prince.', V),
     trait('Dark Secret', 1, 'Social', 'Something that would ruin you if it came out.'),
-    trait('Infamous Sire', 1, 'Social', 'Your sire\'s name brings trouble.', true),
+    trait('Expendable', 1, 'Social', 'Someone in power wants you gone.', V),
+    trait('Incomplete Understanding', 1, 'Social', 'You still do not get how your Sect works.', V),
+    trait('Infamous Sire', 1, 'Social', 'Your sire\'s name brings trouble.', V),
     trait('Mistaken Identity', 1, 'Social', 'People take you for someone else.'),
-    trait('Sire\'s Resentment', 1, 'Social', 'Your sire wants you to fail.', true),
+    trait('New Arrival', 1, 'Social', 'New in town and nobody knows you.', V),
+    trait('New Kid', 1, 'Social', 'The newest Kindred in the city, at the bottom.', V),
+    trait('Recruitment Target', 1, 'Social', 'An enemy group wants to recruit you.', V),
+    trait('Sire\'s Resentment', 1, 'Social', 'Your sire wants you to fail.', V),
+    trait('Special Responsibility', 1, 'Social', 'You took on a duty you now regret.', V),
+    trait('Sympathizer', 1, 'Social', 'You spoke up for your Sect\'s enemies.', V),
     trait('Enemy', [1, 5], 'Social', 'Someone wants you harmed; more points, a worse enemy.'),
+    trait('Bound', 2, 'Social', 'You are blood bound to another vampire.', V),
+    trait('Catspaw', 2, 'Social', 'You did dirty work and got blamed for it.', V),
+    trait('Escaped Target', 2, 'Social', 'Someone else Embraced the mortal you chose.', V),
+    trait('Failure', 2, 'Social', 'You held a title and failed at it.', V),
+    trait('Masquerade Breaker', 2, 'Social', 'Someone covered your Masquerade breach and holds it over you.', V),
+    trait('Old Flame', 2, 'Social', 'Someone you loved is with the enemy now.'),
+    trait('Rival Sires', 2, 'Social', 'Another vampire wanted to Embrace you and resents it.', V),
+    trait('Uppity', 2, 'Social', 'Your big mouth made enemies.', V),
+    trait('Disgrace to the Blood', 3, 'Social', 'Your sire calls your Embrace a mistake.', V),
+    trait('Former Prince', 3, 'Social', 'You once ruled a city; others remember.', V),
+    trait('Hunted Like a Dog', 3, 'Social', 'A group of vampires wants you destroyed.', V),
+    trait('Narc', 3, 'Social', 'Known as an informer for those in charge.', V),
+    trait('Sleeping With the Enemy', 3, 'Social', 'You secretly side with an enemy of your Sect.', V),
+    trait('Clan Enmity', 4, 'Social', 'Another clan hates you.', V),
     trait('Hunted', 4, 'Social', 'A hunter is on your trail.'),
+    trait('Loathsome Regnant', 4, 'Social', 'You are bound to a vampire you despise.', V),
+    trait('Overextended', 4, 'Social', 'Too many ghouls and too much influence draw attention.', V),
+    trait('Probationary Sect Member', 4, 'Social', 'A defector who still has to prove loyalty.', V),
+    trait('Blood Hunted', { or: [4, 6] }, 'Social', 'Under a blood hunt; 6 points, in every city.', V),
+    trait('Laughingstock', 5, 'Social', 'The Harpies made you their favorite target.', V),
+    trait('Red List', 7, 'Social', 'The Camarilla wants you destroyed above almost anyone.', V),
+    trait('Cast No Reflection', 1, 'Supernatural', 'Mirrors show nothing of you.', V),
+    trait('Cold Breeze', 1, 'Supernatural', 'A chill wind follows you.', V),
+    trait('Repulsed by Garlic', 1, 'Supernatural', 'The smell drives you off.', V),
+    trait('Touch of Frost', 1, 'Supernatural', 'Plants wither and people chill at your touch.', V),
     trait('Cursed', [1, 5], 'Supernatural', 'A curse that follows you.'),
-    trait('Repulsed by Garlic', 1, 'Supernatural', 'The smell drives you off.', true),
+    trait('Beacon of the Unholy', 2, 'Supernatural', 'The faithful sense the evil in you.', V),
+    trait('Deathsight', 2, 'Supernatural', 'Everything looks dead and rotting to you.', V),
+    trait('Eerie Presence', 2, 'Supernatural', 'Mortals feel uneasy near you.', V),
+    trait('Lord of the Flies', 2, 'Supernatural', 'Flies swarm around you.', V),
+    trait('Can\'t Cross Running Water', 3, 'Supernatural', 'Rivers and streams stop you.', V),
     trait('Haunted', 3, 'Supernatural', 'A ghost will not leave you alone.'),
-    trait('Repelled by Crosses', 3, 'Supernatural', 'Holy symbols drive you back.', true),
-    trait('Can\'t Cross Running Water', 3, 'Supernatural', 'Rivers and streams stop you.', true),
-    trait('Light-Sensitive', 5, 'Supernatural', 'Even moonlight and bright lamps hurt.', true)
+    trait('Repelled by Crosses', 3, 'Supernatural', 'Holy symbols drive you back.', V),
+    trait('Grip of the Damned', 4, 'Supernatural', 'Your Kiss brings terror, not bliss.', V),
+    trait('Dark Fate', 5, 'Supernatural', 'A terrible end awaits you.'),
+    trait('Light-Sensitive', 5, 'Supernatural', 'Even moonlight and bright lamps hurt.', V)
   ]);
   const flawCap = 7;
-  const pointRange = item => Array.isArray(item.points) ? item.points : [item.points, item.points];
+  // The points a merit or flaw may be taken at, and their lowest and highest value.
+  const pointOptions = item => item.options ?? (Array.isArray(item.points) ? item.points : [item.points]);
+  const pointRange = item => { const options = pointOptions(item); return [Math.min(...options), Math.max(...options)]; };
   // "Iron Will (3), Enemy (2)" on the sheet; points in brackets let the sheet remember what was paid.
   const takenList = text => String(text ?? '').split(/[,;\n]+/u).map(part => /^(.{1,40}?)\s*\((\d)\)$/u.exec(part.trim())).filter(Boolean).map(match => [match[1].trim(), Number(match[2])]);
   const takenFlawPoints = sheet => sum(takenList(sheet?.flaws).map(([, points]) => points));
@@ -385,8 +543,10 @@ const abilities = {
       const label = kind === 'merits' ? 'merit' : 'flaw';
       if (!/^[^,;()\n]{1,40}$/u.test(name) || !name.trim()) throw Error('Give the ' + label + ' a name of 1 to 40 characters without commas or brackets.');
       const known = catalog.find(item => item.name.toLowerCase() === name.trim().toLowerCase());
-      const [min, max] = known ? pointRange(known) : [1, 7];
-      if (!Number.isInteger(points) || points < min || points > max) throw Error(name + ' is worth ' + (min === max ? min : min + ' to ' + max) + (max === 1 ? ' point.' : ' points.'));
+      const options = known ? pointOptions(known) : [1, 2, 3, 4, 5, 6, 7];
+      const [min, max] = [Math.min(...options), Math.max(...options)];
+      const worth = options.length === 1 ? String(min) : options.length === 2 && max - min > 1 ? min + ' or ' + max : min + ' to ' + max;
+      if (!Number.isInteger(points) || !options.includes(points)) throw Error(name + ' is worth ' + worth + (max === 1 ? ' point.' : ' points.'));
       if (known?.vampire && isMortal(sheet)) throw Error(name + ' is only for vampires.');
       if (owned.has(name.trim().toLowerCase())) throw Error(name + ' is already on the sheet.');
       total += points;
@@ -484,8 +644,8 @@ const abilities = {
   const mortal = Object.freeze({ rules: mortalRules, budget: draft => creationBudget(mortalRules, draft), base: draft => baseCharacter(mortalRules, draft), build: draft => buildCharacter(mortalRules, draft) });
   const vampire = Object.freeze({ rules: vampireRules, budget: draft => creationBudget(vampireRules, draft), base: draft => baseCharacter(vampireRules, draft), build: draft => buildCharacter(vampireRules, draft) });
   const freebies = Object.freeze({ costs: freebieCosts, total: freebieTotal, left: freebiesLeft, traits: freebieTraits, cost: freebieCost, spend: spendFreebies,
-    merits, flaws, flawCap, flawBonus, takenFlawPoints, pointRange });
-  return Object.freeze({ attributes, abilities, sheetFields, kinds, vampireOnly, isMortal, normalizeSheet, derivePool, parseRatedList, mortal, vampire, freebies,
+    merits, flaws, flawCap, flawBonus, takenFlawPoints, pointRange, pointOptions });
+  return Object.freeze({ attributes, abilities, sheetFields, kinds, vampireOnly, isMortal, normalizeSheet, derivePool, parseRatedList, mortal, vampire, freebies, archetypes, archetype: findArchetype,
     clans, clanDisciplines, bloodPool,
     health, damageOf, tracked, damageBoxes, woundState, addDamage, healDamage });
 })();

@@ -198,3 +198,30 @@ test('merits cost freebie points, flaws give at most 7 back, and both land on th
   assert.throws(() => Sheets.freebies.spend(sheet, { merits: { 'Iron Will': 3 } }), /already on the sheet/);
   assert.equal(Sheets.freebies.spend(sheet, { merits: { 'Common Sense': 1 } }).merits, 'Iron Will (3), Common Sense (1)');
 });
+
+test('merit and flaw costs follow the V20 appendix, including values offered only as "1 or 3"', () => {
+  const find = (list, name) => list.find(item => item.name === name);
+  const { merits, flaws, pointOptions } = Sheets.freebies;
+  // Spot checks against V20 pp. 479-495.
+  assert.equal(find(merits, 'Unbondable').points, 5);
+  assert.equal(find(merits, 'Rep').points, 1);
+  assert.equal(find(merits, 'Additional Discipline').points, 5);
+  assert.deepEqual(pointOptions(find(merits, 'Boon')), [1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(pointOptions(find(flaws, 'Bad Sight')), [1, 3]);
+  assert.deepEqual(pointOptions(find(flaws, 'Blood Hunted')), [4, 6]);
+  assert.equal(find(flaws, 'Red List').points, 7);
+  assert.throws(() => Sheets.vampire.build({ ...vampireDraft(), freebies: { flaws: { 'Bad Sight': 2 } } }), /Bad Sight is worth 1 or 3 points/);
+  assert.equal(Sheets.vampire.build({ ...vampireDraft(), freebies: { flaws: { 'Bad Sight': 3 } } }).flaws, 'Bad Sight (3)');
+  // Every name appears once.
+  const names = [...merits, ...flaws].map(item => item.name);
+  assert.equal(new Set(names).size, names.length);
+});
+
+test('Nature and Demeanor come from the 42 V20 Archetypes; Nature names how Willpower comes back', () => {
+  assert.equal(Sheets.archetypes.length, 42);
+  assert.equal(Sheets.archetype('caregiver').name, 'Caregiver');
+  assert.match(Sheets.archetype(' Survivor ').regain, /tenacity/);
+  // A player's own Archetype is allowed; it simply has no rule from the book.
+  assert.equal(Sheets.archetype('Night Owl'), null);
+  assert.equal(Sheets.mortal.build({ ...draft(), nature: 'Caregiver', demeanor: 'Night Owl' }).demeanor, 'Night Owl');
+});

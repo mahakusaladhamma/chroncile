@@ -1552,3 +1552,63 @@ button.mortal-kind:hover { border-color: var(--sheet-gold); }
   .journal-panel > .table-journal-heading { flex-wrap: wrap; }
   .table-journal-heading > .st-bar { order: 2; flex-basis: 100%; overflow-x: auto; padding: .15rem 0 0; border-inline-start: 0; border-top: 1px solid var(--line); }
 }
+
+/* Character sheet, read view: a darker, warmer page with candle-lit gold. */
+#sheet-dialog {
+  background:
+    radial-gradient(120% 60% at 0% 0%, #3a1f2a 0%, transparent 55%),
+    radial-gradient(90% 50% at 100% 100%, #2a1820 0%, transparent 60%),
+    var(--sheet-paper);
+}
+#sheet-dialog .sheet-heading { border-bottom: 0; padding-bottom: .9rem; margin-bottom: .7rem; }
+#sheet-dialog .sheet-heading::after {
+  content: ''; position: absolute; left: .85rem; right: 0; bottom: 0; height: 1px;
+  background: linear-gradient(90deg, var(--sheet-gold) 0%, #8c4a5c 35%, transparent 100%); opacity: .7;
+}
+#sheet-dialog .sheet-heading::before { background: linear-gradient(#e08a9a, #7a2738); width: 4px; }
+#sheet-dialog .sheet-heading h2 { text-shadow: 0 2px 18px #b0475f55; }
+/* Vitals: compact cards with the number large and the track under it. */
+#sheet-read .sheet-status { align-items: start; gap: .5rem; }
+#sheet-read .sheet-metric {
+  position: relative; padding: .6rem .75rem .7rem;
+  background: linear-gradient(180deg, #2f222a, #251a20); border-color: #5b3d48;
+  box-shadow: inset 0 1px #ffffff0d;
+}
+#sheet-read .sheet-metric dd { font-family: var(--serif); font-size: 1.65rem; line-height: 1.1; }
+#sheet-read .sheet-health dd { font-family: inherit; font-size: 1.05rem; padding-inline-end: 4.2rem; }
+#sheet-read .sheet-metric .track { gap: 3px; margin-top: .45rem; }
+#sheet-read .sheet-metric .track i { width: .78rem; height: .78rem; }
+#sheet-read .sheet-metric .track-humanity i { width: .6rem; height: .6rem; border-radius: 50%; }
+#sheet-read .sheet-health-change { position: absolute; top: .4rem; right: .45rem; margin: 0; min-height: 1.8rem; padding: .1rem .55rem; font-size: .75rem; border: 1px solid #5b3d48; border-radius: 999px; }
+#sheet-read .sheet-health-note { margin-top: .3rem; }
+/* Nature and Demeanor under the vitals. */
+.sheet-persona { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: .5rem; margin: .55rem 0 0; }
+.sheet-persona-item { padding: .45rem .75rem; border-inline-start: 2px solid var(--sheet-gold); background: #ffffff06; border-radius: 0 .35rem .35rem 0; }
+.sheet-persona dt { color: var(--sheet-gold); font-size: .66rem; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; }
+.sheet-persona dd { margin: .05rem 0 0; font-family: var(--serif); font-size: 1.15rem; }
+.sheet-persona-rule { margin: .2rem 0 0; font-size: .76rem; color: var(--sheet-muted); }
+/* Tabs as a quiet segmented bar. */
+#sheet-read .sheet-view-switch { gap: .25rem; margin-top: .9rem; padding-top: .2rem; }
+#sheet-read .sheet-view-switch button { min-height: 2.4rem; border: 0; border-bottom: 2px solid transparent; border-radius: .35rem .35rem 0 0; font-weight: 600; letter-spacing: .02em; }
+#sheet-read .sheet-view-switch button[aria-pressed="true"] { background: #ffffff08; border-bottom-color: var(--sheet-gold); }
+/* Trait cards: a gold rule under the heading, faint row lines, richer dots. */
+#sheet-read .sheet-read-traits h3, #sheet-read .sheet-profile-group h3 {
+  display: flex; align-items: center; gap: .6rem; font-size: 1.2rem; font-weight: 500;
+}
+#sheet-read .sheet-read-traits h3::after, #sheet-read .sheet-profile-group h3::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, #6b4652, transparent); }
+#sheet-read .sheet-trait-card {
+  padding: .55rem .75rem .65rem; background: linear-gradient(180deg, #2c2027, #241a1f);
+  border-color: #4e3540; border-top: 2px solid #7a4656;
+}
+#sheet-read .sheet-trait-card h4 { padding-bottom: .35rem; border-bottom: 1px solid #ffffff10; }
+#sheet-read .sheet-read-list { gap: 0 .3rem; margin-top: .25rem; }
+#sheet-read .sheet-read-list :is(dt, dd) { padding-block: .3rem; border-bottom: 1px dotted #ffffff12; }
+#sheet-read .sheet-read-list dt:nth-last-of-type(1), #sheet-read .sheet-read-list dd:last-of-type { border-bottom: 0; }
+#sheet-read .sheet-dots { gap: 3px; }
+#sheet-read .sheet-dots i { width: .6rem; height: .6rem; border-color: #7d6168; }
+#sheet-read .sheet-dots i.filled { background: radial-gradient(circle at 35% 35%, #ffe3b0, var(--sheet-gold) 55%, #b98a4a); border-color: #d9ad6c; box-shadow: 0 0 4px #e6bf8255; }
+#sheet-read .sheet-dot-number { color: var(--sheet-muted); font-size: .8rem; }
+/* Footer actions read as buttons, Close stays quiet. */
+#sheet-dialog #sheet-footer button.ghost:not(#cancel-sheet) { border: 1px solid #5b3d48; background: #2b1f26; color: #f0dcd6; }
+#sheet-dialog #sheet-footer button.ghost:not(#cancel-sheet):hover { border-color: var(--sheet-gold); color: #fff3ef; }
+.archetype-rule { margin: .3rem 0 0; font-size: .8rem; }

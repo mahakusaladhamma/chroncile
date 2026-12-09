@@ -2262,6 +2262,11 @@ function openSheetEditor(sheet, viewing = false) {
       }
       groups.get(field.group).append(list);
     }
+    if (['nature', 'demeanor'].includes(field.key) && !readOnly) {
+      input.setAttribute('list', 'sheet-archetype-options');
+      input.placeholder = 'Choose an Archetype or type your own';
+      if (field.key === 'nature') groups.get(field.group).append(datalist('sheet-archetype-options', ChronicleSheets.archetypes.map(item => item.name)));
+    }
     if (field.maxLength) input.maxLength = field.maxLength;
     input.value = value ?? '';
     input.readOnly = readOnly;
@@ -2315,10 +2320,20 @@ function renderSheetRead(sheet) {
   const healthStat = metric('Health', health ? healthLabel(health) : null, null, 'sheet-health');
   if (Number.isInteger(health?.level)) healthStat.append(healthTrack(health));
   if (health?.note) healthStat.append(element('p', health.note, 'sheet-health-note'));
-  if (host?.rules === 'v20@1' && sheet.id && tableSheets().some(item => item.id === sheet.id)) healthStat.append(playerButton('Change health', () => openHealth(sheet.id), 'ghost small sheet-health-change'));
+  if (host?.rules === 'v20@1' && sheet.id && tableSheets().some(item => item.id === sheet.id)) healthStat.append(playerButton('Change', () => openHealth(sheet.id), 'ghost small sheet-health-change'));
   // Free notes beyond the level and its legend stay readable.
   if (health && !/^[^(]*\((?:[^()]*\bBruised\b[^()]*)\)\s*$/u.test(health.text) && health.text !== health.label) healthStat.append(element('p', health.text, 'sheet-health-note'));
   view.append(status);
+  const persona = element('dl', '', 'sheet-persona');
+  for (const [label, key] of [['Nature', 'nature'], ['Demeanor', 'demeanor']]) {
+    if (!sheet[key]) continue;
+    const item = element('div', '', 'sheet-persona-item');
+    item.append(element('dt', label), element('dd', sheet[key]));
+    const known = key === 'nature' && ChronicleSheets.archetype(sheet[key]);
+    if (known) item.append(element('p', 'Regains Willpower: ' + known.regain, 'sheet-persona-rule'));
+    persona.append(item);
+  }
+  if (persona.children?.length || persona.childNodes?.length) view.append(persona);
 
   const traits = element('div', '', 'sheet-trait-page');
   const toolbar = element('div', '', 'sheet-trait-toolbar');
@@ -2395,7 +2410,7 @@ function renderSheetRead(sheet) {
   const profile = element('div', '', 'sheet-profile');
   const groups = new Map();
   for (const field of sheetFields) {
-    if (['pronouns','clan','generation','concept','path','humanity','health'].includes(field.key) || rated.some(item => item[2] === field.key) ||
+    if (['pronouns','clan','generation','concept','path','humanity','health','nature','demeanor'].includes(field.key) || rated.some(item => item[2] === field.key) ||
       (isMortal(sheet) && vampireOnly.includes(field.key)) ||
       field.key.startsWith('resources.') || (!host && ['notes','player'].includes(field.key))) continue;
     const value = sheet[field.key];
@@ -2600,6 +2615,12 @@ function mortalInput(label, key, { required = false, max = 100, placeholder = ''
   field.append(element('span', label + (required ? '' : ' (optional)')), input);
   return field;
 }
+// The Willpower rule of a Nature Archetype from the book, or a note for an Archetype of the player's own.
+function archetypeRule(name) {
+  if (!String(name ?? '').trim()) return 'Nature and Demeanor are Archetypes (V20 p. 87). Pick one from the list or write your own.';
+  const known = ChronicleSheets.archetype(name);
+  return known ? 'Regain Willpower as ' + known.name + ': ' + known.regain : 'Your own Archetype: agree with the Storyteller when it restores Willpower.';
+}
 function datalist(listId, values) {
   const list = document.createElement('datalist');
   list.id = listId;
@@ -2628,8 +2649,17 @@ function renderMortalWho() {
   const fields = element('div', '', 'mortal-fields');
   fields.append(mortalInput('Name', 'name', { required: true, max: 48 }), mortalInput('Pronouns', 'pronouns', { max: 48, list: 'mortal-pronoun-options' }),
     mortalInput('Concept', 'concept', { placeholder: 'e.g. night nurse, cab driver, student' }),
-    mortalInput('Nature', 'nature', { placeholder: 'Who they are inside' }), mortalInput('Demeanor', 'demeanor', { placeholder: 'How they come across' }));
-  page.append(kinds, datalist('mortal-pronoun-options', ['she/her', 'he/him', 'they/them', 'she/they', 'he/they', 'any pronouns']), fields);
+    mortalInput('Nature', 'nature', { placeholder: 'Who they are inside', list: 'archetype-options' }),
+    mortalInput('Demeanor', 'demeanor', { placeholder: 'How they come across', list: 'archetype-options' }));
+  // Nature is the one with a rule: acting on it lets the character regain Willpower.
+  const natureRule = element('p', '', 'hint archetype-rule');
+  natureRule.setAttribute('aria-live', 'polite');
+  const showRule = () => { natureRule.textContent = archetypeRule(mortalDraft.nature); };
+  const natureInput = fields.querySelector?.('input[data-key="nature"]');
+  if (natureInput) natureInput.addEventListener('input', showRule);
+  showRule();
+  page.append(kinds, datalist('mortal-pronoun-options', ['she/her', 'he/him', 'they/them', 'she/they', 'he/they', 'any pronouns']),
+    datalist('archetype-options', ChronicleSheets.archetypes.map(item => item.name)), fields, natureRule);
   if (mortalDraft.kind === 'vampire') page.append(renderClanPicker());
   return page;
 }
@@ -2761,11 +2791,11 @@ function meritFlawCard(sheet, buys, available, change) {
     const item = element('span', '', 'merit-pick ' + kind);
     item.append(element('span', (kind === 'merits' ? 'Merit · ' : 'Flaw · ') + name));
     const known = catalogs[kind].find(entry => entry.name === name);
-    const [min, max] = known ? sheets.pointRange(known) : [1, 7];
-    if (min !== max) {
+    const values = known ? sheets.pointOptions(known) : [1, 2, 3, 4, 5, 6, 7];
+    if (values.length > 1) {
       const pick = document.createElement('select');
       pick.setAttribute('aria-label', name + ' points');
-      for (let n = min; n <= max; n++) option(pick, String(n), String(n));
+      for (const n of values) option(pick, String(n), String(n));
       pick.value = String(points);
       pick.onchange = () => apply(kind, name, Number(pick.value));
       item.append(pick);
@@ -2795,8 +2825,10 @@ function meritFlawCard(sheet, buys, available, change) {
         row = element('div', '', 'merit-chips');
         more.append(row);
       }
+      const values = sheets.pointOptions(entry);
       const [min, max] = sheets.pointRange(entry);
-      const chip = playerButton(entry.name + ' · ' + (min === max ? min : min + '–' + max), () => apply(kind, entry.name, min), 'phone-chip merit-chip');
+      const worth = values.length === 1 ? String(min) : values.length === max - min + 1 ? min + '–' + max : values.join(' or ');
+      const chip = playerButton(entry.name + ' · ' + worth, () => apply(kind, entry.name, min), 'phone-chip merit-chip');
       chip.title = entry.hint;
       row.append(chip);
     }
