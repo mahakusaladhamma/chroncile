@@ -54,7 +54,7 @@ The **V20 rules** toolbar opens a short offline reference with PDF page numbers.
 
 Press **M** at the table, or tap **Maps** at the bottom of the phone. The map is a graph: places are points, and routes join two places with a distance in kilometres. Travel always takes the shortest route the character knows. Times are door to door: on foot at 4.8 km/h, subway or bus at 22 km/h plus 8 minutes of waiting, car or taxi at 24 km/h plus 5 minutes for parking.
 
-- **Storyteller:** open the Storyteller phone, switch on **Edit the map**, tap an empty spot to add a place there, and drag a place to move it. A place has a kind (home, haven, Elysium, bar, station and so on), a note and who knows it: everyone, only the Storyteller, or one character. **Here now** puts characters at the place. **Connect** adds a route; leave the kilometres empty to take the straight line times 1.3 for real streets. **Add Brooklyn starter map** adds 18 neighbourhoods at their real positions, joined to their neighbours.
+- **Storyteller:** open the Storyteller phone, switch on **Edit the map**, tap an empty spot to add a place there, and drag a place to move it. A place has a kind (home, haven, Elysium, bar, station and so on), a note and who knows it: everyone, only the Storyteller, or one character. **Here now** puts characters at the place. **Connect** adds a route; leave the kilometres empty to take the straight line times 1.3 for real streets. **Add Brooklyn starter map** adds 18 neighbourhoods at their real positions, joined to their neighbours. **Clear map** (while editing, tap twice) removes every place, route and position.
 - **Players** see the places their character knows and where they are. Tap a place to see the route, the distance and the time for each way of travel. In solo play **Go there** moves the character, moves the clock on by the travel time and writes it in the journal. In co-op, **Head there** writes the trip into the message box for the Storyteller.
 - A character who arrives at a secret place learns where it is. The AI Storyteller hears where the character is and how far the places they know are.
 
@@ -66,6 +66,7 @@ The **Import** button in the Storyteller bar adds many things at once from one J
 - Characters are named as on their sheets (a first name is enough when it is unique); `party` means the group.
 - A place can sit `near` another place (0.5 km away unless `nearKm` says otherwise) and then gets a route to it, or at `x`/`y` kilometres. A place or scene with an existing name is updated; the same contact, calendar entry or note is skipped; an item again adds to its quantity.
 - An entry with a problem is left out and the others still go in.
+- `"clear": ["map"]` at the top of a block empties the map first, so the block replaces the whole map.
 
 ```json
 {

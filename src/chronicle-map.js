@@ -105,6 +105,12 @@ const ChronicleMap = (() => {
     else { if (!place(table, placeId)) fail('That place is no longer on the map.'); at[sheetId] = placeId; }
     return withMap(table, { at });
   }
+  // Removes every place, route and position: the map starts empty again.
+  function clear(table) {
+    if (!('map' in world(table))) return table;
+    const { map: _gone, ...rest } = world(table);
+    return { ...table, world: rest };
+  }
   const positionOf = (table, sheetId) => place(table, positions(table)[sheetId]);
   // Which places a character knows: every public place, and hidden ones they were shown. No character means the Storyteller.
   const knows = (item, sheetId) => !item.hidden || (sheetId != null && item.known.includes(sheetId));
@@ -240,6 +246,6 @@ const ChronicleMap = (() => {
     ok(Object.entries(at).every(([sheet, placeId]) => sheetIds.has(sheet) && ids.has(placeId)), 'Invalid position on the map.');
   }
   return Object.freeze({ limits, kinds, modes, detour, places, routes, positions, place, hasMap, addPlace, updatePlace, removePlace, reveal, routeBetween, addRoute, updateRoute, removeRoute,
-    suggestedKm, setPosition, positionOf, knows, visiblePlaces, shortestPath, route, minutes, times, travel, publicView, storytellerView, project, loadBrooklyn, validate });
+    suggestedKm, clear, setPosition, positionOf, knows, visiblePlaces, shortestPath, route, minutes, times, travel, publicView, storytellerView, project, loadBrooklyn, validate });
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ChronicleMap;

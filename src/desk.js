@@ -6139,6 +6139,8 @@ function renderMap() {
   $('map-edit-hint').hidden = !mapEditing;
   if (!mapEditing) $('map-add').hidden = true;
   $('map-brooklyn').hidden = !editor || (data?.places ?? []).some(place => place.name === 'Williamsburg');
+  $('map-clear').hidden = !editor || !mapEditing || !(data?.places ?? []).length;
+  if ($('map-clear').hidden) mapClearArmed(false);
   const places = data?.places ?? [];
   const byId = new Map(places.map(place => [place.id, place]));
   if (mapSelected && !byId.has(mapSelected)) mapSelected = null;
@@ -6304,6 +6306,20 @@ $('map-zoom-fit').onclick = () => { mapView = null; renderMap(); };
 $('map-editing').onchange = () => { mapEditing = $('map-editing').checked; renderMap(); };
 $('map-add-cancel').onclick = () => { $('map-add').hidden = true; };
 $('map-brooklyn').onclick = () => { if (changeWorld(table => CityMap.loadBrooklyn(table, id))) renderMap(); };
+// Clearing the map takes a second tap: the first one only asks.
+let mapClearTimer = null;
+function mapClearArmed(on) {
+  if (mapClearTimer) { clearTimeout(mapClearTimer); mapClearTimer = null; }
+  $('map-clear').dataset.armed = on ? 'true' : '';
+  $('map-clear').textContent = on ? 'Tap again to remove every place' : 'Clear map';
+  if (on && typeof setTimeout === 'function') mapClearTimer = setTimeout(() => mapClearArmed(false), 5000);
+}
+$('map-clear').onclick = () => {
+  if ($('map-clear').dataset.armed !== 'true') return mapClearArmed(true);
+  mapClearArmed(false);
+  mapSelected = null;
+  if (changeWorld(table => CityMap.clear(table))) renderMap();
+};
 function fillKinds(select, value) {
   select.replaceChildren();
   for (const [key, item] of Object.entries(CityMap.kinds)) option(select, key, item.icon + ' ' + item.label);

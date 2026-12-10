@@ -128,3 +128,20 @@ test('the import dialog and its button exist', () => {
   for (const id of ['st-import', 'import-dialog', 'import-text', 'import-check', 'import-apply', 'import-copy-guide', 'import-report']) assert.match(html, new RegExp('id="' + id + '"'));
   assert.match(html, /src\/chronicle-import\.js/);
 });
+
+test('clear map empties the map before the new places go in', () => {
+  let t = CityMap.addPlace(home(), { name: 'Bar', x: 4, y: 7 }, 'bar');
+  t = CityMap.addRoute(t, 'bar', 'redhook', 1, 'r');
+  t = CityMap.setPosition(t, ana, 'bar');
+  const { table: next, report } = Import.run(t, Import.parse('{"clear":["map"],"places":[{"name":"Home","kind":"home","x":0,"y":0},{"name":"Docks","near":"Home"}],"positions":[{"who":"Ana","place":"Home"}]}'), ids());
+  assert.equal(report[0].section, 'clear');
+  assert.match(report[0].detail, /removes 2 places and 1 route/);
+  assert.deepEqual(CityMap.places(next).map(item => item.name), ['Home', 'Docks']);
+  assert.equal(CityMap.routes(next).length, 1);
+  assert.deepEqual(CityMap.positions(next), { [ana]: CityMap.places(next)[0].id });
+  assert.equal(Import.run(table(), { clear: 'map' }, ids()).report[0].action, 'skip');
+  assert.match(Import.run(t, { clear: ['items'] }, ids()).report[0].detail, /Only "map"/);
+  assert.equal(CityMap.clear(table()).world, undefined);
+  assert.doesNotMatch(Import.guide(t).split('Rules:')[0], /"clear"/, 'the example never clears a map');
+  assert.match(require('node:fs').readFileSync(__dirname + '/../index.html', 'utf8'), /id="map-clear"/);
+});

@@ -7,8 +7,8 @@ const ChronicleImport = (() => {
   const Tools = () => typeof ChronicleTools !== 'undefined' ? ChronicleTools : require('./chronicle-tools.js');
   const Audio = () => typeof ChronicleAudio !== 'undefined' ? ChronicleAudio : require('./chronicle-audio.js');
   const limits = Object.freeze({ text: 200000, entries: 300 });
-  const sections = Object.freeze(['places', 'routes', 'positions', 'scenes', 'items', 'contacts', 'events', 'notes']);
-  const labels = Object.freeze({ places: 'Place', routes: 'Route', positions: 'Position', scenes: 'Scene', items: 'Item', contacts: 'Contact', events: 'Calendar', notes: 'Notes' });
+  const sections = Object.freeze(['clear', 'places', 'routes', 'positions', 'scenes', 'items', 'contacts', 'events', 'notes']);
+  const labels = Object.freeze({ clear: 'Clear', places: 'Place', routes: 'Route', positions: 'Position', scenes: 'Scene', items: 'Item', contacts: 'Contact', events: 'Calendar', notes: 'Notes' });
   const groupWords = new Set(['party', 'group', 'coterie', 'gruppe', 'all', 'alle']);
   const fail = message => { throw Error(message); };
   const obj = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -25,7 +25,7 @@ const ChronicleImport = (() => {
     let data;
     try { data = JSON.parse(body.slice(start, end + 1)); } catch (error) { fail('The block is not valid JSON: ' + error.message); }
     if (!obj(data)) fail('The import block must be one JSON object.');
-    if (!sections.some(key => data[key] !== undefined)) fail('The block has nothing to import. Use places, routes, positions, scenes, items, contacts, events or notes.');
+    if (!sections.some(key => data[key] !== undefined)) fail('The block has nothing to import. Use clear, places, routes, positions, scenes, items, contacts, events or notes.');
     return data;
   }
 
@@ -56,13 +56,19 @@ const ChronicleImport = (() => {
     return { x: list.reduce((sum, item) => sum + item.x, 0) / list.length, y: list.reduce((sum, item) => sum + item.y, 0) / list.length };
   }
   const list = (data, key) => {
-    const value = data[key];
+    const value = key === 'clear' && typeof data[key] === 'string' ? [data[key]] : data[key];
     if (value === undefined) return [];
     if (!Array.isArray(value)) fail(key + ' must be a list.');
     return value;
   };
   const named = item => obj(item) ? String(item.name ?? item.title ?? item.who ?? (item.from && item.to ? item.from + ' – ' + item.to : '') ?? '').trim() : '';
 
+  function clearPart(table, item) {
+    if (lower(item) !== 'map') fail('Only "map" can be cleared.');
+    const places = CityMap().places(table).length, routes = CityMap().routes(table).length;
+    if (!places && !routes) return { table, action: 'skip', detail: 'the map is already empty' };
+    return { table: CityMap().clear(table), action: 'update', detail: 'removes ' + places + (places === 1 ? ' place' : ' places') + ' and ' + routes + (routes === 1 ? ' route' : ' routes') + ', and where characters are' };
+  }
   function addPlace(table, item, newId) {
     if (!obj(item)) fail('Write each place as an object with a name.');
     const known = item.knownBy === undefined ? undefined : (Array.isArray(item.knownBy) ? item.knownBy : fail('knownBy must be a list of characters.')).map(name => owner(table, name, { group: false }));
@@ -184,6 +190,8 @@ const ChronicleImport = (() => {
       try { items = list(data, key); } catch (error) { report.push({ section: key, name: key, action: 'error', detail: error.message }); return; }
       for (const item of items) step(key, typeof item === 'string' ? item : named(item), current => change(current, item));
     };
+    // clear runs first, so a block can replace the whole map: "clear": ["map"] and then the new places.
+    each('clear', (current, item) => clearPart(current, item));
     each('places', (current, item) => addPlace(current, item, newId));
     each('routes', (current, item) => addRoute(current, item, newId));
     each('positions', (current, item) => setPosition(current, item));
@@ -224,6 +232,7 @@ const ChronicleImport = (() => {
       '```',
       '',
       'Rules:',
+      '- clear: ["map"] empties the map (places, routes, positions) before the rest is imported. Only use it when the user wants to replace the map.',
       '- places: name (at most 48 characters) is required. kind is one of: ' + kinds + '. note at most 200 characters.',
       '  Position: "near" an existing or earlier place (nearKm, default 0.5) or "x"/"y" in kilometres east/south. Without routes, a place with "near" gets a route to that place.',
       '  routes of a place: km is optional (then straight line × 1.3). hidden places are known only to the Storyteller and the characters in knownBy.',
