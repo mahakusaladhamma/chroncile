@@ -100,6 +100,7 @@
           <button type="button" id="st-sound" class="ghost small st-tool" aria-label="Sound" title="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h3l5 4V6L7 10zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg><span class="st-label">Sound</span></button>
           <button type="button" id="st-presets" class="ghost small st-tool" aria-label="Scenes" title="Scenes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h16v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM4 9l1.5-4.5 15 1.5L20 9M9 5l-1 4M14 5.5 13 9"/></svg><span class="st-label">Scenes</span></button>
           <button type="button" id="st-notes" class="ghost small st-tool" aria-label="Notes" title="Notes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l3 3v15H6zM9 9h6M9 13h6M9 17h4"/></svg><span class="st-label">Notes</span></button>
+          <button type="button" id="st-import" class="ghost small st-tool" aria-label="Import" title="Import"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 17v3h16v-3"/></svg><span class="st-label">Import</span></button>
           <button type="button" id="st-summary" class="ghost small st-tool" aria-label="End session" title="End session"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z"/></svg><span class="st-label">End session</span></button>
         </div>
         <div class="table-tools" role="group" aria-label="Table tools">
@@ -827,6 +828,21 @@
     <textarea id="notes-text" class="notes-text" rows="14" maxlength="8000" aria-label="Storyteller notes" placeholder="Secrets, plans, who knows what…"></textarea>
     <p id="notes-state" class="hint" role="status"></p>
   </dialog>
+  <dialog id="import-dialog" class="table-dialog import-dialog" aria-labelledby="import-title">
+    <header class="dialog-header">
+      <div><p class="dialog-kicker">Storyteller</p><h2 id="import-title">Import</h2></div>
+      <button type="button" class="dialog-close" data-dismiss aria-label="Close import" title="Close (Esc)">&times;</button>
+    </header>
+    <p class="hint">Add places, routes, scenes, items, contacts, calendar entries and notes in one go. Copy the format, give it to an AI chat with what you want, and paste its answer here. Check shows what will change; nothing is saved before you import.</p>
+    <div class="button-row"><button type="button" id="import-copy-guide" class="ghost small">Copy format for the AI</button><span id="import-copy-state" class="hint" role="status"></span></div>
+    <textarea id="import-text" class="import-text" rows="10" maxlength="200000" spellcheck="false" aria-label="Import block" placeholder='{ "places": [ { "name": "The Iron Lantern", "kind": "bar", "near": "Red Hook" } ] }'></textarea>
+    <div class="button-row">
+      <button type="button" id="import-check" class="ghost small">Check</button>
+      <button type="button" id="import-apply" class="primary" disabled>Import</button>
+    </div>
+    <p id="import-state" class="hint" role="status"></p>
+    <ul id="import-report" class="import-report"></ul>
+  </dialog>
   <dialog id="presets-dialog" class="table-dialog presets-dialog" aria-labelledby="presets-title">
     <header class="dialog-header">
       <div><p class="dialog-kicker">Storyteller</p><h2 id="presets-title">Scenes</h2></div>
@@ -1241,6 +1257,7 @@
 <script src="./src/chronicle-world.js?v=0.1.7" defer></script>
 <script src="./src/chronicle-audio.js?v=0.1.7" defer></script>
 <script src="./src/chronicle-tools.js?v=0.1.7" defer></script>
+<script src="./src/chronicle-import.js?v=0.1.7" defer></script>
 <script src="./src/chronicle-canon.js?v=0.1.7" defer></script>
 <script src="./src/chronicle-backup.js?v=0.1.7" defer></script>
 <script src="./src/storyteller-provider.js?v=0.1.7" defer></script>

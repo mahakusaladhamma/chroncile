@@ -6959,6 +6959,7 @@ $('st-phone').onclick = () => openPhone();
 $('st-sound').onclick = () => openSound();
 $('st-presets').onclick = () => openPresets();
 $('st-notes').onclick = () => openNotes();
+$('st-import').onclick = () => openImport();
 $('st-summary').onclick = () => openSummary();
 
 // Storyteller notes: only on this device and in its backups, never sent to players or the AI.
@@ -6980,6 +6981,64 @@ $('notes-text').addEventListener('input', () => {
   notesTimer = typeof setTimeout === 'function' ? setTimeout(saveNotes, 700) : null;
 });
 $('notes-dialog').addEventListener('close', saveNotes);
+
+// Import: a JSON block, usually written by an AI chat, adds places, routes, scenes, items, contacts, events and notes.
+// Check runs the import on a copy and lists every entry; Import runs it again on the current chronicle and saves.
+let importChecked = null;
+function openImport() {
+  if (!host) return;
+  $('import-state').textContent = '';
+  $('import-copy-state').textContent = '';
+  $('import-report').replaceChildren();
+  importChecked = null;
+  $('import-apply').disabled = true;
+  if (!$('import-dialog').open) $('import-dialog').showModal();
+  $('import-text').focus();
+}
+function renderImportReport(report) {
+  const words = { add: 'New', update: 'Changed', skip: 'Already there', error: 'Problem' };
+  $('import-report').replaceChildren(...report.map(row => {
+    const item = element('li', '');
+    item.dataset.action = row.action;
+    item.append(element('small', (ChronicleImport.labels[row.section] ?? row.section) + ' · ' + words[row.action]), element('strong', row.name));
+    if (row.detail) item.append(element('span', row.detail));
+    return item;
+  }));
+}
+function checkImport() {
+  importChecked = null;
+  $('import-apply').disabled = true;
+  try {
+    if (!host) throw Error('Only the Storyteller can import.');
+    const data = ChronicleImport.parse($('import-text').value);
+    const result = ChronicleImport.run(host, data, id);
+    renderImportReport(result.report);
+    const changes = result.counts.add + result.counts.update;
+    $('import-state').textContent = ChronicleImport.summary(result.counts) + '.' + (changes ? ' Import to save it.' : '');
+    if (changes) { importChecked = $('import-text').value; $('import-apply').disabled = false; }
+  } catch (error) {
+    $('import-report').replaceChildren();
+    $('import-state').textContent = error.message;
+  }
+}
+$('import-check').onclick = checkImport;
+$('import-text').addEventListener('input', () => { if (importChecked !== null && importChecked !== $('import-text').value) { importChecked = null; $('import-apply').disabled = true; $('import-state').textContent = 'Changed. Check again before importing.'; } });
+$('import-apply').onclick = () => {
+  if (importChecked === null || importChecked !== $('import-text').value) return checkImport();
+  let result = null;
+  const ok = changeWorld(table => { result = ChronicleImport.run(table, ChronicleImport.parse(importChecked), id); return result.table; });
+  if (!ok || !result) { $('import-state').textContent = $('world-feedback').textContent || 'Nothing was imported.'; return; }
+  renderImportReport(result.report);
+  $('import-state').textContent = 'Imported: ' + ChronicleImport.summary(result.counts) + '.';
+  importChecked = null;
+  $('import-apply').disabled = true;
+  if ($('presets-dialog').open) renderPresets();
+};
+$('import-copy-guide').onclick = async () => {
+  const text = ChronicleImport.guide(host);
+  try { await navigator.clipboard.writeText(text); $('import-copy-state').textContent = 'Copied. Paste it into the chat with what you want.'; }
+  catch { $('import-text').value = text; $('import-text').select(); $('import-copy-state').textContent = 'Copying is blocked here: the format is in the box, press Ctrl+C.'; }
+};
 
 // Scene presets.
 let editingPreset = null;

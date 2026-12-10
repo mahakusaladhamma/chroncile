@@ -13,6 +13,7 @@ Verified with the Node regression suite, a three-browser WebRTC smoke run, and t
 ## City map
 
 - [x] Places as nodes and routes with kilometres as edges; shortest known route, travel times on foot, by subway and by car; secret places per character; positions; Maps app on the phone and the M key; travel moves the clock and the journal; Brooklyn starter map; location and nearby places for the AI Storyteller.
+- [x] Import: one JSON block (for example from an AI chat) adds places, routes, positions, scene presets, items, contacts, calendar entries and Storyteller notes, with a check before anything is saved and a copyable format guide that names the chronicle's characters and places.
 - [ ] Ideas: the AI Storyteller proposes a move on the map that the player confirms; opening hours and day or night risk per place; districts with a domain owner (Prince, Anarchs, Sabbat) and Masquerade risk; travel events on long trips; routes that only allow some modes (bridge, subway line); a background image under the map.
 
 ## Next: V20 play

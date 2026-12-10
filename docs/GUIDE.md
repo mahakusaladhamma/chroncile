@@ -58,6 +58,23 @@ Press **M** at the table, or tap **Maps** at the bottom of the phone. The map is
 - **Players** see the places their character knows and where they are. Tap a place to see the route, the distance and the time for each way of travel. In solo play **Go there** moves the character, moves the clock on by the travel time and writes it in the journal. In co-op, **Head there** writes the trip into the message box for the Storyteller.
 - A character who arrives at a secret place learns where it is. The AI Storyteller hears where the character is and how far the places they know are.
 
+## Import
+
+The **Import** button in the Storyteller bar adds many things at once from one JSON block: places and routes on the map, where characters are, scene presets, items, phone contacts, calendar entries and Storyteller notes. It is made for working with an AI chat: press **Copy format for the AI**, paste that into the chat together with what you want ("three bars in Red Hook and a scene in the back room of one of them"), and paste the answer back into the box. The copied format names this chronicle's characters and the places already on the map, so the AI can refer to them.
+
+- **Check** runs the import on a copy and lists every entry as new, changed, already there or a problem. Nothing is saved before **Import**.
+- Characters are named as on their sheets (a first name is enough when it is unique); `party` means the group.
+- A place can sit `near` another place (0.5 km away unless `nearKm` says otherwise) and then gets a route to it, or at `x`/`y` kilometres. A place or scene with an existing name is updated; the same contact, calendar entry or note is skipped; an item again adds to its quantity.
+- An entry with a problem is left out and the others still go in.
+
+```json
+{
+  "places": [{ "name": "The Iron Lantern", "kind": "bar", "near": "Red Hook", "note": "Dockside dive" }],
+  "scenes": [{ "name": "Meeting at the Lantern", "place": "The Iron Lantern, back room", "time": "23:30", "music": "club", "npcs": ["Mick"] }],
+  "items": [{ "owner": "Ana", "name": "Brass key", "note": "Opens the back room" }]
+}
+```
+
 ## Appearance
 
 In **Settings > Appearance**, choose **System**, **Light**, or **Dark**. System follows the device preference; Dark includes the journal, sheets, forms and menus. The choice is saved in this browser.
