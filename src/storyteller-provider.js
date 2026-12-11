@@ -72,7 +72,7 @@ const ChronicleStoryteller = (() => {
   function bridgeBase(provider) {
     if (!Object.hasOwn(cloudProviders,provider)) throw Error('Unknown Storyteller provider.');
     if (!pairedWifi && typeof location !== 'undefined' && !/^http:\/\/127\.0\.0\.1:[0-9]+$/.test(location.origin))
-      throw Error('Cloud models require the ChronicleDesk Windows tray app.');
+      throw Error('Cloud models require the ChronicleDesk desktop app.');
     return bridgeRoot + '/' + provider;
   }
   async function cloudStatus({signal,fetchImpl = (...args) => globalThis.fetch(...args)} = {}) {
@@ -112,7 +112,7 @@ const ChronicleStoryteller = (() => {
     if (wifi && response.status === 401) throw Error('This browser is no longer paired. Reload ChronicleDesk and enter a new code from the Windows tray.');
     if (response.redirected) throw Error(service + ' tried to redirect. Requests never follow redirects.');
     if (cloud && !response.ok) {
-      const hints = {400:'The bridge rejected this request.',401:'Set or replace the API key from the ChronicleDesk tray.',403:'The desktop bridge or provider refused the request.',404:'Windows cloud bridge unavailable or model not found.',409:'Cloud model not selected. Refresh the model list.',429:'The provider or bridge reached a usage limit.',503:'Configure the provider API key in the Windows tray first.'};
+      const hints = {400:'The bridge rejected this request.',401:'Set or replace the API key in the ChronicleDesk desktop app.',403:'The desktop bridge or provider refused the request.',404:'Desktop cloud bridge unavailable or model not found.',409:'Cloud model not selected. Refresh the model list.',429:'The provider or bridge reached a usage limit.',503:'Configure the provider API key in the ChronicleDesk desktop app first.'};
       throw Error('Cloud request failed (HTTP ' + response.status + '). ' + (hints[response.status] || 'Check the provider and try again.'));
     }
     if (llama && response.status === 503) throw Error('llama-server is still loading its model. Wait until it is ready, then retry.');

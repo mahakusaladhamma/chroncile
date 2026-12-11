@@ -6,7 +6,6 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>ChronicleDesk</AssemblyName>
-    <Version>0.1.7</Version>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
@@ -15,6 +14,9 @@
     <DebugType>none</DebugType>
   </PropertyGroup>
   <ItemGroup>
+    <!-- unix/ is the separate macOS and Linux launcher; it shares the server files from this folder. -->
+    <Compile Remove="unix/**" />
+    <None Remove="unix/**" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <EmbeddedResource Include="../index.html" LogicalName="web/index.html" />
     <EmbeddedResource Include="../scenarios/oneshots.json" LogicalName="web/scenarios/oneshots.json" />

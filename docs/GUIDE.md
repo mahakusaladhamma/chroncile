@@ -136,9 +136,9 @@ Open **Characters > Resources** for a V20 character in solo or as co-op Storytel
 - **Willpower recovery** records an explicitly approved amount or restores the pool at the end of a story. A night, scene or ordinary session ending does not automatically grant recovery.
 - **Undo booking** reverses the most recent active booking for that character. Undo any dependent spend or booking first. The assigned guest sees their own updated balance, not the Storyteller note or receipt. Full backups keep the receipt; public transcripts do not.
 
-## Optional cloud models (Windows tray only)
+## Optional cloud models (desktop app only)
 
-Lemonade is the default and does not require an API key. Optionally enter your own key in the Windows tray menu **API keys**, then open a solo V20 game and choose **AI settings > Provider > OpenAI (cloud)** or **Claude (cloud)**. Load models, select one, and confirm the warning before **Use model**. Cloud permission is cleared when you leave the table or reload. GitHub Pages and the standalone HTML do not offer cloud access. Keys stay in Windows Credential Manager rather than the browser, repository, or saves; remove them from the tray menu.
+Lemonade is the default and does not require an API key. Optionally enter your own key in the Windows tray menu **API keys** (on macOS and Linux: type `k` in the ChronicleDesk terminal window), then open a solo V20 game and choose **AI settings > Provider > OpenAI (cloud)** or **Claude (cloud)**. Load models, select one, and confirm the warning before **Use model**. Cloud permission is cleared when you leave the table or reload. GitHub Pages and the standalone HTML do not offer cloud access. Keys stay in Windows Credential Manager (macOS/Linux: an owner-only file in `~/Library/Application Support/ChronicleDesk` or `~/.config/ChronicleDesk`) rather than the browser, repository, or saves; remove them from the same menu.
 
 Selecting a cloud model sends the action, character traits, recent public journal, selected canon excerpts, current resume checkpoint and Storyteller instructions to the chosen provider. It does not upload the entire save. Usage is separately metered by the provider. There is no automatic cloud fallback. The game state, dice, and validation are still local. The read-only canon tool remains Lemonade-only. Without a configured key you can keep playing locally.
 
@@ -177,7 +177,16 @@ The app uses http://127.0.0.1:4173/ so saves made at that address in the same br
 3. Choose `llama.cpp` or Lemonade under **AI Storyteller** or **LLM Lab** and load models. The PC runs inference; neither local AI server needs to listen on the network. Optional cloud keys still stay on the PC and every cloud table requires consent. The Windows tray is still required to manage keys.
 4. Solo and table hosting use the same browser features as on the PC. Saves are **per browser and address**, not synced. Export/import to move a chronicle. Unpaired players should use the HTTP LAN guest page with manual pairing codes, not your personal HTTPS pairing code.
 
-Build on Windows with .NET 10: dotnet publish desktop/ChronicleDesk.csproj -c Release -o artifacts/desktop. Test the result with desktop/Smoke-Test.ps1 -Executable artifacts/desktop/ChronicleDesk.exe. For the optional LAN smoke test, run desktop/Smoke-Test-Lan.ps1 with the executable and a private IPv4 address assigned to this PC. Tags matching desktop-v* run the Windows release workflow. The first release is portable and unsigned.
+## macOS and Linux app
+
+Download the build for your system from [GitHub Releases](https://github.com/mahakusaladhamma/chroncile/releases/latest): `ChronicleDesk-macOS-AppleSilicon.zip`, `ChronicleDesk-macOS-Intel.zip`, `ChronicleDesk-Linux-x64.tar.gz` or `ChronicleDesk-Linux-arm64.tar.gz`. Nothing else needs to be installed.
+
+- **macOS:** unzip and double-click **Start ChronicleDesk.command**. The build is not signed by Apple, so the first start is blocked: open **System Settings → Privacy & Security** and click **Open Anyway**, or run `xattr -dr com.apple.quarantine ~/Downloads/ChronicleDesk` in Terminal once.
+- **Linux:** extract and run `./ChronicleDesk` in a terminal. `./install-desktop-entry.sh` adds a menu entry that starts it in a terminal window.
+
+The terminal window takes the place of the Windows tray: it shows the address (the same http://127.0.0.1:4173/, so saves behave as on Windows) and accepts `o` (open the browser again), `l` (LAN guest sharing on/off, same rules as above), `k` (set or remove the OpenAI or Anthropic key) and `q` (quit). Closing the window also quits. `ChronicleDesk --help` lists the command-line options; `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` are used when no key is stored. Full private Wi-Fi access (HTTPS pairing) is Windows-only for now.
+
+Build on Windows with .NET 10: dotnet publish desktop/ChronicleDesk.csproj -c Release -o artifacts/desktop. Test the result with desktop/Smoke-Test.ps1 -Executable artifacts/desktop/ChronicleDesk.exe. For the optional LAN smoke test, run desktop/Smoke-Test-Lan.ps1 with the executable and a private IPv4 address assigned to this PC. Build macOS/Linux with dotnet publish desktop/unix/ChronicleDesk.Unix.csproj -c Release -r <osx-arm64|osx-x64|linux-x64|linux-arm64> and test with desktop/unix/smoke-test.sh. Tags matching desktop-v* run the desktop release workflow, which builds and tests Windows, macOS and Linux and attaches all of them to one release. All builds are portable and unsigned (macOS builds carry only an ad-hoc signature).
 
 ## Solo continuity: pin and resume
 

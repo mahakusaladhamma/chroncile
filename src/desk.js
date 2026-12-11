@@ -5510,7 +5510,7 @@ function showProviderChoice({ reset = false } = {}) {
   $('storyteller-save').disabled = cloud && !bridgeStatus?.[provider];
   $('storyteller-provider-note').textContent = cloud
     ? 'Cloud: ' + cloudProviderName[provider] + ' receives the action, traits, recent public journal and relevant earlier public excerpts, selected canon, resume checkpoint and Storyteller instructions. API usage is billed separately. ' +
-      (bridgeStatus?.[provider] ? 'The key is configured in the Windows tray.' : 'Add a key with API keys in the Windows tray, then reopen settings.')
+      (bridgeStatus?.[provider] ? 'The key is configured in the desktop app.' : 'Add a key with API keys in the Windows tray (or k in the macOS/Linux terminal window), then reopen settings.')
     : ChronicleStoryteller.pairedWifi
       ? 'This model runs on the paired Windows PC. To change the llama.cpp port, restart Full access on Wi-Fi from its tray.'
     : provider === 'llamacpp'

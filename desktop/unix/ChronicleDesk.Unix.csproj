@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- macOS and Linux build. Publish with -r osx-arm64, osx-x64, linux-x64 or linux-arm64. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>ChronicleDesk</AssemblyName>
+    <RootNamespace>ChronicleDesk</RootNamespace>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <!-- No libicu needed: the app runs on minimal Linux installs too. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <DebugType>none</DebugType>
+    <!-- This project never targets Windows, so the Unix-only file APIs are fine. -->
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The server, bridge and Wi-Fi code are shared with the Windows app; only its tray and Credential Manager stay out. -->
+    <Compile Include="../*.cs" Exclude="../Program.cs;../ProviderCredentials.cs" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <EmbeddedResource Include="../../index.html" LogicalName="web/index.html" />
+    <EmbeddedResource Include="../../scenarios/oneshots.json" LogicalName="web/scenarios/oneshots.json" />
+    <EmbeddedResource Include="../../src/*.js;../../src/*.css" LogicalName="web/src/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>
