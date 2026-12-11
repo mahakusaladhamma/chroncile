@@ -1285,10 +1285,12 @@ test('the Storyteller plays music and effects for the table; players get the cue
   assert.equal(JSON.stringify(packets.filter(item => item.packet.type === 'audio').at(-1).packet.cue), '{"kind":"music","id":"rain"}');
   // The player's device takes the cue and says how to hear it; unknown cues are ignored.
   visitor.set('cue', packets.find(item => item.packet.type === 'audio').packet);
-  visitor.run("guest = { admitted: true, peer: { closed: false } }; receiveGuest(null, cue);" +
+  visitor.run("globalThis.AudioContext = class {}; guest = { admitted: true, peer: { closed: false } }; receiveGuest(null, cue);" +
     "receiveGuest(null, { type: 'audio', cue: { kind: 'music', id: 'elsewhere' } });");
   assert.equal(visitor.run('ChronicleAudio.nowPlaying()'), 'rain');
-  assert.match(visitor.run("$('status').textContent"), /started music \(Rain\)\. Turn on sound/u);
+  // With sound off, a bar asks to turn it on (only where the browser has Web Audio).
+  assert.equal(visitor.run("$('sound-ask').hidden"), false);
+  assert.match(visitor.run("$('sound-ask-text').textContent"), /playing music \(Rain\)\. Turn on sound\?/u);
   visitor.run('openSound()');
   assert.equal(visitor.run("$('sound-host').hidden"), true);
   assert.equal(visitor.run("$('sound-now').textContent"), 'Now playing: Rain (sound is off on this device).');
