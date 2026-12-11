@@ -1,0 +1,6 @@
+<Project>
+  <!-- Shared by the Windows tray app and the macOS/Linux launcher in unix/. -->
+  <PropertyGroup>
+    <Version>0.1.7</Version>
+  </PropertyGroup>
+</Project>
