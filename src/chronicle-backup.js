@@ -150,6 +150,9 @@ const ChronicleBackup = (() => {
       check(obj(sheet) && isId(sheet.id) && string(sheet.name, 48) && number(sheet.revision, 1, Number.MAX_SAFE_INTEGER),
         'Invalid character sheet.');
       check(sheet.pronouns === undefined || string(sheet.pronouns,48) && !/[\r\n]/.test(sheet.pronouns), 'Invalid character pronouns.');
+      // A system with its own sheets checks them itself (D&D 5e: dnd5e-system.js).
+      const own = systemsAPI().forSheet(sheet);
+      if (own) check(own.sheets.validate(sheet), 'Invalid character sheet.');
       for (const group of ['attributes', 'abilities']) {
         check(obj(sheet[group]) && Object.values(sheet[group]).every(value => value === null || number(value, 0, 10)),
           'Invalid character ratings.');

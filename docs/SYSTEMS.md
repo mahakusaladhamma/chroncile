@@ -11,6 +11,7 @@ of a game. A **game system** brings the rules; an **add-on** brings an optional 
 | `src/v20-system.js` | Vampire: The Masquerade V20: dice roller fields, blood and Willpower pools, Virtue checks, the AI Storyteller's setting. |
 | `src/v20-dice.js`, `src/v20-sheets.js`, `src/v20-reference.js` | The V20 rules themselves: d10 pools, sheets, creation, experience, rules cards. |
 | `src/freeform-system.js` | Freeform: any die, no sheets. |
+| `src/dnd5e-rules.js`, `src/dnd5e-system.js`, `src/dnd5e-ui.js` | Fantasy 5e from the SRD 5.1: d20 checks with advantage, saves, attacks, damage, hit points, rests, levels; its own sheet, character creation and roll dialog. |
 | `src/addon-phone.js` | The phone: contacts, texts and calls for modern-day settings. V20 turns it on. |
 
 A table names its system in `table.rules` (`"v20@1"`, `"freeform@1"`). Saved chronicles and backups keep that id,
@@ -30,6 +31,24 @@ dice and their journal receipts (`manual-v20@1`, `sheet-v20@1`) are meant.
 A system lists the add-ons that fit its setting: `addons: ['phone']`. In code: `hasAddon(host, 'phone')`.
 Without the phone, the map still opens in the same frame, showing only the Maps app.
 
+## Systems with their own sheets
+
+A system can bring its own sheet format (`sheets` in its definition, see `src/systems.js`). Its sheets carry a
+`kind` ("dnd5e"), so the core and a co-op guest find the system from the sheet alone. Its screens register with
+`ChronicleSystems.registerUI(id, { openSheet, create, openRoll })`; the core calls them from the character panel,
+the quick wheel, the player's Roll button and the sheet buttons. A player's roll arrives as a `system-roll`
+packet; the Storyteller's table rolls the dice and keeps a receipt (`roll-dnd5e@1`).
+
+Features a system leaves out stay hidden: Fantasy 5e has `sheets`, `creation` and `world`, so the V20 health
+boxes, blood and Willpower, Virtue checks, experience spending, the combat tracker and the AI Storyteller do
+not show at its tables.
+
+## Fantasy 5e (SRD 5.1)
+
+The rules come from the System Reference Document 5.1 by Wizards of the Coast LLC, under the Creative Commons
+Attribution 4.0 International License (https://creativecommons.org/licenses/by/4.0/legalcode). Only SRD content
+is used: the nine SRD races with their SRD subraces, the twelve classes, the eighteen skills and the conditions.
+
 ## Adding a system
 
 1. Write the rules in their own files (for example `src/dnd5e-dice.js`, `src/dnd5e-sheets.js`).
@@ -38,6 +57,6 @@ Without the phone, the map still opens in the same frame, showing only the Maps 
    (see `v20-system.js`).
 3. Add the script to `index.html` after `systems.js`, and `require` it at the end of `systems.js` for Node tests.
 
-Still V20-only in the core, to be moved behind the system next: the sheet screens and character creator in
-`desk.js`, the sheet roll and its receipts, the resource booking in `chronicle-turns.js`, and the JSON roll
-contract of the AI Storyteller (Attribute + Ability against a difficulty).
+V20 keeps its sheet screens and creator in `desk.js` as the default for sheets without a `kind` of another system.
+Still V20-only: the AI Storyteller's JSON roll contract (Attribute + Ability against a difficulty), its turns and
+the resource booking in `chronicle-turns.js`. A Fantasy 5e Storyteller is the next step.
