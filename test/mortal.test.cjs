@@ -242,3 +242,51 @@ test('virtues, Humanity, Willpower and backgrounds are rollable from the sheet',
   assert.throws(() => S.derivePool(sheet, 'Wits', 'Bogus', 6), /Unknown V20 trait/);
   assert.ok(S.rollAbilities.Backgrounds.includes('Herd'));
 });
+
+test('vampire-only rules pinned on a mortal player character are caught, NPC vampires are not', () => {
+  const { mortalSlip } = require('../src/narration-audit.js');
+  assert.equal(mortalSlip('Your Beast stirs as the clerk sneers.', 'Ana Kovač'), 'your beast');
+  assert.match(mortalSlip('You feel the frenzy rising in your chest.', 'Ana Kovač'), /frenzy/);
+  assert.equal(mortalSlip('Du spürst deine Raserei.', 'Ana'), 'deine raserei');
+  assert.equal(mortalSlip("Ana's Beast howls.", 'Ana Kovač'), "ana's beast");
+  assert.equal(mortalSlip('The Brujah across the bar flies into a frenzy.', 'Ana Kovač'), '');
+  assert.equal(mortalSlip('"You smell of fear," the Kindred whispers.', 'Ana Kovač'), '');
+  assert.equal(mortalSlip('The clerk relaxes; your discipline pays off.', 'Ana Kovač'), '');
+  assert.equal(mortalSlip('Read the clerk', '', { stakes: true }), '');
+  assert.equal(mortalSlip('Resist the frenzy', '', { stakes: true }), 'frenzy');
+});
+
+test('a mortal roll that comes back with frenzy is repaired once; vampires keep their rules', async () => {
+  const replies = [], prompts = [];
+  const fetchImpl = async (url, options) => {
+    if (url.endsWith('/models?downloaded=true')) return Response.json({ data: [{ id: 'm', downloaded: true, recipe: 'llamacpp', labels: ['chat'] }] });
+    prompts.push(JSON.parse(options.body).messages);
+    return Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ kind: 'narrate', text: replies.shift() }) } }] });
+  };
+  const receipt = { request: { attribute: 'Manipulation', ability: 'Empathy', stakes: 'Talk the clerk round' }, result: { dice: [1, 3, 4], difficulty: 6, successes: 0, outcome: 'botch' } };
+  const base = { endpoint: DEFAULT_ENDPOINT, model: 'm', action: 'I work on the clerk.', receipt, fetchImpl };
+  replies.push('Your Beast claws at you and the frenzy nearly takes hold.', 'The clerk sees through you and calls security.');
+  const fixed = await requestProposal({ ...base, character: Sheets.mortal.build(draft()) });
+  assert.equal(fixed.text, 'The clerk sees through you and calls security.');
+  assert.equal(prompts.length, 2);
+  assert.match(prompts[0][0].content, /Storyteller for a mortal player character/);
+  assert.match(prompts[1][0].content, /gave the mortal player character a vampire trait \(your beast\)/);
+  // A model that keeps doing it is still shown after the one repair, so the turn is not lost.
+  replies.push('Your Beast stirs.', 'Your Beast stirs again.');
+  assert.equal((await requestProposal({ ...base, character: Sheets.mortal.build(draft()) })).text, 'Your Beast stirs again.');
+  // Vampires are untouched.
+  prompts.length = 0;
+  replies.push('Your Beast claws at you.');
+  const vampire = await requestProposal({ ...base, character: { name: 'Rowan', clan: 'Brujah', attributes: { Manipulation: 2 }, abilities: { Empathy: 1 } } });
+  assert.equal(vampire.text, 'Your Beast claws at you.');
+  assert.equal(prompts.length, 1);
+  assert.doesNotMatch(prompts[0][0].content, /mortal player character/);
+});
+
+test('the roll dialog offers Frenzy and Rötschreck only to vampires and drops a stale check note', () => {
+  const desk = fs.readFileSync(__dirname + '/../src/desk.js', 'utf8');
+  assert.match(desk, /id: 'frenzy', label: 'Frenzy', vampire: true/);
+  assert.match(desk, /id: 'rotschreck', label: 'Rötschreck', vampire: true/);
+  assert.match(desk, /mortalRoll && lastCheck\.vampire/);
+  assert.match(desk, /\$\('stakes'\)\.value\.startsWith\(lastCheck\.label \+ ' check:'\)/);
+});

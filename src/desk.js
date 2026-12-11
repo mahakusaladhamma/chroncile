@@ -1947,11 +1947,11 @@ async function openHost(table, create = false, playMode = 'local') {
 // Virtue checks the Storyteller calls for, with the trigger difficulties from V20 pp. 298–300 and 313.
 // The first Virtue the character has is rolled alone (Self-Control or Instinct, Courage, Conscience or Conviction).
 const v20Checks = Object.freeze([
-  { id: 'frenzy', label: 'Frenzy', virtues: ['Self-Control', 'Instinct'],
+  { id: 'frenzy', label: 'Frenzy', vampire: true, virtues: ['Self-Control', 'Instinct'],
     note: 'Five successes resist the frenzy; each success short of five holds it off for one turn, then roll again. Failure: the character frenzies. Botch: frenzy until the Storyteller ends it.',
     triggers: [['Smell of blood (hungry)', 3], ['Sight of blood (hungry)', 4], ['Being harassed', 4], ['Life-threatening situation', 4], ['Malicious taunts', 4],
       ['Physical provocation', 6], ['Taste of blood (hungry)', 6], ['Loved one in danger', 7], ['Outright public humiliation', 8], ['Urge to an atrocity (9 minus Conscience)', 'atrocity']] },
-  { id: 'rotschreck', label: 'Rötschreck', virtues: ['Courage'],
+  { id: 'rotschreck', label: 'Rötschreck', vampire: true, virtues: ['Courage'],
     note: 'Five successes overcome the Red Fear, as with frenzy. Failure: the character flees in panic. Botch: frenzy until the Storyteller ends it. One Willpower keeps control for one turn.',
     triggers: [['Lighting a cigarette', 3], ['Sight of a torch', 5], ['Bonfire', 6], ['Obscured sunlight', 7], ['Being burned', 7], ['Direct sunlight', 8], ['Trapped in a burning building', 9]] },
   { id: 'humanity', label: 'Humanity', virtues: ['Conscience', 'Conviction'],
@@ -1959,12 +1959,19 @@ const v20Checks = Object.freeze([
     triggers: [['Act against the Hierarchy of Sins', 8]] }
 ]);
 let lastCheck = null;
+// Forget a called check, and its "Frenzy check: …" note, once the roll no longer is that check.
+function clearCheck() {
+  if (lastCheck && $('stakes').value.startsWith(lastCheck.label + ' check:')) $('stakes').value = '';
+  lastCheck = null;
+  $('roll-check-note').hidden = true;
+}
 let checkPickerFilled = false;
 function fillCheckPicker() {
   const picker = $('roll-check');
   picker.replaceChildren(new Option('Choose a check…', ''));
   for (const check of v20Checks) {
     const group = document.createElement('optgroup');
+    group.dataset.check = check.id;
     group.label = check.label + ' (' + check.virtues.join(' / ') + ')';
     check.triggers.forEach(([trigger, difficulty], index) => group.append(new Option(trigger + (typeof difficulty === 'number' ? ' · ' + difficulty : ''), check.id + ':' + index)));
     picker.append(group);
@@ -3299,9 +3306,12 @@ function updateRoll() {
   $('roll-group').hidden = true;
   $('roll-check-row').hidden = !v20;
   if (v20 && !checkPickerFilled) { fillCheckPicker(); checkPickerFilled = true; }
-  if (lastCheck && !lastCheck.virtues.includes(values.attribute)) { lastCheck = null; $('roll-check-note').hidden = true; }
-  if ($('roll-target').value === 'group') return updateGroupRoll(values, traits);
   const target = host.seats.find(item => item.id === $('roll-target').value);
+  // Frenzy and Rötschreck are vampire rules: a mortal never gets them offered, and a leftover one is dropped.
+  const mortalRoll = v20 && isMortal(target ? seatSheet(target) : selectedSheet());
+  for (const group of $('roll-check').querySelectorAll?.('optgroup') ?? []) group.hidden = group.disabled = mortalRoll && Boolean(v20Checks.find(check => check.id === group.dataset.check)?.vampire);
+  if (lastCheck && (!lastCheck.virtues.includes(values.attribute) || (mortalRoll && lastCheck.vampire))) clearCheck();
+  if ($('roll-target').value === 'group') return updateGroupRoll(values, traits);
   $('roll-sheet-row').hidden = host.rules !== 'v20@1' || Boolean(target);
   $('request-roll').hidden = !target;
   $('roll-button').hidden = Boolean(target);

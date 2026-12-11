@@ -120,6 +120,26 @@ const NarrationAudit = (() => {
     const t = String(text ?? '').toLowerCase();
     return facts.find(fact => fact.contradicts.test(t))?.text ?? '';
   }
-  return Object.freeze({narration,dialogue,decisions,contradiction,opened,handed,strongHandover,grants,grantsAccess,accessItem,disclosure,readOnlyAction,questionOnly,checkOffer,sealedAnswer});
+  // Vampire-only mechanics pinned on a mortal player character: "your Beast", "you fight off the frenzy", "deine Raserei".
+  // Only the narration counts, and only when the player character owns or suffers it: an NPC vampire may still frenzy.
+  const vampireTerm = '(?:frenz(?:y|ies|ied|ying)|raserei|r(?:ö|oe?)tschreck|red fear|beast|bestie|blood ?pool|blood points?|vitae|blutvorrat|blutpunkte?|disciplines|disziplinen|torpor)';
+  function mortalSlip(text, name = '', {stakes = false} = {}) {
+    const plain = narration(text).toLowerCase();
+    if (stakes) return new RegExp('\\b' + vampireTerm + '\\b', 'u').exec(plain)?.[0] ?? '';
+    const first = String(name ?? '').trim().split(/\s+/u)[0]?.toLowerCase().replace(/[^\p{L}'-]/gu, '') ?? '';
+    const who = '(?:you|du' + (first.length > 1 ? '|' + first : '') + ')';
+    const whose = '(?:your|yours|dein\\w*|deine\\w*' + (first.length > 1 ? '|' + first + "(?:'s|s)" : '') + ')';
+    const patterns = [
+      new RegExp('\\b' + whose + '\\s+(?:own\\s+|inner\\s+|innere\\w*\\s+)?' + vampireTerm + '\\b', 'u'),
+      new RegExp('\\b' + who + '\\b[^.!?]{0,30}?\\b(?:frenz(?:y|ies|ied|ying)|raserei|r(?:ö|oe?)tschreck|red fear|torpor)\\b', 'u'),
+      new RegExp('\\b(?:the beast|die bestie|das tier)\\s+(?:in|within|inside|in)\\s+(?:you|dir|' + (first.length > 1 ? first : 'you') + ')\\b', 'u')
+    ];
+    for (const s of sentences(plain)) for (const pattern of patterns) {
+      const hit = pattern.exec(s);
+      if (hit) return hit[0].trim();
+    }
+    return '';
+  }
+  return Object.freeze({narration,dialogue,decisions,mortalSlip,contradiction,opened,handed,strongHandover,grants,grantsAccess,accessItem,disclosure,readOnlyAction,questionOnly,checkOffer,sealedAnswer});
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = NarrationAudit;
