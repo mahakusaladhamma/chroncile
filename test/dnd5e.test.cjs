@@ -86,6 +86,65 @@ test('sheets are cleaned on load and checked on restore', () => {
   assert.equal(Systems.forSheet({ kind: 'vampire' }), null);
   assert.equal(system.sheets.validate(sheet), true);
   assert.equal(system.sheets.validate({ ...sheet, scores: { ...sheet.scores, str: 99 } }), false);
-  assert.deepEqual(system.features, ['sheets', 'creation', 'world']);
+  assert.deepEqual(system.features, ['sheets', 'creation', 'world', 'turns', 'storyteller']);
   assert.match(system.roll.roll({ mode: 'Advantage', modifier: 3, dc: 15 }), /^d20 \[\d+, \d+\] advantage, keeps \d+ \+3 · DC 15\nTotal \d+/);
+});
+
+test('the AI Storyteller at a 5e table sees the 5e sheet and proposes d20 checks against a DC', async () => {
+  const { DEFAULT_ENDPOINT, requestProposal } = require('../src/storyteller-provider.js');
+  const model = { id: 'local', downloaded: true, recipe: 'llamacpp', labels: ['chat'] };
+  let sent;
+  const fake = proposal => async (url, options) => {
+    if (url.endsWith('/models?downloaded=true')) return Response.json({ data: [model] });
+    sent = JSON.parse(options.body);
+    return Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(proposal) } }] });
+  };
+  const character = { ...rogue(), id: '00000000-0000-4000-8000-000000000001', revision: 1 };
+  const base = { endpoint: DEFAULT_ENDPOINT, model: model.id, action: 'I sneak past the guard.', character };
+  const proposal = await requestProposal({ ...base, fetchImpl: fake({ kind: 'roll', check: 'skill', skill: 'Stealth', dc: 14, stakes: 'Get past unseen', mode: 'advantage' }) });
+  assert.deepEqual({ ...proposal }, { kind: 'roll', check: 'skill', skill: 'Stealth', dc: 14, stakes: 'Get past unseen', mode: 'advantage' });
+  assert.match(sent.messages[0].content, /^You are the Storyteller of a fifth-edition fantasy game/);
+  assert.doesNotMatch(sent.messages[0].content, /Vampire|V20/);
+  const context = JSON.parse(sent.messages.at(-1).content);
+  assert.equal(context.character.skills.Stealth, 5);
+  assert.deepEqual(context.character.abilities.Dexterity, { score: 16, modifier: 3, save: 5 });
+  assert.equal(context.character.hitPoints, '10/10');
+  assert.equal(context.character.attributes, undefined);
+  // A V20 pool, an unknown skill or an impossible DC is not accepted.
+  for (const bad of [{ kind: 'roll', attribute: 'Dexterity', ability: 'Stealth', difficulty: 6, stakes: 'x' },
+    { kind: 'roll', check: 'skill', skill: 'Flying', dc: 10, stakes: 'x' }, { kind: 'roll', check: 'save', ability: 'Dexterity', dc: 45, stakes: 'x' }])
+    await assert.rejects(() => requestProposal({ ...base, fetchImpl: fake(bad) }), /unsupported mechanics/);
+  const save = await requestProposal({ ...base, action: 'I leap aside from the falling stones.', fetchImpl: fake({ kind: 'roll', check: 'save', ability: 'Dexterity', dc: 13, stakes: 'Dodge the stones' }) });
+  assert.equal(save.ability, 'dex');
+});
+
+test('a 5e turn check is rolled on the sheet, graded by its margin and narrated from its receipt', async () => {
+  const Turns = require('../src/chronicle-turns.js');
+  const { DEFAULT_ENDPOINT, requestProposal } = require('../src/storyteller-provider.js');
+  const sheet = { ...rogue(), id: '00000000-0000-4000-8000-000000000001', revision: 1 };
+  const ids = n => '00000000-0000-4000-8000-00000000001' + n;
+  let table = { id: ids(0), title: 'Keep', rules: 'dnd5e@1', seats: [], entries: [], turns: [], sheets: [sheet] };
+  table = Turns.start(table, sheet.id, 'I sneak past the guard.', { turn: ids(1), action: ids(2), roll: ids(3) }, 100);
+  const outcomes = { botch: 'The guard spots you at once.', failure: 'The guard turns before you pass.', marginal: 'You slip by, barely.', solid: 'You pass unseen.', strong: 'You pass and overhear the password.' };
+  const { table: rolled, entry } = Turns.roll(table, { kind: 'roll', check: 'skill', skill: 'Stealth', dc: 12, stakes: 'Get past', aiCheck: true, outcomes }, {}, 101);
+  assert.equal(entry.receipt.type, 'turn-roll-dnd5e@1');
+  assert.match(entry.text, /^Ilsa: Stealth \(Dexterity\): Get past\n\[\d+\] \+5 · DC 12\nTotal \d+: (Success|Failure)$/);
+  const { result } = entry.receipt;
+  const margin = result.total - 12;
+  const expected = margin < 0 ? (result.kept === 1 || margin <= -5 ? 'botch' : 'failure') : margin >= 10 ? 'strong' : margin >= 5 ? 'solid' : 'marginal';
+  assert.deepEqual(Turns.plannedOutcome(entry.receipt), { level: expected, text: outcomes[expected] });
+  // The same roll id never rolls twice.
+  assert.equal(Turns.roll(rolled, { kind: 'roll', check: 'skill', skill: 'Stealth', dc: 12 }, {}, 102).entry, entry);
+  // A sneaking objective takes Stealth, not Athletics.
+  assert.throws(() => Turns.roll(table, { kind: 'roll', check: 'skill', skill: 'Athletics', dc: 12, stakes: 'Get past', aiCheck: true, outcomes }, {}, 101), /stealth objective/);
+  // The consequence request carries the d20 receipt.
+  let sent;
+  const fetchImpl = async (url, options) => {
+    if (url.endsWith('/models?downloaded=true')) return Response.json({ data: [{ id: 'local', downloaded: true, recipe: 'llamacpp', labels: ['chat'] }] });
+    sent = JSON.parse(options.body);
+    return Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ kind: 'narrate', text: 'You pass the guard.' }) } }] });
+  };
+  await requestProposal({ endpoint: DEFAULT_ENDPOINT, model: 'local', action: 'I sneak past the guard.', character: sheet, receipt: entry.receipt, fetchImpl });
+  const roll = JSON.parse(sent.messages.at(-1).content).verifiedRoll;
+  assert.deepEqual([roll.total, roll.dc, roll.degree], [result.total, 12, expected]);
 });

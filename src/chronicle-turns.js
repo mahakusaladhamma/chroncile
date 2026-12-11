@@ -224,6 +224,11 @@ const ChronicleTurns = (() => {
   function plannedOutcome(receipt) {
     if (!receipt?.request?.outcomes) return null;
     const plan = checkPlan(receipt.request.outcomes);
+    // A system with its own checks saves the graded level with the result (D&D 5e: the margin over the DC).
+    if (receipt.result?.level !== undefined) {
+      if (!checkLevels.includes(receipt.result.level)) throw Error('Invalid saved check outcome.');
+      return {level:receipt.result.level,text:plan[receipt.result.level]};
+    }
     const {outcome,successes} = receipt.result;
     if (!['failure','botch','success'].includes(outcome) || !Number.isInteger(successes) ||
         successes < 0 || (outcome === 'success') !== (successes > 0)) throw Error('Invalid saved check outcome.');
@@ -237,6 +242,8 @@ const ChronicleTurns = (() => {
     if (prior) return { table, entry: prior };
     const actor = who(table, turn.actorId);
     if (!actor) throw Error('Start a turn with a saved character to use sheet rolls.');
+    const own = systemsAPI().forSheet(actor);
+    if (own) return systemRoll(table, turn, actor, own, request, at);
     const { attribute, ability, difficulty } = request;
     if (table.sceneProtocol !== undefined) sceneAPI().validateRoll(sceneAPI().state(table),table.entries.find(e=>e.id===turn.actionId)?.text,request);
     let outcomes;
@@ -268,6 +275,26 @@ const ChronicleTurns = (() => {
     const entry = { id: turn.rollId, turnId: turn.id, kind: 'roll', author: 'Storyteller', audience: '', at, receipt,
       text: [actor.name + ': ' + title + (stakes ? ': ' + stakes : ''), '[' + result.dice.join(', ') + '] \u00b7 Difficulty ' + pool.difficulty + (specialty ? ' \u00b7 Specialty' : ''), mechanics.format(result) + (willpower ? ' (+1 Willpower success)' : '')].join('\n') };
     return { table: change(table, rollSpend ? { ...turn, rollSpend } : turn, entry), entry };
+  }
+  // A turn check of a system with its own sheets: the system rolls it and grades it (dnd5e-system.js turnRoll).
+  function systemRoll(table, turn, actor, own, request, at) {
+    if (request.willpower || request.specialty) throw Error('This game has no Willpower or specialties.');
+    let outcomes;
+    if (request.aiCheck === true) {
+      const action = table.entries.find(row => row.id === turn.actionId);
+      if (typeof action?.text !== 'string') throw Error('A check needs a saved player action.');
+      const scope = actionScope(action.text);
+      own.storyteller.validateAiCheck(scope, request);
+      const proposed = checkPlan(request.outcomes);
+      outcomes = scope.deferredAttack ? approachPlan(scope) : proposed;
+    }
+    const stakes = typeof request.stakes === 'string' && request.stakes.trim() ? clean(request.stakes, 80) : '';
+    const { asked, result, title } = own.storyteller.turnRoll(actor, request);
+    const receipt = { type: own.storyteller.turnReceipt, requestId: turn.rollId, actorId: actor.id, revision: actor.revision ?? 0,
+      request: { ...asked, stakes, ...(outcomes ? { outcomes } : {}) }, result };
+    const entry = { id: turn.rollId, turnId: turn.id, kind: 'roll', author: 'Storyteller', audience: '', at, receipt,
+      text: [actor.name + ': ' + title + (stakes ? ': ' + stakes : ''), own.sheets.format(result)].join('\n') };
+    return { table: change(table, turn, entry), entry };
   }
   function finish(table, text, spend, id, at, style, ai = false, aiEvidence = null, sceneEvents, note) {
     const turn = active(table);
