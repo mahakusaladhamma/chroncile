@@ -1821,3 +1821,14 @@ button.mortal-kind:hover { border-color: var(--sheet-gold); }
 .storage-note[data-level="warn"] .storage-track span { background: var(--brass); }
 .storage-note[data-level="full"] { color: var(--danger); }
 .storage-note[data-level="full"] .storage-track span { background: var(--danger); }
+
+/* Co-op players: who is at the table. */
+.guest-table { margin: .5rem 0 1rem; }
+.guest-table h3 { font-size: .95rem; margin: 0 0 .4rem; }
+.guest-table h3 small { font-weight: 400; color: var(--muted); margin-inline-start: .35rem; }
+.presence-row { display: grid; grid-template-columns: auto 1fr; column-gap: .55rem; align-items: center; padding: .3rem 0; border-top: 1px solid var(--line); }
+.presence-row small { grid-column: 2; color: var(--muted); font-size: .75rem; }
+#player-roll-recent { margin: 0 0 .6rem; }
+.sheet-roll-trait { all: unset; cursor: pointer; border-bottom: 1px dotted currentColor; }
+.sheet-roll-trait:hover, .sheet-roll-trait:focus-visible { color: var(--brass); border-bottom-style: solid; }
+.sheet-roll-trait:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }

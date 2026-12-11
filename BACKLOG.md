@@ -15,7 +15,9 @@ Verified with the Node regression suite, a three-browser WebRTC smoke run, and t
 - [x] Storage meter in the library, a warning at 70 % and 90 %, Export backup per chronicle, persistent storage request.
 - [x] Installable web app: manifest, icons, network-first service worker for offline start, Install button.
 - [x] Co-op: "waiting for you" per seat and in the sidebar button; Share button for invite links on phones.
-- [ ] Co-op ideas: typing indicator, players see who else is at the table, host recovery after reload.
+- [x] Co-op: Storyteller reload or reopen keeps the table (invite links saved for 12 h, guests retry about 5 min); players see who is at the table.
+- [x] Co-op rolling for players: ratings in the roll dialog, "Again" chips for recent pools, tap a trait on your own sheet to roll it.
+- [ ] Co-op ideas: typing indicator (low priority: groups often talk on voice chat).
 
 ## City map
 
@@ -38,7 +40,7 @@ Verified with the Node regression suite, a three-browser WebRTC smoke run, and t
 - [x] Add reviewed, commit-pinned local campaign import, source lookup, and a revision-bound manual resume checkpoint.
 - [x] Add read-only canon questions, reject out-of-packet citations, and distinguish cited from uncited drafts.
 - [ ] Validate an end-to-end migration with a reviewed campaign selection and real local models. Add source authority/knowledge handling and safe checkpoint promotion separately.
-- [ ] Persistent host recovery after reload and real WAN/Metered soak test. Keep claims about background hosting and session resumption separate.
+- [ ] Real WAN/Metered soak test of host recovery after reload (the recovery itself is in place). Keep claims about background hosting and session resumption separate.
 - [ ] Structured scenes, recap/scene checkpoints, reusable NPC profiles and relationship notes.
 - [ ] Complete a cross-device playtest (mobile + desktop), old-save backup round trip and Windows packaging before the next release.
 

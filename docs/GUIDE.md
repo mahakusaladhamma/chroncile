@@ -52,7 +52,11 @@ Use **Scene NPCs** or enter `/npc Vanessa` by itself to add a name without posti
 
 A brief disconnect leaves the WebRTC connection open for up to 12 seconds. If it does not recover, an admitted Metered guest retries automatically and keeps their seat, journal, and last unconfirmed action. Admission links still expire after 30 minutes for new guests. Rejoin remains available if automatic attempts stop. Leaving voluntarily, getting kicked or banned, or having the invite revoked prevents automatic return through that invite.
 
-Use a Metered publishable key with **Send**, **Publish**, and **Subscribe** (channel pattern `chronicledesk-*`, or `*`) and issue new links once after upgrading. Send-only keys still support initial joins and guest recovery while the Storyteller keeps the same Metered connection. If the Storyteller's connection changes, the extra permissions let the guest find the same host session again. Closing or reloading the Storyteller's tab ends that hosting session; it does not run in the background independently of the browser.
+Use a Metered publishable key with **Send**, **Publish**, and **Subscribe** (channel pattern `chronicledesk-*`, or `*`) and issue new links once after upgrading. Send-only keys still support initial joins and guest recovery while the Storyteller keeps the same Metered connection. If the Storyteller's connection changes, the extra permissions let the guest find the same host session again.
+
+**Reloading as Storyteller.** The Storyteller's browser keeps the table's invite links for 12 hours. A reloaded tab goes straight back to the chronicle in co-op and reopens the table; after closing the tab, **Continue** on that chronicle does the same. Players keep trying to reconnect for about five minutes and get their seat back without a new link. This needs the Publish and Subscribe permissions above. **Leave table** ends the session for good and forgets the links. Hosting does not run in the background while the tab is closed.
+
+**At the table as a player.** The sidebar shows who is at the table and who is connected. On your own sheet, tap a trait to roll it: an Attribute sets the Attribute, an Ability the Ability. The roll dialog shows your rating next to every trait and offers your last few pools under **Again**, so a repeated roll is two taps.
 
 ## Local play
 

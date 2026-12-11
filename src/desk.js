@@ -630,6 +630,8 @@ const validSignalSdp = value => typeof value === 'string' && value.length <= lim
 const inviteLifetime = 30 * 60 * 1000;
 const meteredGrace = 12000;
 const meteredRetryDelays = [1000, 3000, 7000, 15000, 30000];
+// About five minutes of guest retries: the five delays above, then every 30 seconds.
+const guestRetryLimit = 14;
 const meteredChannel = invite => 'chronicledesk-' + invite;
 const meteredApp = 'chronicledesk/1';
 
@@ -733,6 +735,7 @@ function revokeMeteredLink(link) {
   meteredHost?.links.delete(link.id);
   if (link.discovery) void meteredHost?.socket?.unsubscribe(meteredChannel(link.id)).catch(() => {});
   link.discovery = false;
+  saveHostSession();
   if (link.peer && !link.peer.seat && !link.peer.closing) {
     if (link.peer.channel?.readyState === 'open') closePlayer(link.peer, 'revoked');
     else drop(link.peer);
@@ -752,6 +755,56 @@ function stopMeteredHost() {
   meteredHost = null;
   clearTimeout(session.retryTimer);
   session.socket?.close();
+}
+
+// Reload-safe hosting: the invite links (with their secrets and claimed seats) are kept in this browser, so a
+// reloaded or reopened Storyteller tab can subscribe to the same discovery channels and players find it again.
+// Leaving the table on purpose forgets them. Nothing here goes into backups or to players.
+const hostSessionLifetime = 12 * 60 * 60 * 1000;
+function saveHostSession() {
+  if (!host || !meteredHost) return;
+  const now = Date.now();
+  const links = [...meteredHost.links.values()].filter(link => link.seatToken || link.expires > now)
+    .map(link => ({ id: link.id, secret: link.secret, expires: link.expires, seatToken: link.seatToken ?? '' }));
+  try {
+    if (links.length) write('host-session:' + host.id, { savedAt: now, meteredKey: meteredHost.key, links });
+    else localStorage.removeItem(key + 'host-session:' + host.id);
+  } catch { /* Recovery after a reload is a convenience. */ }
+}
+function readHostSession(tableId) {
+  let saved = null;
+  try { saved = read('host-session:' + tableId); } catch { return null; }
+  if (!saved || !Array.isArray(saved.links) || !Number.isFinite(saved.savedAt) || Date.now() - saved.savedAt > hostSessionLifetime) return null;
+  return saved;
+}
+function forgetHostSession(tableId) {
+  try { localStorage.removeItem(key + 'host-session:' + tableId); sessionStorage.removeItem(key + 'hosting'); } catch { /* Optional storage. */ }
+}
+async function restoreMeteredHost() {
+  if (!host || meteredHost || sessionMode !== 'coop') return;
+  const saved = readHostSession(host.id);
+  if (!saved || !networkSettings.meteredKey || saved.meteredKey !== networkSettings.meteredKey || !canShareMeteredLink()) return;
+  const now = Date.now();
+  const links = saved.links.filter(link => validId(link?.id) && validId(link?.secret) && (link.seatToken
+    ? host.seats.some(seat => seat.token === link.seatToken && !seat.banned) : Number.isFinite(link.expires) && link.expires > now));
+  if (!links.length) return forgetHostSession(host.id);
+  const session = { key: networkSettings.meteredKey, links: new Map(), failures: 0 };
+  for (const link of links) session.links.set(link.id, { id: link.id, secret: link.secret, expires: link.expires, ...(link.seatToken ? { seatToken: link.seatToken } : {}) });
+  meteredHost = session;
+  const table = host.id;
+  status('Reopening the table for your players…');
+  try {
+    await connectMeteredHost(session);
+    if (meteredHost !== session || host?.id !== table) return;
+    const found = [...session.links.values()].some(link => link.discovery);
+    notify(found ? 'Table reopened. Players reconnect on their own within a minute.'
+      : 'Table reopened, but this Metered key cannot publish and subscribe, so players need a fresh invite.', found ? 'success' : 'failure');
+  } catch (error) {
+    if (meteredHost === session) {
+      status('Could not reach Metered yet (' + error.message + '). Retrying.');
+      scheduleMeteredHost(session);
+    }
+  }
 }
 
 async function receiveMeteredHost(session, from, signal, discovered = false) {
@@ -887,6 +940,7 @@ async function createMeteredInvite() {
       return;
     }
     latestMeteredLink = link;
+    saveHostSession();
     const url = new URL(location.href);
     url.hash = new URLSearchParams({ table: host.id, metered: link.id, by: meteredHost.socket.peerId, key: networkSettings.meteredKey });
     if (link.discovery) url.hash += '&resume=' + link.secret;
@@ -914,12 +968,14 @@ function scheduleMeteredGuest(state, immediate = false) {
   if (state.retryTimer && !immediate) return;
   clearTimeout(state.retryTimer);
   state.retryTimer = null;
-  if (!immediate && state.failures >= meteredRetryDelays.length) {
+  if (!immediate && state.failures >= guestRetryLimit) {
     $('guest-connection').textContent = 'Could not reconnect automatically. Use Rejoin to try again.';
     $('rejoin-metered').hidden = false;
     return;
   }
-  $('guest-connection').textContent = 'Connection lost. Reconnecting…';
+  // After the first minute the Storyteller is probably reloading or reopening the table: keep trying for a few minutes.
+  $('guest-connection').textContent = state.failures >= meteredRetryDelays.length - 1
+    ? 'The Storyteller is away. Still trying to reconnect…' : 'Connection lost. Reconnecting…';
   state.retryTimer = setTimeout(async () => {
     state.retryTimer = null;
     if (guest !== state || (state.peer && !state.peer.closed)) return;
@@ -932,7 +988,7 @@ function scheduleMeteredGuest(state, immediate = false) {
       state.retrying = false;
       if (guest === state && (!state.peer || state.peer.closed)) scheduleMeteredGuest(state);
     }
-  }, immediate ? 0 : meteredRetryDelays[state.failures]);
+  }, immediate ? 0 : meteredRetryDelays[Math.min(state.failures, meteredRetryDelays.length - 1)]);
 }
 
 async function startMeteredGuest(name, resume = null) {
@@ -1002,7 +1058,7 @@ async function startMeteredGuest(name, resume = null) {
         if (resume) peer.timer = setTimeout(() => {
           if (peer === guest?.peer && !guest.admitted) drop(peer, 'The Storyteller did not confirm your seat.');
         }, 12000);
-        send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true });
+        send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true, presence: true });
       });
     };
     watchPairing(peer);
@@ -1707,7 +1763,11 @@ async function deleteChronicle(table) {
 }
 
 function resumeChronicle(table) {
-  if (table) return openHost(table, false, 'local').catch(error => status(error.message));
+  if (!table) return;
+  // A chronicle that was hosting co-op recently reopens as co-op, so connected players can find it again.
+  const coop = !table.scenarioId && Boolean(readHostSession(table.id));
+  return openHost(table, false, 'local').then(() => { if (coop && host?.id === table.id && sessionMode === 'local') $('enable-coop').onclick(); })
+    .catch(error => status(error.message));
 }
 
 function setHost(next) {
@@ -2183,6 +2243,8 @@ $('enable-coop').onclick = () => {
   $('audience').value = '';
   renderSeats();
   restoreComposerDraft();
+  try { sessionStorage.setItem(key + 'hosting', host.id); } catch { /* Optional storage. */ }
+  void restoreMeteredHost();
   $('side-heading').focus();
 };
 
@@ -2393,6 +2455,16 @@ function openSheetEditor(sheet, viewing = false) {
   $('sheet-dialog').showModal();
   $('sheet-fields').scrollTop = 0;
 }
+function rollTerm(kind, name) {
+  const term = element('dt', '');
+  const button = playerButton(name, () => kind === 'attributes'
+    ? openPlayerRoll(name, $('player-roll-ability').value)
+    : openPlayerRoll($('player-roll-attribute').value || 'Dexterity', name), 'sheet-roll-trait');
+  button.setAttribute('aria-label', 'Roll ' + name);
+  button.title = 'Roll ' + name;
+  term.append(button);
+  return term;
+}
 function ratingDots(points) {
   const dots = element('span', '', 'sheet-dots');
   dots.setAttribute('aria-hidden', 'true');
@@ -2445,7 +2517,7 @@ function renderSheetRead(sheet) {
   const toggle = playerButton('Show all traits', () => {
     const all = toggle.getAttribute('aria-pressed') !== 'true';
     toggle.setAttribute('aria-pressed', String(all));
-    help.textContent = all ? 'All traits. A dash means unknown.' : compactHelp;
+    help.textContent = (all ? 'All traits. A dash means unknown.' : compactHelp) + (rollable ? ' Tap a trait to roll it.' : '');
     renderTraits(all);
   }, 'ghost small');
   toggle.setAttribute('aria-pressed', 'false');
@@ -2454,6 +2526,9 @@ function renderSheetRead(sheet) {
   const ratingGroups = element('div');
   ratingGroups.id = 'sheet-rating-groups';
   traits.append(toolbar, ratingGroups);
+  // A player's own sheet at a co-op table: tap a trait to roll it.
+  const rollable = !host && Boolean(guest?.admitted && guest.freeRoll && guest.sheet?.id && guest.sheet.id === sheet.id);
+  if (rollable) help.textContent = compactHelp + ' Tap a trait to roll it.';
   function renderTraits(all) {
     ratingGroups.replaceChildren();
     for (const [kind, categories] of Object.entries({ attributes, abilities })) {
@@ -2478,7 +2553,7 @@ function renderSheetRead(sheet) {
             dash.setAttribute('aria-hidden', 'true');
             value.append(dash, element('span', 'Unknown', 'sheet-visually-hidden'));
           }
-          list.append(element('dt', name), value);
+          list.append(rollable ? rollTerm(kind, name) : element('dt', name), value);
         }
         card.append(list);
         columns.append(card);
@@ -3382,6 +3457,26 @@ function pendingJoin(peer) {
   return Boolean(host && peer?.request && !peer.seat && !peer.closed && !peer.closing);
 }
 
+// Who is at the table, for players: each seated character, its player and whether they are connected.
+// Only players whose app asked for it get this, so older guests are not sent a packet they do not know.
+let lastPresence = '';
+function presenceList() {
+  return host.seats.filter(seat => !seat.banned && seat.sheetId).map(seat => {
+    const connected = connectedSeat(seat.id);
+    return { seat: seat.id, character: seat.character, name: seat.name,
+      state: !connected ? 'away' : connected.pc?.connectionState === 'disconnected' ? 'reconnecting' : 'here' };
+  });
+}
+function broadcastPresence(force = null) {
+  if (!host || sessionMode !== 'coop') return;
+  const players = presenceList();
+  const text = JSON.stringify(players);
+  if (text === lastPresence && !force) return;
+  lastPresence = text;
+  for (const peer of peers) {
+    if ((force ? peer === force : true) && peer.presence && peer.seat && !peer.closed && !peer.closing) send(peer, { type: 'presence', players });
+  }
+}
 function connectedSeat(seatId) {
   return [...peers].find(peer => peer.seat === seatId && !peer.closed && !peer.closing);
 }
@@ -3419,6 +3514,7 @@ function renderSeats() {
   option($('audience'), '', 'Everyone');
   $('seats').replaceChildren();
   $('players-empty').hidden = host.seats.length > 0;
+  broadcastPresence();
   const waiting = sessionMode === 'coop' ? ChronicleTools.awaiting(ChronicleTurns.visible(host), host.seats) : [];
   const waitingFor = new Map(waiting.map(item => [item.seatId, item]));
   const since = at => new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
@@ -3763,13 +3859,14 @@ function admit(peer, seat, assignedNow = false) {
     if (existing !== peer && existing.seat === seat.id) drop(existing);
   }
   peer.seat = seat.id;
-  if (peer.metered?.link) peer.metered.link.seatToken = seat.token;
+  if (peer.metered?.link) { peer.metered.link.seatToken = seat.token; saveHostSession(); }
   send(peer, { type: 'welcome', title: host.title, rules: rulesets[host.rules].label, character: seat.character, ...(peer.features ? { seatId: seat.id, editMessages: peer.editMessages === true, declineRoll: true, freeRoll: true, callOut: true } : {}) });
   // shortcut: replay visible history on reconnect, switch to cursors when journals grow large.
   for (const entry of ChronicleTurns.visible(host)) {
     if (ChronicleTurns.shared(entry) && (!entry.audience || entry.audience === seat.id)) send(peer, { type: 'entry', entry: entryForPlayer(entry) });
   }
   renderSeats();
+  broadcastPresence(peer);
   notify(`${seat.name} joined as ${seat.character}.`);
   if (peer.features) {
     syncGuestCharacters(assignedNow ? seat.id : '');
@@ -3912,6 +4009,7 @@ function receiveHost(peer, packet) {
     peer.features = packet.features === coopTools;
     peer.characterReset = peer.features && packet.characterReset === true;
     peer.editMessages = peer.features && packet.editMessages === true;
+    peer.presence = packet.presence === true;
     if (seat) return admit(peer, seat);
     if ([...peers].some(item => pendingJoin(item) && item.request.token === packet.token)) {
       throw Error('Another join request is already open.');
@@ -3980,6 +4078,21 @@ function receiveHost(peer, packet) {
   catch (error) { status(`${seat.character}'s action was not saved. ${error.message}`); }
 }
 
+function renderPresence(players) {
+  const list = $('guest-presence');
+  $('guest-table').hidden = !players.length;
+  list.replaceChildren(...players.map(item => {
+    const row = element('li', '', 'presence-row');
+    const dot = element('span', '', 'dot');
+    dot.dataset.state = item.state === 'here' ? 'connected' : item.state === 'reconnecting' ? 'reconnecting' : 'disconnected';
+    const mine = item.seat && item.seat === guest?.seatId;
+    row.append(dot, element('strong', item.character + (mine ? ' (you)' : '')),
+      element('small', item.name + ', ' + (item.state === 'here' ? 'here' : item.state === 'reconnecting' ? 'reconnecting' : 'not connected')));
+    return row;
+  }));
+  const here = players.filter(item => item.state === 'here').length;
+  $('guest-table-count').textContent = here + ' of ' + players.length + ' here';
+}
 function receiveGuest(peer, packet) {
   if (packet?.type === 'close') {
     const message = typeof packet.reason === 'string' && Object.hasOwn(seatCloseMessages, packet.reason)
@@ -4100,6 +4213,12 @@ function receiveGuest(peer, packet) {
     removeEntryFromJournal(packet.id);
     queuePhone();
     acknowledgeAction(packet.request);
+    return;
+  }
+  if (guest.admitted && packet?.type === 'presence') {
+    if (!Array.isArray(packet.players) || packet.players.length > limits.seats * 2) throw Error('Invalid table presence.');
+    renderPresence(packet.players.map(item => ({ seat: clean(item?.seat, 80), character: clean(item?.character, 48), name: clean(item?.name, 48),
+      state: ['here', 'away', 'reconnecting'].includes(item?.state) ? item.state : 'away' })).filter(item => item.character));
     return;
   }
   if (guest.admitted && packet?.type === 'table-feedback') { guest.awaitRoll = null; return notify(clean(packet.text, 500)); }
@@ -4386,7 +4505,7 @@ submit($('join-relay'), async () => {
     markAudience();
     guestEntries.clear();
     startRelay(session, false, peer);
-    send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true });
+    send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true, presence: true });
     $('guest-connection').textContent = 'Join request sent. Waiting for the Storyteller.';
     status('');
   } finally { button.disabled = false; }
@@ -4471,7 +4590,7 @@ submit($('join'), async () => {
   peer.pc.ondatachannel = event => {
     if (event.channel.label !== 'chronicle' || peer.channel) return event.channel.close();
     wire(peer, event.channel, receiveGuest, () => {
-      send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true });
+      send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true, presence: true });
       $('guest-connection').textContent = 'Connected. Waiting for the Storyteller to approve your seat.';
       status('');
     });
@@ -8058,17 +8177,64 @@ function openPlayerRoll(attribute = '', ability = '') {
   if (!sheet || !guest.freeRoll) return;
   const traits = $('player-roll-attribute');
   const skills = $('player-roll-ability');
-  if (!traits.options.length) {
-    for (const name of Object.values(rollTraits).flat()) option(traits, name, name);
-    option(skills, '', 'No ability');
-    for (const name of Object.values(rollAbilities).flat()) option(skills, name, name);
-  }
-  if (attribute) { traits.value = attribute; skills.value = ability; }
+  // Grouped like the sheet, each with this character's rating, so the pool is clear before rolling.
+  const keep = [traits.value, skills.value];
+  const fill = (select, groups, none) => {
+    select.replaceChildren();
+    if (none) option(select, '', none);
+    for (const [group, list] of Object.entries(groups)) {
+      const box = document.createElement('optgroup');
+      box.label = group;
+      for (const name of list) {
+        const dots = traitDots(sheet, name);
+        const item = document.createElement('option');
+        item.value = name;
+        item.textContent = name + (Number.isInteger(dots) ? ' · ' + dots : '');
+        box.append(item);
+      }
+      select.append(box);
+    }
+  };
+  fill(traits, rollTraits);
+  fill(skills, rollAbilities, 'No ability');
+  traits.value = attribute || keep[0] || 'Dexterity';
+  skills.value = attribute ? ability ?? '' : keep[1] ?? '';
+  renderRecentRolls(sheet);
   $('player-roll-error').textContent = '';
   $('player-roll-wp-row').hidden = !(sheet.resources?.willpower > 0);
   $('player-roll-willpower').checked = false;
   updatePlayerRoll();
   if (!$('player-roll-dialog').open) $('player-roll-dialog').showModal();
+}
+// The last few pools a player rolled with this character, one tap to set them again. Kept on this device only.
+const recentRollsKey = sheet => 'recent-rolls:' + sheet.id;
+function recentRolls(sheet) {
+  let list = [];
+  try { list = read(recentRollsKey(sheet)) ?? []; } catch { return []; }
+  return Array.isArray(list) ? list.filter(item => item && typeof item.attribute === 'string' && typeof item.ability === 'string' && Number.isInteger(item.difficulty)).slice(0, 6) : [];
+}
+function rememberRoll(sheet, values) {
+  if (!sheet?.id) return;
+  const same = item => item.attribute === values.attribute && item.ability === values.ability && item.difficulty === values.difficulty;
+  const list = [{ attribute: values.attribute, ability: values.ability, difficulty: values.difficulty }, ...recentRolls(sheet).filter(item => !same(item))].slice(0, 6);
+  try { write(recentRollsKey(sheet), list); } catch { /* Only a shortcut. */ }
+}
+function renderRecentRolls(sheet) {
+  const box = $('player-roll-recent');
+  const list = recentRolls(sheet);
+  box.hidden = !list.length;
+  box.replaceChildren(...(list.length ? [element('small', 'Again:', 'pool-hints-label')] : []), ...list.map(item => {
+    const label = item.attribute + (item.ability ? ' + ' + item.ability : '') + ' · ' + item.difficulty;
+    const chip = playerButton(label, () => {
+      $('player-roll-attribute').value = item.attribute;
+      $('player-roll-ability').value = item.ability;
+      $('player-roll-difficulty').value = String(item.difficulty);
+      updatePlayerRoll();
+      $('player-roll-send').focus();
+    }, 'ghost small pool-hint');
+    chip.title = item.attribute + (item.ability ? ' + ' + item.ability : '') + ', difficulty ' + item.difficulty;
+    return chip;
+  }));
 }
 function playerRollValues() {
   return { attribute: $('player-roll-attribute').value, ability: $('player-roll-ability').value, difficulty: Number($('player-roll-difficulty').value) };
@@ -8092,6 +8258,7 @@ function sendPlayerRoll() {
     guest.awaitRoll = rollId;
     send(guest.peer, { type: 'free-roll', id: rollId, ...values, stakes: clean($('player-roll-stakes').value, 80),
       ...(!$('player-roll-wp-row').hidden && $('player-roll-willpower').checked ? { willpower: true } : {}) });
+    rememberRoll(guest.sheet, values);
     $('player-roll-stakes').value = '';
     $('player-roll-dialog').close();
     status('Rolling…');
@@ -8473,6 +8640,9 @@ function leaveTable() {
   if ($('moderation-dialog').open) $('moderation-dialog').close();
   stopRelay(relayConnection);
   stopMeteredHost();
+  if (host) forgetHostSession(host.id);
+  lastPresence = '';
+  $('guest-table').hidden = true;
   host = null;
   clearTimeout(guest?.retryTimer);
   if (guest?.peer?.metered || guest?.canResume) rememberMeteredGuest(null);
@@ -8531,6 +8701,12 @@ if (meteredInvite) {
     markAudience();
     scheduleMeteredGuest(guest, true);
   }
+} else {
+  // A Storyteller tab that was hosting co-op and is reloaded goes straight back to the table and reopens it.
+  let hosting = null;
+  try { hosting = sessionStorage.getItem(key + 'hosting'); } catch { /* Optional storage. */ }
+  const table = validId(hosting) && readHostSession(hosting) ? readTable(hosting) : null;
+  if (table) resumeChronicle(table);
 }
 
 // Installable web app: offline support on the hosted HTTPS page, and an Install button where the browser offers one.

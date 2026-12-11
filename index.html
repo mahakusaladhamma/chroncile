@@ -302,6 +302,10 @@
         <button id="backup" class="ghost small" title="The backup includes private journal entries and sheets">Export chronicle</button>
       </div>
       <div id="guest-pairing"></div>
+      <section id="guest-table" class="guest-table" aria-labelledby="guest-table-heading" hidden>
+        <h3 id="guest-table-heading">At the table <small id="guest-table-count"></small></h3>
+        <ul id="guest-presence" class="player-list"></ul>
+      </section>
       <div id="start-checks" hidden>
         <p>After the Storyteller accepts your answer, start the connection from here.</p>
         <button id="start-connection" class="primary">Start connection</button>
@@ -819,6 +823,7 @@
       <button type="button" class="dialog-close" data-dismiss aria-label="Close roll" title="Close (Esc)">&times;</button>
     </header>
     <form id="player-roll-form" class="player-roll-form">
+      <div id="player-roll-recent" class="pool-hints" role="group" aria-label="Roll again" hidden></div>
       <div class="player-roll-traits">
         <label>Attribute <select id="player-roll-attribute"></select></label>
         <label>Ability <select id="player-roll-ability"></select></label>
