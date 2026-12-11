@@ -4065,6 +4065,8 @@ function commit(entry) {
   setHost({ ...host, entries: [...host.entries, entry] });
   appendEntry(entry);
   if (sessionMode === 'coop' && (entry.kind === 'action' || entry.kind === 'narration')) renderSeats();
+  // A new speaker shows up under People met right away, in co-op too.
+  if (entry.kind === 'narration' && !entry.audience) renderNpcCards();
   for (const peer of peers) {
     if (peer.seat && !peer.closed && !peer.closing && (!entry.audience || entry.audience === peer.seat)) {
       send(peer, { type: 'entry', entry: entryForPlayer(entry) });
@@ -5028,14 +5030,20 @@ function renderNpcCards() {
       Number.isFinite(person.firstAt) ? 'first ' + new Date(person.firstAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''].filter(Boolean).join(' · ');
     summary.append(avatarInto(element('span', '', 'npc-card-face'), person.name), element('strong', person.name), element('span', detail, 'npc-card-meta'));
     card.append(summary);
+    const saved = ChronicleNpcs.find(host, person.name);
+    if (saved && (ChronicleNpcs.summary(saved) || saved.attitude)) card.append(element('p', [ChronicleNpcs.summary(saved), saved.attitude && ChronicleNpcs.attitudes[saved.attitude]].filter(Boolean).join(' · '), 'npc-card-role'));
+    const tools = element('div', '', 'button-row npc-card-tools');
     const faces = playerButton(ChroniclePortraits.figure(host.portraits, person.name) ? 'Picture and moods' : 'Add picture', () => openPortraits(person.name), 'ghost small npc-card-faces');
-    card.append(faces);
+    const directory = playerButton(saved ? 'Edit NPC' : 'Save as NPC', () => openNpcs(person.name), 'ghost small');
+    directory.setAttribute('aria-label', (saved ? 'Edit ' : 'Save as NPC: ') + person.name);
+    tools.append(faces, directory);
+    card.append(tools);
     if (person.last) card.append(element('blockquote', '“' + person.last.slice(0, 160) + (person.last.length > 160 ? '…' : '') + '”', 'npc-card-quote'));
     const label = element('label', 'Your notes');
     const notes = document.createElement('textarea');
-    Object.assign(notes, { rows: 2, maxLength: 400, value: host.npcNotes?.[person.name] ?? '' });
+    Object.assign(notes, { rows: 2, maxLength: saved ? ChronicleNpcs.limits.note : 400, value: saved ? saved.note : host.npcNotes?.[person.name] ?? '' });
     notes.setAttribute('aria-label', 'Notes on ' + person.name);
-    notes.addEventListener('change', () => saveNpcNote(person.name, notes.value));
+    notes.addEventListener('change', () => saved ? changeDesk(table => ChronicleNpcs.save(table, { id: saved.id, note: notes.value })) : saveNpcNote(person.name, notes.value));
     label.append(notes);
     card.append(label);
     item.append(card);
@@ -5724,7 +5732,7 @@ async function runStoryteller(_event, researchApproval) {
       if (!results.length) { $('storyteller-status').textContent = 'No matching sources. The turn is still open.'; return; }
       reviewedResearch = {source:researchApproval.source,results};
     }
-    const propose = () => ChronicleStoryteller.requestProposal({ allowResearch:ChronicleStoryteller.canResearch() && researchedTurn !== turn.id, reviewedResearch, endpoint:config.endpoint, provider:config.provider, model:config.model, action: action.text, character, canon, checkpoint, archiveScene:ArchiveScene.context(table), sceneState:SceneLog.state(table), sceneNotes:ChronicleTurns.sceneNotes(table), world:ChronicleWorld.storytellerView(table, turn.actorId), portraits:ChroniclePortraits.storytellerView(table.portraits), graded:true,
+    const propose = () => ChronicleStoryteller.requestProposal({ allowResearch:ChronicleStoryteller.canResearch() && researchedTurn !== turn.id, reviewedResearch, endpoint:config.endpoint, provider:config.provider, model:config.model, action: action.text, character, canon, checkpoint, archiveScene:ArchiveScene.context(table), sceneState:SceneLog.state(table), sceneNotes:ChronicleTurns.sceneNotes(table), world:ChronicleWorld.storytellerView(table, turn.actorId), portraits:ChroniclePortraits.storytellerView(table.portraits), npcs:ChronicleNpcs.storytellerView(table, Array.isArray(table.sceneNpcs) ? table.sceneNpcs : []), graded:true,
       profile:config.profiles?.[modelProfileKey(config.endpoint ?? defaultStorytellerEndpoint(config.provider),config.model,config.provider)], systemPrompt:config.prompts?.[table.id], scenarioGuide:guide, scenarioId:scenario?.scenarioId, responseLanguage:scenario?.language,
       ...(guide ? { historyLimit: 36 } : {}),
       compaction:contextSettings(config),
@@ -7537,6 +7545,8 @@ $('import-apply').onclick = () => {
   importChecked = null;
   $('import-apply').disabled = true;
   if ($('presets-dialog').open) renderPresets();
+  if ($('npcs-dialog').open) renderNpcs();
+  renderNpcCards();
 };
 $('import-copy-guide').onclick = async () => {
   const text = ChronicleImport.guide(host);
@@ -7614,6 +7624,170 @@ $('preset-current').onclick = () => {
   if (typeof now === 'string' && /T\d\d:\d\d$/u.test(now)) $('preset-time').value = now.slice(-5);
 };
 $('preset-new').onclick = () => fillPresetForm(null);
+
+// NPC directory (src/chronicle-npcs.js): the Storyteller's cast for the whole chronicle, beside the scene list.
+let editingNpc = null;
+const inScene = name => npcNames().some(item => npcKey(item) === npcKey(name));
+// People met in the journal or the scene list who are not in the directory yet.
+const npcsUnsaved = () => host ? npcIndex(host).filter(person => !ChronicleNpcs.find(host, person.name)) : [];
+function openNpcs(name = null) {
+  if (!host) return;
+  $('npc-feedback').textContent = '';
+  const npc = name ? ChronicleNpcs.find(host, name) : null;
+  if (name) fillNpcForm(npc ?? { name, note: host.npcNotes?.[name] ?? '' }, true); else closeNpcForm();
+  renderNpcs();
+  if (!$('npcs-dialog').open) $('npcs-dialog').showModal();
+  if (name) $('npc-role').focus(); else $('npc-search').focus();
+}
+function fillNpcForm(npc, show = true) {
+  editingNpc = npc?.id ?? null;
+  for (const [select, values] of [[$('npc-attitude'), ChronicleNpcs.attitudes], [$('npc-status'), ChronicleNpcs.statuses]]) {
+    if (!select.options.length) for (const [value, label] of Object.entries(values)) option(select, value, label);
+  }
+  $('npc-name').value = npc?.name ?? '';
+  $('npc-role').value = npc?.role ?? '';
+  $('npc-faction').value = npc?.faction ?? '';
+  $('npc-place').value = npc?.place ?? '';
+  $('npc-attitude').value = npc?.attitude ?? '';
+  $('npc-status').value = npc?.status ?? 'active';
+  $('npc-note').value = npc?.note ?? '';
+  $('npc-delete').hidden = !editingNpc;
+  $('npc-face').hidden = !npc?.name;
+  $('npc-face').textContent = npc?.name && ChroniclePortraits.figure(host?.portraits, npc.name) ? 'Picture and moods' : 'Add picture';
+  $('npc-save').textContent = editingNpc ? 'Save changes' : 'Add NPC';
+  $('npc-places').replaceChildren(...(host ? ChronicleMap.places(host) : []).map(place => new Option(place.name)));
+  $('npc-form').hidden = !show;
+  $('npc-new').hidden = show;
+}
+function closeNpcForm() {
+  editingNpc = null;
+  $('npc-form').hidden = true;
+  $('npc-new').hidden = false;
+}
+function npcBadge(text, kind, value) {
+  const badge = element('span', text, 'npc-badge');
+  badge.dataset[kind] = value;
+  return badge;
+}
+function renderNpcs() {
+  if (!host) return;
+  const query = $('npc-search').value;
+  const filter = $('npc-filter').value;
+  const all = ChronicleNpcs.sorted(host);
+  const shown = all.filter(npc => ChronicleNpcs.matches(npc, query) && (filter === 'all' || (filter === 'active' ? npc.status === 'active'
+    : filter === 'scene' ? inScene(npc.name) : npc.status !== 'active')));
+  $('npc-empty').hidden = shown.length > 0;
+  $('npc-empty').textContent = all.length ? 'No NPC matches.' : 'No NPCs yet. Add the first one, or let the AI write them with Import.';
+  const unsaved = npcsUnsaved();
+  $('npc-met-offer').hidden = !unsaved.length;
+  $('npc-met-text').textContent = unsaved.length === 1 ? unsaved[0].name + ' from People met is not in the directory yet.'
+    : unsaved.length + ' people met are not in the directory yet: ' + unsaved.slice(0, 4).map(person => person.name).join(', ') + (unsaved.length > 4 ? ' …' : '') + '.';
+  $('npc-list').replaceChildren(...shown.map(npc => {
+    const row = element('li', '', 'npc-row');
+    if (npc.status !== 'active') row.dataset.status = npc.status;
+    const face = avatarInto(element('button', '', 'npc-row-face'), npc.name);
+    face.type = 'button';
+    face.title = 'Picture and moods';
+    face.setAttribute('aria-label', 'Picture of ' + npc.name);
+    face.onclick = () => openPortraits(npc.name);
+    const text = element('div', '', 'npc-row-text');
+    const title = element('div', '', 'npc-row-title');
+    title.append(element('strong', npc.name));
+    if (npc.attitude) title.append(npcBadge(ChronicleNpcs.attitudes[npc.attitude], 'attitude', npc.attitude));
+    if (npc.status !== 'active') title.append(npcBadge(ChronicleNpcs.statuses[npc.status], 'status', npc.status));
+    text.append(title);
+    const line = ChronicleNpcs.summary(npc);
+    if (line) text.append(element('small', line));
+    if (npc.note) text.append(element('p', npc.note.length > 140 ? npc.note.slice(0, 140) + '…' : npc.note, 'npc-row-note'));
+    const tools = element('div', '', 'button-row npc-row-tools');
+    const here = inScene(npc.name);
+    const scene = playerButton(here ? 'In scene ✓' : 'Into scene', () => toggleNpcScene(npc.name), here ? 'small npc-in-scene' : 'ghost small');
+    scene.setAttribute('aria-pressed', String(here));
+    scene.setAttribute('aria-label', (here ? 'Take ' + npc.name + ' out of the scene' : 'Put ' + npc.name + ' into the scene'));
+    const edit = playerButton('Edit', () => { fillNpcForm(npc); $('npc-name').focus(); $('npc-form').scrollIntoView?.({ block: 'nearest' }); }, 'ghost small');
+    edit.setAttribute('aria-label', 'Edit ' + npc.name);
+    tools.append(scene, edit);
+    row.append(face, text, tools);
+    return row;
+  }));
+  updateNpcTool();
+}
+function toggleNpcScene(name) {
+  try {
+    if (inScene(name)) {
+      setSceneNpcs(npcNames().filter(item => npcKey(item) !== npcKey(name)));
+      $('npc-feedback').textContent = name + ' left the scene.';
+    } else $('npc-feedback').textContent = addSceneNpc(name);
+  } catch (error) { $('npc-feedback').textContent = error.message; }
+  renderNpcs();
+  renderNpcCards();
+}
+// A rename carries the face, the scene place and old People met notes along.
+function renameNpcData(table, from, to) {
+  if (!from || npcKey(from) === npcKey(to)) return table;
+  let next = table;
+  const face = ChroniclePortraits.figure(next.portraits, from);
+  if (face && !ChroniclePortraits.figure(next.portraits, to)) {
+    const portraits = { ...next.portraits };
+    delete portraits[ChroniclePortraits.key(from)];
+    portraits[ChroniclePortraits.key(to)] = { ...face, name: to };
+    next = { ...next, portraits };
+  }
+  if (Array.isArray(next.sceneNpcs)) next = { ...next, sceneNpcs: next.sceneNpcs.map(item => npcKey(item) === npcKey(from) ? to : item) };
+  return next;
+}
+// Notes written on a People met card move into the directory entry.
+function takeNpcNote(table, name) {
+  if (!table.npcNotes?.[name]) return table;
+  const notes = { ...table.npcNotes };
+  delete notes[name];
+  const { npcNotes: _old, ...rest } = table;
+  return Object.keys(notes).length ? { ...rest, npcNotes: notes } : rest;
+}
+function saveNpc() {
+  const before = editingNpc ? ChronicleNpcs.byId(host, editingNpc) : null;
+  const draft = { id: editingNpc ?? undefined, name: $('npc-name').value, role: $('npc-role').value, faction: $('npc-faction').value, place: $('npc-place').value,
+    attitude: $('npc-attitude').value, status: $('npc-status').value, note: $('npc-note').value };
+  let saved = null;
+  const ok = changeDesk(table => {
+    let next = ChronicleNpcs.save(table, draft, id());
+    saved = ChronicleNpcs.find(next, draft.name);
+    next = takeNpcNote(next, saved.name);
+    if (before) next = takeNpcNote(renameNpcData(next, before.name, saved.name), before.name);
+    return next;
+  }, 'npc-feedback');
+  if (!ok) return;
+  if (before && before.name !== saved.name) { broadcastPortraits(); refreshPortraitViews(); }
+  closeNpcForm();
+  renderNpcs();
+  renderNpcCards();
+  $('npc-feedback').textContent = (before ? 'Saved ' : 'Added ') + saved.name + '.';
+}
+$('npc-form').addEventListener('submit', event => { event.preventDefault(); saveNpc(); });
+$('npc-new').onclick = () => { fillNpcForm(null); $('npc-feedback').textContent = ''; $('npc-name').focus(); };
+$('npc-cancel').onclick = () => { closeNpcForm(); $('npc-feedback').textContent = ''; };
+$('npc-face').onclick = () => openPortraits($('npc-name').value.trim() || ChronicleNpcs.byId(host, editingNpc)?.name);
+$('npc-delete').onclick = () => {
+  const npc = editingNpc && ChronicleNpcs.byId(host, editingNpc);
+  if (!npc || !confirm('Delete ' + npc.name + ' from the directory? Their picture and journal lines stay.')) return;
+  if (changeDesk(table => ChronicleNpcs.remove(table, npc.id), 'npc-feedback')) { closeNpcForm(); renderNpcs(); renderNpcCards(); $('npc-feedback').textContent = 'Deleted ' + npc.name + '.'; }
+};
+$('npc-search').addEventListener('input', renderNpcs);
+$('npc-filter').addEventListener('change', renderNpcs);
+$('npc-met-add').onclick = () => {
+  const people = npcsUnsaved();
+  let added = 0;
+  const ok = changeDesk(table => {
+    let next = table;
+    for (const person of people) {
+      try { next = takeNpcNote(ChronicleNpcs.save(next, { name: person.name, note: next.npcNotes?.[person.name] ?? '' }, id()), person.name); added++; }
+      catch { /* Too long a name or a full directory: leave that one. */ }
+    }
+    return next;
+  }, 'npc-feedback');
+  if (ok) { renderNpcs(); renderNpcCards(); $('npc-feedback').textContent = 'Added ' + added + (added === 1 ? ' NPC.' : ' NPCs.') + ' Fill in roles with Edit.'; }
+};
+$('st-npcs').onclick = () => openNpcs();
 
 // Group rolls: one request to several players; the answers gather in a panel.
 let groupRoll = null;
@@ -8840,8 +9014,11 @@ function npcMatch(editor) {
   const prefix = line.trim();
   if (!prefix || prefix.includes(':') || prefix.startsWith('/') || prefix.startsWith('\\')) return null;
   const lowered = npcKey(prefix);
-  const names = npcNames().filter(name => npcKey(name).startsWith(lowered));
+  const scene = npcNames();
+  const cast = ChronicleNpcs.list(host).filter(npc => npc.status === 'active' && !scene.some(name => npcKey(name) === npcKey(npc.name))).map(npc => npc.name);
+  const names = scene.filter(name => npcKey(name).startsWith(lowered));
   names.sort((left, right) => Number(npcKey(right) === lowered) - Number(npcKey(left) === lowered) || left.localeCompare(right));
+  names.push(...cast.filter(name => npcKey(name).startsWith(lowered)).sort((left, right) => left.localeCompare(right)));
   return names.length ? { start: lineStart + line.length - line.trimStart().length, end, names } : null;
 }
 function applyNpcSuggestion(editor, match, name) {
@@ -8912,6 +9089,7 @@ function leaveTable() {
   $('entry-menu').hidePopover?.();
   $('table-more').hidePopover?.();
   if ($('scene-npcs-dialog').open) $('scene-npcs-dialog').close();
+  if ($('npcs-dialog').open) $('npcs-dialog').close();
   hideNpcSuggestions($('entry'));
   hideNpcSuggestions($('turn-consequence'));
   if ($('mechanics').open) $('mechanics').close();

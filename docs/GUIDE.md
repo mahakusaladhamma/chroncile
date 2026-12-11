@@ -48,6 +48,17 @@ This saves as one journal entry with the speaker marked inline. To leave a line 
 
 Use **Scene NPCs** or enter `/npc Vanessa` by itself to add a name without posting to the journal. Type `Van` at the start of a new line and press **Tab**, or select a visible match. It inserts `Vanessa: `. The Storyteller can remove individual names or clear the list for a new scene. The list is saved per chronicle; it is not broadcast to guests.
 
+### NPC directory
+
+The **NPCs** button in the Storyteller bar opens your cast for the whole chronicle, independent of the current scene. Each NPC has a name, a role (clan, job), a faction, where to find them, an attitude towards the party (ally, friendly, neutral, wary, hostile), a status (active, missing, torpor, dead, gone) and private notes. Only the Storyteller sees the directory.
+
+- Search looks through every field; the filter shows everyone, active NPCs, the current scene, or those who are missing, dead or gone.
+- **Into scene** puts an NPC on the scene list in one click. Active NPCs from the directory also complete with **Tab** while you write, after the scene NPCs.
+- **People met** cards have **Save as NPC** or **Edit NPC**. The directory offers to add everyone you met who is not in it yet, with the notes you wrote on their cards.
+- Renaming an NPC keeps their picture and their place on the scene list. Deleting one leaves the picture and the journal untouched.
+- The AI Storyteller gets the scene's NPCs and the other active ones from the directory, with the instruction not to reveal notes the character has not learned in play.
+- The directory is in the chronicle backup, and Import can add or update NPCs (`npcs` section).
+
 ### Portraits and moods
 
 Each line of NPC dialogue shows in a dialogue box with the speaker's nameplate. Give a person a face under **People met** (**Add picture**), or click the picture spot beside a character sheet's name. Besides the portrait you can add faces for five moods: happy, angry, sad, afraid and hungry.
@@ -87,7 +98,7 @@ Press **M** at the table, or tap **Maps** at the bottom of the phone. The map is
 
 ## Import
 
-The **Import** button in the Storyteller bar adds many things at once from one JSON block: places and routes on the map, where characters are, scene presets, items, phone contacts, calendar entries and Storyteller notes. It is made for working with an AI chat: press **Copy format for the AI**, paste that into the chat together with what you want ("three bars in Red Hook and a scene in the back room of one of them"), and paste the answer back into the box. The copied format names this chronicle's characters and the places already on the map, so the AI can refer to them.
+The **Import** button in the Storyteller bar adds many things at once from one JSON block: places and routes on the map, where characters are, NPCs for the directory, scene presets, items, phone contacts, calendar entries and Storyteller notes. It is made for working with an AI chat: press **Copy format for the AI**, paste that into the chat together with what you want ("three bars in Red Hook and a scene in the back room of one of them"), and paste the answer back into the box. The copied format names this chronicle's characters and the places already on the map, so the AI can refer to them.
 
 - **Check** runs the import on a copy and lists every entry as new, changed, already there or a problem. Nothing is saved before **Import**.
 - Characters are named as on their sheets (a first name is enough when it is unique); `party` means the group.
@@ -98,6 +109,7 @@ The **Import** button in the Storyteller bar adds many things at once from one J
 ```json
 {
   "places": [{ "name": "The Iron Lantern", "kind": "bar", "near": "Red Hook", "note": "Dockside dive" }],
+  "npcs": [{ "name": "Mick", "role": "Brujah, bartender", "place": "The Iron Lantern", "attitude": "friendly", "note": "Owes Ana a favour" }],
   "scenes": [{ "name": "Meeting at the Lantern", "place": "The Iron Lantern, back room", "time": "23:30", "music": "club", "npcs": ["Mick"] }],
   "items": [{ "owner": "Ana", "name": "Brass key", "note": "Opens the back room" }]
 }

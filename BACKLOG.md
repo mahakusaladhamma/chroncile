@@ -43,7 +43,8 @@ Verified with the Node regression suite, a three-browser WebRTC smoke run, and t
 - [x] Add read-only canon questions, reject out-of-packet citations, and distinguish cited from uncited drafts.
 - [ ] Validate an end-to-end migration with a reviewed campaign selection and real local models. Add source authority/knowledge handling and safe checkpoint promotion separately.
 - [ ] Real WAN/Metered soak test of host recovery after reload (the recovery itself is in place). Keep claims about background hosting and session resumption separate.
-- [ ] Structured scenes, recap/scene checkpoints, reusable NPC profiles and relationship notes.
+- [x] NPC directory: reusable NPC profiles (role, faction, place, attitude, status, notes), one-click scene list, Tab completion, People met link, import, backup, AI Storyteller context.
+- [ ] Structured scenes, recap/scene checkpoints and relationship notes between NPCs.
 - [ ] Complete a cross-device playtest (mobile + desktop), old-save backup round trip and Windows packaging before the next release.
 
 ## Verified foundations

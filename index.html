@@ -110,6 +110,7 @@
           <button type="button" id="st-health" class="ghost small st-tool" aria-label="Health" title="Health"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg><span class="st-label">Health</span></button>
           <button type="button" id="st-phone" class="ghost small st-tool" aria-label="Phone" title="Phone"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></svg><span class="st-label">Phone</span></button>
           <button type="button" id="st-sound" class="ghost small st-tool" aria-label="Sound" title="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h3l5 4V6L7 10zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg><span class="st-label">Sound</span></button>
+          <button type="button" id="st-npcs" class="ghost small st-tool" aria-label="NPCs" title="NPCs" aria-haspopup="dialog" aria-controls="npcs-dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v2M15 4.5a3 3 0 0 1 0 7M18 13.5a5 5 0 0 1 3 4.5v2"/></svg><span class="st-label">NPCs</span></button>
           <button type="button" id="st-presets" class="ghost small st-tool" aria-label="Scenes" title="Scenes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h16v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM4 9l1.5-4.5 15 1.5L20 9M9 5l-1 4M14 5.5 13 9"/></svg><span class="st-label">Scenes</span></button>
           <button type="button" id="st-notes" class="ghost small st-tool" aria-label="Notes" title="Notes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l3 3v15H6zM9 9h6M9 13h6M9 17h4"/></svg><span class="st-label">Notes</span></button>
           <button type="button" id="st-import" class="ghost small st-tool" aria-label="Import" title="Import"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 17v3h16v-3"/></svg><span class="st-label">Import</span></button>
@@ -866,6 +867,44 @@
     <p id="import-state" class="hint" role="status"></p>
     <ul id="import-report" class="import-report"></ul>
   </dialog>
+  <dialog id="npcs-dialog" class="table-dialog npcs-dialog" aria-labelledby="npcs-title">
+    <header class="dialog-header">
+      <div><p class="dialog-kicker">Storyteller</p><h2 id="npcs-title">NPCs</h2></div>
+      <button type="button" class="dialog-close" data-dismiss aria-label="Close NPCs" title="Close (Esc)">&times;</button>
+    </header>
+    <p class="hint">Your cast for the whole chronicle. Only you see it. Put someone in the scene with one click; their name then completes with Tab while you write.</p>
+    <div class="npc-dir-tools">
+      <input id="npc-search" type="search" placeholder="Search name, clan, place, notes" aria-label="Search NPCs">
+      <select id="npc-filter" aria-label="Show">
+        <option value="all">Everyone</option>
+        <option value="active">Active</option>
+        <option value="scene">In the scene</option>
+        <option value="inactive">Missing, dead or gone</option>
+      </select>
+      <button type="button" id="npc-new" class="primary small">New NPC</button>
+    </div>
+    <p id="npc-met-offer" class="npc-met-offer" hidden><span id="npc-met-text"></span> <button type="button" id="npc-met-add" class="ghost small">Add them</button></p>
+    <form id="npc-form" class="npc-form" hidden>
+      <label>Name<input id="npc-name" maxlength="48" required placeholder="Vanessa Hartley"></label>
+      <label>Role<input id="npc-role" maxlength="60" placeholder="Toreador, gallery owner"></label>
+      <label>Faction<input id="npc-faction" maxlength="48" placeholder="Camarilla"></label>
+      <label>Where to find<input id="npc-place" maxlength="80" list="npc-places" placeholder="Rack Gallery"></label>
+      <label>Attitude<select id="npc-attitude"></select></label>
+      <label>Status<select id="npc-status"></select></label>
+      <label class="npc-wide">Notes<textarea id="npc-note" rows="4" maxlength="1000" placeholder="Goals, secrets, debts, what they know"></textarea></label>
+      <div class="button-row npc-wide">
+        <button type="button" id="npc-face" class="ghost small">Picture and moods</button>
+        <button type="button" id="npc-delete" class="ghost small">Delete</button>
+        <span class="npc-form-gap"></span>
+        <button type="button" id="npc-cancel" class="ghost small">Cancel</button>
+        <button id="npc-save" class="primary">Save NPC</button>
+      </div>
+    </form>
+    <datalist id="npc-places"></datalist>
+    <p id="npc-feedback" class="hint" role="status"></p>
+    <ul id="npc-list" class="npc-list"></ul>
+    <p id="npc-empty" class="hint">No NPCs yet. Add the first one, or let the AI write them with Import.</p>
+  </dialog>
   <dialog id="presets-dialog" class="table-dialog presets-dialog" aria-labelledby="presets-title">
     <header class="dialog-header">
       <div><p class="dialog-kicker">Storyteller</p><h2 id="presets-title">Scenes</h2></div>
@@ -1300,6 +1339,7 @@
 <script src="./src/chronicle-world.js?v=0.1.8" defer></script>
 <script src="./src/chronicle-audio.js?v=0.1.8" defer></script>
 <script src="./src/chronicle-tools.js?v=0.1.8" defer></script>
+<script src="./src/chronicle-npcs.js?v=0.1.8" defer></script>
 <script src="./src/chronicle-import.js?v=0.1.8" defer></script>
 <script src="./src/chronicle-canon.js?v=0.1.8" defer></script>
 <script src="./src/chronicle-portraits.js?v=0.1.8" defer></script>

@@ -1924,3 +1924,37 @@ button.mortal-kind:hover { border-color: var(--sheet-gold); }
 .mood-chip-image { display: block; width: 100%; height: 100%; object-fit: cover; }
 #sheet-dialog .sheet-heading { display: flex; align-items: center; gap: .2rem; }
 #sheet-dialog .sheet-heading > div { display: block; flex: 1; min-width: 0; }
+
+/* NPC directory. */
+.npcs-dialog { width: min(46rem, calc(100vw - 1.5rem)); }
+.npc-dir-tools { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin: .5rem 0; }
+.npc-dir-tools input { flex: 1 1 12rem; width: auto; min-width: 0; margin: 0; }
+.npc-dir-tools select { flex: 0 1 auto; width: auto; margin: 0; }
+.npc-dir-tools button { flex: 0 0 auto; }
+.npc-met-offer { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: .3rem 0; padding: .35rem .55rem; border-radius: .45rem; font-size: .85rem;
+  background: color-mix(in srgb, var(--brass) 12%, transparent); }
+.npc-met-offer span { flex: 1; }
+.npc-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .45rem .7rem; margin: .5rem 0; padding: .6rem; border: 1px solid var(--brass); border-radius: .5rem; }
+.npc-form label { display: grid; gap: .2rem; font-size: .8rem; color: var(--muted); }
+.npc-form .npc-wide { grid-column: 1 / -1; }
+.npc-form textarea { width: 100%; resize: vertical; font: inherit; }
+.npc-form-gap { flex: 1; }
+.npc-list { list-style: none; margin: .4rem 0; padding: 0; display: grid; gap: .35rem; max-height: 55vh; overflow: auto; }
+.npc-row { display: grid; grid-template-columns: auto 1fr auto; gap: .55rem; align-items: start; padding: .45rem .55rem; border: 1px solid var(--line); border-radius: .45rem; }
+.npc-row[data-status] { opacity: .62; }
+.npc-row-face { width: 2.6rem; height: 2.6rem; padding: 0; border-radius: 50%; overflow: hidden; display: grid; place-items: center; font: 700 1.1rem var(--serif);
+  background: var(--field); border: 1px solid var(--line); color: var(--brass); cursor: pointer; }
+.npc-row-face img { width: 100%; height: 100%; object-fit: cover; }
+.npc-row-text { display: grid; gap: .12rem; min-width: 0; }
+.npc-row-title { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+.npc-row-text small { color: var(--muted); }
+.npc-row-note { margin: .1rem 0 0; font-size: .8rem; color: var(--muted); white-space: pre-line; }
+.npc-row-tools { flex-wrap: nowrap; }
+.npc-in-scene { background: color-mix(in srgb, var(--brass) 25%, transparent); border: 1px solid var(--brass); }
+.npc-badge { font-size: .7rem; padding: .05rem .4rem; border-radius: 1rem; border: 1px solid var(--line); color: var(--muted); }
+.npc-badge[data-attitude="ally"], .npc-badge[data-attitude="friendly"] { border-color: #5a9; color: #6b4; }
+.npc-badge[data-attitude="wary"] { border-color: #c93; color: #c93; }
+.npc-badge[data-attitude="hostile"], .npc-badge[data-status="dead"] { border-color: #c44; color: #d55; }
+.npc-card-role { margin: .3rem 0 0; font-size: .78rem; color: var(--muted); }
+.npc-card-tools { margin-top: .3rem; }
+@media (max-width: 34rem) { .npc-row { grid-template-columns: auto 1fr; } .npc-row-tools { grid-column: 1 / -1; justify-content: flex-end; } }

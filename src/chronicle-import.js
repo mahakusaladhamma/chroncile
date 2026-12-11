@@ -1,14 +1,15 @@
-// Import: places, routes, scenes, items, contacts, calendar entries and Storyteller notes from one JSON block,
+// Import: places, routes, NPCs, scenes, items, contacts, calendar entries and Storyteller notes from one JSON block,
 // for example one an AI assistant wrote in a chat. Pure functions: the caller persists the returned table.
 // run() applies every entry it can and reports each one; a check is the same run without saving the result.
 const ChronicleImport = (() => {
   const CityMap = () => typeof ChronicleMap !== 'undefined' ? ChronicleMap : require('./chronicle-map.js');
   const World = () => typeof ChronicleWorld !== 'undefined' ? ChronicleWorld : require('./chronicle-world.js');
   const Tools = () => typeof ChronicleTools !== 'undefined' ? ChronicleTools : require('./chronicle-tools.js');
+  const Npcs = () => typeof ChronicleNpcs !== 'undefined' ? ChronicleNpcs : require('./chronicle-npcs.js');
   const Audio = () => typeof ChronicleAudio !== 'undefined' ? ChronicleAudio : require('./chronicle-audio.js');
   const limits = Object.freeze({ text: 200000, entries: 300 });
-  const sections = Object.freeze(['clear', 'places', 'routes', 'positions', 'scenes', 'items', 'contacts', 'events', 'notes']);
-  const labels = Object.freeze({ clear: 'Clear', places: 'Place', routes: 'Route', positions: 'Position', scenes: 'Scene', items: 'Item', contacts: 'Contact', events: 'Calendar', notes: 'Notes' });
+  const sections = Object.freeze(['clear', 'places', 'routes', 'positions', 'npcs', 'scenes', 'items', 'contacts', 'events', 'notes']);
+  const labels = Object.freeze({ clear: 'Clear', places: 'Place', routes: 'Route', positions: 'Position', npcs: 'NPC', scenes: 'Scene', items: 'Item', contacts: 'Contact', events: 'Calendar', notes: 'Notes' });
   const groupWords = new Set(['party', 'group', 'coterie', 'gruppe', 'all', 'alle']);
   const fail = message => { throw Error(message); };
   const obj = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -25,7 +26,7 @@ const ChronicleImport = (() => {
     let data;
     try { data = JSON.parse(body.slice(start, end + 1)); } catch (error) { fail('The block is not valid JSON: ' + error.message); }
     if (!obj(data)) fail('The import block must be one JSON object.');
-    if (!sections.some(key => data[key] !== undefined)) fail('The block has nothing to import. Use clear, places, routes, positions, scenes, items, contacts, events or notes.');
+    if (!sections.some(key => data[key] !== undefined)) fail('The block has nothing to import. Use clear, places, routes, positions, npcs, scenes, items, contacts, events or notes.');
     return data;
   }
 
@@ -135,6 +136,18 @@ const ChronicleImport = (() => {
     const saved = Tools().presets(next).find(entry => lower(entry.name) === lower(item.name));
     return { table: next, action: existing ? 'update' : 'add', detail: [saved.location, saved.time, track?.label, saved.npcs.join(', ')].filter(Boolean).join(' · ') };
   }
+  // An NPC for the directory; an existing one (same name) keeps the fields the block leaves out.
+  function addNpc(table, item, newId) {
+    const raw = typeof item === 'string' ? { name: item } : item;
+    if (!obj(raw)) fail('Write each NPC as an object with a name.');
+    const existing = Npcs().find(table, raw.name);
+    const fields = { name: raw.name, role: raw.role ?? raw.clan, faction: raw.faction, place: raw.place ?? raw.location, attitude: raw.attitude, status: raw.status, note: raw.note ?? raw.notes };
+    const changed = Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
+    const next = Npcs().save(table, existing ? { ...changed, name: existing.name, id: existing.id } : changed, newId());
+    const saved = Npcs().find(next, raw.name);
+    if (existing && JSON.stringify(saved) === JSON.stringify(existing)) return { table, action: 'skip', detail: Npcs().summary(existing) };
+    return { table: next, action: existing ? 'update' : 'add', detail: [Npcs().summary(saved), saved.attitude && Npcs().attitudes[saved.attitude]].filter(Boolean).join(' · ') };
+  }
   function addItem(table, item, newId) {
     if (!obj(item)) fail('Write each item as an object with owner and name.');
     const who = owner(table, item.owner);
@@ -195,6 +208,7 @@ const ChronicleImport = (() => {
     each('places', (current, item) => addPlace(current, item, newId));
     each('routes', (current, item) => addRoute(current, item, newId));
     each('positions', (current, item) => setPosition(current, item));
+    each('npcs', (current, item) => addNpc(current, item, newId));
     each('scenes', (current, item) => addScene(current, item, newId));
     each('items', (current, item) => addItem(current, item, newId));
     each('contacts', (current, item) => addContact(current, item, newId, random));
@@ -223,6 +237,7 @@ const ChronicleImport = (() => {
       '               "hidden": false, "knownBy": ["Ana"], "routes": [{ "to": "Red Hook", "km": 0.6 }] }],',
       '  "routes": [{ "from": "The Iron Lantern", "to": "Park Slope", "km": 3.2 }],',
       '  "positions": [{ "who": "Ana", "place": "The Iron Lantern" }],',
+      '  "npcs": [{ "name": "Mick", "role": "Brujah, bartender", "faction": "Anarchs", "place": "The Iron Lantern", "attitude": "friendly", "status": "active", "note": "Owes Ana a favour" }],',
       '  "scenes": [{ "name": "Meeting at the Lantern", "place": "The Iron Lantern, back room", "time": "23:30", "music": "club", "npcs": ["Mick", "Rosa"] }],',
       '  "items": [{ "owner": "Ana", "name": "Brass key", "qty": 1, "note": "Opens the back room" }],',
       '  "contacts": [{ "name": "Rosa", "owner": "all" }],',
@@ -239,6 +254,8 @@ const ChronicleImport = (() => {
       '  A place that already exists is updated with the fields given.',
       '- routes: from and to are place names; km optional.',
       '- positions: who is a character or "party" (everyone); place is a place name.',
+      '- npcs: the Storyteller\'s NPC directory. name (at most 48) is required; role (clan, job; 60), faction (48), place (where to find them; 80), note (private; 1000).',
+      '  attitude towards the party: ' + Object.keys(Npcs().attitudes).filter(Boolean).join(', ') + '. status: ' + Object.keys(Npcs().statuses).join(', ') + '. An NPC with the same name is updated with the fields given.',
       '- scenes: Storyteller scene presets. time is HH:MM (sets the clock), music is one of: ' + music + '. At most 12 npcs. A scene with the same name is replaced.',
       '- items: owner is a character or "party". name at most 60 characters, note at most 120. The same item again adds to its quantity.',
       '- contacts: phone contacts with a fictional number; owner is a character or "all".',
@@ -246,6 +263,7 @@ const ChronicleImport = (() => {
       '- notes: text added to the private Storyteller notes.',
       '',
       'This chronicle: characters ' + (sheets.length ? sheets.join(', ') : '(none yet)') + '; group "' + World().groupName(table ?? {}) + '" (use "party").',
+      Npcs().list(table).length ? 'NPCs in the directory: ' + Npcs().list(table).map(npc => npc.name).join(', ') + '.' : null,
       'Places on the map: ' + (places.length ? places.join(', ') : '(none yet)') + '.',
       World().now(table ?? {}) ? 'Story time now: ' + World().now(table) + '.' : ''
     ].filter(line => line !== null).join('\n').trim();
