@@ -1571,3 +1571,11 @@ test('the roll dialog can call for frenzy, Rötschreck and Humanity checks, and 
   const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'src', 'desk.css'), 'utf8');
   assert.match(css, /\.phone-app-head \.dialog-close \{ min-width: 0;/);
 });
+test('renaming a character sheet keeps its portrait and mood faces', () => {
+  const api = browser({page:'http://127.0.0.1:4173/'});
+  const face = "'d5fd43c0-6a32-4e8d-a5b1-000000000001'", angry = "'d5fd43c0-6a32-4e8d-a5b1-000000000002'";
+  api.run(`const sheetId = id(); host = {id:id(),title:'Faces',rules:'v20@1',seats:[],entries:[],sheets:[{...normalizeSheet({name:'Ana Kovač'}),id:sheetId,revision:1}],
+    portraits:{'ana kovač':{name:'Ana Kovač',moods:{neutral:${face},angry:${angry}}}}};`);
+  api.run("saveHostSheet(sheetId, {...host.sheets[0], name:'Ana Novak'})");
+  assert.equal(api.run("JSON.stringify(host.portraits)"), JSON.stringify({ 'ana novak': { name: 'Ana Novak', moods: { neutral: face.slice(1, -1), angry: angry.slice(1, -1) } } }));
+});

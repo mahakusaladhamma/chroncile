@@ -2726,8 +2726,10 @@ function saveHostSheet(sheetId, draft) {
       throw Error('Current ' + key + ' is above its capacity (' + cap + ').');
     }
   }
-  setHost({ ...host, sheets: previous ? tableSheets().map(old => old.id === sheet.id ? sheet : old) : [...tableSheets(), sheet],
-    seats: host.seats.map(seat => seat.sheetId === sheet.id ? { ...seat, character: sheet.name } : seat) });
+  const renamed = previous && previous.name !== sheet.name;
+  setHost(movePortrait({ ...host, sheets: previous ? tableSheets().map(old => old.id === sheet.id ? sheet : old) : [...tableSheets(), sheet],
+    seats: host.seats.map(seat => seat.sheetId === sheet.id ? { ...seat, character: sheet.name } : seat) }, renamed ? previous.name : '', sheet.name));
+  if (renamed) { broadcastPortraits(); refreshPortraitViews(); }
   refreshActiveCharacter();
   if (sessionMode === 'coop') {
     syncGuestCharacters();
@@ -7796,17 +7798,20 @@ function toggleNpcScene(name) {
   renderNpcs();
   renderNpcCards();
 }
+// A renamed character or NPC keeps their portrait and mood faces, unless the new name already has its own.
+function movePortrait(table, from, to) {
+  if (!from || !to || npcKey(from) === npcKey(to)) return table;
+  const face = ChroniclePortraits.figure(table.portraits, from);
+  if (!face || ChroniclePortraits.figure(table.portraits, to)) return table;
+  const portraits = { ...table.portraits };
+  delete portraits[ChroniclePortraits.key(from)];
+  portraits[ChroniclePortraits.key(to)] = { ...face, name: to };
+  return { ...table, portraits };
+}
 // A rename carries the face, the scene place and old People met notes along.
 function renameNpcData(table, from, to) {
   if (!from || npcKey(from) === npcKey(to)) return table;
-  let next = table;
-  const face = ChroniclePortraits.figure(next.portraits, from);
-  if (face && !ChroniclePortraits.figure(next.portraits, to)) {
-    const portraits = { ...next.portraits };
-    delete portraits[ChroniclePortraits.key(from)];
-    portraits[ChroniclePortraits.key(to)] = { ...face, name: to };
-    next = { ...next, portraits };
-  }
+  let next = movePortrait(table, from, to);
   if (Array.isArray(next.sceneNpcs)) next = { ...next, sceneNpcs: next.sceneNpcs.map(item => npcKey(item) === npcKey(from) ? to : item) };
   return next;
 }
