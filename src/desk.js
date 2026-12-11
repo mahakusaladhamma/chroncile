@@ -141,32 +141,14 @@ const { drawDie, rollV20, resolve: resolveV20, formatOutcome } = ChronicleDice;
 
 const { attributes, abilities, rollTraits, rollAbilities, traitDots, normalizeSheet, derivePool, sheetFields, isMortal, vampireOnly, parseRatedList } = ChronicleSheets;
 
-const rulesets = {
-  'v20@1': {
-    label: 'Vampire V20',
-    fields: [
-      { name: 'attribute', label: 'Attribute', groups: rollTraits, initial: 'Dexterity' },
-      { name: 'attributeDots', label: 'Attribute dots', min: 0, max: 10, initial: 2 },
-      { name: 'ability', label: 'Ability', groups: rollAbilities, initial: 'Stealth', none: 'None' },
-      { name: 'abilityDots', label: 'Ability dots', min: 0, max: 10, initial: 1 },
-      { name: 'difficulty', label: 'Difficulty', min: 2, max: 10, initial: 6 },
-      { name: 'specialty', label: 'Specialty' }
-    ],
-    pool: ({ ability, attributeDots, abilityDots }) => attributeDots + (ability ? abilityDots : 0),
-    title: ({ attribute, ability, attributeDots, abilityDots }) => ability ? `${attribute} ${attributeDots} + ${ability} ${abilityDots}` : `${attribute} ${attributeDots}`,
-    hint: ({ ability, abilityDots }) => {
-      if (!ability || abilityDots !== 0) return '';
-      if (abilities.Skills.includes(ability)) return 'Untrained Skill: V20 raises the difficulty by 1. Adjust it above.';
-      if (abilities.Knowledges.includes(ability)) return 'V20 does not allow a Knowledge roll with 0 dots without Storyteller permission.';
-      return '';
-    }
-  },
-  'freeform@1': {
-    label: 'Freeform',
-    fields: [{ name: 'sides', label: 'Die sides', min: 2, max: 100, initial: 20 }],
-    roll({ sides }) { return `d${sides} → ${drawDie(sides)}`; }
-  }
-};
+// Game systems and add-ons (src/systems.js). The core asks what the table's system supports instead of naming V20;
+// isV20 is left only where the V20 dice and their journal receipts themselves are meant.
+const supports = (table, feature) => ChronicleSystems.supports(table, feature);
+const hasAddon = (table, name) => ChronicleSystems.hasAddon(table, name);
+const isV20 = table => table?.rules === 'v20@1';
+const v20System = ChronicleSystems.get('v20@1');
+// The dice roller of each system, keyed by table.rules, with the label shown to people and co-op guests.
+const rulesets = Object.fromEntries(ChronicleSystems.list().map(system => [system.id, { label: system.label, ...system.roll }]));
 
 let host, guest, activeInvite, releaseHost, openingHost = false;
 let sessionMode = 'guest';
@@ -1247,9 +1229,9 @@ function showTable(title, caption, asHost) {
   $('enable-coop').hidden = Boolean(asHost && host?.scenarioId);
   $('connection-details').hidden = local;
   $('solo-action').hidden = !local;
-  $('recap-card-full').hidden = !local || host?.rules !== 'v20@1';
+  $('recap-card-full').hidden = !local || !supports(host, 'storyteller');
   $('tool-private').hidden = local;
-  $('character-shortcut').hidden = !asHost || host?.rules !== 'v20@1';
+  $('character-shortcut').hidden = !asHost || !supports(host, 'sheets');
   $('sidebar-label').textContent = local ? 'Table' : asHost ? 'Players' : 'Connection';
   $('guest-connection-bar').hidden = asHost;
   let sidebarSaved;
@@ -1267,9 +1249,9 @@ function showTable(title, caption, asHost) {
   // The host has Sound in the Storyteller bar; players keep it in the menu.
   $('tool-sound').hidden = asHost;
   refreshMobileTabs();
-  $('tool-rules').hidden = !asHost || host.rules !== 'v20@1';
-  $('table-more-toggle').hidden = !asHost || host.rules !== 'v20@1';
-  $('storyteller-settings').hidden = !local || host?.rules !== 'v20@1';
+  $('tool-rules').hidden = !asHost || !supports(host, 'reference');
+  $('table-more-toggle').hidden = !asHost || !supports(host, 'world');
+  $('storyteller-settings').hidden = !local || !supports(host, 'storyteller');
   $('canon-tool').hidden = $('storyteller-settings').hidden;
   document.querySelector('[data-mode="speech"]').hidden = asHost;
   $('audience-field').hidden = true;
@@ -1286,7 +1268,7 @@ function showTable(title, caption, asHost) {
   void applyScenarioTheme(host);
   $('tool-intro').hidden = true;
   if (host?.scenarioId) void loadOneshots().then(catalog => { if (host) $('tool-intro').hidden = !catalog.get(host.scenarioId)?.intro?.length; }).catch(() => {});
-  $('recap-offer').hidden = !(host?.rules === 'v20@1' && sessionMode === 'local' && host.entries.length >= 6);
+  $('recap-offer').hidden = !(supports(host, 'storyteller') && sessionMode === 'local' && host.entries.length >= 6);
   closeJournalFind(false);
   if (asHost) $('host-pairing').prepend?.($('outgoing'));
   else $('guest-pairing').append($('outgoing'));
@@ -1921,7 +1903,7 @@ async function openHost(table, create = false, playMode = 'local') {
             (field.name === 'difficulty' ? $('roll-difficulty') : field.groups ? $('rule-fields') : modifiers).append(ruleField(field));
           }
           $('rule-fields').append(modifiers);
-          $('mechanics').classList.toggle('trait-roll', table.rules === 'v20@1');
+          $('mechanics').classList.toggle('trait-roll', supports(table, 'sheets'));
           refreshActiveCharacter();
           refreshRollSheets(activeCharacter()?.id);
           updateRoll();
@@ -1944,20 +1926,8 @@ async function openHost(table, create = false, playMode = 'local') {
   } finally { openingHost = false; }
 }
 
-// Virtue checks the Storyteller calls for, with the trigger difficulties from V20 pp. 298–300 and 313.
-// The first Virtue the character has is rolled alone (Self-Control or Instinct, Courage, Conscience or Conviction).
-const v20Checks = Object.freeze([
-  { id: 'frenzy', label: 'Frenzy', vampire: true, virtues: ['Self-Control', 'Instinct'],
-    note: 'Five successes resist the frenzy; each success short of five holds it off for one turn, then roll again. Failure: the character frenzies. Botch: frenzy until the Storyteller ends it.',
-    triggers: [['Smell of blood (hungry)', 3], ['Sight of blood (hungry)', 4], ['Being harassed', 4], ['Life-threatening situation', 4], ['Malicious taunts', 4],
-      ['Physical provocation', 6], ['Taste of blood (hungry)', 6], ['Loved one in danger', 7], ['Outright public humiliation', 8], ['Urge to an atrocity (9 minus Conscience)', 'atrocity']] },
-  { id: 'rotschreck', label: 'Rötschreck', vampire: true, virtues: ['Courage'],
-    note: 'Five successes overcome the Red Fear, as with frenzy. Failure: the character flees in panic. Botch: frenzy until the Storyteller ends it. One Willpower keeps control for one turn.',
-    triggers: [['Lighting a cigarette', 3], ['Sight of a torch', 5], ['Bonfire', 6], ['Obscured sunlight', 7], ['Being burned', 7], ['Direct sunlight', 8], ['Trapped in a burning building', 9]] },
-  { id: 'humanity', label: 'Humanity', virtues: ['Conscience', 'Conviction'],
-    note: 'Degeneration: success keeps the Humanity or Path rating; failure loses one dot; a botch also costs a dot of Conscience and may bring a derangement. No Willpower on this roll.',
-    triggers: [['Act against the Hierarchy of Sins', 8]] }
-]);
+// Checks the Storyteller calls for come from the game system (V20: Frenzy, Rötschreck, Humanity in v20-system.js).
+const v20Checks = v20System.checks;
 let lastCheck = null;
 // Forget a called check, and its "Frenzy check: …" note, once the roll no longer is that check.
 function clearCheck() {
@@ -2103,7 +2073,7 @@ const actorChoices = new Map();
 const activeCharacter = () => tableSheets().find(sheet => sheet.id === $('active-character').value) ??
   (tableSheets().length === 1 ? tableSheets()[0] : null);
 function refreshActiveCharacter() {
-  const local = sessionMode === 'local' && host?.rules === 'v20@1';
+  const local = sessionMode === 'local' && supports(host, 'sheets');
   $('actor-field').hidden = !local || !tableSheets().length;
   $('actor-resources').hidden = true;
   if (!local) { renderActorCard(null); renderVitals(); return; }
@@ -2135,7 +2105,7 @@ function resourceSummary(sheet, table) {
     ((table ? ChronicleTurns.balance(table, sheet.id, pool) : sheet.resources?.[pool]) ?? '?'))].join(' · ');
 }
 // Mortals have no blood pool.
-const sheetPools = sheet => isMortal(sheet) ? ['willpower'] : ['blood', 'willpower'];
+const sheetPools = sheet => v20System.resources.pools(sheet);
 // "Mortal · Concept" or "Clan · Generation 10 · Concept" for headers and lists.
 function sheetLine(sheet, extra = []) {
   return (isMortal(sheet) ? ['Mortal', sheet.concept] : [sheet.clan, sheet.generation ? 'Generation ' + sheet.generation : '', sheet.concept])
@@ -2220,7 +2190,7 @@ function renderActorCard(actor) {
   open.append(who, element('span', kindLabel ? kindLabel + ' · Sheet' : 'Sheet', 'actor-card-hint'));
   const healthTrackNode = Number.isInteger(health?.level) ? healthTrack(health) : null;
   let healthRow;
-  if (host?.rules === 'v20@1') {
+  if (supports(host, 'health')) {
     // The Storyteller changes health straight from the card.
     healthRow = playerButton('', () => openHealth(actor.id), 'ghost actor-track actor-health');
     healthRow.setAttribute('aria-label', 'Health: ' + healthLabel(health) + '. Change health of ' + actor.name);
@@ -2255,7 +2225,7 @@ function refreshRollSheets(selection = "") {
   option(picker, '', 'Manual dice pool');
   for (const sheet of tableSheets()) option(picker, sheet.id, sheet.name);
   picker.value = tableSheets().some(sheet => sheet.id === selection) ? selection : '';
-  $('roll-sheet-row').hidden = host?.rules !== 'v20@1';
+  $('roll-sheet-row').hidden = !supports(host, 'sheets');
 }
 function renderLocalAudience() {
   $('audience').replaceChildren();
@@ -2292,7 +2262,7 @@ $('character-shortcut').onclick = () => {
     else if (guest?.seatId) showGuestCharacters();
     return;
   }
-  if (host.rules !== 'v20@1' || $('character-panel').open) return;
+  if (!supports(host, 'sheets') || $('character-panel').open) return;
   renderCharacterRoster();
   $('character-panel').showModal();
 };
@@ -2385,7 +2355,7 @@ function refreshAfterResource() {
 }
 function openResources(actorId) {
   const sheet = tableSheets().find(item => item.id === actorId);
-  if (!sheet || host?.rules !== 'v20@1') return;
+  if (!sheet || !supports(host, 'resources')) return;
   resourceActor = actorId;
   $('resources-title').textContent = sheet.name + ' / Resources';
   $('resource-form').reset();
@@ -2413,7 +2383,7 @@ $('resources-dialog').onclose = () => { if (!$('resources-dialog').open) resourc
 
 function openSheetEditor(sheet, viewing = false) {
   const readOnly = !host || viewing;
-  if ((!host && (!sheet || !guest?.admitted)) || (host && host.rules !== 'v20@1')) return;
+  if ((!host && (!sheet || !guest?.admitted)) || (host && !supports(host, 'sheets'))) return;
   $('sheet-host-tools').hidden = readOnly;
   $('sheet-save').hidden = readOnly;
   $('sheet-read').hidden = !readOnly;
@@ -2579,7 +2549,7 @@ function renderSheetRead(sheet) {
   const healthStat = metric('Health', health ? healthLabel(health) : null, null, 'sheet-health');
   if (Number.isInteger(health?.level)) healthStat.append(healthTrack(health));
   if (health?.note) healthStat.append(element('p', health.note, 'sheet-health-note'));
-  if (host?.rules === 'v20@1' && sheet.id && tableSheets().some(item => item.id === sheet.id)) healthStat.append(playerButton('Change', () => openHealth(sheet.id), 'ghost small sheet-health-change'));
+  if (supports(host, 'health') && sheet.id && tableSheets().some(item => item.id === sheet.id)) healthStat.append(playerButton('Change', () => openHealth(sheet.id), 'ghost small sheet-health-change'));
   // Free notes beyond the level and its legend stay readable.
   if (health && !/^[^(]*\((?:[^()]*\bBruised\b[^()]*)\)\s*$/u.test(health.text) && health.text !== health.label) healthStat.append(element('p', health.text, 'sheet-health-note'));
   view.append(status);
@@ -2713,7 +2683,7 @@ const sheetBalanceLocked = (sheetId, key) => Boolean(host && sheetId && (host.tu
   ((turn.status === 'closed' && turn.resource?.key === key) || (['open','closed'].includes(turn.status) && turn.rollSpend?.key === key))) ||
   ChronicleTurns.resourceEntries(host, sheetId).some(({receipt}) => receipt.pool === key && receipt.voidedAt == null)));
 function saveHostSheet(sheetId, draft) {
-  if (host?.rules !== 'v20@1') throw Error('Open a V20 table as Storyteller first.');
+  if (!supports(host, 'sheets')) throw Error('Open a V20 table as Storyteller first.');
   const previous = sheetId && tableSheets().find(sheet => sheet.id === sheetId);
   if (sheetId && !previous) throw Error('That character sheet no longer exists.');
   const sheet = { ...normalizeSheet(draft), joinable: Boolean(draft.joinable), id: previous?.id ?? id(), revision: (previous?.revision ?? 0) + 1 };
@@ -2769,7 +2739,7 @@ let mortalReached = 0;
 // Spending freebie points on a sheet that already exists: { sheetId, buys, available }.
 let freebieSpend = null;
 function openMortalCreation() {
-  if (host?.rules !== 'v20@1') return;
+  if (!supports(host, 'creation')) return;
   for (const dialog of ['character-panel', 'sheet-dialog']) if ($(dialog).open) $(dialog).close();
   freebieSpend = null;
   mortalDraft = { kind: 'vampire', name: '', pronouns: '', concept: '', nature: '', demeanor: '', clan: '', sect: '', sire: '',
@@ -3177,7 +3147,7 @@ function renderMortalStep(keepFocus = false) {
 }
 // Existing characters: spend the freebie points the sheet still has (or the starting amount when it never recorded any).
 function openFreebieSpend(sheet) {
-  if (!host || host.rules !== 'v20@1' || !sheet) return;
+  if (!host || !supports(host, 'creation') || !sheet) return;
   if ($('sheet-dialog').open) $('sheet-dialog').close();
   mortalDraft = null;
   freebieSpend = { sheetId: sheet.id, buys: {}, available: ChronicleSheets.freebies.left(sheet) };
@@ -3303,7 +3273,7 @@ function updateRoll() {
   if (!host) return;
   const rules = rulesets[host.rules];
   const values = rollValues();
-  const v20 = host.rules === 'v20@1';
+  const v20 = supports(host, 'checks');
   const traits = v20 ? checkLabel(values) : '';
   $('roll-group').hidden = true;
   $('roll-check-row').hidden = !v20;
@@ -3314,7 +3284,7 @@ function updateRoll() {
   for (const group of $('roll-check').querySelectorAll?.('optgroup') ?? []) group.hidden = group.disabled = mortalRoll && Boolean(v20Checks.find(check => check.id === group.dataset.check)?.vampire);
   if (lastCheck && (!lastCheck.virtues.includes(values.attribute) || (mortalRoll && lastCheck.vampire))) clearCheck();
   if ($('roll-target').value === 'group') return updateGroupRoll(values, traits);
-  $('roll-sheet-row').hidden = host.rules !== 'v20@1' || Boolean(target);
+  $('roll-sheet-row').hidden = !supports(host, 'sheets') || Boolean(target);
   $('request-roll').hidden = !target;
   $('roll-button').hidden = Boolean(target);
   $('request-roll').disabled = false;
@@ -3348,9 +3318,9 @@ function updateRoll() {
   updateRollAudience();
   const active = sessionMode === 'local' ? ChronicleTurns.active(host) : null;
   if (active?.actorId) $('roll-sheet').value = active.actorId;
-  const sheet = host.rules === 'v20@1' ? selectedSheet() : null;
+  const sheet = supports(host, 'sheets') ? selectedSheet() : null;
   if (v20) annotateTraitChips(sheet);
-  if (host.rules === 'v20@1') {
+  if (supports(host, 'sheets')) {
     $('roll-sheet').disabled = Boolean(active);
     $('edit-sheet').disabled = !sheet;
     for (const field of ['attributeDots','abilityDots','specialty']) $('roll').elements.namedItem(field).disabled = Boolean(sheet);
@@ -3423,7 +3393,7 @@ function setMode(next) {
   hideNpcSuggestions($('entry'));
   if (composeScene) $('entry').setAttribute('aria-describedby', 'storyteller-composer-help');
   else $('entry').removeAttribute('aria-describedby');
-  if (sessionMode === 'local' && host?.rules === 'v20@1') refreshTurnUI();
+  if (sessionMode === 'local' && supports(host, 'turns')) refreshTurnUI();
 }
 
 function setTableSidebar(open) {
@@ -3484,7 +3454,7 @@ function showDice(open, target = '', explicitSheet = '') {
   if (!host || dialog.open) return;
   $('roll-error').textContent = '';
   refreshRollTargets(target);
-  if (!target && host.rules === 'v20@1') {
+  if (!target && supports(host, 'sheets')) {
     if (explicitSheet) refreshRollSheets(explicitSheet);
     else if (sessionMode === 'local') refreshRollSheets(ChronicleTurns.active(host)?.actorId ?? activeCharacter()?.id);
   }
@@ -3634,7 +3604,7 @@ function renderSeats() {
       identity.append(mark);
     }
     const seatHealth = seatSheet(seat) && healthState(seatSheet(seat));
-    if (seatHealth && Number.isInteger(seatHealth.level) && host.rules === 'v20@1') {
+    if (seatHealth && Number.isInteger(seatHealth.level) && supports(host, 'health')) {
       const open = playerButton('', () => openHealth(seat.sheetId), 'ghost seat-health');
       open.setAttribute('aria-label', 'Health of ' + seat.character + ': ' + healthLabel(seatHealth) + '. Change health');
       open.append(healthTrack(seatHealth));
@@ -3749,7 +3719,7 @@ function dismissJoinNotice() {
   $('join-notice-text').textContent = '';
 }
 
-const canAssignCharacter = peer => host?.rules === "v20@1" && peer?.features === true;
+const canAssignCharacter = peer => supports(host, 'sheets') && peer?.features === true;
 const unclaimedSheets = () => tableSheets().filter(sheet => !host.seats.some(seat => seat.sheetId === sheet.id));
 function refreshJoinChoice() {
   const assigning = $("approve-storyteller-choice").checked && !$("approve-storyteller-choice").disabled;
@@ -3889,7 +3859,7 @@ function guestSheet(seat) {
   return publicSheet;
 }
 function syncGuestCharacters(selectFor = "") {
-  if (host?.rules !== "v20@1") return;
+  if (!supports(host, 'sheets')) return;
   void Promise.resolve().then(broadcastWorld);
   const available = unclaimedSheets().filter(sheet => sheet.joinable === true);
   for (const peer of peers) {
@@ -4227,7 +4197,7 @@ function receiveGuest(peer, packet) {
     }
     guest.character = packet.character;
     guest.rulesLabel = packet.rules;
-    $('tool-rules').hidden = packet.rules !== rulesets['v20@1'].label;
+    $('tool-rules').hidden = !supports(ChronicleSystems.byLabel(packet.rules)?.id, 'reference');
     $('table-more-toggle').hidden = $('tool-rules').hidden;
     $('heading').textContent = packet.title;
     $('subtitle').textContent = `${packet.character} · ${packet.rules}`;
@@ -4523,7 +4493,7 @@ submit($('create'), event => {
   return openHost({ id: id(), title, rules: $('rules').value, seats: [], entries: [] }, true, playMode)
     .then(() => {
       $('create').reset();
-      if (host?.rules === 'v20@1' && sessionMode === 'local' && !tableSheets().length) openMortalCreation();
+      if (supports(host, 'creation') && sessionMode === 'local' && !tableSheets().length) openMortalCreation();
     });
 });
 $('resume').onclick = () => resumeChronicle(featuredChronicle);
@@ -4744,7 +4714,7 @@ submit($('composer'), () => {
   if (!text) throw Error('Enter an action or narration.');
   const style = mode === 'speech' ? 'speech' : '';
   if (handleNpcCommand($('entry'))) return;
-  if (host?.rules === 'v20@1' && sessionMode === 'local' && mode === 'action') {
+  if (supports(host, 'turns') && sessionMode === 'local' && mode === 'action') {
     const scope = ChronicleTurns.actionScope(text);
     if (currentAI()?.model && currentAI().automatic !== false && scope.blocked && !scope.manualDiscipline) {
       $('send-state').textContent = ChronicleTurns.manualActionMessage(scope);
@@ -4783,7 +4753,7 @@ submit($('composer'), () => {
 
 // Both paths share the V20 resolver and one journal write.
 function executeManualV20Roll(requestId, values, stakes = "", audience = "") {
-  if (!host || host.rules !== 'v20@1') throw Error('Open a V20 table as Storyteller to roll.');
+  if (!host || !isV20(host)) throw Error('Open a V20 table as Storyteller to roll.');
   if (!validId(requestId)) throw Error('Invalid roll request ID.');
   const { attribute, attributeDots, ability, abilityDots, difficulty, specialty } = values;
   if (!Object.values(rollTraits).flat().includes(attribute) ||
@@ -4805,7 +4775,7 @@ function executeManualV20Roll(requestId, values, stakes = "", audience = "") {
 }
 
 function executeSheetV20Roll(requestId, sheetId, values, stakes = '', audience = '', { willpower = false } = {}) {
-  if (host?.rules !== 'v20@1' || !validId(requestId) || !validId(sheetId)) throw Error('Invalid character roll request.');
+  if (!isV20(host) || !validId(requestId) || !validId(sheetId)) throw Error('Invalid character roll request.');
   if (typeof stakes !== 'string' || stakes.length > 80 || typeof audience !== 'string') throw Error('Invalid roll context.');
   const { attribute, ability, difficulty } = values;
   const request = { sheetId, attribute, ability, difficulty, stakes: stakes.trim(), audience, ...(willpower === true ? { willpower: true } : {}) };
@@ -5030,7 +5000,7 @@ function renderMoodChips() {
 function renderNpcCards() {
   const list = $('npc-card-list');
   if (list.contains?.(document.activeElement)) return;
-  const people = host && host.rules === 'v20@1' ? npcIndex(host) : [];
+  const people = host && supports(host, 'world') ? npcIndex(host) : [];
   $('npc-cards').hidden = !people.length;
   list.replaceChildren(...people.map(person => {
     const item = element('li', '', 'npc-card');
@@ -5073,7 +5043,7 @@ function saveNpcNote(name, value) {
 function refreshScenePanel() {
   renderNpcCards();
   refreshWorld();
-  const local = sessionMode === 'local' && host?.rules === 'v20@1';
+  const local = sessionMode === 'local' && supports(host, 'storyteller');
   const view = local ? sceneView(host) : null;
   const notes = local && !engineScene(host);
   $('scene-panel').hidden = !view && !notes;
@@ -5165,7 +5135,7 @@ function refreshAIStatus() {
 function refreshTurnUI() {
   refreshScenePanel();
   refreshAIStatus();
-  const localV20 = sessionMode === 'local' && host?.rules === 'v20@1';
+  const localV20 = sessionMode === 'local' && supports(host, 'turns');
   $('turn-panel').hidden = !localV20;
   if (!localV20) { $('storyteller-cloud-active').hidden = true; $('storyteller-context-meter').hidden = true; return; }
   refreshActiveCharacter();
@@ -5282,7 +5252,7 @@ function canonLink(packet, row) {
   return anchor;
 }
 $('canon-tool').onclick = () => {
-  if (!host || sessionMode !== 'local' || host.rules !== 'v20@1') return;
+  if (!host || sessionMode !== 'local' || !supports(host, 'storyteller')) return;
   $('table-more').hidePopover?.();
   canonPanel();
   $('canon-dialog').showModal();
@@ -5881,7 +5851,7 @@ function tableShortcut(event) {
   if (letter === 'r' && !$('tool-dice').hidden) { event.preventDefault(); $('tool-dice').onclick(); }
   else if (letter === 's') { event.preventDefault(); toggleTableSidebar($('table-sidebar').hidden); }
   else if (letter === 'w' && !$('composer').hidden) { event.preventDefault(); $('entry').focus(); }
-  else if (letter === 'm' && (host?.rules === 'v20@1' || guest?.world)) { event.preventDefault(); openMaps(); }
+  else if (letter === 'm' && (supports(host, 'world') || guest?.world)) { event.preventDefault(); openMaps(); }
   else if (letter === 'q' && quickWheel) { event.preventDefault(); quickWheel.open(); }
 }
 document.addEventListener?.('keydown', tableShortcut);
@@ -5894,7 +5864,7 @@ function quickWheelSections() {
   if (host) {
     const sheets = tableSheets();
     const current = activeCharacter() ?? sheets.find(sheet => sheet.id === ChronicleTurns.active(host)?.actorId) ?? sheets[0] ?? null;
-    if (current || host.rules === 'v20@1') sections.push({
+    if (current || supports(host, 'sheets')) sections.push({
       id: 'sheet', label: current ? current.name : 'Characters', icon: '◉', hint: current ? sheetHint(current) : 'Characters at the table',
       run: () => current ? openSheetEditor(current, true) : $('character-shortcut').onclick(),
       items: sheets.length > 1 ? sheets.map(sheet => ({ label: sheet.name, hint: sheetHint(sheet), pressed: sheet.id === current?.id, run: () => openSheetEditor(sheet, true) })) : []
@@ -5908,7 +5878,7 @@ function quickWheelSections() {
   }
   if (!$('tool-dice').hidden) {
     let items = [];
-    if (host?.rules === 'v20@1' && tableSheets().length > 1) items = tableSheets().map(sheet => ({ label: sheet.name, hint: 'Roll for ' + sheet.name, run: () => showDice(true, '', sheet.id) }));
+    if (supports(host, 'sheets') && tableSheets().length > 1) items = tableSheets().map(sheet => ({ label: sheet.name, hint: 'Roll for ' + sheet.name, run: () => showDice(true, '', sheet.id) }));
     if (!host && guest?.sheet) items = recentRolls(guest.sheet).map(roll => ({
       label: roll.attribute + (roll.ability ? ' + ' + roll.ability : ''), hint: 'Roll ' + roll.attribute + (roll.ability ? ' + ' + roll.ability : '') + ', difficulty ' + roll.difficulty,
       run: () => { openPlayerRoll(roll.attribute, roll.ability); $('player-roll-difficulty').value = String(roll.difficulty); updatePlayerRoll(); }
@@ -5926,7 +5896,7 @@ function quickWheelSections() {
       label: track.label, hint: track.mood, pressed: track.id ? playing === track.id : !playing, run: () => tableCue({ kind: 'music', id: track.id })
     })) : [])]
   });
-  if (host?.rules === 'v20@1') {
+  if (supports(host, 'world')) {
     // The NPC directory: who is in this scene first, then active NPCs, then people met who have no entry yet.
     const seen = new Set();
     const people = [];
@@ -5941,7 +5911,7 @@ function quickWheelSections() {
         run: () => openNpcs(person.name) }))
     });
   }
-  if (host?.rules === 'v20@1' || guest?.world) sections.push({ id: 'map', label: 'Map', icon: '⌖', hint: 'Open the map', run: openMaps, items: [] });
+  if (supports(host, 'world') || guest?.world) sections.push({ id: 'map', label: 'Map', icon: '⌖', hint: 'Open the map', run: openMaps, items: [] });
   return sections;
 }
 const quickWheel = (typeof ChronicleWheel === 'undefined' ? null : ChronicleWheel.mount({
@@ -5968,7 +5938,7 @@ function showRecap() {
     : [element('p', 'No recap yet. The AI Storyteller can write one from the public journal.', 'muted')]));
   $('recap-meta').textContent = saved ? 'Written ' + shortDate(saved.at) + (newer ? ' · ' + newer + (newer === 1 ? ' newer entry' : ' newer entries') : ' · up to date') : '';
   $('recap-refresh').textContent = saved ? 'Update recap' : 'Write recap';
-  $('recap-refresh').hidden = sessionMode !== 'local' || host.rules !== 'v20@1';
+  $('recap-refresh').hidden = sessionMode !== 'local' || !supports(host, 'storyteller');
   $('recap-status').textContent = '';
   if (!$('recap-dialog').open) $('recap-dialog').showModal();
 }
@@ -6052,7 +6022,7 @@ function relative(minutes) {
 }
 function refreshWorld() {
   const view = worldView();
-  const v20 = (host?.rules ?? '') === 'v20@1' || Boolean(guest?.world);
+  const v20 = supports(host, 'world') || Boolean(guest?.world);
   const card = $('world-card');
   const hasPhone = Boolean(view?.phone?.own || view?.phone?.contacts?.length || view?.map);
   const hasAnything = view && (view.now || view.calendar.length || view.accounts.length || view.items?.length || hasPhone);
@@ -6460,7 +6430,7 @@ function phoneMessages(name) {
 }
 // Every character gets a number of their own the first time the Storyteller opens the phone.
 function ensurePhoneNumbers() {
-  if (!host || host.rules !== 'v20@1') return;
+  if (!host || !hasAddon(host, 'phone')) return;
   const missing = tableSheets().filter(sheet => !World.ownNumbers(host)[sheet.id]);
   if (missing.length) changeWorld(table => missing.reduce((next, sheet) => World.ensureOwnNumber(next, sheet.id), table));
 }
@@ -6588,7 +6558,7 @@ function renderPhone() {
 let phoneFrom = 'out';
 // A text from a character is an action: a turn for the AI Storyteller in solo play, a packet to the co-op Storyteller.
 function sendPhoneText(text) {
-  if (host?.rules === 'v20@1' && sessionMode === 'local') {
+  if (supports(host, 'turns') && sessionMode === 'local') {
     const actor = activeCharacter();
     if (!actor && tableSheets().length > 1) throw Error('Choose who you are playing as next to the composer.');
     setHost(ChronicleTurns.start(host, actor?.id, text, { turn: id(), action: id(), roll: id() }, Date.now()));
@@ -7297,7 +7267,7 @@ $('tool-phone').onclick = () => openPhone();
 // sheet; the change can be noted in the journal (privately to that player in co-op), where the AI reads it too.
 let healthFocus = null;
 function openHealth(sheetId = null) {
-  if (!host || host.rules !== 'v20@1') return;
+  if (!host || !supports(host, 'health')) return;
   $('table-more').hidePopover?.();
   healthFocus = sheetId;
   $('health-feedback').textContent = '';
@@ -7499,9 +7469,10 @@ function renderStBar() {
   const bar = $('st-bar');
   bar.hidden = !host;
   if (!host) return;
-  const v20 = host.rules === 'v20@1';
-  $('st-group').hidden = !v20 || sessionMode !== 'coop';
-  for (const key of ['st-health', 'st-phone', 'st-fight']) $(key).hidden = !v20;
+  $('st-group').hidden = !supports(host, 'checks') || sessionMode !== 'coop';
+  $('st-health').hidden = !supports(host, 'health');
+  $('st-phone').hidden = !hasAddon(host, 'phone');
+  $('st-fight').hidden = !supports(host, 'sheets');
   if (sessionMode !== 'local') $('recap-card-full').hidden = true;
   const waiting = groupRoll ? groupRoll.members.filter(item => !item.result).length : 0;
   const fight = ChronicleTools.combat(host);
@@ -8047,7 +8018,7 @@ function renderCombat() {
     const name = element('span', '', 'combat-name');
     name.append(element('strong', String(item.total)), element('span', ' ' + item.name), element('small', ' rating ' + item.rating + ' + roll ' + item.roll));
     const tools = element('div', '', 'button-row');
-    if (item.sheetId && host.rules === 'v20@1') tools.append(playerButton('Health', () => openHealth(item.sheetId), 'ghost small'));
+    if (item.sheetId && supports(host, 'health')) tools.append(playerButton('Health', () => openHealth(item.sheetId), 'ghost small'));
     const remove = playerButton('Remove', () => { if (changeDesk(table => ChronicleTools.removeCombatant(table, item.id), 'combat-feedback')) afterCombatChange(); }, 'ghost small');
     remove.setAttribute('aria-label', 'Remove ' + item.name + ' from the fight');
     tools.append(remove);
@@ -8133,7 +8104,7 @@ $('turn-signal-write').onclick = () => { clearTurnSignal(); $('entry').focus(); 
 
 // Vitals: blood, willpower and health of your own character, always above the message box.
 function vitalsSheet() {
-  if (host) return sessionMode === 'local' && host.rules === 'v20@1' ? activeCharacter() : null;
+  if (host) return sessionMode === 'local' && supports(host, 'resources') ? activeCharacter() : null;
   return guest?.sheet ?? null;
 }
 function renderVitals() {
@@ -8209,7 +8180,7 @@ function showRecapCard() {
   $('recap-card-teaser').textContent = card.story.at(-1) ?? '';
   $('recap-card-details').open = false;
   $('recap-card-when').textContent = card.lastAt ? 'Last entry ' + new Date(card.lastAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
-  $('recap-card-full').hidden = !(host?.rules === 'v20@1' && sessionMode === 'local');
+  $('recap-card-full').hidden = !(supports(host, 'storyteller') && sessionMode === 'local');
 }
 $('recap-card-close').onclick = () => { $('recap-card').hidden = true; };
 $('recap-card-full').onclick = () => { $('recap-card').hidden = true; $('recap-open').onclick?.(); };
@@ -8274,7 +8245,7 @@ function openSummary() {
     return row;
   }));
   $('summary-xp-empty').hidden = summaryAwards.length > 0;
-  $('summary-apply-xp').disabled = host.rules !== 'v20@1';
+  $('summary-apply-xp').disabled = !supports(host, 'experience');
   $('summary-threads').value = '';
   $('summary-feedback').textContent = '';
   renderSummaryTotals();
@@ -8289,7 +8260,7 @@ $('summary-post').onclick = () => {
     if (sessionMode === 'local' && ChronicleTurns.active(host)) throw Error('Resolve the open turn first.');
     const awards = summaryAwards.map(award => ({ sheetId: award.sheetId, name: award.name, points: awardPoints(award) }));
     const text = ChronicleTools.summaryText(ChronicleTools.sessionSummary(host), awards, $('summary-threads').value);
-    if ($('summary-apply-xp').checked && host.rules === 'v20@1') {
+    if ($('summary-apply-xp').checked && supports(host, 'experience')) {
       for (const award of awards) {
         const sheet = tableSheets().find(item => item.id === award.sheetId);
         if (sheet && award.points) saveHostSheet(sheet.id, { ...sheet, xp: Math.min(100000, (sheet.xp ?? 0) + award.points) });
@@ -8554,7 +8525,7 @@ $('roll').addEventListener('submit', event => {
   try {
     const rules = rulesets[host.rules];
     const values = rollValues();
-    if (host.rules === 'v20@1') {
+    if (isV20(host)) {
       const sheet = selectedSheet();
       const args = [values, clean($('stakes').value, 80), $('audience').value];
       if (sessionMode === 'local' && ChronicleTurns.active(host)) localTurnRoll({...values, stakes:args[1],
@@ -8579,8 +8550,8 @@ function refreshRollTargets(selection = "") {
   const picker = $("roll-target");
   picker.replaceChildren();
   option(picker, "", "Roll yourself");
-  if (sessionMode === "coop" && host?.rules === "v20@1" && groupSeats().length > 1) option(picker, "group", "Several players at once");
-  if (sessionMode === "coop" && host?.rules === "v20@1") {
+  if (sessionMode === "coop" && supports(host, 'checks') && groupSeats().length > 1) option(picker, "group", "Several players at once");
+  if (sessionMode === "coop" && supports(host, 'checks')) {
     for (const seat of host.seats) if (!seat.banned && connectedSeat(seat.id)?.features && seatSheet(seat)) {
       option(picker, seat.id, seat.character + " (" + seat.name + ")");
     }
@@ -8825,7 +8796,7 @@ for (const key of ['player-roll-attribute', 'player-roll-ability']) $(key).addEv
 $('player-roll-form').addEventListener('submit', event => { event.preventDefault(); sendPlayerRoll(); });
 // Host side of a free roll: only the player's own sheet, in the table journal.
 function freeRoll(peer, packet) {
-  if (host.rules !== 'v20@1') throw Error('This table does not use V20 sheets.');
+  if (!isV20(host)) throw Error('This table does not use V20 sheets.');
   if (!validId(packet.id) || typeof packet.attribute !== 'string' || typeof packet.ability !== 'string') throw Error('Invalid roll.');
   const seat = host.seats.find(item => item.id === peer.seat && !item.banned);
   const sheet = seatSheet(seat);

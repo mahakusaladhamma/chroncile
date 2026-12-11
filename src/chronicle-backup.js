@@ -7,6 +7,7 @@ const ChronicleBackup = (() => {
   const maxImageChars = 6_000_000;
   const maxFileChars = maxChars + maxImageChars + 200_000;
   const portraitsAPI = () => typeof ChroniclePortraits !== 'undefined' ? ChroniclePortraits : require('./chronicle-portraits.js');
+  const systemsAPI = () => typeof ChronicleSystems !== 'undefined' ? ChronicleSystems : require('./systems.js');
   const canonAPI = () => typeof ChronicleCanon !== 'undefined' ? ChronicleCanon : require('./chronicle-canon.js');
   const turnsAPI = () => typeof ChronicleTurns !== 'undefined' ? ChronicleTurns : require('./chronicle-turns.js');
   const idPattern = /^[a-f0-9-]{36}$/;
@@ -127,7 +128,7 @@ const ChronicleBackup = (() => {
   }
 
   function prepare(table) {
-    check(obj(table) && isId(table.id) && string(table.title, 80) && ['v20@1', 'freeform@1'].includes(table.rules),
+    check(obj(table) && isId(table.id) && string(table.title, 80) && systemsAPI().ids().includes(table.rules),
       'Invalid chronicle identity or ruleset.');
     const entries = records(table.entries, 20_000, 'journal');
     for (const entry of entries) {
@@ -158,7 +159,7 @@ const ChronicleBackup = (() => {
     const nights = new Map();
     for (const entry of entries) if (entry.receipt?.type === 'resource-change@1') {
       const { actorId, kind, night, voidedAt } = entry.receipt;
-      check(table.rules === 'v20@1' && sheetIds.has(actorId), 'A resource booking refers to a missing character.');
+      check(systemsAPI().supports(table, 'resources') && sheetIds.has(actorId), 'A resource booking refers to a missing character.');
       if (kind === 'awaken' && voidedAt === undefined) {
         const seen = nights.get(actorId) ?? new Set();
         check(!seen.has(night), 'Duplicate awakening for the same night.');
@@ -283,7 +284,7 @@ const ChronicleBackup = (() => {
     const sceneNpcs = records(table.sceneNpcs, 36, 'scene NPC', true);
     const portraits = portraitsAPI().validate(table.portraits);
     const npcs = (typeof ChronicleNpcs !== 'undefined' ? ChronicleNpcs : require('./chronicle-npcs.js')).validate(table.npcs);
-    check(table.scenarioId === undefined || (table.rules === 'v20@1' && typeof table.scenarioId === 'string' &&
+    check(table.scenarioId === undefined || (systemsAPI().supports(table, 'storyteller') && typeof table.scenarioId === 'string' &&
       /^[a-z0-9][a-z0-9-]{0,63}$/.test(table.scenarioId)), 'Invalid Oneshot identifier.');
     check(sceneNpcs.every(name => string(name, 48)), 'Invalid scene NPC name.');
     return { id: table.id, title: table.title, rules: table.rules, entries, sheets, turns, archivedSeats,

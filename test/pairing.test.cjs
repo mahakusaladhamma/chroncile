@@ -9,7 +9,7 @@ const html = readFileSync(join(__dirname, '..', 'index.html'), 'utf8');
 const assets = [...html.matchAll(/<script src="([^"]+)" defer><\/script>/g)].map(match => match[1].split('?')[0]);
 const script = assets.map(asset => readFileSync(join(__dirname, '..', asset), 'utf8')).join('\n\n');
 test('GitHub Pages root loads only relative source assets from a project subpath', () => {
-  assert.deepEqual(assets, ['./src/v20-dice.js','./src/v20-sheets.js','./src/narration-audit.js','./src/archive-scene.js', './src/scene-log.js','./src/chronicle-turns.js','./src/chronicle-map.js','./src/chronicle-world.js','./src/beepbox-synth.js','./src/chronicle-songs.js','./src/chronicle-audio.js','./src/chronicle-tools.js','./src/chronicle-npcs.js','./src/chronicle-import.js','./src/chronicle-canon.js','./src/chronicle-portraits.js','./src/chronicle-storage.js','./src/chronicle-backup.js','./src/chronicle-wheel.js','./src/storyteller-provider.js','./src/v20-reference.js','./src/desk.js','./src/llm-lab.js']);
+  assert.deepEqual(assets, ['./src/systems.js','./src/v20-dice.js','./src/v20-sheets.js','./src/narration-audit.js','./src/archive-scene.js', './src/scene-log.js','./src/chronicle-turns.js','./src/chronicle-map.js','./src/chronicle-world.js','./src/beepbox-synth.js','./src/chronicle-songs.js','./src/chronicle-audio.js','./src/chronicle-tools.js','./src/chronicle-npcs.js','./src/chronicle-import.js','./src/chronicle-canon.js','./src/chronicle-portraits.js','./src/chronicle-storage.js','./src/chronicle-backup.js','./src/chronicle-wheel.js','./src/storyteller-provider.js','./src/v20-reference.js','./src/v20-system.js','./src/freeform-system.js','./src/desk.js','./src/llm-lab.js']);
   const css = html.match(/<link rel="stylesheet" href="([^"]+)">/)[1].split('?')[0];
   assert.equal(css, './src/desk.css');
   for (const asset of [...assets, css]) {
@@ -1566,8 +1566,8 @@ test('time, calendar and money sit in a bar under the journal header, not in the
 
 test('the roll dialog can call for frenzy, Rötschreck and Humanity checks, and small round buttons stay round', () => {
   assert.match(html, /id="roll-check"/);
-  const desk = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'src', 'desk.js'), 'utf8');
-  for (const word of ["id: 'frenzy'", "id: 'rotschreck'", "id: 'humanity'", "['Direct sunlight', 8]", "['Outright public humiliation', 8]"]) assert.ok(desk.includes(word), word);
+  const system = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'src', 'v20-system.js'), 'utf8');
+  for (const word of ["id: 'frenzy'", "id: 'rotschreck'", "id: 'humanity'", "['Direct sunlight', 8]", "['Outright public humiliation', 8]"]) assert.ok(system.includes(word), word);
   const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'src', 'desk.css'), 'utf8');
   assert.match(css, /\.phone-app-head \.dialog-close \{ min-width: 0;/);
 });
