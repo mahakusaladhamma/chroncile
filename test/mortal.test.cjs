@@ -285,8 +285,8 @@ test('a mortal roll that comes back with frenzy is repaired once; vampires keep 
 
 test('the roll dialog offers Frenzy and Rötschreck only to vampires and drops a stale check note', () => {
   const desk = fs.readFileSync(__dirname + '/../src/desk.js', 'utf8');
-  assert.match(desk, /id: 'frenzy', label: 'Frenzy', vampire: true/);
-  assert.match(desk, /id: 'rotschreck', label: 'Rötschreck', vampire: true/);
+  const system = require('../src/systems.js').get('v20@1');
+  assert.deepEqual(system.checks.filter(check => check.vampire).map(check => check.id), ['frenzy', 'rotschreck']);
   assert.match(desk, /mortalRoll && lastCheck\.vampire/);
   assert.match(desk, /\$\('stakes'\)\.value\.startsWith\(lastCheck\.label \+ ' check:'\)/);
 });

@@ -141,32 +141,14 @@ const { drawDie, rollV20, resolve: resolveV20, formatOutcome } = ChronicleDice;
 
 const { attributes, abilities, rollTraits, rollAbilities, traitDots, normalizeSheet, derivePool, sheetFields, isMortal, vampireOnly, parseRatedList } = ChronicleSheets;
 
-const rulesets = {
-  'v20@1': {
-    label: 'Vampire V20',
-    fields: [
-      { name: 'attribute', label: 'Attribute', groups: rollTraits, initial: 'Dexterity' },
-      { name: 'attributeDots', label: 'Attribute dots', min: 0, max: 10, initial: 2 },
-      { name: 'ability', label: 'Ability', groups: rollAbilities, initial: 'Stealth', none: 'None' },
-      { name: 'abilityDots', label: 'Ability dots', min: 0, max: 10, initial: 1 },
-      { name: 'difficulty', label: 'Difficulty', min: 2, max: 10, initial: 6 },
-      { name: 'specialty', label: 'Specialty' }
-    ],
-    pool: ({ ability, attributeDots, abilityDots }) => attributeDots + (ability ? abilityDots : 0),
-    title: ({ attribute, ability, attributeDots, abilityDots }) => ability ? `${attribute} ${attributeDots} + ${ability} ${abilityDots}` : `${attribute} ${attributeDots}`,
-    hint: ({ ability, abilityDots }) => {
-      if (!ability || abilityDots !== 0) return '';
-      if (abilities.Skills.includes(ability)) return 'Untrained Skill: V20 raises the difficulty by 1. Adjust it above.';
-      if (abilities.Knowledges.includes(ability)) return 'V20 does not allow a Knowledge roll with 0 dots without Storyteller permission.';
-      return '';
-    }
-  },
-  'freeform@1': {
-    label: 'Freeform',
-    fields: [{ name: 'sides', label: 'Die sides', min: 2, max: 100, initial: 20 }],
-    roll({ sides }) { return `d${sides} → ${drawDie(sides)}`; }
-  }
-};
+// Game systems and add-ons (src/systems.js). The core asks what the table's system supports instead of naming V20;
+// isV20 is left only where the V20 dice and their journal receipts themselves are meant.
+const supports = (table, feature) => ChronicleSystems.supports(table, feature);
+const hasAddon = (table, name) => ChronicleSystems.hasAddon(table, name);
+const isV20 = table => table?.rules === 'v20@1';
+const v20System = ChronicleSystems.get('v20@1');
+// The dice roller of each system, keyed by table.rules, with the label shown to people and co-op guests.
+const rulesets = Object.fromEntries(ChronicleSystems.list().map(system => [system.id, { label: system.label, ...system.roll }]));
 
 let host, guest, activeInvite, releaseHost, openingHost = false;
 let sessionMode = 'guest';
@@ -1247,9 +1229,9 @@ function showTable(title, caption, asHost) {
   $('enable-coop').hidden = Boolean(asHost && host?.scenarioId);
   $('connection-details').hidden = local;
   $('solo-action').hidden = !local;
-  $('recap-card-full').hidden = !local || host?.rules !== 'v20@1';
+  $('recap-card-full').hidden = !local || !supports(host, 'storyteller');
   $('tool-private').hidden = local;
-  $('character-shortcut').hidden = !asHost || host?.rules !== 'v20@1';
+  $('character-shortcut').hidden = !asHost || !supports(host, 'sheets');
   $('sidebar-label').textContent = local ? 'Table' : asHost ? 'Players' : 'Connection';
   $('guest-connection-bar').hidden = asHost;
   let sidebarSaved;
@@ -1267,9 +1249,9 @@ function showTable(title, caption, asHost) {
   // The host has Sound in the Storyteller bar; players keep it in the menu.
   $('tool-sound').hidden = asHost;
   refreshMobileTabs();
-  $('tool-rules').hidden = !asHost || host.rules !== 'v20@1';
-  $('table-more-toggle').hidden = !asHost || host.rules !== 'v20@1';
-  $('storyteller-settings').hidden = !local || host?.rules !== 'v20@1';
+  $('tool-rules').hidden = !asHost || !supports(host, 'reference');
+  $('table-more-toggle').hidden = !asHost || !supports(host, 'world');
+  $('storyteller-settings').hidden = !local || !supports(host, 'storyteller');
   $('canon-tool').hidden = $('storyteller-settings').hidden;
   document.querySelector('[data-mode="speech"]').hidden = asHost;
   $('audience-field').hidden = true;
@@ -1286,7 +1268,7 @@ function showTable(title, caption, asHost) {
   void applyScenarioTheme(host);
   $('tool-intro').hidden = true;
   if (host?.scenarioId) void loadOneshots().then(catalog => { if (host) $('tool-intro').hidden = !catalog.get(host.scenarioId)?.intro?.length; }).catch(() => {});
-  $('recap-offer').hidden = !(host?.rules === 'v20@1' && sessionMode === 'local' && host.entries.length >= 6);
+  $('recap-offer').hidden = !(supports(host, 'storyteller') && sessionMode === 'local' && host.entries.length >= 6);
   closeJournalFind(false);
   if (asHost) $('host-pairing').prepend?.($('outgoing'));
   else $('guest-pairing').append($('outgoing'));
@@ -1921,7 +1903,7 @@ async function openHost(table, create = false, playMode = 'local') {
             (field.name === 'difficulty' ? $('roll-difficulty') : field.groups ? $('rule-fields') : modifiers).append(ruleField(field));
           }
           $('rule-fields').append(modifiers);
-          $('mechanics').classList.toggle('trait-roll', table.rules === 'v20@1');
+          $('mechanics').classList.toggle('trait-roll', supports(table, 'sheets'));
           refreshActiveCharacter();
           refreshRollSheets(activeCharacter()?.id);
           updateRoll();
@@ -1944,20 +1926,8 @@ async function openHost(table, create = false, playMode = 'local') {
   } finally { openingHost = false; }
 }
 
-// Virtue checks the Storyteller calls for, with the trigger difficulties from V20 pp. 298–300 and 313.
-// The first Virtue the character has is rolled alone (Self-Control or Instinct, Courage, Conscience or Conviction).
-const v20Checks = Object.freeze([
-  { id: 'frenzy', label: 'Frenzy', vampire: true, virtues: ['Self-Control', 'Instinct'],
-    note: 'Five successes resist the frenzy; each success short of five holds it off for one turn, then roll again. Failure: the character frenzies. Botch: frenzy until the Storyteller ends it.',
-    triggers: [['Smell of blood (hungry)', 3], ['Sight of blood (hungry)', 4], ['Being harassed', 4], ['Life-threatening situation', 4], ['Malicious taunts', 4],
-      ['Physical provocation', 6], ['Taste of blood (hungry)', 6], ['Loved one in danger', 7], ['Outright public humiliation', 8], ['Urge to an atrocity (9 minus Conscience)', 'atrocity']] },
-  { id: 'rotschreck', label: 'Rötschreck', vampire: true, virtues: ['Courage'],
-    note: 'Five successes overcome the Red Fear, as with frenzy. Failure: the character flees in panic. Botch: frenzy until the Storyteller ends it. One Willpower keeps control for one turn.',
-    triggers: [['Lighting a cigarette', 3], ['Sight of a torch', 5], ['Bonfire', 6], ['Obscured sunlight', 7], ['Being burned', 7], ['Direct sunlight', 8], ['Trapped in a burning building', 9]] },
-  { id: 'humanity', label: 'Humanity', virtues: ['Conscience', 'Conviction'],
-    note: 'Degeneration: success keeps the Humanity or Path rating; failure loses one dot; a botch also costs a dot of Conscience and may bring a derangement. No Willpower on this roll.',
-    triggers: [['Act against the Hierarchy of Sins', 8]] }
-]);
+// Checks the Storyteller calls for come from the game system (V20: Frenzy, Rötschreck, Humanity in v20-system.js).
+const v20Checks = v20System.checks;
 let lastCheck = null;
 // Forget a called check, and its "Frenzy check: …" note, once the roll no longer is that check.
 function clearCheck() {
@@ -2103,7 +2073,7 @@ const actorChoices = new Map();
 const activeCharacter = () => tableSheets().find(sheet => sheet.id === $('active-character').value) ??
   (tableSheets().length === 1 ? tableSheets()[0] : null);
 function refreshActiveCharacter() {
-  const local = sessionMode === 'local' && host?.rules === 'v20@1';
+  const local = sessionMode === 'local' && supports(host, 'sheets');
   $('actor-field').hidden = !local || !tableSheets().length;
   $('actor-resources').hidden = true;
   if (!local) { renderActorCard(null); renderVitals(); return; }
@@ -2135,7 +2105,7 @@ function resourceSummary(sheet, table) {
     ((table ? ChronicleTurns.balance(table, sheet.id, pool) : sheet.resources?.[pool]) ?? '?'))].join(' · ');
 }
 // Mortals have no blood pool.
-const sheetPools = sheet => isMortal(sheet) ? ['willpower'] : ['blood', 'willpower'];
+const sheetPools = sheet => v20System.resources.pools(sheet);
 // "Mortal · Concept" or "Clan · Generation 10 · Concept" for headers and lists.
 function sheetLine(sheet, extra = []) {
   return (isMortal(sheet) ? ['Mortal', sheet.concept] : [sheet.clan, sheet.generation ? 'Generation ' + sheet.generation : '', sheet.concept])
@@ -2220,7 +2190,7 @@ function renderActorCard(actor) {
   open.append(who, element('span', kindLabel ? kindLabel + ' · Sheet' : 'Sheet', 'actor-card-hint'));
   const healthTrackNode = Number.isInteger(health?.level) ? healthTrack(health) : null;
   let healthRow;
-  if (host?.rules === 'v20@1') {
+  if (supports(host, 'health')) {
     // The Storyteller changes health straight from the card.
     healthRow = playerButton('', () => openHealth(actor.id), 'ghost actor-track actor-health');
     healthRow.setAttribute('aria-label', 'Health: ' + healthLabel(health) + '. Change health of ' + actor.name);
@@ -2255,7 +2225,7 @@ function refreshRollSheets(selection = "") {
   option(picker, '', 'Manual dice pool');
   for (const sheet of tableSheets()) option(picker, sheet.id, sheet.name);
   picker.value = tableSheets().some(sheet => sheet.id === selection) ? selection : '';
-  $('roll-sheet-row').hidden = host?.rules !== 'v20@1';
+  $('roll-sheet-row').hidden = !supports(host, 'sheets');
 }
 function renderLocalAudience() {
   $('audience').replaceChildren();
@@ -2292,7 +2262,7 @@ $('character-shortcut').onclick = () => {
     else if (guest?.seatId) showGuestCharacters();
     return;
   }
-  if (host.rules !== 'v20@1' || $('character-panel').open) return;
+  if (!supports(host, 'sheets') || $('character-panel').open) return;
   renderCharacterRoster();
   $('character-panel').showModal();
 };
@@ -2385,7 +2355,7 @@ function refreshAfterResource() {
 }
 function openResources(actorId) {
   const sheet = tableSheets().find(item => item.id === actorId);
-  if (!sheet || host?.rules !== 'v20@1') return;
+  if (!sheet || !supports(host, 'resources')) return;
   resourceActor = actorId;
   $('resources-title').textContent = sheet.name + ' / Resources';
   $('resource-form').reset();
@@ -2413,7 +2383,7 @@ $('resources-dialog').onclose = () => { if (!$('resources-dialog').open) resourc
 
 function openSheetEditor(sheet, viewing = false) {
   const readOnly = !host || viewing;
-  if ((!host && (!sheet || !guest?.admitted)) || (host && host.rules !== 'v20@1')) return;
+  if ((!host && (!sheet || !guest?.admitted)) || (host && !supports(host, 'sheets'))) return;
   $('sheet-host-tools').hidden = readOnly;
   $('sheet-save').hidden = readOnly;
   $('sheet-read').hidden = !readOnly;
@@ -2579,7 +2549,7 @@ function renderSheetRead(sheet) {
   const healthStat = metric('Health', health ? healthLabel(health) : null, null, 'sheet-health');
   if (Number.isInteger(health?.level)) healthStat.append(healthTrack(health));
   if (health?.note) healthStat.append(element('p', health.note, 'sheet-health-note'));
-  if (host?.rules === 'v20@1' && sheet.id && tableSheets().some(item => item.id === sheet.id)) healthStat.append(playerButton('Change', () => openHealth(sheet.id), 'ghost small sheet-health-change'));
+  if (supports(host, 'health') && sheet.id && tableSheets().some(item => item.id === sheet.id)) healthStat.append(playerButton('Change', () => openHealth(sheet.id), 'ghost small sheet-health-change'));
   // Free notes beyond the level and its legend stay readable.
   if (health && !/^[^(]*\((?:[^()]*\bBruised\b[^()]*)\)\s*$/u.test(health.text) && health.text !== health.label) healthStat.append(element('p', health.text, 'sheet-health-note'));
   view.append(status);
@@ -2713,7 +2683,7 @@ const sheetBalanceLocked = (sheetId, key) => Boolean(host && sheetId && (host.tu
   ((turn.status === 'closed' && turn.resource?.key === key) || (['open','closed'].includes(turn.status) && turn.rollSpend?.key === key))) ||
   ChronicleTurns.resourceEntries(host, sheetId).some(({receipt}) => receipt.pool === key && receipt.voidedAt == null)));
 function saveHostSheet(sheetId, draft) {
-  if (host?.rules !== 'v20@1') throw Error('Open a V20 table as Storyteller first.');
+  if (!supports(host, 'sheets')) throw Error('Open a V20 table as Storyteller first.');
   const previous = sheetId && tableSheets().find(sheet => sheet.id === sheetId);
   if (sheetId && !previous) throw Error('That character sheet no longer exists.');
   const sheet = { ...normalizeSheet(draft), joinable: Boolean(draft.joinable), id: previous?.id ?? id(), revision: (previous?.revision ?? 0) + 1 };
@@ -2769,7 +2739,7 @@ let mortalReached = 0;
 // Spending freebie points on a sheet that already exists: { sheetId, buys, available }.
 let freebieSpend = null;
 function openMortalCreation() {
-  if (host?.rules !== 'v20@1') return;
+  if (!supports(host, 'creation')) return;
   for (const dialog of ['character-panel', 'sheet-dialog']) if ($(dialog).open) $(dialog).close();
   freebieSpend = null;
   mortalDraft = { kind: 'vampire', name: '', pronouns: '', concept: '', nature: '', demeanor: '', clan: '', sect: '', sire: '',
@@ -3177,7 +3147,7 @@ function renderMortalStep(keepFocus = false) {
 }
 // Existing characters: spend the freebie points the sheet still has (or the starting amount when it never recorded any).
 function openFreebieSpend(sheet) {
-  if (!host || host.rules !== 'v20@1' || !sheet) return;
+  if (!host || !supports(host, 'creation') || !sheet) return;
   if ($('sheet-dialog').open) $('sheet-dialog').close();
   mortalDraft = null;
   freebieSpend = { sheetId: sheet.id, buys: {}, available: ChronicleSheets.freebies.left(sheet) };
@@ -3303,7 +3273,7 @@ function updateRoll() {
   if (!host) return;
   const rules = rulesets[host.rules];
   const values = rollValues();
-  const v20 = host.rules === 'v20@1';
+  const v20 = supports(host, 'checks');
   const traits = v20 ? checkLabel(values) : '';
   $('roll-group').hidden = true;
   $('roll-check-row').hidden = !v20;
@@ -3314,7 +3284,7 @@ function updateRoll() {
   for (const group of $('roll-check').querySelectorAll?.('optgroup') ?? []) group.hidden = group.disabled = mortalRoll && Boolean(v20Checks.find(check => check.id === group.dataset.check)?.vampire);
   if (lastCheck && (!lastCheck.virtues.includes(values.attribute) || (mortalRoll && lastCheck.vampire))) clearCheck();
   if ($('roll-target').value === 'group') return updateGroupRoll(values, traits);
-  $('roll-sheet-row').hidden = host.rules !== 'v20@1' || Boolean(target);
+  $('roll-sheet-row').hidden = !supports(host, 'sheets') || Boolean(target);
   $('request-roll').hidden = !target;
   $('roll-button').hidden = Boolean(target);
   $('request-roll').disabled = false;
@@ -3348,9 +3318,9 @@ function updateRoll() {
   updateRollAudience();
   const active = sessionMode === 'local' ? ChronicleTurns.active(host) : null;
   if (active?.actorId) $('roll-sheet').value = active.actorId;
-  const sheet = host.rules === 'v20@1' ? selectedSheet() : null;
+  const sheet = supports(host, 'sheets') ? selectedSheet() : null;
   if (v20) annotateTraitChips(sheet);
-  if (host.rules === 'v20@1') {
+  if (supports(host, 'sheets')) {
     $('roll-sheet').disabled = Boolean(active);
     $('edit-sheet').disabled = !sheet;
     for (const field of ['attributeDots','abilityDots','specialty']) $('roll').elements.namedItem(field).disabled = Boolean(sheet);
@@ -3423,7 +3393,7 @@ function setMode(next) {
   hideNpcSuggestions($('entry'));
   if (composeScene) $('entry').setAttribute('aria-describedby', 'storyteller-composer-help');
   else $('entry').removeAttribute('aria-describedby');
-  if (sessionMode === 'local' && host?.rules === 'v20@1') refreshTurnUI();
+  if (sessionMode === 'local' && supports(host, 'turns')) refreshTurnUI();
 }
 
 function setTableSidebar(open) {
@@ -3484,7 +3454,7 @@ function showDice(open, target = '', explicitSheet = '') {
   if (!host || dialog.open) return;
   $('roll-error').textContent = '';
   refreshRollTargets(target);
-  if (!target && host.rules === 'v20@1') {
+  if (!target && supports(host, 'sheets')) {
     if (explicitSheet) refreshRollSheets(explicitSheet);
     else if (sessionMode === 'local') refreshRollSheets(ChronicleTurns.active(host)?.actorId ?? activeCharacter()?.id);
   }
@@ -3634,7 +3604,7 @@ function renderSeats() {
       identity.append(mark);
     }
     const seatHealth = seatSheet(seat) && healthState(seatSheet(seat));
-    if (seatHealth && Number.isInteger(seatHealth.level) && host.rules === 'v20@1') {
+    if (seatHealth && Number.isInteger(seatHealth.level) && supports(host, 'health')) {
       const open = playerButton('', () => openHealth(seat.sheetId), 'ghost seat-health');
       open.setAttribute('aria-label', 'Health of ' + seat.character + ': ' + healthLabel(seatHealth) + '. Change health');
       open.append(healthTrack(seatHealth));
@@ -3749,7 +3719,7 @@ function dismissJoinNotice() {
   $('join-notice-text').textContent = '';
 }
 
-const canAssignCharacter = peer => host?.rules === "v20@1" && peer?.features === true;
+const canAssignCharacter = peer => supports(host, 'sheets') && peer?.features === true;
 const unclaimedSheets = () => tableSheets().filter(sheet => !host.seats.some(seat => seat.sheetId === sheet.id));
 function refreshJoinChoice() {
   const assigning = $("approve-storyteller-choice").checked && !$("approve-storyteller-choice").disabled;
@@ -3889,7 +3859,7 @@ function guestSheet(seat) {
   return publicSheet;
 }
 function syncGuestCharacters(selectFor = "") {
-  if (host?.rules !== "v20@1") return;
+  if (!supports(host, 'sheets')) return;
   void Promise.resolve().then(broadcastWorld);
   const available = unclaimedSheets().filter(sheet => sheet.joinable === true);
   for (const peer of peers) {
@@ -4227,7 +4197,7 @@ function receiveGuest(peer, packet) {
     }
     guest.character = packet.character;
     guest.rulesLabel = packet.rules;
-    $('tool-rules').hidden = packet.rules !== rulesets['v20@1'].label;
+    $('tool-rules').hidden = !supports(ChronicleSystems.byLabel(packet.rules)?.id, 'reference');
     $('table-more-toggle').hidden = $('tool-rules').hidden;
     $('heading').textContent = packet.title;
     $('subtitle').textContent = `${packet.character} · ${packet.rules}`;
@@ -4523,7 +4493,7 @@ submit($('create'), event => {
   return openHost({ id: id(), title, rules: $('rules').value, seats: [], entries: [] }, true, playMode)
     .then(() => {
       $('create').reset();
-      if (host?.rules === 'v20@1' && sessionMode === 'local' && !tableSheets().length) openMortalCreation();
+      if (supports(host, 'creation') && sessionMode === 'local' && !tableSheets().length) openMortalCreation();
     });
 });
 $('resume').onclick = () => resumeChronicle(featuredChronicle);
@@ -4744,7 +4714,7 @@ submit($('composer'), () => {
   if (!text) throw Error('Enter an action or narration.');
   const style = mode === 'speech' ? 'speech' : '';
   if (handleNpcCommand($('entry'))) return;
-  if (host?.rules === 'v20@1' && sessionMode === 'local' && mode === 'action') {
+  if (supports(host, 'turns') && sessionMode === 'local' && mode === 'action') {
     const scope = ChronicleTurns.actionScope(text);
     if (currentAI()?.model && currentAI().automatic !== false && scope.blocked && !scope.manualDiscipline) {
       $('send-state').textContent = ChronicleTurns.manualActionMessage(scope);
@@ -4783,7 +4753,7 @@ submit($('composer'), () => {
 
 // Both paths share the V20 resolver and one journal write.
 function executeManualV20Roll(requestId, values, stakes = "", audience = "") {
-  if (!host || host.rules !== 'v20@1') throw Error('Open a V20 table as Storyteller to roll.');
+  if (!host || !isV20(host)) throw Error('Open a V20 table as Storyteller to roll.');
   if (!validId(requestId)) throw Error('Invalid roll request ID.');
   const { attribute, attributeDots, ability, abilityDots, difficulty, specialty } = values;
   if (!Object.values(rollTraits).flat().includes(attribute) ||
@@ -4805,7 +4775,7 @@ function executeManualV20Roll(requestId, values, stakes = "", audience = "") {
 }
 
 function executeSheetV20Roll(requestId, sheetId, values, stakes = '', audience = '', { willpower = false } = {}) {
-  if (host?.rules !== 'v20@1' || !validId(requestId) || !validId(sheetId)) throw Error('Invalid character roll request.');
+  if (!isV20(host) || !validId(requestId) || !validId(sheetId)) throw Error('Invalid character roll request.');
   if (typeof stakes !== 'string' || stakes.length > 80 || typeof audience !== 'string') throw Error('Invalid roll context.');
   const { attribute, ability, difficulty } = values;
   const request = { sheetId, attribute, ability, difficulty, stakes: stakes.trim(), audience, ...(willpower === true ? { willpower: true } : {}) };
@@ -5030,7 +5000,7 @@ function renderMoodChips() {
 function renderNpcCards() {
   const list = $('npc-card-list');
   if (list.contains?.(document.activeElement)) return;
-  const people = host && host.rules === 'v20@1' ? npcIndex(host) : [];
+  const people = host && supports(host, 'world') ? npcIndex(host) : [];
   $('npc-cards').hidden = !people.length;
   list.replaceChildren(...people.map(person => {
     const item = element('li', '', 'npc-card');
@@ -5073,7 +5043,7 @@ function saveNpcNote(name, value) {
 function refreshScenePanel() {
   renderNpcCards();
   refreshWorld();
-  const local = sessionMode === 'local' && host?.rules === 'v20@1';
+  const local = sessionMode === 'local' && supports(host, 'storyteller');
   const view = local ? sceneView(host) : null;
   const notes = local && !engineScene(host);
   $('scene-panel').hidden = !view && !notes;
@@ -5165,7 +5135,7 @@ function refreshAIStatus() {
 function refreshTurnUI() {
   refreshScenePanel();
   refreshAIStatus();
-  const localV20 = sessionMode === 'local' && host?.rules === 'v20@1';
+  const localV20 = sessionMode === 'local' && supports(host, 'turns');
   $('turn-panel').hidden = !localV20;
   if (!localV20) { $('storyteller-cloud-active').hidden = true; $('storyteller-context-meter').hidden = true; return; }
   refreshActiveCharacter();
@@ -5282,7 +5252,7 @@ function canonLink(packet, row) {
   return anchor;
 }
 $('canon-tool').onclick = () => {
-  if (!host || sessionMode !== 'local' || host.rules !== 'v20@1') return;
+  if (!host || sessionMode !== 'local' || !supports(host, 'storyteller')) return;
   $('table-more').hidePopover?.();
   canonPanel();
   $('canon-dialog').showModal();
@@ -5881,7 +5851,7 @@ function tableShortcut(event) {
   if (letter === 'r' && !$('tool-dice').hidden) { event.preventDefault(); $('tool-dice').onclick(); }
   else if (letter === 's') { event.preventDefault(); toggleTableSidebar($('table-sidebar').hidden); }
   else if (letter === 'w' && !$('composer').hidden) { event.preventDefault(); $('entry').focus(); }
-  else if (letter === 'm' && (host?.rules === 'v20@1' || guest?.world)) { event.preventDefault(); openMaps(); }
+  else if (letter === 'm' && (supports(host, 'world') || guest?.world)) { event.preventDefault(); openMaps(); }
   else if (letter === 'q' && quickWheel) { event.preventDefault(); quickWheel.open(); }
 }
 document.addEventListener?.('keydown', tableShortcut);
@@ -5894,7 +5864,7 @@ function quickWheelSections() {
   if (host) {
     const sheets = tableSheets();
     const current = activeCharacter() ?? sheets.find(sheet => sheet.id === ChronicleTurns.active(host)?.actorId) ?? sheets[0] ?? null;
-    if (current || host.rules === 'v20@1') sections.push({
+    if (current || supports(host, 'sheets')) sections.push({
       id: 'sheet', label: current ? current.name : 'Characters', icon: '◉', hint: current ? sheetHint(current) : 'Characters at the table',
       run: () => current ? openSheetEditor(current, true) : $('character-shortcut').onclick(),
       items: sheets.length > 1 ? sheets.map(sheet => ({ label: sheet.name, hint: sheetHint(sheet), pressed: sheet.id === current?.id, run: () => openSheetEditor(sheet, true) })) : []
@@ -5908,7 +5878,7 @@ function quickWheelSections() {
   }
   if (!$('tool-dice').hidden) {
     let items = [];
-    if (host?.rules === 'v20@1' && tableSheets().length > 1) items = tableSheets().map(sheet => ({ label: sheet.name, hint: 'Roll for ' + sheet.name, run: () => showDice(true, '', sheet.id) }));
+    if (supports(host, 'sheets') && tableSheets().length > 1) items = tableSheets().map(sheet => ({ label: sheet.name, hint: 'Roll for ' + sheet.name, run: () => showDice(true, '', sheet.id) }));
     if (!host && guest?.sheet) items = recentRolls(guest.sheet).map(roll => ({
       label: roll.attribute + (roll.ability ? ' + ' + roll.ability : ''), hint: 'Roll ' + roll.attribute + (roll.ability ? ' + ' + roll.ability : '') + ', difficulty ' + roll.difficulty,
       run: () => { openPlayerRoll(roll.attribute, roll.ability); $('player-roll-difficulty').value = String(roll.difficulty); updatePlayerRoll(); }
@@ -5926,7 +5896,7 @@ function quickWheelSections() {
       label: track.label, hint: track.mood, pressed: track.id ? playing === track.id : !playing, run: () => tableCue({ kind: 'music', id: track.id })
     })) : [])]
   });
-  if (host?.rules === 'v20@1') {
+  if (supports(host, 'world')) {
     // The NPC directory: who is in this scene first, then active NPCs, then people met who have no entry yet.
     const seen = new Set();
     const people = [];
@@ -5941,7 +5911,7 @@ function quickWheelSections() {
         run: () => openNpcs(person.name) }))
     });
   }
-  if (host?.rules === 'v20@1' || guest?.world) sections.push({ id: 'map', label: 'Map', icon: '⌖', hint: 'Open the map', run: openMaps, items: [] });
+  if (supports(host, 'world') || guest?.world) sections.push({ id: 'map', label: 'Map', icon: '⌖', hint: 'Open the map', run: openMaps, items: [] });
   return sections;
 }
 const quickWheel = (typeof ChronicleWheel === 'undefined' ? null : ChronicleWheel.mount({
@@ -5968,7 +5938,7 @@ function showRecap() {
     : [element('p', 'No recap yet. The AI Storyteller can write one from the public journal.', 'muted')]));
   $('recap-meta').textContent = saved ? 'Written ' + shortDate(saved.at) + (newer ? ' · ' + newer + (newer === 1 ? ' newer entry' : ' newer entries') : ' · up to date') : '';
   $('recap-refresh').textContent = saved ? 'Update recap' : 'Write recap';
-  $('recap-refresh').hidden = sessionMode !== 'local' || host.rules !== 'v20@1';
+  $('recap-refresh').hidden = sessionMode !== 'local' || !supports(host, 'storyteller');
   $('recap-status').textContent = '';
   if (!$('recap-dialog').open) $('recap-dialog').showModal();
 }
@@ -6052,9 +6022,10 @@ function relative(minutes) {
 }
 function refreshWorld() {
   const view = worldView();
-  const v20 = (host?.rules ?? '') === 'v20@1' || Boolean(guest?.world);
+  const v20 = supports(host, 'world') || Boolean(guest?.world);
   const card = $('world-card');
   const hasPhone = Boolean(view?.phone?.own || view?.phone?.contacts?.length || view?.map);
+  // Without the phone add-on the map still opens in the phone's frame, from the map shortcut and the quick wheel.
   const hasAnything = view && (view.now || view.calendar.length || view.accounts.length || view.items?.length || hasPhone);
   card.hidden = !v20 || (!view?.host && !hasAnything);
   $('tool-world').hidden = !v20 || (!host && !guest?.world);
@@ -6064,12 +6035,12 @@ function refreshWorld() {
   // The Storyteller bar has Phone and Health for the host; the menu keeps them only for players.
   // Players get the phone next to Characters: guests once they have one, and in solo play always,
   // since the person at the screen plays the characters too. The co-op Storyteller uses the bar.
-  $('player-phone').hidden = !v20 || (host ? sessionMode !== 'local' : !hasPhone);
+  $('player-phone').hidden = !v20 || !phoneEnabled() || (host ? sessionMode !== 'local' : !hasPhone);
   $('tool-phone').hidden = true;
   $('tool-health').hidden = true;
   renderStBar();
   renderCombatBar();
-  $('phone-open').hidden = Boolean(view?.host) || !hasPhone;
+  $('phone-open').hidden = Boolean(view?.host) || !hasPhone || !phoneEnabled();
   if ($('phone-dialog').open) renderPhone();
   if (card.hidden || !view) return;
   $('world-now').textContent = view.now ? World.shortWhen(view.now, true) : view.host ? 'Not set yet' : 'Not set';
@@ -6423,220 +6394,8 @@ function readGuestWorld(input) {
     }
   };
 }
-// Phone: contacts with fictional numbers and text conversations. A text is an ordinary journal line
-// ("[Text to Iona] …" from a character, "[Text from Iona] …" from the Storyteller), so it reaches co-op
-// players, the AI Storyteller and backups like any other entry; the phone only gathers them per contact.
-let phoneContact = null;
-let phoneApp = 'messages';
-let phoneQueued = false;
-function queuePhone() {
-  if (phoneQueued) return;
-  phoneQueued = true;
-  void Promise.resolve().then(() => { phoneQueued = false; if ($('phone-dialog').open) renderPhone(); });
-}
-// Whose phone this screen shows: the solo player's active character, the guest's own, or (co-op Storyteller) everyone's.
-function phoneOwner() {
-  if (host) return sessionMode === 'local' ? activeCharacter() ?? null : null;
-  return guest?.sheet ?? null;
-}
-function phoneContacts() {
-  if (!host) return guest?.world?.phone?.contacts ?? [];
-  const owner = phoneOwner();
-  return owner ? World.visibleContacts(host, owner.id) : phoneAsPlayer ? [] : World.contacts(host);
-}
-function phoneEntries() {
-  if (host) return (sessionMode === 'local' ? ChronicleTurns.visible(host) : host.entries ?? []).filter(entry => !entry.deleted);
-  return [...guestEntries.values()];
-}
-function phoneMessages(name) {
-  const messages = [];
-  for (const entry of phoneEntries()) {
-    if (entry.kind === 'roll') continue;
-    for (const part of phoneLines(entry.text) ?? []) {
-      if (part.dir && part.name.toLowerCase() === name.toLowerCase()) messages.push({ ...part, author: entry.kind === 'action' ? entry.author : '', at: entry.at, worldAt: entryWorldTime(entry), entryId: entry.id });
-    }
-  }
-  return messages;
-}
-// Every character gets a number of their own the first time the Storyteller opens the phone.
-function ensurePhoneNumbers() {
-  if (!host || host.rules !== 'v20@1') return;
-  const missing = tableSheets().filter(sheet => !World.ownNumbers(host)[sheet.id]);
-  if (missing.length) changeWorld(table => missing.reduce((next, sheet) => World.ensureOwnNumber(next, sheet.id), table));
-}
-// The phone opens as the Storyteller (every contact, writing for them too) or as a player, who sees only
-// their character's contacts and only ever texts or calls as that character.
-let phoneAsPlayer = false;
-function openPhone(contactId = null, { asPlayer = false, app = contactId ? 'messages' : phoneApp } = {}) {
-  phoneAsPlayer = asPlayer || !host;
-  if (app === 'maps' && phoneApp !== 'maps') mapView = null;
-  phoneApp = app;
-  $('table-more').hidePopover?.();
-  if (phoneUnread) { phoneUnread = 0; renderStBar(); }
-  ensurePhoneNumbers();
-  phoneContact = contactId;
-  $('phone-feedback').textContent = '';
-  renderPhone();
-  if (!$('phone-dialog').open) $('phone-dialog').showModal();
-}
-function renderPhone() {
-  const owner = phoneOwner();
-  const contacts = phoneContacts();
-  const isHost = Boolean(host) && !phoneAsPlayer;
-  $('phone-dialog').toggleAttribute?.('data-player', phoneAsPlayer);
-  for (const node of $('phone-dialog').querySelectorAll?.('[data-host-only]') ?? []) node.hidden = !isHost;
-  const own = host ? (owner ? World.ownNumbers(host)[owner.id] : null) : guest?.world?.phone?.own;
-  $('phone-title').textContent = owner ? owner.name + '’s phone' : 'Phones';
-  $('phone-own').textContent = own ? (owner ? owner.name + ' · ' : '') + own : owner ? owner.name :
-    phoneAsPlayer ? 'Choose who you are playing as next to the composer.' : 'Storyteller view: every contact of every character.';
-  // The status bar shows the in-world time once the Storyteller has set it.
-  const world = host ? World.now(host) : guest?.world?.now;
-  $('phone-clock').textContent = world ? world.slice(11, 16) : new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-  $('phone-own').hidden = !$('phone-own').textContent;
-  for (const [name, button] of [['messages', $('phone-app-messages')], ['maps', $('phone-app-maps')]]) button.setAttribute('aria-pressed', String(phoneApp === name));
-  $('phone-map-view').hidden = phoneApp !== 'maps';
-  if (phoneApp === 'maps') { $('phone-list-view').hidden = true; $('phone-thread-view').hidden = true; renderMap(); return; }
-  const current = contacts.find(item => item.id === phoneContact);
-  if (phoneContact && !current) phoneContact = null;
-  $('phone-list-view').hidden = Boolean(current);
-  $('phone-thread-view').hidden = !current;
-  if (!current) {
-    const list = $('phone-contacts');
-    list.replaceChildren();
-    for (const contact of contacts) {
-      const messages = phoneMessages(contact.name);
-      const last = messages.at(-1);
-      const row = element('li', '', 'phone-contact');
-      const open = playerButton('', () => { phoneContact = contact.id; renderPhone(); $('phone-text').focus(); }, 'phone-contact-open');
-      const avatar = avatarInto(element('span', '', 'phone-avatar'), contact.name);
-      avatar.setAttribute('aria-hidden', 'true');
-      const words = element('span', '', 'phone-contact-text');
-      words.append(element('strong', contact.name), element('small', last ? (last.call ? '☎ ' + (last.call === 'missed' ? 'Missed call' : last.call === 'declined' ? 'Declined call' : 'Call' + (last.detail ? ' · ' + last.detail : '')) : (last.dir === 'out' ? 'You: ' : '') + last.message) : contact.number));
-      open.append(avatar, words);
-      if (messages.length) open.append(element('span', String(messages.length), 'phone-count'));
-      open.setAttribute('aria-label', 'Open messages with ' + contact.name + ', ' + contact.number);
-      row.append(open);
-      if (isHost) {
-        const known = contact.owner === 'all' ? 'Everyone' : tableSheets().find(sheet => sheet.id === contact.owner)?.name ?? '';
-        const tools = element('div', '', 'phone-contact-tools');
-        tools.append(element('small', 'Known by ' + known));
-        const renumber = playerButton('New number', () => changeWorld(table => World.renumberContact(table, contact.id)), 'ghost small');
-        renumber.setAttribute('aria-label', 'Give ' + contact.name + ' a new number');
-        const remove = playerButton('Remove', () => changeWorld(table => World.removeContact(table, contact.id)), 'ghost small');
-        remove.setAttribute('aria-label', 'Remove ' + contact.name + ' from the phone book');
-        tools.append(renumber, remove);
-        row.append(tools);
-      }
-      list.append(row);
-    }
-    $('phone-empty').hidden = contacts.length > 0;
-    $('phone-empty').textContent = isHost ? 'No contacts yet. Add the people the characters can text.' : 'No contacts yet. The Storyteller adds them.';
-    if (isHost) {
-      const known = $('phone-add-owner');
-      const keep = known.value;
-      known.replaceChildren();
-      option(known, 'all', 'Everyone');
-      for (const sheet of tableSheets()) option(known, sheet.id, sheet.name);
-      known.value = [...known.options].some(choice => choice.value === keep) ? keep : 'all';
-      $('phone-region').value = World.phoneRegion(host);
-    }
-    return;
-  }
-  $('phone-thread-name').textContent = current.name;
-  $('phone-thread-number').textContent = current.number;
-  avatarInto($('phone-thread-avatar'), current.name);
-  const bubbles = $('phone-bubbles');
-  bubbles.replaceChildren();
-  const messages = phoneMessages(current.name);
-  for (const message of messages) {
-    const row = element('li', '', 'phone-row');
-    if (message.call) { row.dataset.dir = 'call'; row.append(callNote(message)); bubbles.append(row); continue; }
-    row.dataset.dir = message.dir;
-    const sender = message.dir === 'out' && message.author && message.author !== owner?.name ? message.author : '';
-    const bubble = element('div', '', 'text-bubble');
-    bubble.dataset.dir = message.dir;
-    if (sender) bubble.append(element('small', sender, 'text-head'));
-    bubble.append(element('p', message.message));
-    if (Number.isFinite(message.at)) {
-      const time = element('small', message.worldAt ? message.worldAt.slice(11, 16) : new Date(message.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), 'text-time');
-      if (message.worldAt) time.title = World.shortWhen(message.worldAt) + ' · ' + realStamp(message.at);
-      bubble.append(time);
-    }
-    row.append(bubble);
-    bubbles.append(row);
-  }
-  if (!messages.length) bubbles.append(element('li', 'No messages yet.', 'hint phone-none'));
-  bubbles.scrollTop = bubbles.scrollHeight;
-  renderCallTargets(current);
-  // One input, one send button. Who writes is fixed for players (their character) and the co-op Storyteller
-  // (the contact); in solo play two chips choose between the character and the contact.
-  const solo = host && sessionMode === 'local' && !phoneAsPlayer;
-  if (!solo) phoneFrom = host && !phoneAsPlayer ? 'in' : 'out';
-  const me = owner?.name ?? 'You';
-  const who = $('phone-who');
-  who.hidden = !solo;
-  who.replaceChildren(...(solo ? [['out', me], ['in', current.name]].map(([dir, name]) => {
-    const chip = playerButton(name, () => { phoneFrom = dir; renderPhone(); $('phone-text').focus?.(); }, 'phone-chip');
-    chip.setAttribute('role', 'radio');
-    chip.setAttribute('aria-checked', String(phoneFrom === dir));
-    return chip;
-  }) : []));
-  $('phone-send-out').hidden = false;
-  $('phone-send-out').dataset.dir = phoneFrom;
-  $('phone-text').placeholder = phoneFrom === 'in' ? 'Message from ' + current.name : 'Text ' + current.name;
-}
-let phoneFrom = 'out';
-// A text from a character is an action: a turn for the AI Storyteller in solo play, a packet to the co-op Storyteller.
-function sendPhoneText(text) {
-  if (host?.rules === 'v20@1' && sessionMode === 'local') {
-    const actor = activeCharacter();
-    if (!actor && tableSheets().length > 1) throw Error('Choose who you are playing as next to the composer.');
-    setHost(ChronicleTurns.start(host, actor?.id, text, { turn: id(), action: id(), roll: id() }, Date.now()));
-    showDice(false);
-    refreshLocalJournal();
-    if (currentAI()?.automatic !== false && (currentAI()?.model || ArchiveScene.beat(host, text))) void runStoryteller();
-    return;
-  }
-  if (host) throw Error('In co-op, players text from their own phone. Use Receive to write a message from this contact.');
-  if (!guest?.admitted || guest.peer.closed) throw Error('You are not connected to the Storyteller.');
-  if (guest.pending) throw Error('Wait until the Storyteller has your last message.');
-  const packet = { type: 'action', id: id(), text, style: '', private: false };
-  write('pending:' + guest.table, packet);
-  guest.pending = packet;
-  $('post').disabled = true;
-  $('send-state').textContent = 'Sending. Waiting for the Storyteller to confirm.';
-  send(guest.peer, packet);
-}
-$('phone-send').addEventListener('submit', event => {
-  event.preventDefault();
-  const contact = phoneContacts().find(item => item.id === phoneContact);
-  if (!contact) return;
-  if (host && phoneFrom === 'in') { $('phone-receive').onclick(); return; }
-  try {
-    sendPhoneText(World.textTo(contact.name, $('phone-text').value));
-    $('phone-text').value = '';
-    $('phone-feedback').textContent = '';
-  } catch (error) { $('phone-feedback').textContent = error.message; }
-});
-$('phone-text').addEventListener('keydown', event => {
-  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); $('phone-send-out').click(); }
-});
-$('phone-receive').onclick = () => {
-  const contact = phoneContacts().find(item => item.id === phoneContact);
-  if (!host || !contact) return;
-  try {
-    if (sessionMode === 'local' && ChronicleTurns.active(host)) throw Error('Resolve the open turn first, then add the reply.');
-    const text = World.textFrom(contact.name, $('phone-text').value);
-    const seat = contact.owner === 'all' ? null : host.seats.find(item => item.sheetId === contact.owner);
-    commit({ id: id(), kind: 'narration', author: 'Storyteller', text, audience: sessionMode === 'local' ? '' : seat?.id ?? '' });
-    $('phone-text').value = '';
-    $('phone-feedback').textContent = '';
-  } catch (error) { $('phone-feedback').textContent = error.message; }
-};
-$('phone-back').onclick = () => { phoneContact = null; renderPhone(); };
-$('phone-app-messages').onclick = () => { phoneApp = 'messages'; $('phone-feedback').textContent = ''; renderPhone(); };
-$('phone-app-maps').onclick = () => { phoneApp = 'maps'; $('phone-feedback').textContent = ''; renderPhone(); };
-
+// The phone add-on (src/addon-phone.js) connects its buttons here.
+wirePhone();
 // Maps: the city as places (nodes) and routes (edges with kilometres), in the phone. Players see the places their
 // character knows and where they are; the Storyteller sees and edits everything.
 const CityMap = ChronicleMap;
@@ -7003,301 +6762,11 @@ function renderMapCard(data, byId, path = null) {
 fillKinds($('map-add-kind'), 'other');
 
 
-// Phone calls: the Storyteller rings a character as one of the contacts. The player answers or declines on
-// their own screen (in solo play, on this one); while the call lasts both sides see a running timer. The call
-// itself lives only in memory; the journal keeps "[Call from Iona] Answered" and "... Ended after 3:12".
-const callRingMs = 40000;
-let call = null;      // Storyteller side: { id, name, number, sheetId, seatId, peer, state, startedAt, answeredAt }
-let playerCall = null;  // Player side: { id, name, number, state, since, local }
-let callTicker = null;
-let ringTone = null;
-const callPeer = seatId => [...peers].find(peer => peer.seat === seatId && peer.features && !peer.closed && !peer.closing) ?? null;
-// Characters the Storyteller can call as this contact: in solo the active character, in co-op connected players
-// whose character knows the contact.
-function callTargets(contact) {
-  if (!host) return [];
-  if (sessionMode === 'local') { const actor = activeCharacter(); return actor ? [{ sheetId: actor.id, name: actor.name, seatId: '' }] : []; }
-  return host.seats.filter(seat => !seat.banned && seatSheet(seat) && callPeer(seat.id) && (contact.owner === 'all' || seat.sheetId === contact.owner))
-    .map(seat => ({ sheetId: seat.sheetId, name: seatSheet(seat).name, seatId: seat.id }));
-}
-function renderCallTargets(contact) {
-  if (host && phoneAsPlayer) {
-    $('phone-call-to').hidden = true;
-    $('phone-call-targets').hidden = true;
-    $('phone-call-row').hidden = false;
-    $('phone-call').disabled = Boolean(call) || !phoneOwner();
-    $('phone-call').title = call ? 'Hang up the current call first.' : phoneOwner() ? 'Call ' + contact.name : 'Choose who you are playing as first.';
-    return;
-  }
-  const targets = host ? callTargets(contact) : [];
-  const picker = $('phone-call-to');
-  const keep = picker.value;
-  picker.replaceChildren();
-  for (const target of targets) option(picker, target.sheetId, target.name);
-  if (targets.some(target => target.sheetId === keep)) picker.value = keep;
-  picker.hidden = true;
-  // Several players know this contact: chips pick who gets the call, no dropdown.
-  const chips = $('phone-call-targets');
-  chips.hidden = !host || sessionMode === 'local' || targets.length < 2;
-  chips.replaceChildren(...(chips.hidden ? [] : targets.map(target => {
-    const chip = playerButton(target.name, () => { picker.value = target.sheetId; renderCallTargets(contact); }, 'phone-chip');
-    chip.setAttribute('role', 'radio');
-    chip.setAttribute('aria-checked', String((picker.value || targets[0].sheetId) === target.sheetId));
-    return chip;
-  })));
-  $('phone-call-row').hidden = !host && !guest?.callOut;
-  if (!host) {
-    $('phone-call').disabled = Boolean(playerCall);
-    $('phone-call').title = playerCall ? 'You are already on a call.' : 'Call ' + contact.name;
-    return;
-  }
-  $('phone-call').disabled = Boolean(call) || !targets.length;
-  $('phone-call').title = call ? 'Hang up the current call first.' : targets.length ? 'Call ' + (targets.find(target => target.sheetId === picker.value) ?? targets[0]).name + ' as ' + contact.name :
-    sessionMode === 'local' ? 'Choose who you are playing as first.' : 'No connected player whose character knows ' + contact.name + '.';
-}
-function callPacket(state, extra = {}) { return { type: 'call', call: { id: call.id, name: call.name, number: call.number, state, ...(call.incoming ? { outgoing: true } : {}), ...extra } }; }
-// Journal lines read from the player's side: "[Call from Iona]" when Iona rang, "[Call to Iona]" when they rang Iona.
-const callDir = item => item?.incoming ? 'out' : 'in';
-// A player rings one of their contacts; the Storyteller answers as that contact.
-function receiveCallOut(peer, packet) {
-  if (!validId(packet?.id)) throw Error('Invalid call.');
-  if (call) throw Error('The line is busy. Try again in a moment.');
-  const seat = host.seats.find(item => item.id === peer.seat && !item.banned);
-  const sheet = seatSheet(seat);
-  if (!sheet) throw Error('Choose a character before you call.');
-  const contact = World.visibleContacts(host, sheet.id).find(item => item.id === packet.contactId);
-  if (!contact) throw Error('That contact is not in your phone.');
-  call = { id: packet.id, name: contact.name, number: contact.number, sheetId: sheet.id, target: sheet.name, seatId: seat.id, peer, state: 'ringing', startedAt: Date.now(), incoming: true };
-  send(peer, callPacket('ringing'));
-  notify(sheet.name + ' is calling ' + contact.name + '.');
-  tickCall();
-}
-function startPlayerCall() {
-  const contact = phoneContacts().find(item => item.id === phoneContact);
-  if (!contact || host) return;
-  try {
-    if (!guest?.callOut || !guest.admitted || guest.peer.closed) throw Error('You are not connected to the table.');
-    if (playerCall) throw Error('You are already on a call.');
-    const callId = id();
-    playerCall = { id: callId, name: contact.name, number: contact.number ?? '', state: 'ringing', since: Date.now(), local: false, outgoing: true };
-    send(guest.peer, { type: 'call-out', id: callId, contactId: contact.id });
-    $('phone-feedback').textContent = '';
-    tickCall();
-    renderPhone();
-  } catch (error) { $('phone-feedback').textContent = error.message; }
-}
-// Solo play: the character rings a contact; the person at the screen picks up as the contact, or lets it ring out.
-function startSoloCallOut() {
-  const contact = phoneContacts().find(item => item.id === phoneContact);
-  const me = phoneOwner();
-  if (!host || sessionMode !== 'local' || !contact) return;
-  try {
-    if (!me) throw Error('Choose who you are playing as first.');
-    if (call) throw Error('Hang up the current call first.');
-    if (ChronicleTurns.active(host)) throw Error('Resolve the open turn first, then call.');
-    call = { id: id(), name: contact.name, number: contact.number, sheetId: me.id, target: me.name, seatId: null, peer: null, state: 'ringing', startedAt: Date.now(), incoming: true };
-    playerCall = { id: call.id, name: contact.name, number: contact.number ?? '', state: 'ringing', since: Date.now(), local: true, outgoing: true };
-    $('phone-feedback').textContent = '';
-    $('phone-dialog').close();
-    tickCall();
-  } catch (error) { $('phone-feedback').textContent = error.message; }
-}
-// The Storyteller picks up or turns down a player's call.
-function answerIncoming(accept) {
-  if (!call?.incoming || call.state !== 'ringing') return;
-  if (!accept) return endCall('declined');
-  call.state = 'active';
-  call.answeredAt = Date.now();
-  callJournal(World.callText('answered', call.name, 0, 'out'));
-  if (call.peer) send(call.peer, callPacket('active', { elapsed: 0 }));
-  tickCall();
-}
-function startCall() {
-  const contact = phoneContacts().find(item => item.id === phoneContact);
-  if (!host || !contact) return;
-  try {
-    if (call) throw Error('Hang up the current call first.');
-    if (sessionMode === 'local' && ChronicleTurns.active(host)) throw Error('Resolve the open turn first, then call.');
-    const targets = callTargets(contact);
-    const target = targets.find(item => item.sheetId === $('phone-call-to').value) ?? targets[0];
-    if (!target) throw Error(sessionMode === 'local' ? 'Choose who you are playing as first.' : 'No connected player whose character knows ' + contact.name + '.');
-    call = { id: id(), name: contact.name, number: contact.number, sheetId: target.sheetId, target: target.name, seatId: target.seatId, peer: target.seatId ? callPeer(target.seatId) : null, state: 'ringing', startedAt: Date.now() };
-    if (call.peer) send(call.peer, callPacket('ringing'));
-    else playerCall = { id: call.id, name: call.name, number: call.number, state: 'ringing', since: Date.now(), local: true };
-    $('phone-feedback').textContent = '';
-    if (sessionMode === 'local') $('phone-dialog').close();
-    tickCall();
-    renderPhone();
-  } catch (error) { $('phone-feedback').textContent = error.message; }
-}
-// The player picked up or declined (from a co-op packet or on this screen in solo play).
-function answerCall(callId, accept) {
-  if (!call || call.id !== callId || call.state !== 'ringing') return;
-  if (!accept) return endCall('declined');
-  call.state = 'active';
-  call.answeredAt = Date.now();
-  callJournal(World.callText('answered', call.name));
-  if (call.peer) send(call.peer, callPacket('active', { elapsed: 0 }));
-  if (playerCall?.local) playerCall = { ...playerCall, state: 'active', since: call.answeredAt };
-  tickCall();
-}
-function callJournal(text) {
-  if (!host) return;
-  try { commit({ id: id(), kind: 'narration', author: 'Phone', text, audience: call?.seatId && host.seats.some(seat => seat.id === call.seatId && !seat.banned) ? call.seatId : '' }); }
-  catch (error) { status(error.message); }
-}
-function endCall(reason = 'ended') {
-  if (!call) return;
-  const ended = call;
-  const seconds = ended.answeredAt ? (Date.now() - ended.answeredAt) / 1000 : 0;
-  callJournal(ended.state === 'active' ? World.callText('ended', ended.name, seconds, callDir(ended)) : World.callText(reason === 'declined' ? 'declined' : 'missed', ended.name, 0, callDir(ended)));
-  if (ended.peer && !ended.peer.closed) send(ended.peer, { type: 'call', call: { id: ended.id, name: ended.name, number: ended.number, state: 'ended', reason: ended.state === 'active' ? 'ended' : reason, ...(ended.incoming ? { outgoing: true } : {}) } });
-  call = null;
-  if (playerCall?.local) playerCall = null;
-  tickCall();
-  if ($('phone-dialog').open) renderPhone();
-}
-// Player side: hang up or answer, wherever the call came from.
-function playerCallAction(action) {
-  if (!playerCall) return;
-  if (playerCall.local) {
-    if (action === 'hangup') return endCall(playerCall.state === 'active' ? 'ended' : playerCall.outgoing ? 'missed' : 'declined');
-    // Solo call-out: whoever picks up answers as the contact.
-    if (playerCall.outgoing) {
-      if (action !== 'accept') return endCall('missed');
-      answerIncoming(true);
-      playerCall = { ...playerCall, state: 'active', since: call?.answeredAt ?? Date.now() };
-      return tickCall();
-    }
-    return answerCall(playerCall.id, action === 'accept');
-  }
-  if (!guest?.admitted || guest.peer.closed) { playerCall = null; tickCall(); return; }
-  send(guest.peer, action === 'hangup' ? { type: 'call-end', id: playerCall.id } : { type: 'call-answer', id: playerCall.id, accept: action === 'accept' });
-  if (action !== 'accept') { playerCall = null; tickCall(); }
-}
-function readCallPacket(packet) {
-  const value = packet?.call;
-  if (!value || !validId(value.id)) return;
-  if (value.state === 'ended') {
-    if (playerCall?.id === value.id) {
-      const outgoing = playerCall.outgoing;
-      playerCall = null;
-      status(value.reason === 'busy' ? 'The line is busy.' : value.reason === 'missed' ? (outgoing ? 'No answer.' : 'You missed a call.') : value.reason === 'declined' ? 'Call declined.' : 'Call ended.');
-    }
-    tickCall();
-    return;
-  }
-  const name = clean(value.name, 48);
-  if (!name || !['ringing', 'active'].includes(value.state)) return;
-  const elapsed = Number.isFinite(value.elapsed) ? Math.max(0, Math.min(value.elapsed, 864e5)) : 0;
-  playerCall = { id: value.id, name, number: World.fictional(value.number) ? value.number : '', state: value.state, since: Date.now() - elapsed, local: false, outgoing: value.outgoing === true };
-  tickCall();
-}
-// One timer drives the panel: ring timeout, a dropped player, and the running clock.
-function tickCall() {
-  if (call?.state === 'ringing' && Date.now() - call.startedAt > callRingMs) return endCall('missed');
-  if (call?.peer && (call.peer.closed || call.peer.closing)) return endCall('missed');
-  const sound = playerCall?.state === 'ringing' ? (playerCall.outgoing ? 'ringback' : 'ring') :
-    call?.state === 'ringing' ? (call.incoming ? 'ring' : 'ringback') : null;
-  if (ringTone && ringTone.kind !== sound) stopRingTone();
-  if (sound && !ringTone) startRingTone(sound);
-  if ((call || playerCall) && !callTicker && typeof setInterval === 'function') callTicker = setInterval(tickCall, 1000);
-  if (!call && !playerCall && callTicker) { clearInterval(callTicker); callTicker = null; }
-  renderCallPanel();
-}
-function renderCallPanel() {
-  const panel = $('call-panel');
-  // The player's view wins on a shared screen; the Storyteller sees their own side in co-op.
-  const mine = playerCall ?? null;
-  const view = mine ? { name: mine.name, number: mine.number, state: mine.state, since: mine.since, player: true, answer: !mine.outgoing || mine.local } :
-    call ? { name: call.target, number: (call.incoming ? 'calls ' : 'as ') + call.name, state: call.state, since: call.answeredAt ?? call.startedAt, player: false, answer: Boolean(call.incoming) } : null;
-  panel.hidden = !view;
-  if (!view) { panel.removeAttribute('data-state'); return; }
-  panel.dataset.state = view.state;
-  avatarInto($('call-avatar'), view.name);
-  $('call-name').textContent = view.name;
-  $('call-number').textContent = view.number;
-  const pickUp = view.answer && view.state === 'ringing';
-  const soloOut = Boolean(mine?.local && mine.outgoing);
-  $('call-status').textContent = view.state === 'active' ? World.callClock((Date.now() - view.since) / 1000) : soloOut ? 'Calling… pick up as ' + view.name + '?' : pickUp ? 'Incoming call…' : 'Calling…';
-  $('call-accept').setAttribute('aria-label', soloOut ? 'Pick up as ' + view.name : 'Answer call');
-  $('call-decline').setAttribute('aria-label', soloOut ? 'No answer from ' + view.name : 'Decline call');
-  $('call-accept').hidden = !pickUp;
-  $('call-decline').hidden = !pickUp;
-  $('call-hangup').hidden = pickUp;
-  $('call-panel').setAttribute('aria-label', pickUp ? 'Incoming call from ' + view.name : 'Phone call with ' + view.name);
-}
-// A quiet double ring; browsers that block audio before a click simply stay silent.
-function startRingTone(kind = 'ring') {
-  const every = kind === 'ringback' ? 4000 : 2500;
-  // With table sound on, the ring follows its effects volume.
-  if (ChronicleAudio.play(kind)) {
-    ringTone = { kind, context: null, timer: typeof setInterval === 'function' ? setInterval(() => ChronicleAudio.play(kind), every) : null };
-    return;
-  }
-  try {
-    const Audio = globalThis.AudioContext ?? globalThis.webkitAudioContext;
-    if (!Audio) return;
-    const context = new Audio();
-    const ring = () => {
-      // Ringing: two short beeps. Ringback for the caller: one long, quiet tone.
-      const pattern = kind === 'ringback' ? [[0, 1.8, 0.025]] : [[0, 0.2, 0.06], [0.25, 0.2, 0.06]];
-      for (const [offset, length, peak] of pattern) {
-        const tone = context.createOscillator();
-        const gain = context.createGain();
-        tone.frequency.value = 440;
-        gain.gain.setValueAtTime(0.0001, context.currentTime + offset);
-        gain.gain.exponentialRampToValueAtTime(peak, context.currentTime + offset + 0.02);
-        gain.gain.setValueAtTime(peak, context.currentTime + offset + length - 0.05);
-        gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + offset + length);
-        tone.connect(gain).connect(context.destination);
-        tone.start(context.currentTime + offset);
-        tone.stop(context.currentTime + offset + length + 0.02);
-      }
-    };
-    ring();
-    ringTone = { kind, context, timer: typeof setInterval === 'function' ? setInterval(ring, kind === 'ringback' ? 4000 : 2000) : null };
-  } catch { ringTone = null; }
-}
-function stopRingTone() {
-  if (!ringTone) return;
-  if (ringTone.timer) clearInterval(ringTone.timer);
-  try { void ringTone.context?.close(); } catch { /* Already closed. */ }
-  ringTone = null;
-}
-// Leaving the table drops a call without a journal line.
-function dropCall() {
-  if (call?.peer && !call.peer.closed) send(call.peer, { type: 'call', call: { id: call.id, state: 'ended', reason: 'ended' } });
-  call = null;
-  playerCall = null;
-  tickCall();
-}
-$('phone-call').onclick = () => !host ? startPlayerCall() : phoneAsPlayer ? startSoloCallOut() : startCall();
-$('player-phone').onclick = () => openPhone(null, { asPlayer: true });
-$('phone-call-to').onchange = () => { const contact = phoneContacts().find(item => item.id === phoneContact); if (contact) renderCallTargets(contact); };
-$('call-accept').onclick = () => playerCall ? playerCallAction('accept') : answerIncoming(true);
-$('call-decline').onclick = () => playerCall ? playerCallAction('decline') : answerIncoming(false);
-$('call-hangup').onclick = () => { if (playerCall) playerCallAction('hangup'); else endCall('ended'); };
-$('phone-add').addEventListener('submit', event => {
-  event.preventDefault();
-  ensurePhoneNumbers();
-  try {
-    setHost(World.addContact(host, { name: $('phone-add-name').value, owner: $('phone-add-owner').value }, id()));
-    refreshWorld();
-    broadcastWorld();
-    $('phone-add-name').value = '';
-    $('phone-feedback').textContent = '';
-    renderPhone();
-  } catch (error) { $('phone-feedback').textContent = error.message; }
-});
-$('phone-region').onchange = () => { if (changeWorld(table => World.setPhoneRegion(table, $('phone-region').value))) renderPhone(); };
-$('phone-open').onclick = () => openPhone();
-$('tool-phone').onclick = () => openPhone();
 // Health: the Storyteller fills and heals each character's seven health boxes. Players see theirs on their
 // sheet; the change can be noted in the journal (privately to that player in co-op), where the AI reads it too.
 let healthFocus = null;
 function openHealth(sheetId = null) {
-  if (!host || host.rules !== 'v20@1') return;
+  if (!host || !supports(host, 'health')) return;
   $('table-more').hidePopover?.();
   healthFocus = sheetId;
   $('health-feedback').textContent = '';
@@ -7499,9 +6968,10 @@ function renderStBar() {
   const bar = $('st-bar');
   bar.hidden = !host;
   if (!host) return;
-  const v20 = host.rules === 'v20@1';
-  $('st-group').hidden = !v20 || sessionMode !== 'coop';
-  for (const key of ['st-health', 'st-phone', 'st-fight']) $(key).hidden = !v20;
+  $('st-group').hidden = !supports(host, 'checks') || sessionMode !== 'coop';
+  $('st-health').hidden = !supports(host, 'health');
+  $('st-phone').hidden = !hasAddon(host, 'phone');
+  $('st-fight').hidden = !supports(host, 'sheets');
   if (sessionMode !== 'local') $('recap-card-full').hidden = true;
   const waiting = groupRoll ? groupRoll.members.filter(item => !item.result).length : 0;
   const fight = ChronicleTools.combat(host);
@@ -7518,27 +6988,6 @@ function stAlert(key, news) {
   button.toggleAttribute?.('data-alert', Boolean(news));
   if (news) button.dataset.alert = news; else delete button.dataset.alert;
   button.setAttribute('aria-label', news ? name + ', ' + news : name);
-}
-// Texts and missed calls that arrive while the phone is closed count as new until it is opened.
-let phoneUnread = 0;
-// A new message opens the phone on that conversation. In co-op the Storyteller gets what players text out;
-// players (and solo play) get what arrives for their character. Old entries from a replay never open it,
-// and while another dialog is open the message only marks the phone button.
-function notePhoneEntry(entry) {
-  if ($('phone-dialog').open || !Number.isFinite(entry?.at) || Math.abs(Date.now() - entry.at) > 15000) return;
-  const incoming = host && sessionMode !== 'local' ? 'out' : 'in';
-  let name = null;
-  for (const line of String(entry.text ?? '').split('\n')) {
-    const text = World.parseText(line);
-    const call = World.parseCall(line);
-    if (text?.dir === incoming || (incoming === 'in' && call?.call === 'missed' && call.dir === 'in')) { name = (text ?? call).name; break; }
-  }
-  if (!name) return;
-  if (document.querySelectorAll?.('dialog[open]')?.length) {
-    if (host) { phoneUnread++; renderStBar(); }
-    return;
-  }
-  openPhone(phoneContacts().find(contact => contact.name === name)?.id ?? null);
 }
 $('st-group').onclick = () => showDice(true, 'group');
 $('st-fight').onclick = () => openCombat();
@@ -8047,7 +7496,7 @@ function renderCombat() {
     const name = element('span', '', 'combat-name');
     name.append(element('strong', String(item.total)), element('span', ' ' + item.name), element('small', ' rating ' + item.rating + ' + roll ' + item.roll));
     const tools = element('div', '', 'button-row');
-    if (item.sheetId && host.rules === 'v20@1') tools.append(playerButton('Health', () => openHealth(item.sheetId), 'ghost small'));
+    if (item.sheetId && supports(host, 'health')) tools.append(playerButton('Health', () => openHealth(item.sheetId), 'ghost small'));
     const remove = playerButton('Remove', () => { if (changeDesk(table => ChronicleTools.removeCombatant(table, item.id), 'combat-feedback')) afterCombatChange(); }, 'ghost small');
     remove.setAttribute('aria-label', 'Remove ' + item.name + ' from the fight');
     tools.append(remove);
@@ -8133,7 +7582,7 @@ $('turn-signal-write').onclick = () => { clearTurnSignal(); $('entry').focus(); 
 
 // Vitals: blood, willpower and health of your own character, always above the message box.
 function vitalsSheet() {
-  if (host) return sessionMode === 'local' && host.rules === 'v20@1' ? activeCharacter() : null;
+  if (host) return sessionMode === 'local' && supports(host, 'resources') ? activeCharacter() : null;
   return guest?.sheet ?? null;
 }
 function renderVitals() {
@@ -8209,7 +7658,7 @@ function showRecapCard() {
   $('recap-card-teaser').textContent = card.story.at(-1) ?? '';
   $('recap-card-details').open = false;
   $('recap-card-when').textContent = card.lastAt ? 'Last entry ' + new Date(card.lastAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
-  $('recap-card-full').hidden = !(host?.rules === 'v20@1' && sessionMode === 'local');
+  $('recap-card-full').hidden = !(supports(host, 'storyteller') && sessionMode === 'local');
 }
 $('recap-card-close').onclick = () => { $('recap-card').hidden = true; };
 $('recap-card-full').onclick = () => { $('recap-card').hidden = true; $('recap-open').onclick?.(); };
@@ -8274,7 +7723,7 @@ function openSummary() {
     return row;
   }));
   $('summary-xp-empty').hidden = summaryAwards.length > 0;
-  $('summary-apply-xp').disabled = host.rules !== 'v20@1';
+  $('summary-apply-xp').disabled = !supports(host, 'experience');
   $('summary-threads').value = '';
   $('summary-feedback').textContent = '';
   renderSummaryTotals();
@@ -8289,7 +7738,7 @@ $('summary-post').onclick = () => {
     if (sessionMode === 'local' && ChronicleTurns.active(host)) throw Error('Resolve the open turn first.');
     const awards = summaryAwards.map(award => ({ sheetId: award.sheetId, name: award.name, points: awardPoints(award) }));
     const text = ChronicleTools.summaryText(ChronicleTools.sessionSummary(host), awards, $('summary-threads').value);
-    if ($('summary-apply-xp').checked && host.rules === 'v20@1') {
+    if ($('summary-apply-xp').checked && supports(host, 'experience')) {
       for (const award of awards) {
         const sheet = tableSheets().find(item => item.id === award.sheetId);
         if (sheet && award.points) saveHostSheet(sheet.id, { ...sheet, xp: Math.min(100000, (sheet.xp ?? 0) + award.points) });
@@ -8554,7 +8003,7 @@ $('roll').addEventListener('submit', event => {
   try {
     const rules = rulesets[host.rules];
     const values = rollValues();
-    if (host.rules === 'v20@1') {
+    if (isV20(host)) {
       const sheet = selectedSheet();
       const args = [values, clean($('stakes').value, 80), $('audience').value];
       if (sessionMode === 'local' && ChronicleTurns.active(host)) localTurnRoll({...values, stakes:args[1],
@@ -8579,8 +8028,8 @@ function refreshRollTargets(selection = "") {
   const picker = $("roll-target");
   picker.replaceChildren();
   option(picker, "", "Roll yourself");
-  if (sessionMode === "coop" && host?.rules === "v20@1" && groupSeats().length > 1) option(picker, "group", "Several players at once");
-  if (sessionMode === "coop" && host?.rules === "v20@1") {
+  if (sessionMode === "coop" && supports(host, 'checks') && groupSeats().length > 1) option(picker, "group", "Several players at once");
+  if (sessionMode === "coop" && supports(host, 'checks')) {
     for (const seat of host.seats) if (!seat.banned && connectedSeat(seat.id)?.features && seatSheet(seat)) {
       option(picker, seat.id, seat.character + " (" + seat.name + ")");
     }
@@ -8825,7 +8274,7 @@ for (const key of ['player-roll-attribute', 'player-roll-ability']) $(key).addEv
 $('player-roll-form').addEventListener('submit', event => { event.preventDefault(); sendPlayerRoll(); });
 // Host side of a free roll: only the player's own sheet, in the table journal.
 function freeRoll(peer, packet) {
-  if (host.rules !== 'v20@1') throw Error('This table does not use V20 sheets.');
+  if (!isV20(host)) throw Error('This table does not use V20 sheets.');
   if (!validId(packet.id) || typeof packet.attribute !== 'string' || typeof packet.ability !== 'string') throw Error('Invalid roll.');
   const seat = host.seats.find(item => item.id === peer.seat && !item.banned);
   const sheet = seatSheet(seat);

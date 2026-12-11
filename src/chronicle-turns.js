@@ -7,8 +7,10 @@ const ChronicleTurns = (() => {
   const latest = table => [...turns(table)].reverse().find(turn => turn.status === 'closed');
   const who = (table, id) => table.sheets?.find(sheet => sheet.id === id);
   const known = n => Number.isInteger(n) && n >= 0;
-  const resourceRules = Object.freeze({ awaken: 'Awakening', feed: 'Feeding', recover: 'Willpower recovery', 'story-end': 'End-of-story Willpower recovery' });
-  const bloodCaps = Object.freeze({4:50,5:40,6:30,7:20,8:15,9:14,10:13,11:12,12:11,13:10,14:10,15:10,16:10});
+  // Resource pools, their changes and caps come from the table's game system (V20: blood and Willpower).
+  const systemsAPI = () => typeof ChronicleSystems !== 'undefined' ? ChronicleSystems : require('./systems.js');
+  const v20Resources = () => systemsAPI().get('v20@1').resources;
+  const supports = (table, feature) => systemsAPI().supports(table, feature);
   const isResourceEntry = entry => entry?.kind === 'resource' && entry.receipt?.type === 'resource-change@1';
   const resourceEntries = (table, actorId) => table.entries.filter(entry => isResourceEntry(entry) && entry.receipt.actorId === actorId);
   const latestResource = (table, actorId) => resourceEntries(table, actorId).findLast(entry => entry.receipt.voidedAt == null);
@@ -83,17 +85,17 @@ const ChronicleTurns = (() => {
   function resourceCapacity(sheet, pool) {
     if (pool === 'willpower') return known(sheet?.resources?.willpowerMax) ? sheet.resources.willpowerMax : null;
     const sheetCap = sheet?.resources?.bloodMax;
-    const generationCap = bloodCaps[sheet?.generation];
+    const generationCap = v20Resources().bloodCaps[sheet?.generation];
     if (known(sheetCap) && known(generationCap)) return Math.min(sheetCap, generationCap);
     return known(sheetCap) ? sheetCap : known(generationCap) ? generationCap : null;
   }
   function previewResource(table, actorId, input) {
-    if (table.rules !== 'v20@1') throw Error('Open a V20 chronicle first.');
+    if (!supports(table, 'resources')) throw Error('Open a V20 chronicle first.');
     if (active(table)) throw Error('Resolve or abort the open turn first.');
     const actor = who(table, actorId);
     if (!actor) throw Error('Choose a saved character.');
     const kind = input.kind;
-    if (!Object.hasOwn(resourceRules, kind)) throw Error('Select a resource change.');
+    if (!Object.hasOwn(systemsAPI().of(table).resources.changes, kind)) throw Error('Select a resource change.');
     const pool = ['awaken', 'feed'].includes(kind) ? 'blood' : 'willpower';
     const before = balance(table, actorId, pool);
     if (before === null) throw Error('Set current ' + pool + ' on the sheet first.');
@@ -121,7 +123,7 @@ const ChronicleTurns = (() => {
       return { table, entry: existing };
     }
     const receipt = previewResource(table, actorId, input);
-    const description = resourceRules[receipt.kind] + ': ' + receipt.pool + ' ' + receipt.before + ' to ' + receipt.after;
+    const description = systemsAPI().of(table).resources.changes[receipt.kind] + ': ' + receipt.pool + ' ' + receipt.before + ' to ' + receipt.after;
     const context = receipt.night ? 'Night: ' + receipt.night : receipt.note;
     const entry = { id: entryId, kind: 'resource', author: who(table, actorId).name, at, text: description + '\n' + context, receipt };
     return { table: { ...table, entries: [...table.entries, entry] }, entry };
@@ -141,7 +143,7 @@ const ChronicleTurns = (() => {
       entries: entry ? [...table.entries, entry] : table.entries };
   }
   function start(table, actorId, text, ids, at) {
-    if (table.rules !== 'v20@1') throw Error('Only V20 tables support adjudicated turns.');
+    if (!supports(table, 'turns')) throw Error('Only V20 tables support adjudicated turns.');
     if (active(table)) throw Error('Resolve or abort the current turn first.');
     const actor = who(table, actorId);
     if (actorId && !actor) throw Error('Choose a saved character.');
@@ -350,6 +352,6 @@ const ChronicleTurns = (() => {
     const paragraphs = visible(table).filter(entry => !entry.audience && shared(entry)).map(entry => "[" + entry.author + "]\n" + entry.text);
     return [...headings, ...paragraphs].join("\n\n") + "\n";
   }
-  return { sceneNote, sceneNotes, publicTranscript, shared, rollSpend, resourceRules, resourceEntries, latestResource, resourceCapacity, previewResource, postResource, undoResource, active, latest, balance, visible, start, roll, finish, actionScope, manualActionMessage, validateAiPool, checkPlan, strongThreshold, plannedOutcome, gmTurn, canCorrect, flagGm, correctGm, rollback, resolveArchiveBeat };
+  return { sceneNote, sceneNotes, publicTranscript, shared, rollSpend, get resourceRules() { return v20Resources().changes; }, resourceEntries, latestResource, resourceCapacity, previewResource, postResource, undoResource, active, latest, balance, visible, start, roll, finish, actionScope, manualActionMessage, validateAiPool, checkPlan, strongThreshold, plannedOutcome, gmTurn, canCorrect, flagGm, correctGm, rollback, resolveArchiveBeat };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ChronicleTurns;
