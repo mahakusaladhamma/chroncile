@@ -24,7 +24,7 @@ test('V20 offers the full table and the phone add-on; Freeform offers only the p
   assert.equal(Systems.hasAddon('v20@1', 'phone'), true);
   assert.equal(Systems.hasAddon('freeform@1', 'phone'), false);
   assert.equal(Systems.supports(null, 'sheets'), false);
-  assert.deepEqual(Systems.receiptTypes(), ['manual-v20@1', 'sheet-v20@1', 'turn-roll@1', 'roll-dnd5e@1']);
+  assert.deepEqual(Systems.receiptTypes(), ['manual-v20@1', 'sheet-v20@1', 'turn-roll@1', 'roll-dnd5e@1', 'turn-roll-dnd5e@1']);
 });
 
 test('a system must name a valid id, label, features and dice roller, once', () => {

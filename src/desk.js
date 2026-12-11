@@ -5190,7 +5190,8 @@ function refreshTurnUI() {
   const manualDiscipline = Boolean(actionText && ChronicleTurns.actionScope(actionText).manualDiscipline);
   $('turn-heading').textContent = manual ? 'Current turn' : 'Your action';
   $('turn-summary').textContent = turn ? (manual ? 'Manual Storyteller controls.' : manualDiscipline ? 'This Discipline needs manual resolution. No automated check.' : receipt ? 'Check recorded. The Storyteller handles the outcome.' : 'Action sent to the Storyteller.') : 'Write a player action to begin a turn.';
-  $('turn-roll').hidden = !manual || !turn?.actorId || Boolean(receipt);
+  // A sheet of another system rolls from its own sheet dialog; the V20 roll dialog only knows V20 pools.
+  $('turn-roll').hidden = !manual || !turn?.actorId || Boolean(receipt) || Boolean(sheetSystem(tableSheets().find(sheet => sheet.id === turn.actorId)));
   $('turn-finish').hidden = !manual || !turn;
   $('turn-abort').textContent = manual ? 'Abort turn' : 'Cancel action';
   $('turn-abort').hidden = !turn;
@@ -5478,7 +5479,9 @@ function renderStoryteller(turn, receipt, manualDiscipline) {
   $('storyteller-proposal').hidden = !aiDraft || aiDraft.turnId !== turn?.id;
   if ($('storyteller-proposal').hidden) return;
   const proposed = aiDraft.proposal;
-  $('storyteller-draft').textContent = proposed.kind === 'roll' ? 'Proposed check: ' + proposed.attribute + (proposed.ability ? ' + ' + proposed.ability : '') + ', difficulty ' + proposed.difficulty + (proposed.stakes ? '. ' + proposed.stakes : '.') : proposed.text;
+  const checker = sheetSystem(tableSheets().find(sheet => sheet.id === turn?.actorId))?.storyteller;
+  $('storyteller-draft').textContent = proposed.kind === 'roll' && proposed.check && checker ? 'Proposed check: ' + checker.describe(proposed) + (proposed.stakes ? '. ' + proposed.stakes : '') :
+    proposed.kind === 'roll' ? 'Proposed check: ' + proposed.attribute + (proposed.ability ? ' + ' + proposed.ability : '') + ', difficulty ' + proposed.difficulty + (proposed.stakes ? '. ' + proposed.stakes : '.') : proposed.text;
   if (proposed.kind === 'research') $('storyteller-draft').textContent =
     (proposed.source === 'web' ? 'Send this query to public search engines via local SearXNG? ' : 'Search your local rule files for: ') + proposed.query;
   $('storyteller-apply').textContent = proposed.kind === 'research' ? 'Approve lookup' : 'Roll check';
@@ -5798,7 +5801,8 @@ async function runStoryteller(_event, researchApproval) {
       return;
     }
     if (proposal.kind === 'roll') {
-      derivePool(character,proposal.attribute,proposal.ability,proposal.difficulty);
+      // A system with its own sheets checked the proposal against the sheet already (parseRoll).
+      if (!sheetSystem(character)) derivePool(character,proposal.attribute,proposal.ability,proposal.difficulty);
       if (!receipt && config.rollMode !== 'ask') {
         receipt = localTurnRoll(proposal,true);
         if (concludePlanned()) return;

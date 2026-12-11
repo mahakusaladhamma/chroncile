@@ -39,9 +39,17 @@ A system can bring its own sheet format (`sheets` in its definition, see `src/sy
 the quick wheel, the player's Roll button and the sheet buttons. A player's roll arrives as a `system-roll`
 packet; the Storyteller's table rolls the dice and keeps a receipt (`roll-dnd5e@1`).
 
-Features a system leaves out stay hidden: Fantasy 5e has `sheets`, `creation` and `world`, so the V20 health
-boxes, blood and Willpower, Virtue checks, experience spending, the combat tracker and the AI Storyteller do
-not show at its tables.
+Features a system leaves out stay hidden: Fantasy 5e has `sheets`, `creation`, `world`, `turns` and
+`storyteller`, so the V20 health boxes, blood and Willpower, Virtue checks, experience spending and the combat
+tracker do not show at its tables.
+
+## The AI Storyteller per system
+
+The Storyteller reads its setting from the active character's system (`forSheet(character).storyteller`), and
+falls back to V20. A setting can bring its own prompt, `characterView` and `receiptView` for the context,
+`parseRoll` for its JSON roll contract, `validateAiCheck`, `describe` for the draft, and `turnRoll` with a
+`turnReceipt` type for the dice. Fantasy 5e asks for `{"kind":"roll","check":"skill|ability|save", ...,"dc"}`
+and grades the result by the margin over the DC (receipt `turn-roll-dnd5e@1`).
 
 ## Fantasy 5e (SRD 5.1)
 
@@ -58,5 +66,5 @@ is used: the nine SRD races with their SRD subraces, the twelve classes, the eig
 3. Add the script to `index.html` after `systems.js`, and `require` it at the end of `systems.js` for Node tests.
 
 V20 keeps its sheet screens and creator in `desk.js` as the default for sheets without a `kind` of another system.
-Still V20-only: the AI Storyteller's JSON roll contract (Attribute + Ability against a difficulty), its turns and
-the resource booking in `chronicle-turns.js`. A Fantasy 5e Storyteller is the next step.
+Still V20-only: the resource booking in `chronicle-turns.js` and the rules lookup of the AI Storyteller
+(`desktop/RuleCorpus.cs`).
