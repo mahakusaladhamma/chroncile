@@ -100,6 +100,8 @@ const ChronicleAudio = (() => {
     return true;
   }
   const ready = () => settings.on && ctx !== null && ctx.state !== 'closed';
+  // Sound is on, but the browser has not let it start yet (no click or key press since the page loaded).
+  const blocked = () => settings.on && (ctx === null || ctx.state === 'suspended');
   function applyVolumes() {
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -411,6 +413,6 @@ const ChronicleAudio = (() => {
   const nowPlaying = () => wanted;
   const label = id => effects.find(item => item.id === id)?.label ?? music.find(item => item.id === id)?.label ?? '';
 
-  return Object.freeze({ effects, music, readCue, cueForEntry, configure, settings: () => ({ ...settings }), available, unlock, ready, play, playMusic, nowPlaying, label });
+  return Object.freeze({ effects, music, readCue, cueForEntry, configure, settings: () => ({ ...settings }), available, unlock, ready, blocked, play, playMusic, nowPlaying, label });
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ChronicleAudio;

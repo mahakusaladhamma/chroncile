@@ -17,6 +17,7 @@ Verified with the Node regression suite, a three-browser WebRTC smoke run, and t
 - [x] Co-op: "waiting for you" per seat and in the sidebar button; Share button for invite links on phones.
 - [x] Co-op: Storyteller reload or reopen keeps the table (invite links saved for 12 h, guests retry about 5 min); players see who is at the table.
 - [x] Co-op rolling for players: ratings in the roll dialog, "Again" chips for recent pools, tap a trait on your own sheet to roll it.
+- [x] Co-op: players with sound off are asked to turn it on when the Storyteller plays music or an effect.
 - [ ] Co-op ideas: typing indicator (low priority: groups often talk on voice chat).
 
 ## City map

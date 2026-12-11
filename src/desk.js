@@ -7029,12 +7029,41 @@ for (const kind of ['pointerdown', 'keydown']) document.addEventListener?.(kind,
 function playCue(cue) {
   if (cue.kind === 'sfx') ChronicleAudio.play(cue.id);
   else ChronicleAudio.playMusic(cue.id);
-  if (!host && cue.kind === 'music' && cue.id && !ChronicleAudio.settings().on && !soundHinted) {
-    soundHinted = true;
-    status('The Storyteller started music (' + ChronicleAudio.label(cue.id) + '). Turn on sound under More, Sound & music.');
-  }
+  if (!host && cue.id) askForSound(cue);
   if ($('sound-dialog').open) renderSound();
 }
+// A player whose sound is off (or not yet allowed by the browser) is asked once when the Storyteller plays something.
+// "Not now" holds for this tab; the sound settings stay where they were.
+let soundAskCue = null;
+function askForSound(cue) {
+  const off = !ChronicleAudio.settings().on;
+  if (!off && !ChronicleAudio.blocked()) return hideSoundAsk();
+  if (soundHinted || !ChronicleAudio.available()) return;
+  try { if (sessionStorage.getItem(key + 'sound-declined')) return; } catch { /* Ask anyway. */ }
+  soundAskCue = cue;
+  const what = cue.kind === 'music' ? 'music (' + ChronicleAudio.label(cue.id) + ')' : 'a sound (' + ChronicleAudio.label(cue.id) + ')';
+  $('sound-ask-text').textContent = off ? 'The Storyteller is playing ' + what + '. Turn on sound?' : 'The Storyteller is playing ' + what + '. Tap to hear it.';
+  $('sound-ask-on').textContent = off ? 'Turn on sound' : 'Play';
+  $('sound-ask').hidden = false;
+}
+function hideSoundAsk() { $('sound-ask').hidden = true; soundAskCue = null; }
+$('sound-ask-on').onclick = () => {
+  const cue = soundAskCue;
+  hideSoundAsk();
+  soundHinted = true;
+  ChronicleAudio.configure({ on: true });
+  saveSound();
+  ChronicleAudio.unlock();
+  if (cue?.kind === 'sfx') ChronicleAudio.play(cue.id);
+  status('Sound is on. Change volume under More, Sound & music.');
+  if ($('sound-dialog').open) renderSound();
+};
+$('sound-ask-later').onclick = () => {
+  hideSoundAsk();
+  soundHinted = true;
+  try { sessionStorage.setItem(key + 'sound-declined', '1'); } catch { /* This page only. */ }
+  status('Sound stays off. Turn it on any time under More, Sound & music.');
+};
 // The Storyteller plays music or an effect for the whole table.
 function tableCue(cue) {
   if (!host || !ChronicleAudio.readCue(cue)) return;
@@ -8601,6 +8630,7 @@ function leaveTable() {
   clearTurnSignal();
   stopMockPlayers();
   tableMusic = null;
+  hideSoundAsk();
   ChronicleAudio.playMusic(null);
   heardEntries.clear();
   closeEntryEdit();

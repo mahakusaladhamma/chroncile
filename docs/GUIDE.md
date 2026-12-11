@@ -58,6 +58,8 @@ Use a Metered publishable key with **Send**, **Publish**, and **Subscribe** (cha
 
 **At the table as a player.** The sidebar shows who is at the table and who is connected. On your own sheet, tap a trait to roll it: an Attribute sets the Attribute, an Ability the Ability. The roll dialog shows your rating next to every trait and offers your last few pools under **Again**, so a repeated roll is two taps.
 
+When the Storyteller plays music or an effect and your sound is off, a bar above the journal asks whether to turn it on. **Turn on sound** starts what is playing; **Not now** keeps it off and does not ask again in this tab.
+
 ## Local play
 
 Choose **New chronicle > Create & play locally** or **Quick V20 playtest** to try a separate sample chronicle with a ready-made character. The Characters panel has New sheet, Edit sheet, and Roll. In local play, choose the active character next to the composer. Rolling for someone else or saving a sheet does not change it. Act records player actions and the narration tools record the Storyteller side manually. The browser does not open a network session until you choose co-op and create an invite. Local V20 actions start a durable turn. Roll for action, resolve with a manual consequence and optional explicit blood or Willpower spend, abort, or undo. Undo archives the entries and restores the current resource balance.
