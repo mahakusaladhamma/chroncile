@@ -1832,3 +1832,95 @@ button.mortal-kind:hover { border-color: var(--sheet-gold); }
 .sheet-roll-trait { all: unset; cursor: pointer; border-bottom: 1px dotted currentColor; }
 .sheet-roll-trait:hover, .sheet-roll-trait:focus-visible { color: var(--brass); border-bottom-style: solid; }
 .sheet-roll-trait:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+
+/* ---- Portraits, mood faces and the dialogue box ------------------------------------------------------------ */
+/* A written line of dialogue: a gothic box with a nameplate, the speaker's face and the words. Same look in every
+   palette, like a game's dialogue window over the page. */
+.entry-body .script-speech.dialogue-box {
+  --box-ink: #ece2d8; --box-line: #7d1824; --box-deep: #120a0c; --box-gold: #e3c48f;
+  position: relative; display: grid; grid-template-columns: 1.4rem minmax(0, 1fr); align-items: start; column-gap: .9rem;
+  margin-top: 1rem; padding: 1.25rem 1.1rem .95rem; color: var(--box-ink);
+  border: 1px solid var(--box-line); border-radius: 3px;
+  background:
+    radial-gradient(120% 90% at 0% 0%, #3b0f16cc 0%, transparent 55%),
+    radial-gradient(90% 120% at 100% 100%, #2a0a10aa 0%, transparent 60%),
+    linear-gradient(180deg, #1c1113, #100a0b);
+  box-shadow: inset 0 0 0 3px var(--box-deep), inset 0 0 0 4px #4b0f17, inset 0 0 2.5rem #000a, 0 .5rem 1.2rem #0006;
+}
+.entry-body .script-speech.dialogue-box[data-face] { grid-template-columns: auto minmax(0, 1fr); }
+/* Small diamonds at the top corners, like nails in a frame. */
+.entry-body .script-speech.dialogue-box::before,
+.entry-body .script-speech.dialogue-box::after {
+  content: ''; position: absolute; top: .45rem; width: .42rem; height: .42rem; transform: rotate(45deg);
+  background: var(--box-line); box-shadow: 0 0 0 1px var(--box-deep);
+}
+.entry-body .script-speech.dialogue-box::before { right: .55rem; }
+.entry-body .script-speech.dialogue-box::after { right: 1.25rem; opacity: .55; }
+.entry-body .dialogue-box .script-speaker {
+  position: absolute; top: -.95rem; left: .75rem; display: inline-flex; align-items: baseline; gap: .45rem; max-width: calc(100% - 3rem);
+  padding: .2rem .75rem .22rem; color: var(--box-gold); background: var(--box-deep);
+  border: 1px solid var(--box-line); border-radius: 2px; box-shadow: inset 0 0 0 2px var(--box-deep), inset 0 0 0 3px #4b0f17, 0 .2rem .5rem #0007;
+  font: 600 .95rem/1.25 var(--serif); font-variant: small-caps; letter-spacing: .06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.dialogue-box .stage-direction { color: #b9a196; font: italic 400 .78rem/1 var(--serif); letter-spacing: 0; font-variant: normal; }
+.entry-body .dialogue-box .script-quote-mark { color: #a3202f; grid-row: auto; }
+.entry-body .dialogue-box .script-quote { margin: 0; align-self: center; }
+.entry-body .dialogue-box .script-quote p { color: var(--box-ink); font-family: var(--serif); font-size: 1.12rem; line-height: 1.5; text-shadow: 0 1px 0 #000; }
+.dialogue-face {
+  width: 5.6rem; height: 5.6rem; padding: 3px; background: var(--box-deep);
+  border: 1px solid var(--box-line); box-shadow: inset 0 0 0 1px #000, 0 0 .8rem #0009;
+}
+.dialogue-face-image { display: block; width: 100%; height: 100%; object-fit: cover; filter: contrast(1.05) saturate(.92); }
+/* The Beast close to the surface: a hotter frame. Anger: a sharper one. */
+.entry-body .script-speech.dialogue-box[data-mood="hungry"] { --box-line: #b3121f; box-shadow: inset 0 0 0 3px var(--box-deep), inset 0 0 0 4px #7a0d16, inset 0 0 3rem #4a0008aa, 0 0 1.1rem #8a0b1a55; }
+.entry-body .script-speech.dialogue-box[data-mood="angry"] { --box-line: #9b1c28; }
+.entry-body .script-speech.dialogue-box[data-mood="sad"],
+.entry-body .script-speech.dialogue-box[data-mood="afraid"] { --box-line: #5d2a3a; }
+@media (max-width: 34rem) {
+  .dialogue-face { width: 4.2rem; height: 4.2rem; }
+  .entry-body .dialogue-box .script-quote p { font-size: 1.02rem; }
+}
+
+/* A spoken line: no box, the speaker's face beside the words. */
+.speech-face-line { display: flex; align-items: flex-start; gap: .8rem; }
+.speech-face-line > p { margin-top: .15rem; min-width: 0; }
+.speech-face {
+  flex: 0 0 3.6rem; width: 3.6rem; height: 3.6rem; object-fit: cover; border-radius: 50%;
+  border: 2px solid var(--oxblood); box-shadow: 0 0 0 2px var(--paper), 0 .25rem .6rem #0004;
+}
+.speech-face-line[data-mood="hungry"] .speech-face { border-color: #b3121f; box-shadow: 0 0 0 2px var(--paper), 0 0 .7rem #b3121f88; }
+.stage-direction { color: var(--muted); font-style: italic; }
+
+/* Faces in round avatars: phone, call, people met. */
+.avatar-image { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+.phone-avatar[data-face], .call-avatar[data-face], .npc-card-face[data-face] { overflow: hidden; background: #000; }
+.npc-card-face { display: inline-grid; place-items: center; flex: 0 0 1.9rem; width: 1.9rem; height: 1.9rem; border-radius: 50%;
+  background: var(--raised, #444); color: var(--text); font-size: .8rem; font-weight: 650; align-self: center; }
+.npc-card summary strong { flex: 1; }
+.npc-card-faces { margin: .35rem 0; }
+
+/* The character sheet's face, beside its title. */
+.sheet-heading { align-items: center; }
+.sheet-face { flex: 0 0 4.4rem; width: 4.4rem; height: 4.4rem; padding: 2px; margin-inline-end: .8rem; border: 1px solid var(--oxblood);
+  border-radius: 3px; background: #120a0c; cursor: pointer; overflow: hidden; }
+.sheet-face:disabled { cursor: default; }
+.sheet-face-image { display: block; width: 100%; height: 100%; object-fit: cover; }
+.sheet-face-empty { display: grid; place-items: center; height: 100%; color: #e3c48f; font-size: .72rem; line-height: 1.1; text-align: center; }
+
+/* The picture dialog: one slot per mood. */
+.portrait-moods { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .9rem; margin: .8rem 0; padding: 0; list-style: none; }
+.portrait-slot { display: grid; justify-items: center; align-content: start; gap: .3rem; }
+.portrait-pick { width: 6rem; height: 6rem; padding: 3px; border: 1px solid #7d1824; border-radius: 3px; background: #120a0c; cursor: pointer; }
+.portrait-pick:hover, .portrait-pick:focus-visible { border-color: #b3121f; }
+.portrait-pick-image { display: block; width: 100%; height: 100%; object-fit: cover; }
+.portrait-pick-empty { display: grid; place-items: center; height: 100%; color: #e3c48f; font-size: 1.8rem; }
+.portrait-slot-label { font: 600 .85rem/1.2 var(--serif); font-variant: small-caps; letter-spacing: .05em; }
+@media (max-width: 30rem) { .portrait-moods { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Speech mode: the speaker's mood faces, one tap sets the line's mood. */
+.mood-chips { display: flex; flex-wrap: wrap; gap: .4rem; padding: .25rem 0; }
+.mood-chip { width: 2.3rem; height: 2.3rem; padding: 0; border: 2px solid var(--oxblood); border-radius: 50%; overflow: hidden; background: #000; cursor: pointer; }
+.mood-chip:hover, .mood-chip:focus-visible { border-color: #b3121f; transform: translateY(-1px); }
+.mood-chip-image { display: block; width: 100%; height: 100%; object-fit: cover; }
+#sheet-dialog .sheet-heading { display: flex; align-items: center; gap: .2rem; }
+#sheet-dialog .sheet-heading > div { display: block; flex: 1; min-width: 0; }

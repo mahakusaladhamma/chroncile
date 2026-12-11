@@ -280,6 +280,7 @@
           <button type="button" class="ghost small" id="actor-resources" hidden></button>
           <span id="composer-audience" aria-live="polite"></span>
         </div>
+        <div id="mood-chips" class="mood-chips" role="group" aria-label="Mood of this line" hidden></div>
         <div class="message-row">
           <div class="npc-editor">
             <div class="npc-suggestions" id="entry-npc-suggestions" aria-label="NPC suggestions" hidden></div>
@@ -1064,9 +1065,28 @@
       <button type="button" id="mortal-next" class="primary">Next</button>
     </footer>
   </dialog>
+  <dialog id="portrait-dialog" class="table-dialog portrait-dialog" aria-labelledby="portrait-title">
+    <form method="dialog">
+      <header class="dialog-header">
+        <div>
+          <p class="dialog-kicker">Picture and moods</p>
+          <h2 id="portrait-title">Portrait</h2>
+        </div>
+        <button id="portrait-close" type="button" class="dialog-close" aria-label="Close pictures">&times;</button>
+      </header>
+      <p class="hint">Choose a portrait and, if you like, faces for moods. In the journal, <code>Name (angry): line</code> shows that face in the dialogue box; a spoken line can start with <code>(angry)</code>. German words such as <code>wütend</code> work too. Pictures are cut to a small square and kept in this browser.</p>
+      <ul id="portrait-moods" class="portrait-moods"></ul>
+      <p id="portrait-feedback" class="hint" role="status"></p>
+      <input id="portrait-file" type="file" accept="image/*" hidden>
+      <footer class="button-row">
+        <button id="portrait-done" type="button" class="primary">Done</button>
+      </footer>
+    </form>
+  </dialog>
   <dialog id="sheet-dialog" class="table-dialog" aria-labelledby="sheet-title">
     <form id="sheet-form">
       <header class="dialog-header sheet-heading">
+        <button type="button" id="sheet-face" class="sheet-face" hidden></button>
         <div>
           <p id="sheet-kicker" class="dialog-kicker">V20 / Character</p>
           <h2 id="sheet-title">Character sheet</h2>
@@ -1282,6 +1302,7 @@
 <script src="./src/chronicle-tools.js?v=0.1.8" defer></script>
 <script src="./src/chronicle-import.js?v=0.1.8" defer></script>
 <script src="./src/chronicle-canon.js?v=0.1.8" defer></script>
+<script src="./src/chronicle-portraits.js?v=0.1.8" defer></script>
 <script src="./src/chronicle-storage.js?v=0.1.8" defer></script>
 <script src="./src/chronicle-backup.js?v=0.1.8" defer></script>
 <script src="./src/storyteller-provider.js?v=0.1.8" defer></script>

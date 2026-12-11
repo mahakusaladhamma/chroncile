@@ -48,6 +48,17 @@ This saves as one journal entry with the speaker marked inline. To leave a line 
 
 Use **Scene NPCs** or enter `/npc Vanessa` by itself to add a name without posting to the journal. Type `Van` at the start of a new line and press **Tab**, or select a visible match. It inserts `Vanessa: `. The Storyteller can remove individual names or clear the list for a new scene. The list is saved per chronicle; it is not broadcast to guests.
 
+### Portraits and moods
+
+Each line of NPC dialogue shows in a dialogue box with the speaker's nameplate. Give a person a face under **People met** (**Add picture**), or click the picture spot beside a character sheet's name. Besides the portrait you can add faces for five moods: happy, angry, sad, afraid and hungry.
+
+- In a Storyteller post, `Vanessa (angry): Get out.` shows Vanessa's angry face. German words work too (`wütend`, `freundlich`, `traurig`, `ängstlich`, `hungrig`). Any other word, such as `(flüsternd)`, appears as a stage direction on the nameplate.
+- A spoken line (the speech button) shows no box, only the speaker's face. Start it with `(angry)`, or tap one of your mood faces above the text box.
+- The AI Storyteller learns who has a face and may write their lines in this format.
+- In co-op, the Storyteller's browser sends the pictures to the players once. Players set their own character's picture from their sheet; everyone sees it.
+
+Pictures are cut to a small square (about 20 KB) and kept in the browser's picture store, not in the chronicle's 5 MB space. **Export backup** includes them.
+
 ## Co-op reconnect
 
 A brief disconnect leaves the WebRTC connection open for up to 12 seconds. If it does not recover, an admitted Metered guest retries automatically and keeps their seat, journal, and last unconfirmed action. Admission links still expire after 30 minutes for new guests. Rejoin remains available if automatic attempts stop. Leaving voluntarily, getting kicked or banned, or having the invite revoked prevents automatic return through that invite.

@@ -1058,7 +1058,7 @@ async function startMeteredGuest(name, resume = null) {
         if (resume) peer.timer = setTimeout(() => {
           if (peer === guest?.peer && !guest.admitted) drop(peer, 'The Storyteller did not confirm your seat.');
         }, 12000);
-        send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true, presence: true });
+        send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true, presence: true, portraits: true });
       });
     };
     watchPairing(peer);
@@ -1351,23 +1351,89 @@ function scriptView(text) {
     prose = [];
   };
   for (const line of text.split(/\r?\n/)) {
-    const cue = scriptCue.exec(line.trim());
-    if (!cue || cue[1].length > 48) {
+    const cue = ChroniclePortraits.parseLine(line, scriptCue);
+    if (!cue) {
       // A backslash before a name and colon keeps that line as literal prose.
       prose.push(line.startsWith('\\') && scriptCue.test(line.slice(1)) ? line.slice(1) : line);
       continue;
     }
     flush();
-    const speech = element('div', '', 'script-speech');
-    const mark = element('span', '\u201c', 'script-quote-mark');
-    mark.setAttribute('aria-hidden', 'true');
-    const quote = element('blockquote', '', 'script-quote');
-    quote.append(element('p', cue[2]));
-    speech.append(mark, element('strong', cue[1], 'script-speaker'), quote);
-    block.append(speech);
+    block.append(dialogueBox(cue));
   }
   flush();
   return block;
+}
+
+// A written line of dialogue: a box with the speaker's nameplate, their face for this mood, and the words.
+function dialogueBox(cue) {
+  const imageId = ChroniclePortraits.pick(portraitMap(), cue.name, cue.mood);
+  const speech = element('div', '', 'script-speech dialogue-box');
+  if (cue.mood) speech.dataset.mood = cue.mood;
+  const plate = element('strong', cue.name, 'script-speaker');
+  // A mood the face already shows needs no words; a stage direction ("flüsternd") or a missing face keeps them.
+  if (cue.direction && !(cue.mood && ChroniclePortraits.figure(portraitMap(), cue.name)?.moods[cue.mood])) plate.append(element('small', cue.direction, 'stage-direction'));
+  const quote = element('blockquote', '', 'script-quote');
+  quote.append(element('p', cue.text));
+  if (imageId) {
+    const face = element('div', '', 'dialogue-face');
+    face.append(portraitImage(imageId, 'dialogue-face-image', ''));
+    speech.dataset.face = '';
+    speech.append(plate, face, quote);
+  } else {
+    const mark = element('span', '“', 'script-quote-mark');
+    mark.setAttribute('aria-hidden', 'true');
+    speech.append(mark, plate, quote);
+  }
+  return speech;
+}
+// A spoken line (the speech button): no box, only the speaker's face beside the words.
+function speechView(entry) {
+  const line = ChroniclePortraits.parseSpeech(entry.text);
+  const imageId = ChroniclePortraits.pick(portraitMap(), entry.author, line.mood);
+  const words = proseParagraph(line.text);
+  if (line.direction && !(line.mood && ChroniclePortraits.figure(portraitMap(), entry.author)?.moods[line.mood])) words.prepend(element('span', '(' + line.direction + ') ', 'stage-direction'));
+  if (!imageId) return words;
+  const row = element('div', '', 'speech-face-line');
+  if (line.mood) row.dataset.mood = line.mood;
+  row.append(portraitImage(imageId, 'speech-face', entry.author), words);
+  return row;
+}
+
+// Portraits: the host's chronicle map, or the copy the Storyteller sent this player.
+const portraitMap = () => host ? host.portraits : guest?.portraits;
+const imageWaits = new Set();
+function portraitImage(imageId, className, alt = '') {
+  const img = document.createElement('img');
+  img.className = className;
+  img.alt = alt;
+  img.decoding = 'async';
+  img.dataset.imageId = imageId;
+  const data = ChroniclePortraits.cached(imageId);
+  if (data) img.src = data;
+  else wantImage(imageId);
+  return img;
+}
+function wantImage(imageId) {
+  if (imageWaits.has(imageId)) return;
+  imageWaits.add(imageId);
+  ChroniclePortraits.load(imageId).then(data => {
+    if (data) return showImage(imageId, data);
+    // A player asks the Storyteller's browser once; the answer arrives in parts.
+    if (!host && guest?.admitted && guest.peer && !guest.peer.closed && guest.portraits) send(guest.peer, { type: 'image-get', id: imageId });
+    else imageWaits.delete(imageId);
+  });
+}
+function showImage(imageId, data) {
+  imageWaits.delete(imageId);
+  for (const img of document.querySelectorAll('img[data-image-id="' + imageId + '"]')) img.src = data;
+}
+// The face of a person as a small round picture, or their initial when there is none.
+function avatarInto(target, name) {
+  const imageId = ChroniclePortraits.pick(portraitMap(), name, 'neutral');
+  if (imageId) target.replaceChildren(portraitImage(imageId, 'avatar-image', ''));
+  else target.textContent = String(name ?? '').trim().slice(0, 1).toUpperCase();
+  target.toggleAttribute('data-face', Boolean(imageId));
+  return target;
 }
 
 function positionMenu(panel, anchor, width) {
@@ -1495,7 +1561,7 @@ function makeEntry(entry) {
   const body = element('div', '', 'entry-body');
   const texts = entry.kind !== 'roll' && !entry.deleted && phoneLines(entry.text);
   if (texts) item.dataset.texts = '';
-  body.append(texts ? textsView(entry, texts) : item.dataset.style === 'script' ? scriptView(entry.text) :
+  body.append(texts ? textsView(entry, texts) : item.dataset.style === 'script' ? scriptView(entry.text) : entry.style === 'speech' && !entry.deleted ? speechView(entry) :
     (entry.kind === 'roll' && rollView(entry.text, Number.isFinite(entry.at) && Date.now() - entry.at < 8000)) || proseParagraph(entry.text));
   if (mark?.changes.length) {
     const changes = element('ul', '', 'scene-changes');
@@ -1728,7 +1794,7 @@ function showChronicleMenu(table, anchor) {
   const panel = $('chronicle-menu');
   if (panel.matches?.(':popover-open')) panel.hidePopover();
   panel.replaceChildren(
-    playerButton('Export backup', () => { panel.hidePopover(); try { exportTable(table); } catch (error) { status(error.message); } }, 'ghost'),
+    playerButton('Export backup', () => { panel.hidePopover(); exportTable(table).catch(error => status(error.message)); }, 'ghost'),
     playerButton('Delete chronicle…', () => { panel.hidePopover(); reviewDelete(table); }, 'ghost'));
   positionMenu(panel, anchor, 168);
   panel.showPopover({ source: anchor });
@@ -1758,6 +1824,9 @@ async function deleteChronicle(table) {
     for (const prefix of ['draft:local:', 'draft:coop:', 'solo-actor:']) localStorage.removeItem(key + prefix + table.id);
     actorChoices.delete(table.id);
   });
+  // Its pictures go too, unless another saved chronicle still shows the same one.
+  const kept = new Set(savedChronicles.filter(item => item.id !== table.id).flatMap(item => ChroniclePortraits.ids(item.portraits)));
+  ChroniclePortraits.remove(ChroniclePortraits.ids(table.portraits).filter(imageId => !kept.has(imageId)));
   refreshSaved();
   status(`${table.title} was deleted.`);
 }
@@ -1818,8 +1887,13 @@ function renderStorage(chronicles) {
     (largest.length ? ' Largest: ' + largest.join(', ') + '.' : '');
 }
 
-function exportTable(table) {
-  const file = new Blob([ChronicleBackup.serialize(table)], { type: 'application/json' });
+async function exportTable(table) {
+  const images = {};
+  for (const imageId of ChroniclePortraits.ids(table.portraits)) {
+    const data = await ChroniclePortraits.load(imageId);
+    if (data) images[imageId] = data;
+  }
+  const file = new Blob([ChronicleBackup.serialize(table, images)], { type: 'application/json' });
   const safe = table.title.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/gu, '').slice(0, 40) || 'chronicle';
   downloadFile(file, 'ChronicleDesk-' + safe + '-' + new Date().toISOString().slice(0, 10) + '.json');
 }
@@ -2156,6 +2230,7 @@ function renderActorCard(actor) {
 }
 $('active-character').onchange = () => {
   if (!host) return;
+  renderMoodChips();
   actorChoices.set(host.id, $('active-character').value);
   try { write(actorKey(), $('active-character').value); } catch { /* The picker remains usable. */ }
   refreshActiveCharacter();
@@ -2360,6 +2435,7 @@ function openSheetEditor(sheet, viewing = false) {
   if (readOnly) {
     renderSheetRead(sheet);
     $('sheet-dialog').showModal();
+    renderSheetFace();
     $('sheet-read').scrollTop = 0;
     return;
   }
@@ -2453,6 +2529,7 @@ function openSheetEditor(sheet, viewing = false) {
   kindInput.onchange = showKind;
   showKind();
   $('sheet-dialog').showModal();
+  renderSheetFace();
   $('sheet-fields').scrollTop = 0;
 }
 function rollTerm(kind, name) {
@@ -3317,6 +3394,7 @@ function setMode(next) {
   const isStoryteller = asHost && mode === 'narration';
   document.body.dataset.writingRole = isStoryteller ? 'storyteller' : 'player';
   if ($('pool-hints')) renderPoolHints();
+  renderMoodChips();
   $('writing-role').textContent = isStoryteller ? 'Writing as Storyteller' : 'Writing as Player';
   const [hostLabel, hostText, guestLabel, guestText] = modes[mode];
   $('entry').placeholder = asHost ? hostText : guestText;
@@ -3860,7 +3938,8 @@ function admit(peer, seat, assignedNow = false) {
   }
   peer.seat = seat.id;
   if (peer.metered?.link) { peer.metered.link.seatToken = seat.token; saveHostSession(); }
-  send(peer, { type: 'welcome', title: host.title, rules: rulesets[host.rules].label, character: seat.character, ...(peer.features ? { seatId: seat.id, editMessages: peer.editMessages === true, declineRoll: true, freeRoll: true, callOut: true } : {}) });
+  send(peer, { type: 'welcome', title: host.title, rules: rulesets[host.rules].label, character: seat.character, ...(peer.features ? { seatId: seat.id, editMessages: peer.editMessages === true, declineRoll: true, freeRoll: true, callOut: true } : {}), ...(peer.portraits ? { portraits: true } : {}) });
+  sendPortraits(peer);
   // shortcut: replay visible history on reconnect, switch to cursors when journals grow large.
   for (const entry of ChronicleTurns.visible(host)) {
     if (ChronicleTurns.shared(entry) && (!entry.audience || entry.audience === seat.id)) send(peer, { type: 'entry', entry: entryForPlayer(entry) });
@@ -4010,6 +4089,7 @@ function receiveHost(peer, packet) {
     peer.characterReset = peer.features && packet.characterReset === true;
     peer.editMessages = peer.features && packet.editMessages === true;
     peer.presence = packet.presence === true;
+    peer.portraits = packet.portraits === true;
     if (seat) return admit(peer, seat);
     if ([...peers].some(item => pendingJoin(item) && item.request.token === packet.token)) {
       throw Error('Another join request is already open.');
@@ -4019,6 +4099,10 @@ function receiveHost(peer, packet) {
     renderSeats();
     $('join-notice-text').textContent = `${name} is waiting for approval.`;
     $('join-notice').hidden = false;
+    return;
+  }
+  if (peer.seat && peer.portraits && ['image-get', 'portrait-upload', 'portrait-clear'].includes(packet?.type)) {
+    receivePortraitPacket(peer, packet);
     return;
   }
   if (peer.seat && peer.features && packet?.type === 'free-roll') {
@@ -4112,6 +4196,9 @@ function receiveGuest(peer, packet) {
     $('guest-check-no-decline').hidden = packet.declineRoll === true;
     guest.freeRoll = packet.freeRoll === true;
     guest.callOut = packet.callOut === true;
+    // A Storyteller that sends faces: start with an empty map until it arrives.
+    if (packet.portraits === true) guest.portraits = guest.portraits ?? {};
+    guest.assemble = ChroniclePortraits.assembler();
     refreshPlayerRoll();
     if (guest.seatId) {
       guestEntries.clear();
@@ -4213,6 +4300,12 @@ function receiveGuest(peer, packet) {
     removeEntryFromJournal(packet.id);
     queuePhone();
     acknowledgeAction(packet.request);
+    return;
+  }
+  if (guest.admitted && guest.portraits && packet?.type === 'portraits') { readPortraits(packet); return; }
+  if (guest.admitted && guest.portraits && packet?.type === 'image-part') {
+    const data = guest.assemble(packet.id, packet.index, packet.count, packet.part);
+    if (data) ChroniclePortraits.save(packet.id, data).catch(() => {}).finally(() => showImage(packet.id, ChroniclePortraits.cached(packet.id) ?? data));
     return;
   }
   if (guest.admitted && packet?.type === 'presence') {
@@ -4505,7 +4598,7 @@ submit($('join-relay'), async () => {
     markAudience();
     guestEntries.clear();
     startRelay(session, false, peer);
-    send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true, presence: true });
+    send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true, presence: true, portraits: true });
     $('guest-connection').textContent = 'Join request sent. Waiting for the Storyteller.';
     status('');
   } finally { button.disabled = false; }
@@ -4590,7 +4683,7 @@ submit($('join'), async () => {
   peer.pc.ondatachannel = event => {
     if (event.channel.label !== 'chronicle' || peer.channel) return event.channel.close();
     wire(peer, event.channel, receiveGuest, () => {
-      send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true, presence: true });
+      send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true, presence: true, portraits: true });
       $('guest-connection').textContent = 'Connected. Waiting for the Storyteller to approve your seat.';
       status('');
     });
@@ -4722,13 +4815,13 @@ function npcIndex(table) {
   const people = new Map();
   const prose = [];
   for (const entry of visible) for (const raw of entry.text.split(/\r?\n/)) {
-    const cue = entry.kind === 'narration' ? scriptCue.exec(raw.trim()) : null;
-    if (!cue || cue[1].length > 48) { prose.push(raw); continue; }
-    const id = npcKey(cue[1]);
+    const cue = entry.kind === 'narration' ? ChroniclePortraits.parseLine(raw, scriptCue) : null;
+    if (!cue) { prose.push(raw); continue; }
+    const id = npcKey(cue.name);
     if (players.has(id) || id === 'storyteller') continue;
-    const person = people.get(id) ?? { name: cue[1], lines: 0, firstAt: entry.at ?? null, last: '' };
+    const person = people.get(id) ?? { name: cue.name, lines: 0, firstAt: entry.at ?? null, last: '' };
     person.lines++;
-    person.last = cue[2];
+    person.last = cue.text;
     people.set(id, person);
   }
   // A one-off "Inside: ..." label is not a person; a name said twice or mentioned in the prose is.
@@ -4741,6 +4834,185 @@ function npcIndex(table) {
   return [...people.values()];
 }
 const npcOpen = new Set();
+// ---- Portraits and moods -------------------------------------------------------------------------------------
+// Refresh every place that shows a face after the map changed.
+function refreshPortraitViews() {
+  const byId = new Map((host ? ChronicleTurns.visible(host) : [...(guestEntries?.values?.() ?? [])]).map(entry => [entry.id, entry]));
+  for (const row of [...$('journal').children]) {
+    if (!['script', 'speech'].includes(row.dataset?.style) && !row.querySelector?.('.script-speech')) continue;
+    const entry = byId.get(row.dataset.entryId);
+    if (entry) replaceJournalEntry(entry);
+  }
+  if (host) renderNpcCards();
+  queuePhone();
+  renderSheetFace();
+  renderMoodChips();
+  if ($('portrait-dialog').open) renderPortraitDialog();
+}
+function sendPortraits(peer) {
+  if (!host || !peer.portraits) return;
+  const figures = Object.entries(host.portraits ?? {});
+  // Packets stay well under the channel limit: a few dozen faces per packet.
+  const chunks = [[]];
+  for (const pair of figures) {
+    const last = chunks.at(-1);
+    if (JSON.stringify(Object.fromEntries([...last, pair])).length > limits.packet - 2000) chunks.push([pair]);
+    else last.push(pair);
+  }
+  chunks.forEach((chunk, index) => send(peer, { type: 'portraits', map: Object.fromEntries(chunk), first: index === 0, last: index === chunks.length - 1 }));
+}
+const broadcastPortraits = () => { for (const peer of peers) if (peer.seat && !peer.closed && !peer.closing) sendPortraits(peer); };
+function readPortraits(packet) {
+  if (packet.first === true) guest.portraitsNext = {};
+  if (!guest.portraitsNext) return;
+  Object.assign(guest.portraitsNext, ChroniclePortraits.validate(packet.map) ?? {});
+  if (packet.last !== true) return;
+  guest.portraits = guest.portraitsNext;
+  guest.portraitsNext = null;
+  refreshPortraitViews();
+}
+async function servePicture(peer, imageId) {
+  const data = await ChroniclePortraits.load(imageId);
+  if (!data || peer.closed || peer.closing) return;
+  const parts = ChroniclePortraits.split(data);
+  parts.forEach((part, index) => send(peer, { type: 'image-part', id: imageId, index, count: parts.length, part }));
+}
+function receivePortraitPacket(peer, packet) {
+  const seat = host.seats.find(item => item.id === peer.seat);
+  if (!seat) return;
+  if (packet.type === 'image-get') {
+    // Only faces this table shows, and each once per connection.
+    peer.servedImages ??= new Set();
+    if (!ChroniclePortraits.ids(host.portraits).includes(packet.id) || peer.servedImages.has(packet.id)) return;
+    peer.servedImages.add(packet.id);
+    servePicture(peer, packet.id);
+    return;
+  }
+  const mood = ChroniclePortraits.moods.includes(packet.mood) ? packet.mood : null;
+  if (!mood) throw Error('Invalid portrait mood.');
+  if (packet.type === 'portrait-clear') {
+    changePortrait(seat.character, mood, null).catch(error => status(error.message));
+    return;
+  }
+  // A player's own face, in parts. A picture id the table already uses cannot be replaced from outside.
+  peer.assemble ??= ChroniclePortraits.assembler();
+  if (ChroniclePortraits.ids(host.portraits).includes(packet.id)) throw Error('Invalid portrait upload.');
+  const data = peer.assemble(packet.id, packet.index, packet.count, packet.part);
+  if (!data) return;
+  changePortrait(seat.character, mood, data, packet.id)
+    .then(() => status(`${seat.character} changed their ${ChroniclePortraits.labels[mood].toLowerCase()} picture.`))
+    .catch(error => send(peer, { type: 'table-feedback', text: error.message }));
+}
+// Host: store a picture (or clear a mood) for a name and tell the table.
+async function changePortrait(name, mood, data, imageId = id()) {
+  if (!host) throw Error('Only the Storyteller saves pictures.');
+  const old = ChroniclePortraits.figure(host.portraits, name)?.moods[mood] ?? null;
+  if (data) await ChroniclePortraits.save(imageId, data);
+  if (!host) return;
+  const map = ChroniclePortraits.set(host.portraits, name, mood, data ? imageId : null);
+  const { portraits: _old, ...rest } = host;
+  setHost(Object.keys(map).length ? { ...rest, portraits: map } : rest);
+  if (old && old !== imageId && !ChroniclePortraits.ids(host.portraits).includes(old)) ChroniclePortraits.remove([old]);
+  broadcastPortraits();
+  refreshPortraitViews();
+}
+// Player: send the own character's picture to the Storyteller, who keeps it for the table.
+async function uploadOwnPortrait(mood, data) {
+  if (!guest?.admitted || guest.peer.closed || !guest.portraits) throw Error('Reconnect before changing your picture.');
+  const imageId = id();
+  await ChroniclePortraits.save(imageId, data).catch(() => {});
+  const parts = ChroniclePortraits.split(data);
+  parts.forEach((part, index) => send(guest.peer, { type: 'portrait-upload', id: imageId, mood, index, count: parts.length, part }));
+}
+// Who may change whose face: the Storyteller anyone's, a player only their own character's.
+const canEditPortrait = name => Boolean(host) || (Boolean(guest?.portraits) && ChroniclePortraits.key(name) === ChroniclePortraits.key(guest.character));
+let portraitName = '';
+let portraitMood = 'neutral';
+function openPortraits(name) {
+  if (!name || !canEditPortrait(name)) return;
+  portraitName = name;
+  $('portrait-feedback').textContent = '';
+  renderPortraitDialog();
+  if (!$('portrait-dialog').open) $('portrait-dialog').showModal();
+}
+function renderPortraitDialog() {
+  $('portrait-title').textContent = portraitName;
+  const figure = ChroniclePortraits.figure(portraitMap(), portraitName);
+  $('portrait-moods').replaceChildren(...ChroniclePortraits.moods.map(mood => {
+    const item = element('li', '', 'portrait-slot');
+    const imageId = figure?.moods[mood];
+    const pick = element('button', '', 'portrait-pick');
+    pick.type = 'button';
+    pick.setAttribute('aria-label', (imageId ? 'Change ' : 'Choose ') + ChroniclePortraits.labels[mood].toLowerCase() + ' picture');
+    if (imageId) pick.append(portraitImage(imageId, 'portrait-pick-image', ''));
+    else pick.append(element('span', '+', 'portrait-pick-empty'));
+    pick.onclick = () => { portraitMood = mood; $('portrait-file').click(); };
+    item.append(pick, element('span', ChroniclePortraits.labels[mood], 'portrait-slot-label'));
+    if (imageId) {
+      const clear = playerButton('Remove', () => clearPortrait(mood), 'ghost small portrait-clear');
+      clear.setAttribute('aria-label', 'Remove ' + ChroniclePortraits.labels[mood].toLowerCase() + ' picture');
+      item.append(clear);
+    }
+    return item;
+  }));
+}
+function clearPortrait(mood) {
+  if (host) changePortrait(portraitName, mood, null).catch(error => { $('portrait-feedback').textContent = error.message; });
+  else if (guest?.admitted && !guest.peer.closed) {
+    send(guest.peer, { type: 'portrait-clear', mood });
+    $('portrait-feedback').textContent = 'Removing. The table updates in a moment.';
+  }
+}
+$('portrait-file').onchange = async () => {
+  const file = $('portrait-file').files?.[0];
+  $('portrait-file').value = '';
+  if (!file) return;
+  $('portrait-feedback').textContent = 'Shrinking the picture…';
+  try {
+    const data = await ChroniclePortraits.shrink(file);
+    if (host) await changePortrait(portraitName, portraitMood, data);
+    else await uploadOwnPortrait(portraitMood, data);
+    $('portrait-feedback').textContent = host ? 'Saved.' : 'Sent to the Storyteller. It appears for everyone in a moment.';
+  } catch (error) { $('portrait-feedback').textContent = error.message; }
+};
+$('portrait-close').onclick = () => $('portrait-dialog').close();
+$('portrait-done').onclick = () => $('portrait-dialog').close();
+// The face beside the character sheet's title; a click opens the pictures for that character.
+function renderSheetFace() {
+  const button = $('sheet-face');
+  const name = $('sheet-title').textContent;
+  const editable = $('sheet-dialog').open && name && name !== 'New character' && canEditPortrait(name);
+  const imageId = name ? ChroniclePortraits.pick(portraitMap(), name, 'neutral') : null;
+  button.hidden = !(imageId || editable);
+  button.disabled = !editable;
+  button.title = editable ? 'Picture and moods' : '';
+  if (imageId) button.replaceChildren(portraitImage(imageId, 'sheet-face-image', ''));
+  else button.replaceChildren(element('span', 'Add picture', 'sheet-face-empty'));
+}
+$('sheet-face').onclick = () => openPortraits($('sheet-title').textContent);
+// In the speech mode: the speaking character's moods, one tap puts "(mood) " before the line.
+function renderMoodChips() {
+  const box = $('mood-chips');
+  const speaker = host ? (sessionMode === 'local' ? activeCharacter()?.name : '') : guest?.character;
+  const figure = speaker && mode === 'speech' ? ChroniclePortraits.figure(portraitMap(), speaker) : null;
+  const moods = figure ? ChroniclePortraits.moods.filter(mood => mood !== 'neutral' && figure.moods[mood]) : [];
+  box.hidden = !moods.length;
+  box.replaceChildren(...moods.map(mood => {
+    const chip = element('button', '', 'mood-chip');
+    chip.type = 'button';
+    chip.title = ChroniclePortraits.labels[mood];
+    chip.setAttribute('aria-label', 'Say it ' + ChroniclePortraits.labels[mood].toLowerCase());
+    chip.append(portraitImage(figure.moods[mood], 'mood-chip-image', ''));
+    chip.onclick = () => {
+      const field = $('entry');
+      const rest = ChroniclePortraits.parseSpeech(field.value).direction ? field.value.replace(/^\([^()\n]{1,24}\)[ \t]+/u, '') : field.value;
+      field.value = '(' + mood + ') ' + rest;
+      field.focus();
+    };
+    return chip;
+  }));
+}
+
 function renderNpcCards() {
   const list = $('npc-card-list');
   if (list.contains?.(document.activeElement)) return;
@@ -4754,8 +5026,10 @@ function renderNpcCards() {
     const summary = element('summary', '');
     const detail = [person.lines ? person.lines + (person.lines === 1 ? ' line' : ' lines') : 'Scene list',
       Number.isFinite(person.firstAt) ? 'first ' + new Date(person.firstAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''].filter(Boolean).join(' · ');
-    summary.append(element('strong', person.name), element('span', detail, 'npc-card-meta'));
+    summary.append(avatarInto(element('span', '', 'npc-card-face'), person.name), element('strong', person.name), element('span', detail, 'npc-card-meta'));
     card.append(summary);
+    const faces = playerButton(ChroniclePortraits.figure(host.portraits, person.name) ? 'Picture and moods' : 'Add picture', () => openPortraits(person.name), 'ghost small npc-card-faces');
+    card.append(faces);
     if (person.last) card.append(element('blockquote', '“' + person.last.slice(0, 160) + (person.last.length > 160 ? '…' : '') + '”', 'npc-card-quote'));
     const label = element('label', 'Your notes');
     const notes = document.createElement('textarea');
@@ -5450,7 +5724,7 @@ async function runStoryteller(_event, researchApproval) {
       if (!results.length) { $('storyteller-status').textContent = 'No matching sources. The turn is still open.'; return; }
       reviewedResearch = {source:researchApproval.source,results};
     }
-    const propose = () => ChronicleStoryteller.requestProposal({ allowResearch:ChronicleStoryteller.canResearch() && researchedTurn !== turn.id, reviewedResearch, endpoint:config.endpoint, provider:config.provider, model:config.model, action: action.text, character, canon, checkpoint, archiveScene:ArchiveScene.context(table), sceneState:SceneLog.state(table), sceneNotes:ChronicleTurns.sceneNotes(table), world:ChronicleWorld.storytellerView(table, turn.actorId), graded:true,
+    const propose = () => ChronicleStoryteller.requestProposal({ allowResearch:ChronicleStoryteller.canResearch() && researchedTurn !== turn.id, reviewedResearch, endpoint:config.endpoint, provider:config.provider, model:config.model, action: action.text, character, canon, checkpoint, archiveScene:ArchiveScene.context(table), sceneState:SceneLog.state(table), sceneNotes:ChronicleTurns.sceneNotes(table), world:ChronicleWorld.storytellerView(table, turn.actorId), portraits:ChroniclePortraits.storytellerView(table.portraits), graded:true,
       profile:config.profiles?.[modelProfileKey(config.endpoint ?? defaultStorytellerEndpoint(config.provider),config.model,config.provider)], systemPrompt:config.prompts?.[table.id], scenarioGuide:guide, scenarioId:scenario?.scenarioId, responseLanguage:scenario?.language,
       ...(guide ? { historyLimit: 36 } : {}),
       compaction:contextSettings(config),
@@ -6150,7 +6424,7 @@ function renderPhone() {
       const last = messages.at(-1);
       const row = element('li', '', 'phone-contact');
       const open = playerButton('', () => { phoneContact = contact.id; renderPhone(); $('phone-text').focus(); }, 'phone-contact-open');
-      const avatar = element('span', contact.name.trim().slice(0, 1).toUpperCase(), 'phone-avatar');
+      const avatar = avatarInto(element('span', '', 'phone-avatar'), contact.name);
       avatar.setAttribute('aria-hidden', 'true');
       const words = element('span', '', 'phone-contact-text');
       words.append(element('strong', contact.name), element('small', last ? (last.call ? '☎ ' + (last.call === 'missed' ? 'Missed call' : last.call === 'declined' ? 'Declined call' : 'Call' + (last.detail ? ' · ' + last.detail : '')) : (last.dir === 'out' ? 'You: ' : '') + last.message) : contact.number));
@@ -6186,7 +6460,7 @@ function renderPhone() {
   }
   $('phone-thread-name').textContent = current.name;
   $('phone-thread-number').textContent = current.number;
-  $('phone-thread-avatar').textContent = current.name.trim().slice(0, 1).toUpperCase();
+  avatarInto($('phone-thread-avatar'), current.name);
   const bubbles = $('phone-bubbles');
   bubbles.replaceChildren();
   const messages = phoneMessages(current.name);
@@ -6856,7 +7130,7 @@ function renderCallPanel() {
   panel.hidden = !view;
   if (!view) { panel.removeAttribute('data-state'); return; }
   panel.dataset.state = view.state;
-  $('call-avatar').textContent = view.name.trim().slice(0, 1).toUpperCase();
+  avatarInto($('call-avatar'), view.name);
   $('call-name').textContent = view.name;
   $('call-number').textContent = view.number;
   const pickUp = view.answer && view.state === 'ringing';
@@ -7818,7 +8092,7 @@ async function openMockTable() {
 function startMockPlayers() {
   stopMockPlayers();
   for (const seat of host.seats.filter(item => item.sheetId && !item.banned)) {
-    const peer = { mock: true, features: true, editMessages: true, characterReset: false, closed: false, closing: false, relayId: 'mock-' + seat.id,
+    const peer = { mock: true, features: true, editMessages: true, portraits: true, characterReset: false, closed: false, closing: false, relayId: 'mock-' + seat.id,
       log: [], check: null, call: null, sheet: null };
     peer.relay = { active: true, asHost: true, players: new Map(), rejected: new Set(), outbox: { push: ({ packet }) => { try { mockReceive(peer, packet); } catch (error) { console.warn(error); } } } };
     peers.add(peer);
@@ -8429,7 +8703,7 @@ $('local-transcript').onclick = $('table-transcript').onclick = () => {
 $('local-backup').onclick = $('backup').onclick = () => {
   try {
     if (!host) return;
-    exportTable(host);
+    exportTable(host).catch(error => status(error.message));
   } catch (error) { status(error.message); }
 };
 
@@ -8441,10 +8715,11 @@ $('chronicle-file').onchange = async () => {
   input.value = '';
   if (!file) return;
   try {
-    if (file.size > ChronicleBackup.maxChars * 3) throw Error('The chronicle backup is too large.');
+    if (file.size > ChronicleBackup.maxFileChars * 2) throw Error('The chronicle backup is too large.');
     const raw = await file.text();
     if (host || guest || openingHost) return;
-    const table = ChronicleBackup.restore(raw,id());
+    const { table, images } = ChronicleBackup.restoreWithImages(raw, id(), id);
+    for (const [imageId, data] of Object.entries(images)) await ChroniclePortraits.save(imageId, data).catch(() => {});
     await openHost(table,true,'local');
     if (host?.id === table.id) status('Imported as a separate chronicle. Existing saves were not changed.');
   } catch (error) { status(error.message); }

@@ -45,7 +45,7 @@ test('accepts a legacy save without sheets or a turn ledger for new exports, but
 });
 test('rejects malformed, oversized, dangerous, or unsupported backups', () => {
   assert.throws(() => restore('{', id(7)), /valid JSON/);
-  assert.throws(() => restore(' '.repeat(maxChars + 1), id(7)), /too large/);
+  assert.throws(() => restore(' '.repeat(require('../src/chronicle-backup.js').maxFileChars + 1), id(7)), /too large/);
   const payload = JSON.parse(serialize(fixture()));
   assert.throws(() => restore(JSON.stringify(payload), id(1)), /separate chronicle/);
   const polluted = serialize(fixture()).replace('"bloodMax": 10', '"bloodMax": 10, "__proto__": {"polluted": true}');

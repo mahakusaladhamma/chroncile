@@ -3,6 +3,10 @@ const ChronicleBackup = (() => {
   const format = 'chronicledesk-chronicle';
   const version = 1;
   const maxChars = 2_000_000;
+  // Portrait pictures ride beside the chronicle, each in text parts the size checks below allow.
+  const maxImageChars = 6_000_000;
+  const maxFileChars = maxChars + maxImageChars + 200_000;
+  const portraitsAPI = () => typeof ChroniclePortraits !== 'undefined' ? ChroniclePortraits : require('./chronicle-portraits.js');
   const canonAPI = () => typeof ChronicleCanon !== 'undefined' ? ChronicleCanon : require('./chronicle-canon.js');
   const turnsAPI = () => typeof ChronicleTurns !== 'undefined' ? ChronicleTurns : require('./chronicle-turns.js');
   const idPattern = /^[a-f0-9-]{36}$/;
@@ -277,6 +281,7 @@ const ChronicleBackup = (() => {
     check(archivedSeats.length <= 500, 'Too many archived seats in backup.');
     unique(archivedSeats, seat => seat.id, 'archived seat');
     const sceneNpcs = records(table.sceneNpcs, 36, 'scene NPC', true);
+    const portraits = portraitsAPI().validate(table.portraits);
     check(table.scenarioId === undefined || (table.rules === 'v20@1' && typeof table.scenarioId === 'string' &&
       /^[a-z0-9][a-z0-9-]{0,63}$/.test(table.scenarioId)), 'Invalid Oneshot identifier.');
     check(sceneNpcs.every(name => string(name, 48)), 'Invalid scene NPC name.');
@@ -289,39 +294,80 @@ const ChronicleBackup = (() => {
       ...(table.canonCheckpoint === undefined ? {} : {canonCheckpoint:canonAPI().checkpoint(table.canonCheckpoint)}),
       ...(table.sceneBaseline === undefined ? {} : {sceneBaseline:{note:turnsAPI().sceneNote(table.sceneBaseline.note),at:table.sceneBaseline.at,afterTurnId:table.sceneBaseline.afterTurnId ?? null}}),
       ...(table.npcNotes === undefined ? {} : {npcNotes:{...table.npcNotes}}),
+      ...(portraits === undefined || !Object.keys(portraits).length ? {} : {portraits}),
       ...(table.world === undefined ? {} : {world:JSON.parse(JSON.stringify(table.world))}),
       ...(desk === undefined ? {} : {desk}) };
   }
 
-  function serialize(table) {
+  function serialize(table, images = {}) {
     // Whitelist the top-level save fields; transport, provider settings and seat
     // credentials must never leave the browser as part of this document.
     const normalized = prepare({
       id: table?.id, title: table?.title, rules: table?.rules, entries: table?.entries,
-      sheets: table?.sheets, turns: table?.turns, seats: table?.seats, archivedSeats: table?.archivedSeats, sceneNpcs: table?.sceneNpcs, canon:table?.canon, canonCheckpoint:table?.canonCheckpoint, scenarioId:table?.scenarioId, archiveVersion:table?.archiveVersion, sceneProtocol:table?.sceneProtocol, sceneBaseline:table?.sceneBaseline, npcNotes:table?.npcNotes, world:table?.world, desk:table?.desk
+      sheets: table?.sheets, turns: table?.turns, seats: table?.seats, archivedSeats: table?.archivedSeats, sceneNpcs: table?.sceneNpcs, canon:table?.canon, canonCheckpoint:table?.canonCheckpoint, scenarioId:table?.scenarioId, archiveVersion:table?.archiveVersion, sceneProtocol:table?.sceneProtocol, sceneBaseline:table?.sceneBaseline, npcNotes:table?.npcNotes, world:table?.world, desk:table?.desk, portraits:table?.portraits
     });
-    const text = JSON.stringify({ format, version, chronicle: boundedData(normalized, true) }, null, 2);
-    check(text.length <= maxChars, 'The chronicle backup is too large.');
-    return text;
+    const chronicle = boundedData(normalized, true);
+    check(JSON.stringify(chronicle).length <= maxChars, 'The chronicle backup is too large.');
+    const pictures = [];
+    let pictureChars = 0;
+    for (const id of portraitsAPI().ids(normalized.portraits)) {
+      const data = images?.[id];
+      if (!portraitsAPI().validData(data)) continue;
+      pictureChars += data.length;
+      check(pictureChars <= maxImageChars, 'The pictures of this chronicle are too large for a backup.');
+      const parts = [];
+      for (let at = 0; at < data.length; at += 15_000) parts.push(data.slice(at, at + 15_000));
+      pictures.push({ id, parts });
+    }
+    return JSON.stringify({ format, version, chronicle, ...(pictures.length ? { images: pictures } : {}) }, null, 2);
   }
 
-  function restore(text, newId) {
+  function restore(text, newId) { return restoreWithImages(text, newId).table; }
+
+  // The chronicle plus its pictures. makeId gives the restored copy its own picture ids, so deleting either copy
+  // later never takes the other one's pictures with it.
+  function restoreWithImages(text, newId, makeId = null) {
     check(isId(newId), 'Invalid ID for restored chronicle.');
-    check(typeof text === 'string' && text.length <= maxChars, 'The chronicle backup is too large.');
+    check(typeof text === 'string' && text.length <= maxFileChars, 'The chronicle backup is too large.');
     let envelope;
     try { envelope = JSON.parse(text); }
     catch { throw Error('This is not a valid JSON backup.'); }
     check(obj(envelope) && envelope.format === format, 'This file is not a full ChronicleDesk backup.');
     check(envelope.version === version, 'This ChronicleDesk backup version is not supported.');
-    check(Object.keys(envelope).every(key => ['format','version','chronicle'].includes(key)), 'Unexpected fields in backup envelope.');
+    check(Object.keys(envelope).every(key => ['format','version','chronicle','images'].includes(key)), 'Unexpected fields in backup envelope.');
+    check(JSON.stringify(envelope.chronicle ?? null).length <= maxChars, 'The chronicle backup is too large.');
     const source = boundedData(envelope.chronicle, false);
-    check(obj(source) && Object.keys(source).every(key => ['id','title','rules','entries','sheets','turns','archivedSeats','sceneNpcs','canon','canonCheckpoint','scenarioId','archiveVersion','sceneProtocol','sceneBaseline','npcNotes','world','desk'].includes(key)),
+    check(obj(source) && Object.keys(source).every(key => ['id','title','rules','entries','sheets','turns','archivedSeats','sceneNpcs','canon','canonCheckpoint','scenarioId','archiveVersion','sceneProtocol','sceneBaseline','npcNotes','world','desk','portraits'].includes(key)),
       'Unexpected data in the chronicle backup.');
     const parsed = prepare(source);
     check(parsed.id !== newId, 'Restore must create a separate chronicle.');
-    return { ...parsed, id: newId, seats: [], playtest: false };
+    const images = {};
+    const list = envelope.images === undefined ? [] : envelope.images;
+    check(Array.isArray(list) && list.length <= 1200, 'Invalid pictures in the backup.');
+    const wanted = new Set(portraitsAPI().ids(parsed.portraits));
+    const renamed = new Map();
+    for (const item of list) {
+      check(obj(item) && isId(item.id) && Array.isArray(item.parts) && item.parts.length <= 12 && item.parts.every(part => typeof part === 'string' && part.length <= 15_000),
+        'Invalid pictures in the backup.');
+      const data = item.parts.join('');
+      if (!wanted.has(item.id) || !portraitsAPI().validData(data)) continue;
+      const id = makeId ? makeId() : item.id;
+      check(isId(id), 'Invalid picture ID.');
+      renamed.set(item.id, id);
+      images[id] = data;
+    }
+    let portraits = parsed.portraits;
+    if (portraits) {
+      // Faces whose picture is missing from the file are left out rather than shown broken.
+      portraits = Object.fromEntries(Object.entries(portraits).map(([name, figure]) => [name, { name: figure.name,
+        moods: Object.fromEntries(Object.entries(figure.moods).filter(([, id]) => renamed.has(id)).map(([mood, id]) => [mood, renamed.get(id)])) }])
+        .filter(([, figure]) => Object.keys(figure.moods).length));
+    }
+    const { portraits: _drop, ...rest } = parsed;
+    const table = { ...rest, ...(portraits && Object.keys(portraits).length ? { portraits } : {}), id: newId, seats: [], playtest: false };
+    return { table, images };
   }
 
-  return Object.freeze({ format, version, maxChars, serialize, restore });
+  return Object.freeze({ format, version, maxChars, maxFileChars, serialize, restore, restoreWithImages });
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ChronicleBackup;
