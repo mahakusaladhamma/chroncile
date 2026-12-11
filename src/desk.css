@@ -1982,3 +1982,33 @@ button.mortal-kind:hover { border-color: var(--sheet-gold); }
 .quick-wheel-item[aria-pressed="true"] { border-color: var(--ok); }
 .quick-wheel-section.active, .quick-wheel-item.active, .quick-wheel button:focus-visible { background: var(--oxblood); border-color: var(--brass); color: #fff; outline: none; }
 @media (prefers-reduced-motion: reduce) { .quick-wheel { animation: none; } .quick-wheel button { transition: none; } }
+
+/* Fifth-edition fantasy screens (src/dnd5e-ui.js). */
+.dnd-dialog { width: min(46rem, calc(100% - 1.5rem)); }
+.dnd-dialog h3 { margin: 1rem 0 .4rem; font-size: 1rem; color: var(--brass); }
+.dnd-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: .5rem; margin: .6rem 0; }
+.dnd-stat, .dnd-ability { display: grid; gap: .1rem; padding: .5rem .6rem; border: 1px solid var(--line); border-radius: .6rem; background: var(--raised); text-align: center; }
+.dnd-stat small, .dnd-ability small { color: var(--muted); font-size: .72rem; }
+.dnd-stat strong, .dnd-ability strong { font-size: 1.25rem; }
+.dnd-abilities { display: grid; grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); gap: .5rem; }
+.dnd-mod { color: var(--brass); font-weight: 650; }
+.dnd-ability-rolls { display: grid; gap: .25rem; margin-top: .3rem; }
+.dnd-skills { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .25rem; padding: 0; margin: 0; list-style: none; }
+.dnd-skill { width: 100%; text-align: start; }
+.dnd-attacks .button-row, .dnd-slots { align-items: center; flex-wrap: wrap; }
+.dnd-conditions { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; }
+.dnd-condition[aria-pressed="true"], span.dnd-condition { border-color: var(--brass); color: var(--brass); }
+span.dnd-condition { padding: .15rem .5rem; border: 1px solid; border-radius: 999px; font-size: .85rem; }
+.dnd-hp input { width: 6rem; }
+.dnd-text { white-space: pre-wrap; }
+.dnd-edit, .dnd-roll-form { display: grid; gap: .6rem; }
+.dnd-edit label, .dnd-roll-form label { display: grid; gap: .2rem; }
+.dnd-edit label.check, .dnd-roll-form label.check { display: flex; gap: .4rem; align-items: center; }
+.dnd-score-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: .4rem; }
+.dnd-checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .2rem .6rem; }
+.dnd-score-grid legend, .dnd-checks legend { grid-column: 1 / -1; }
+.dnd-dialog button.ghost { border: 1px solid var(--line); border-radius: .5rem; padding: .3rem .6rem; }
+.dnd-checks .dnd-checks { grid-column: 1 / -1; margin-top: .4rem; }
+.dnd-dialog [hidden] { display: none !important; }
+.dnd-edit { grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }
+.dnd-edit > fieldset, .dnd-edit > label:has(textarea), .dnd-edit > .button-row, .dnd-edit > p, .dnd-edit > label.check { grid-column: 1 / -1; }

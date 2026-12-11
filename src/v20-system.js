@@ -95,7 +95,7 @@
     id: 'v20@1',
     label: 'Vampire V20',
     setting: 'Vampire: The Masquerade',
-    features: ['sheets', 'creation', 'health', 'resources', 'experience', 'turns', 'storyteller', 'world', 'checks', 'reference'],
+    features: ['sheets', 'trait-rolls', 'combat', 'creation', 'health', 'resources', 'experience', 'turns', 'storyteller', 'world', 'checks', 'reference'],
     // Modern nights: the characters carry phones.
     addons: ['phone'],
     receipts: ['manual-v20@1', 'sheet-v20@1', 'turn-roll@1'],

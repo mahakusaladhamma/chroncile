@@ -9,13 +9,13 @@ const Storyteller = require('../src/storyteller-provider.js');
 const src = name => fs.readFileSync(path.join(__dirname, '..', 'src', name), 'utf8');
 
 test('the built-in systems keep the ids and labels saved tables and co-op guests rely on', () => {
-  assert.deepEqual(Systems.ids(), ['v20@1', 'freeform@1']);
+  assert.deepEqual(Systems.ids(), ['v20@1', 'freeform@1', 'dnd5e@1']);
   // Guests compare the welcome packet's label, and saves store the id: both must never change.
   assert.equal(Systems.get('v20@1').label, 'Vampire V20');
   assert.equal(Systems.get('freeform@1').label, 'Freeform');
   assert.equal(Systems.byLabel('Vampire V20').id, 'v20@1');
   assert.equal(Systems.of({ rules: 'v20@1' }).id, 'v20@1');
-  assert.equal(Systems.of({ rules: 'dnd5e@1' }), null);
+  assert.equal(Systems.of({ rules: 'unknown@1' }), null);
 });
 
 test('V20 offers the full table and the phone add-on; Freeform offers only the plain table', () => {
@@ -24,7 +24,7 @@ test('V20 offers the full table and the phone add-on; Freeform offers only the p
   assert.equal(Systems.hasAddon('v20@1', 'phone'), true);
   assert.equal(Systems.hasAddon('freeform@1', 'phone'), false);
   assert.equal(Systems.supports(null, 'sheets'), false);
-  assert.deepEqual(Systems.receiptTypes(), ['manual-v20@1', 'sheet-v20@1', 'turn-roll@1']);
+  assert.deepEqual(Systems.receiptTypes(), ['manual-v20@1', 'sheet-v20@1', 'turn-roll@1', 'roll-dnd5e@1']);
 });
 
 test('a system must name a valid id, label, features and dice roller, once', () => {
@@ -71,7 +71,7 @@ test('saved V20 and Freeform chronicles still pass the backup check; an unknown 
     const restored = Backup.restore(Backup.serialize(table), id(2));
     assert.equal(restored.rules, rules);
   }
-  assert.throws(() => Backup.restore(Backup.serialize({ id: id(3), title: "Elsewhere", rules: "dnd5e@1", seats: [], entries: [] }), id(4)), /ruleset/);
+  assert.throws(() => Backup.restore(Backup.serialize({ id: id(3), title: "Elsewhere", rules: "unknown@1", seats: [], entries: [] }), id(4)), /ruleset/);
 });
 
 test('the core names V20 only where the V20 dice and receipts are meant', () => {
