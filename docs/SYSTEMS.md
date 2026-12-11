@@ -1,0 +1,43 @@
+# Game systems and add-ons
+
+ChronicleDesk keeps the table itself (journal, co-op, map, NPCs, music, portraits, backups) apart from the rules
+of a game. A **game system** brings the rules; an **add-on** brings an optional piece that fits some settings.
+
+## Where things live
+
+| File | What it is |
+| --- | --- |
+| `src/systems.js` | The registry. The core asks it what the table's system supports. |
+| `src/v20-system.js` | Vampire: The Masquerade V20: dice roller fields, blood and Willpower pools, Virtue checks, the AI Storyteller's setting. |
+| `src/v20-dice.js`, `src/v20-sheets.js`, `src/v20-reference.js` | The V20 rules themselves: d10 pools, sheets, creation, experience, rules cards. |
+| `src/freeform-system.js` | Freeform: any die, no sheets. |
+| `src/addon-phone.js` | The phone: contacts, texts and calls for modern-day settings. V20 turns it on. |
+
+A table names its system in `table.rules` (`"v20@1"`, `"freeform@1"`). Saved chronicles and backups keep that id,
+so an id never changes once tables use it. Co-op guests get the system's label in the welcome packet.
+
+## Features
+
+The core shows a part of the table only when the system lists its feature:
+
+`sheets`, `creation`, `health`, `resources`, `experience`, `turns`, `storyteller`, `world`, `checks`, `reference`.
+
+In code: `supports(host, 'health')` instead of `host.rules === 'v20@1'`. `isV20(host)` is left only where the V20
+dice and their journal receipts (`manual-v20@1`, `sheet-v20@1`) are meant.
+
+## Add-ons
+
+A system lists the add-ons that fit its setting: `addons: ['phone']`. In code: `hasAddon(host, 'phone')`.
+Without the phone, the map still opens in the same frame, showing only the Maps app.
+
+## Adding a system
+
+1. Write the rules in their own files (for example `src/dnd5e-dice.js`, `src/dnd5e-sheets.js`).
+2. Register the system in `src/<name>-system.js` with an id, a label, its features, add-ons, the dice roller
+   (`roll.fields` and either `roll.roll` or `pool`/`title`), and for the AI Storyteller a `storyteller` setting
+   (see `v20-system.js`).
+3. Add the script to `index.html` after `systems.js`, and `require` it at the end of `systems.js` for Node tests.
+
+Still V20-only in the core, to be moved behind the system next: the sheet screens and character creator in
+`desk.js`, the sheet roll and its receipts, the resource booking in `chronicle-turns.js`, and the JSON roll
+contract of the AI Storyteller (Attribute + Ability against a difficulty).

@@ -9,7 +9,7 @@ const html = readFileSync(join(__dirname, '..', 'index.html'), 'utf8');
 const assets = [...html.matchAll(/<script src="([^"]+)" defer><\/script>/g)].map(match => match[1].split('?')[0]);
 const script = assets.map(asset => readFileSync(join(__dirname, '..', asset), 'utf8')).join('\n\n');
 test('GitHub Pages root loads only relative source assets from a project subpath', () => {
-  assert.deepEqual(assets, ['./src/systems.js','./src/v20-dice.js','./src/v20-sheets.js','./src/narration-audit.js','./src/archive-scene.js', './src/scene-log.js','./src/chronicle-turns.js','./src/chronicle-map.js','./src/chronicle-world.js','./src/beepbox-synth.js','./src/chronicle-songs.js','./src/chronicle-audio.js','./src/chronicle-tools.js','./src/chronicle-npcs.js','./src/chronicle-import.js','./src/chronicle-canon.js','./src/chronicle-portraits.js','./src/chronicle-storage.js','./src/chronicle-backup.js','./src/chronicle-wheel.js','./src/storyteller-provider.js','./src/v20-reference.js','./src/v20-system.js','./src/freeform-system.js','./src/desk.js','./src/llm-lab.js']);
+  assert.deepEqual(assets, ['./src/systems.js','./src/v20-dice.js','./src/v20-sheets.js','./src/narration-audit.js','./src/archive-scene.js', './src/scene-log.js','./src/chronicle-turns.js','./src/chronicle-map.js','./src/chronicle-world.js','./src/beepbox-synth.js','./src/chronicle-songs.js','./src/chronicle-audio.js','./src/chronicle-tools.js','./src/chronicle-npcs.js','./src/chronicle-import.js','./src/chronicle-canon.js','./src/chronicle-portraits.js','./src/chronicle-storage.js','./src/chronicle-backup.js','./src/chronicle-wheel.js','./src/storyteller-provider.js','./src/v20-reference.js','./src/v20-system.js','./src/freeform-system.js','./src/addon-phone.js','./src/desk.js','./src/llm-lab.js']);
   const css = html.match(/<link rel="stylesheet" href="([^"]+)">/)[1].split('?')[0];
   assert.equal(css, './src/desk.css');
   for (const asset of [...assets, css]) {
@@ -1578,4 +1578,19 @@ test('renaming a character sheet keeps its portrait and mood faces', () => {
     portraits:{'ana kovač':{name:'Ana Kovač',moods:{neutral:${face},angry:${angry}}}}};`);
   api.run("saveHostSheet(sheetId, {...host.sheets[0], name:'Ana Novak'})");
   assert.equal(api.run("JSON.stringify(host.portraits)"), JSON.stringify({ 'ana novak': { name: 'Ana Novak', moods: { neutral: face.slice(1, -1), angry: angry.slice(1, -1) } } }));
+});
+test('the phone add-on shows only where the game system turns it on; without it the frame shows the map', () => {
+  const { run } = browser({ page: 'http://127.0.0.1:4173/' });
+  run("host = { id: id(), rules: 'v20@1', title: 'Night', seats: [], entries: [], sheets: [] }; sessionMode = 'local'; renderStBar();");
+  assert.equal(run("$('st-phone').hidden"), false);
+  assert.equal(run('phoneEnabled()'), true);
+  run("host = { id: id(), rules: 'freeform@1', title: 'Dice', seats: [], entries: [] }; renderStBar();");
+  assert.equal(run("$('st-phone').hidden"), true);
+  assert.equal(run('phoneEnabled()'), false);
+  // A system with a world but no phone (say, a fantasy setting) still gets its map, in the same frame.
+  run("ChronicleSystems.register({ id: 'test-world@1', label: 'World only', features: ['world'], roll: { fields: [] } });");
+  run("renderMap = () => {}; host = { id: id(), rules: 'test-world@1', title: 'Realm', seats: [], entries: [], sheets: [] }; openPhone(null, { app: 'messages' });");
+  assert.equal(run('phoneApp'), 'maps');
+  assert.equal(run("$('phone-app-messages').hidden"), true);
+  assert.equal(run("$('phone-map-view').hidden"), false);
 });
