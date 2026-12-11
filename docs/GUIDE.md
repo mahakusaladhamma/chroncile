@@ -80,6 +80,8 @@ Use a Metered publishable key with **Send**, **Publish**, and **Subscribe** (cha
 
 **At the table as a player.** The sidebar shows who is at the table and who is connected. On your own sheet, tap a trait to roll it: an Attribute sets the Attribute, an Ability the Ability. The roll dialog shows your rating next to every trait and offers your last few pools under **Again**, so a repeated roll is two taps.
 
+**Music.** The Storyteller picks a mood: Elysium (a waltz of strings and harp), Haven (quiet piano and cello), Gothic (organ, choir and bell), Noir (late-night jazz), Club (a groove through the wall), Tension (low strings and a timpani heartbeat), Chase (taiko, strings and horns), or the soundscapes Night streets and Rain. Each composed mood has five songs played in shuffled order with a crossfade, so a long scene does not loop one tune. Each player's device plays its own shuffle, so players in co-op hear the same mood but not always the same song at the same moment. The songs are written by `music/compose.mjs` and played with the BeepBox synthesizer (MIT license).
+
 When the Storyteller plays music or an effect and your sound is off, a bar above the journal asks whether to turn it on. **Turn on sound** starts what is playing; **Not now** keeps it off and does not ask again in this tab.
 
 ## Local play

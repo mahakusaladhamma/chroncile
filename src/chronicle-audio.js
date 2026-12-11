@@ -23,13 +23,27 @@ const ChronicleAudio = (() => {
     { id: 'clock', label: 'Clock ticking' },
     { id: 'bell', label: 'Church bell' }
   ].map(entry));
+  // Music moods. Most are BeepBox songs with real instruments (src/chronicle-songs.js, composed by
+  // music/compose.mjs, several songs per mood); streets and rain are soundscapes synthesized here. When the
+  // BeepBox player is missing, a mood falls back to the closest synthesized track.
+  const songs = (typeof ChronicleSongs !== 'undefined' ? ChronicleSongs : typeof require === 'function' ? (() => { try { return require('./chronicle-songs.js'); } catch { return []; } })() : []) ?? [];
+  const songFor = id => songs.find(item => item.id === id);
+  const composed = Object.freeze({ license: 'CC0-1.0', source: 'Composed by ChronicleDesk (music/compose.mjs), played with BeepBox (MIT license)' });
+  const fallback = { haven: 'elysium', gothic: 'elysium', noir: 'streets', chase: 'tension' };
   const music = Object.freeze([
-    { id: 'elysium', label: 'Elysium', mood: 'Slow, warm strings for court and salon' },
+    { id: 'elysium', label: 'Elysium', mood: 'A slow waltz of strings, harp and cello for court and salon' },
+    { id: 'haven', label: 'Haven' },
+    { id: 'gothic', label: 'Gothic' },
     { id: 'streets', label: 'Night streets', mood: 'Distant traffic, a low city hum, a far siren' },
-    { id: 'club', label: 'Club', mood: 'A muffled beat through the wall' },
-    { id: 'tension', label: 'Tension', mood: 'A low drone and a slow pulse' },
+    { id: 'noir', label: 'Noir' },
+    { id: 'club', label: 'Club', mood: 'A dark club groove heard through the wall' },
+    { id: 'tension', label: 'Tension', mood: 'A low string ostinato, a slow heartbeat on the timpani and distant bells' },
+    { id: 'chase', label: 'Chase' },
     { id: 'rain', label: 'Rain', mood: 'Steady rain with far thunder' }
-  ].map(entry));
+  ].filter(item => !fallback[item.id] || songFor(item.id)).map(item => {
+    const song = songFor(item.id);
+    return Object.freeze({ ...item, mood: item.mood ?? song?.mood, ...(song ? composed : own) });
+  }));
   const effectIds = new Set(effects.map(item => item.id));
   const musicIds = new Set(music.map(item => item.id));
 
@@ -302,20 +316,52 @@ const ChronicleAudio = (() => {
     lfo.start();
     track.sources.push(lfo);
   }
+  // Pick from a list, but not the same item twice in a row, so loops do not settle into one pattern.
+  function shuffle(list) {
+    let last = -1;
+    return () => {
+      let index = Math.floor(Math.random() * list.length);
+      if (list.length > 1 && index === last) index = (index + 1) % list.length;
+      last = index;
+      return list[index];
+    };
+  }
+  // A soft, held note: a sine with a quiet octave triangle above it, slow in and slow out.
+  function pad(out, at, freq, { peak = 0.05, attack = 2, decay = 5, send = 0 } = {}) {
+    tone(out, at, { freq, peak, attack, decay, detune: random(-4, 4), send });
+    tone(out, at, { freq: freq * 2, type: 'triangle', peak: peak * 0.25, attack: attack * 1.2, decay, detune: random(-6, 6), send });
+  }
+  // A plucked or struck note, a little like a piano or harp played softly.
+  function pluck(out, at, freq, { peak = 0.06, decay = 2.4, send = 0.5 } = {}) {
+    tone(out, at, { freq, type: 'triangle', peak, attack: 0.008, decay, send });
+    tone(out, at, { freq: freq * 2, peak: peak * 0.3, attack: 0.005, decay: decay * 0.4, send });
+  }
+  const note = semitones => 220 * 2 ** (semitones / 12);
   const tracks = {
     elysium(track) {
-      // Am, Fmaj7, C, G: slow chords of detuned saws through a soft filter, washed in the room.
-      const chords = [[110, 220, 261.63, 329.63], [87.31, 220, 261.63, 349.23], [130.81, 196, 261.63, 329.63], [98, 196, 246.94, 293.66]];
-      const soft = filter('lowpass', 900, 0.5);
+      // A minor. Every four chords a new progression; over the chords a sparse melody that never repeats exactly.
+      const chord = { Am: [-24, 0, 3, 7], F: [-28, 0, 4, 8], C: [-21, -5, 3, 7], G: [-26, -2, 2, 5], Dm: [-31, -7, 5, 8], E: [-29, -1, 4, 7], Em: [-29, -2, 2, 7] };
+      const progressions = shuffle([['Am', 'F', 'C', 'G'], ['Am', 'Dm', 'E', 'Am'], ['F', 'G', 'Em', 'Am'], ['Dm', 'Am', 'E', 'Am'], ['Am', 'C', 'F', 'E']]);
+      const scale = [0, 2, 3, 5, 7, 8, 10, 12, 14, 15];
+      const soft = filter('lowpass', 1400, 0.5);
       soft.connect(track.out);
       sendTo(soft, 0.6);
-      wobble(track, soft.frequency, 0.05, 250);
-      lookahead(track, 6, (at, index) => {
-        const chord = chords[index % chords.length];
-        chord.forEach((freq, n) => {
-          for (const detune of n ? [-7, 7] : [0]) tone(soft, at, { freq, type: n ? 'sawtooth' : 'sine', peak: n ? 0.05 : 0.22, attack: 2.2, decay: 5.2, detune });
-        });
-        if (index % 2) tone(soft, at + 3, { freq: chord[3] * 2, type: 'triangle', peak: 0.04, attack: 0.6, decay: 2.6, send: 0.6 });
+      wobble(track, soft.frequency, 0.04, 300);
+      let progression = progressions();
+      let melody = 4;
+      lookahead(track, () => random(5.5, 6.8), (at, index) => {
+        if (index % 4 === 0) progression = progressions();
+        const notes = chord[progression[index % 4]];
+        pad(soft, at, note(notes[0]), { peak: 0.16, attack: 1.8, decay: 5.5 });
+        notes.slice(1).forEach(n => pad(soft, at + random(0, 0.25), note(n), { peak: random(0.03, 0.045), attack: 2.4, decay: 5 }));
+        // Some chords stay bare; others get two to four melody notes that wander by small steps.
+        if (Math.random() < 0.3) return;
+        let t = at + random(0.8, 1.6);
+        for (let k = Math.floor(random(2, 5)); k > 0 && t < at + 5.5; k--) {
+          melody = Math.max(0, Math.min(scale.length - 1, melody + Math.round(random(-2.4, 2.4))));
+          pluck(soft, t, note(scale[melody] + 12), { peak: random(0.035, 0.06), decay: random(1.8, 3) });
+          t += random(0.6, 1.6);
+        }
       });
     },
     streets(track) {
@@ -343,32 +389,40 @@ const ChronicleAudio = (() => {
       });
     },
     club(track) {
-      // 120 beats a minute heard through a wall: everything passes one low filter.
+      // 120 beats a minute heard through a wall: everything passes one low filter. The bass line changes
+      // every four bars and the drummer drops a hit or adds a fill now and then.
       const wall = filter('lowpass', 700, 0.9);
       wall.connect(track.out);
-      const bass = [55, 55, 65.41, 55, 49, 49, 58.27, 49];
+      const lines = shuffle([[55, 55, 65.41, 55, 49, 49, 58.27, 49], [55, 0, 55, 65.41, 73.42, 65.41, 55, 49], [43.65, 43.65, 55, 43.65, 49, 49, 61.74, 49], [55, 82.41, 55, 73.42, 55, 65.41, 49, 58.27]]);
+      let bass = lines();
       lookahead(track, 0.125, (at, step) => {
-        if (step % 4 === 0) tone(wall, at, { freq: 130, glide: 42, peak: 0.9, attack: 0.002, decay: 0.28 });
-        if (step % 4 === 2) burst(wall, at, { peak: 0.12, decay: 0.05, type: 'highpass', freq: 6000 });
-        if (step % 8 === 4) burst(wall, at, { peak: 0.2, decay: 0.12, freq: 1800, q: 0.8 });
-        if (step % 2 === 0) tone(wall, at, { freq: bass[(step / 2) % bass.length], type: 'sawtooth', peak: 0.18, attack: 0.005, decay: 0.2 });
+        if (step % 128 === 0) bass = lines();
+        const fill = step % 128 >= 120 && Math.random() < 0.5;
+        if (step % 4 === 0) tone(wall, at, { freq: 130, glide: 42, peak: random(0.8, 0.95), attack: 0.002, decay: 0.28 });
+        if (step % 4 === 2 && Math.random() < 0.9) burst(wall, at, { peak: random(0.08, 0.13), decay: 0.05, type: 'highpass', freq: 6000 });
+        if (step % 8 === 4 || fill) burst(wall, at, { peak: fill ? 0.12 : 0.2, decay: 0.12, freq: 1800, q: 0.8 });
+        const freq = bass[(step / 2) % bass.length];
+        if (step % 2 === 0 && freq) tone(wall, at, { freq, type: 'sawtooth', peak: random(0.14, 0.19), attack: 0.005, decay: 0.2 });
       });
       loopNoise(track, 'pink', [filter('bandpass', 600, 0.5)], 0.02);
     },
     tension(track) {
-      const low = filter('lowpass', 220);
+      // A low, breathing D drone, a heartbeat that drifts in tempo, slow low swells and a rare far chime.
+      // No sustained high tones: two close high sines beating against each other sound like tinnitus.
+      const low = filter('lowpass', 260);
       low.connect(track.out);
-      drone(track, 36.7, 'sawtooth', 0.12, low);
-      drone(track, 37.4, 'sawtooth', 0.12, low);
-      const high = ctx.createGain();
-      high.gain.value = 0.012;
-      high.connect(track.out);
-      sendTo(high, 0.8);
-      drone(track, 1174.7, 'sine', 1, high);
-      drone(track, 1244.5, 'sine', 1, high);
-      wobble(track, high.gain, 0.13, 0.01);
-      lookahead(track, 1.6, at => tone(track.out, at, { freq: 58, glide: 40, peak: 0.35, attack: 0.02, decay: 0.3 }));
-      lookahead(track, () => random(9, 15), (at, index) => { if (index) tone(track.out, at, { freq: random(600, 1400), type: 'triangle', peak: 0.03, attack: 0.01, decay: 3, send: 1 }); });
+      const root = drone(track, 36.71, 'sine', 0.22, low);
+      drone(track, 55, 'triangle', 0.05, low);
+      wobble(track, root.gain.gain, 0.07, 0.08);
+      let beat = 1.6;
+      lookahead(track, () => (beat = Math.max(1.1, Math.min(2.2, beat + random(-0.15, 0.15)))), at => {
+        if (Math.random() < 0.08) return;
+        tone(track.out, at, { freq: 58, glide: 40, peak: 0.32, attack: 0.02, decay: 0.3 });
+        tone(track.out, at + 0.28, { freq: 52, glide: 38, peak: 0.18, attack: 0.02, decay: 0.25 });
+      });
+      const swells = [73.42, 77.78, 87.31, 110, 103.83];
+      lookahead(track, () => random(8, 16), (at, index) => { if (index) pad(low, at, swells[Math.floor(random(0, swells.length))], { peak: 0.08, attack: 3, decay: 6, send: 0.3 }); });
+      lookahead(track, () => random(18, 34), (at, index) => { if (index) pluck(track.out, at, note(Math.floor(random(3, 10))), { peak: 0.02, decay: 4, send: 1 }); });
     },
     rain(track) {
       loopNoise(track, 'pink', [filter('highpass', 400), filter('lowpass', 7000)], 0.35);
@@ -377,18 +431,72 @@ const ChronicleAudio = (() => {
       lookahead(track, () => random(25, 45), (at, index) => { if (index) burst(track.out, at, { kind: 'brown', peak: 0.5, attack: 1, decay: 5, type: 'lowpass', freq: 180, send: 0.4 }); });
     }
   };
+  // A BeepBox mood: plays its songs one after another in shuffled order, crossfading between them. Each
+  // BeepBox synth renders into this page's audio context, so it goes through the music volume and limiter.
+  function songTrack(track, entry, { muffle = 0 } = {}) {
+    const player = globalThis.beepbox?.Synth;
+    if (!player || !entry?.songs?.length) return false;
+    const out = muffle ? filter('lowpass', muffle, 0.6) : track.out;
+    if (muffle) out.connect(track.out);
+    const next = shuffle(entry.songs);
+    let playing = null;
+    const end = item => {
+      try { item.synth.pause(); } catch { /* Already paused. */ }
+      try { item.synth.scriptNode.onaudioprocess = null; item.synth.scriptNode.disconnect(); } catch { /* Never connected. */ }
+      try { item.gain.disconnect(); } catch { /* Already gone. */ }
+    };
+    const start = () => {
+      const song = next();
+      const synth = new player(song.song);
+      synth.audioCtx = ctx;
+      const gain = ctx.createGain();
+      const level = 0.6 * (Number.isFinite(song.gain) ? song.gain : 1);
+      gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(level, ctx.currentTime + 3);
+      gain.connect(out);
+      synth.play();
+      // The synth connects itself to the speakers; route it through this track instead.
+      synth.scriptNode.disconnect();
+      synth.scriptNode.connect(gain);
+      const item = { synth, gain, until: ctx.currentTime + Math.max(20, song.seconds || 60) - 3 };
+      const old = playing;
+      playing = item;
+      track.cleanups.push(() => end(item));
+      if (old) {
+        old.gain.gain.cancelScheduledValues(ctx.currentTime);
+        old.gain.gain.setValueAtTime(Math.max(old.gain.gain.value, 0.0001), ctx.currentTime);
+        old.gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 3);
+        setTimeout(() => end(old), 3300);
+      }
+    };
+    start();
+    track.timers.push(setInterval(() => { if (ctx.currentTime >= playing.until) start(); }, 500));
+    return true;
+  }
   function startMusic(id) {
     if (!ready() || current?.id === id) return;
     stopMusic(2.5);
-    const track = { id, out: ctx.createGain(), sources: [], timers: [] };
+    const track = { id, out: ctx.createGain(), sources: [], timers: [], cleanups: [] };
     track.out.gain.setValueAtTime(0.0001, ctx.currentTime);
     track.out.gain.exponentialRampToValueAtTime(1, ctx.currentTime + 2.5);
     track.out.connect(musicBus);
-    try { tracks[id](track); current = track; } catch { endTrack(track); }
+    let composedSong = false;
+    try { composedSong = songTrack(track, songFor(id), { muffle: id === 'club' ? 1100 : 0 }); } catch {
+      // The BeepBox player failed in this browser: drop what it started and synthesize instead.
+      for (const timer of track.timers) clearInterval(timer);
+      for (const cleanup of track.cleanups) cleanup();
+      track.timers = [];
+      track.cleanups = [];
+    }
+    try {
+      if (!composedSong) tracks[fallback[id] ?? id](track);
+      current = track;
+    } catch { endTrack(track); }
   }
   function endTrack(track) {
     for (const timer of track.timers) clearInterval(timer);
     for (const source of track.sources) { try { source.stop(); } catch { /* Not started. */ } }
+    for (const cleanup of track.cleanups) cleanup();
     try { track.out.disconnect(); } catch { /* Already gone. */ }
   }
   function stopMusic(seconds) {

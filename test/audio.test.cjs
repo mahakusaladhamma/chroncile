@@ -115,3 +115,39 @@ test('with sound on, every effect and every music track builds a valid graph and
     delete globalThis.AudioContext;
   }
 });
+
+test('composed moods play their BeepBox songs through the music bus and stop cleanly', async () => {
+  const Songs = require('../src/chronicle-songs.js');
+  assert.ok(Songs.length >= 7);
+  for (const mood of Songs) {
+    assert.ok(mood.songs.length >= 3, mood.id);
+    for (const song of mood.songs) assert.ok(typeof song.song === 'string' && song.seconds > 20 && song.gain > 0, mood.id);
+    assert.ok(Audio.music.some(item => item.id === mood.id), mood.id + ' is not listed');
+  }
+  const { Context } = fakeAudio();
+  const made = [];
+  class Synth {
+    constructor(song) { this.song = song; this.audioCtx = null; this.scriptNode = null; made.push(this); }
+    play() { this.playing = true; this.scriptNode = { ...this.audioCtx.createGain(), disconnect() { this.disconnected = true; } }; this.scriptNode.connect(this.audioCtx.destination); }
+    pause() { this.playing = false; }
+  }
+  globalThis.AudioContext = Context;
+  Context.prototype.createScriptProcessor = function () { return this.createGain(); };
+  globalThis.beepbox = { Synth };
+  try {
+    Audio.configure({ on: true });
+    Audio.unlock();
+    assert.equal(Audio.playMusic('noir'), true);
+    assert.equal(made.length, 1);
+    assert.ok(Songs.find(mood => mood.id === 'noir').songs.some(song => song.song === made[0].song));
+    assert.ok(made[0].playing && made[0].audioCtx, 'the song plays in the shared context');
+    assert.ok(made[0].scriptNode.disconnected, 'the synth is routed away from the speakers');
+    Audio.playMusic(null);
+    await new Promise(resolve => setTimeout(resolve, 3000));
+    assert.equal(made[0].playing, false);
+  } finally {
+    Audio.configure({ on: false });
+    delete globalThis.AudioContext;
+    delete globalThis.beepbox;
+  }
+});

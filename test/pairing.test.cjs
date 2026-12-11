@@ -9,7 +9,7 @@ const html = readFileSync(join(__dirname, '..', 'index.html'), 'utf8');
 const assets = [...html.matchAll(/<script src="([^"]+)" defer><\/script>/g)].map(match => match[1].split('?')[0]);
 const script = assets.map(asset => readFileSync(join(__dirname, '..', asset), 'utf8')).join('\n\n');
 test('GitHub Pages root loads only relative source assets from a project subpath', () => {
-  assert.deepEqual(assets, ['./src/v20-dice.js','./src/v20-sheets.js','./src/narration-audit.js','./src/archive-scene.js', './src/scene-log.js','./src/chronicle-turns.js','./src/chronicle-map.js','./src/chronicle-world.js','./src/chronicle-audio.js','./src/chronicle-tools.js','./src/chronicle-npcs.js','./src/chronicle-import.js','./src/chronicle-canon.js','./src/chronicle-portraits.js','./src/chronicle-storage.js','./src/chronicle-backup.js','./src/chronicle-wheel.js','./src/storyteller-provider.js','./src/v20-reference.js','./src/desk.js','./src/llm-lab.js']);
+  assert.deepEqual(assets, ['./src/v20-dice.js','./src/v20-sheets.js','./src/narration-audit.js','./src/archive-scene.js', './src/scene-log.js','./src/chronicle-turns.js','./src/chronicle-map.js','./src/chronicle-world.js','./src/beepbox-synth.js','./src/chronicle-songs.js','./src/chronicle-audio.js','./src/chronicle-tools.js','./src/chronicle-npcs.js','./src/chronicle-import.js','./src/chronicle-canon.js','./src/chronicle-portraits.js','./src/chronicle-storage.js','./src/chronicle-backup.js','./src/chronicle-wheel.js','./src/storyteller-provider.js','./src/v20-reference.js','./src/desk.js','./src/llm-lab.js']);
   const css = html.match(/<link rel="stylesheet" href="([^"]+)">/)[1].split('?')[0];
   assert.equal(css, './src/desk.css');
   for (const asset of [...assets, css]) {
@@ -1273,11 +1273,11 @@ test('the Storyteller plays music and effects for the table; players get the cue
     "host.seats.push({ id: id(), token: id(), name: 'Guest', character: 'Ana' }, { id: id(), token: id(), name: 'Late', character: 'Ben' });" +
     "var guestPeer = { seat: host.seats[0].id, features: true, relay: { active: true, outbox: capture }, relayId: 'guest' }; peers.add(guestPeer); openSound();");
   assert.equal(author.run("$('sound-host').hidden"), false);
-  assert.equal(author.run("$('sound-music').children.map(button => button.children[0].textContent).join('|')"), 'Silence|Elysium|Night streets|Club|Tension|Rain');
-  author.run("$('sound-music').children[5].onclick()");
+  assert.equal(author.run("$('sound-music').children.map(button => button.children[0].textContent).join('|')"), 'Silence|Elysium|Haven|Gothic|Night streets|Noir|Club|Tension|Chase|Rain');
+  author.run("$('sound-music').children[9].onclick()");
   assert.equal(JSON.stringify(packets.at(-1).packet), '{"type":"audio","cue":{"kind":"music","id":"rain"}}');
   assert.equal(author.run("tableMusic + '|' + ChronicleAudio.nowPlaying()"), 'rain|rain');
-  assert.equal(author.run("$('sound-music').children[5]['aria-pressed']"), 'true');
+  assert.equal(author.run("$('sound-music').children[9]['aria-pressed']"), 'true');
   author.run("$('sound-effects').children[0].onclick()");
   assert.equal(JSON.stringify(packets.at(-1).packet), '{"type":"audio","cue":{"kind":"sfx","id":"dice"}}');
   // A player who joins later hears the music that is already playing.

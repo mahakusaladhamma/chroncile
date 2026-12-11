@@ -114,7 +114,7 @@ test('the guide for the AI names the format, the characters and the places of th
   assert.match(text, /```json/);
   assert.match(text, /characters Ana Moreau, Ben/);
   assert.match(text, /Places on the map: Red Hook\./);
-  assert.match(text, /music is one of: elysium, streets, club, tension, rain/);
+  assert.match(text, /music is one of: elysium, haven, gothic, streets, noir, club, tension, chase, rain/);
   // The example in the guide is itself a valid import.
   const start = text.indexOf('```json\n');
   const example = Import.parse(text.slice(start, text.indexOf('```', start + 7) + 3));
