@@ -4,7 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
 <title>ChronicleDesk</title>
-<link rel="stylesheet" href="./src/desk.css?v=0.1.7">
+<link rel="manifest" href="./manifest.webmanifest">
+<meta name="theme-color" content="#13211e">
+<link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="./icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ChronicleDesk">
+<link rel="stylesheet" href="./src/desk.css?v=0.1.8">
 </head>
 <body>
 <header class="masthead">
@@ -54,6 +61,7 @@
         <button id="import-chronicle" type="button" class="library-action"><span aria-hidden="true">&#x21E3;</span> Import chronicle</button>
         <input id="chronicle-file" type="file" accept=".json,application/json" hidden>
         <span id="quick-playtest-hint" class="hint">Playtest: a separate sample chronicle with a character ready to roll.</span>
+        <button id="install-app" type="button" class="library-action" hidden><span aria-hidden="true">&#x2913;</span> Install app</button>
         <button id="mock-coop" type="button" class="library-action library-dev"><span aria-hidden="true">&#x2699;</span> Mock co-op (dev)</button>
       </div>
       <section id="oneshots" class="oneshots" aria-labelledby="oneshots-heading" aria-describedby="oneshots-description">
@@ -67,6 +75,10 @@
       <section id="shelf" class="shelf" aria-labelledby="shelf-heading" hidden>
         <h2 id="shelf-heading">Other chronicles</h2>
         <ul id="shelf-list" class="shelf-list"></ul>
+      </section>
+      <section id="storage-note" class="storage-note" aria-label="Browser storage" hidden>
+        <div class="storage-track" aria-hidden="true"><span id="storage-bar"></span></div>
+        <p id="storage-text" role="status"></p>
       </section>
     </div>
     <section id="join-landing" class="join-landing" aria-labelledby="join-landing-title" hidden>
@@ -283,6 +295,7 @@
           <h3 id="join-requests-heading" class="requests-heading">Join requests</h3>
           <ul id="join-requests" class="player-list"></ul>
         </section>
+        <p id="waiting-summary" class="waiting-summary" role="status" hidden></p>
         <p id="players-empty" class="hint">No player seats yet.</p>
         <ul id="seats" class="player-list" aria-label="Player seats"></ul>
         <button id="table-transcript" type="button" class="ghost small">Public transcript</button>
@@ -375,7 +388,7 @@
         <button id="invite-settings" type="button" class="ghost small" hidden>Open settings</button>
         <div id="relay-share" hidden>
           <label for="relay-link">Player link, send it privately</label>
-          <div class="link-row"><input id="relay-link" readonly><button id="copy-relay">Copy</button></div>
+          <div class="link-row"><input id="relay-link" readonly><button id="copy-relay">Copy</button><button id="share-relay" type="button" hidden>Share</button></div>
           <button id="revoke-metered" class="ghost small" hidden>Revoke all links</button>
         </div>
     <div id="host-pairing">
@@ -1248,22 +1261,23 @@
     <div class="button-row"><button type="button" class="ghost" id="storyteller-cancel">Close</button><button type="button" class="primary" id="storyteller-save">Use model</button></div>
   </dialog>
 </main>
-<script src="./src/v20-dice.js?v=0.1.7" defer></script>
-<script src="./src/v20-sheets.js?v=0.1.7" defer></script>
-<script src="./src/narration-audit.js?v=0.1.7" defer></script>
-<script src="./src/archive-scene.js?v=0.1.7" defer></script>
-<script src="./src/scene-log.js?v=0.1.7" defer></script>
-<script src="./src/chronicle-turns.js?v=0.1.7" defer></script>
-<script src="./src/chronicle-map.js?v=0.1.7" defer></script>
-<script src="./src/chronicle-world.js?v=0.1.7" defer></script>
-<script src="./src/chronicle-audio.js?v=0.1.7" defer></script>
-<script src="./src/chronicle-tools.js?v=0.1.7" defer></script>
-<script src="./src/chronicle-import.js?v=0.1.7" defer></script>
-<script src="./src/chronicle-canon.js?v=0.1.7" defer></script>
-<script src="./src/chronicle-backup.js?v=0.1.7" defer></script>
-<script src="./src/storyteller-provider.js?v=0.1.7" defer></script>
-<script src="./src/v20-reference.js?v=0.1.7" defer></script>
-<script src="./src/desk.js?v=0.1.7" defer></script>
-<script src="./src/llm-lab.js?v=0.1.7" defer></script>
+<script src="./src/v20-dice.js?v=0.1.8" defer></script>
+<script src="./src/v20-sheets.js?v=0.1.8" defer></script>
+<script src="./src/narration-audit.js?v=0.1.8" defer></script>
+<script src="./src/archive-scene.js?v=0.1.8" defer></script>
+<script src="./src/scene-log.js?v=0.1.8" defer></script>
+<script src="./src/chronicle-turns.js?v=0.1.8" defer></script>
+<script src="./src/chronicle-map.js?v=0.1.8" defer></script>
+<script src="./src/chronicle-world.js?v=0.1.8" defer></script>
+<script src="./src/chronicle-audio.js?v=0.1.8" defer></script>
+<script src="./src/chronicle-tools.js?v=0.1.8" defer></script>
+<script src="./src/chronicle-import.js?v=0.1.8" defer></script>
+<script src="./src/chronicle-canon.js?v=0.1.8" defer></script>
+<script src="./src/chronicle-storage.js?v=0.1.8" defer></script>
+<script src="./src/chronicle-backup.js?v=0.1.8" defer></script>
+<script src="./src/storyteller-provider.js?v=0.1.8" defer></script>
+<script src="./src/v20-reference.js?v=0.1.8" defer></script>
+<script src="./src/desk.js?v=0.1.8" defer></script>
+<script src="./src/llm-lab.js?v=0.1.8" defer></script>
 </body>
 </html>

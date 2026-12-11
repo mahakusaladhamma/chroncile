@@ -191,6 +191,24 @@ const ChronicleTools = (() => {
     return { scene: scene ? firstSentence(scene.text).slice(0, 120) : '', location, now, story, actors, lastAt: Number.isFinite(last.at) ? last.at : null, entries: visible.length };
   }
 
+  // Co-op: players whose latest action has had no Storyteller narration they can see since. Mechanical lines
+  // (clock, health, initiative, phone) do not count as an answer. Returns [{ seatId, character, since }], oldest first.
+  const mechanical = new Set(['Clock', 'Health', 'Initiative', 'Phone']);
+  function awaiting(entries, seats) {
+    const list = (entries ?? []).filter(entry => entry && !entry.deleted && typeof entry.text === 'string');
+    const found = [];
+    for (const seat of seats ?? []) {
+      if (!seat || seat.banned || !seat.character) continue;
+      let since = null;
+      for (const entry of list) {
+        if (entry.kind === 'action' && entry.author === seat.character) since ??= Number.isFinite(entry.at) ? entry.at : 0;
+        else if (entry.kind === 'narration' && !mechanical.has(entry.author) && entry.style !== 'time' && (!entry.audience || entry.audience === seat.id)) since = null;
+      }
+      if (since !== null) found.push({ seatId: seat.id, character: seat.character, since });
+    }
+    return found.sort((a, b) => a.since - b.since);
+  }
+
   // End of session: what happened since the last summary, and an experience suggestion per character.
   const xpCriteria = Object.freeze([
     { id: 'automatic', label: 'Came to the session', points: 1 },
@@ -250,6 +268,6 @@ const ChronicleTools = (() => {
   }
 
   return Object.freeze({ limits, notes, setNotes, presets, savePreset, removePreset, presetLine, rating, startCombat, combat, addCombatant, removeCombatant, nextTurn, endCombat,
-    initiativeLine, combatView, readCombatView, suggestPools, filters, shows, recap, firstSentence, xpCriteria, sessionSummary, summaryText, markSummary, validate });
+    initiativeLine, combatView, readCombatView, suggestPools, filters, shows, recap, firstSentence, awaiting, xpCriteria, sessionSummary, summaryText, markSummary, validate });
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ChronicleTools;

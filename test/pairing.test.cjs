@@ -9,7 +9,7 @@ const html = readFileSync(join(__dirname, '..', 'index.html'), 'utf8');
 const assets = [...html.matchAll(/<script src="([^"]+)" defer><\/script>/g)].map(match => match[1].split('?')[0]);
 const script = assets.map(asset => readFileSync(join(__dirname, '..', asset), 'utf8')).join('\n\n');
 test('GitHub Pages root loads only relative source assets from a project subpath', () => {
-  assert.deepEqual(assets, ['./src/v20-dice.js','./src/v20-sheets.js','./src/narration-audit.js','./src/archive-scene.js', './src/scene-log.js','./src/chronicle-turns.js','./src/chronicle-map.js','./src/chronicle-world.js','./src/chronicle-audio.js','./src/chronicle-tools.js','./src/chronicle-import.js','./src/chronicle-canon.js','./src/chronicle-backup.js','./src/storyteller-provider.js','./src/v20-reference.js','./src/desk.js','./src/llm-lab.js']);
+  assert.deepEqual(assets, ['./src/v20-dice.js','./src/v20-sheets.js','./src/narration-audit.js','./src/archive-scene.js', './src/scene-log.js','./src/chronicle-turns.js','./src/chronicle-map.js','./src/chronicle-world.js','./src/chronicle-audio.js','./src/chronicle-tools.js','./src/chronicle-import.js','./src/chronicle-canon.js','./src/chronicle-storage.js','./src/chronicle-backup.js','./src/storyteller-provider.js','./src/v20-reference.js','./src/desk.js','./src/llm-lab.js']);
   const css = html.match(/<link rel="stylesheet" href="([^"]+)">/)[1].split('?')[0];
   assert.equal(css, './src/desk.css');
   for (const asset of [...assets, css]) {

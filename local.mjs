@@ -12,6 +12,10 @@ const assets = new Map([
   ['/', ['index.html','text/html']],
   ['/index.html', ['index.html','text/html']],
   ['/scenarios/oneshots.json', ['scenarios/oneshots.json','application/json']],
+  ['/manifest.webmanifest', ['manifest.webmanifest','application/manifest+json']],
+  ['/sw.js', ['sw.js','text/javascript']],
+  ['/icons/icon.svg', ['icons/icon.svg','image/svg+xml']],
+  ...[180, 192, 512].map(size => [`/icons/icon-${size}.png`, [`icons/icon-${size}.png`, 'image/png']]),
   // Every script and stylesheet in src/, so new modules need no list here.
   ...(await readdir(new URL('./src/',import.meta.url))).filter(name => /^[\w-]+\.(?:js|css)$/u.test(name))
     .map(name => ['/src/' + name, ['src/' + name, name.endsWith('.css') ? 'text/css' : 'text/javascript']])

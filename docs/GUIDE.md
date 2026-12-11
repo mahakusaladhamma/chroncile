@@ -10,11 +10,21 @@ For GitHub Pages, choose **Settings > Pages > Deploy from a branch > main > / (r
 
 Run node --test test/ before releasing.
 
+### Install as an app
+
+On the HTTPS web version, Chrome and Edge offer **Install app** in the library (or in the address bar), Android offers it in the browser menu, and on iPhone use **Share > Add to Home Screen**. The installed app opens in its own window and also starts offline: a service worker keeps the last online version of the page, scripts and adventures. Online, it always loads the newest version first. The AI Storyteller still needs the Windows app or a paired Wi-Fi browser; co-op needs a connection.
+
+### Browser storage
+
+Chronicles are saved in this browser's local storage, which browsers limit to about 5 MB per site. The library shows how full it is. From 70 % on, the note moves up under your chronicles and names the largest ones, and the table shows a warning once when a save crosses 70 % or 90 %. Use **⋯ > Export backup** on a chronicle you are not playing, then delete it from the library to free space. The app also asks the browser to keep its data even when the disk runs low.
+
 New games of **The Last Carbon Copy** have a versioned archive scene ledger. Try “I follow Nessa inside,” then “I skip the routine paperwork,” then “I refuse the hold.” The offer, clock and custody survive reload and backup. Undo restores the previous state. These supported beats are engine-authored; other actions still go to the Storyteller as free play. Older games keep their current rules and are not backfilled from prose. If you want one self-contained file to open locally, run node build.mjs to generate ChronicleDesk-Standalone.html. That file is not needed for GitHub Pages.
 
 At a V20 table, open **Characters** to manage the roster and **Roll dice** to roll from a character sheet or a manual pool. Pick one Attribute and one Ability directly from their grouped buttons, or choose Attribute only. The pool updates before you roll. Both dialogs close with Esc. The sidebar can be collapsed independently of both. Save explicit character ratings: blank is unknown and zero is a known value. Manual pools remain available for Storyteller rulings and specialties. Character sheets are stored in the host browser.
 
-In co-op, **Invite** in the journal toolbar opens a popover for creating and copying a link or exchanging a manual pairing code. Closing it does not cancel an active invite. The Players sidebar can stay closed.
+In co-op, **Invite** in the journal toolbar opens a popover for creating and copying a link or exchanging a manual pairing code. On a phone, **Share** sends the link straight to a messenger. Closing it does not cancel an active invite. The Players sidebar can stay closed.
+
+When a player acts and the Storyteller has not narrated anything that player can see since, the Players sidebar shows **Waiting for you since 22:41** on their seat and a line naming everyone who waits. The sidebar button turns gold and reads **Players · 2 waiting**, so you notice it while the sidebar is closed. A public narration answers everyone; a private one answers only its recipient. Clock, health, initiative and phone lines do not count as an answer.
 
 For co-op, check **Offer this sheet to joining players** on a player sheet. After approval, a guest can pick one of the available characters and lands directly on its read-only sheet. The sheet is reserved for that seat, and the Notes field stays with the Storyteller. In **Players > Manage > Release character**, the Storyteller can free the sheet without disconnecting the guest or changing past journal entries. **Debug Generate** in a new sheet fills a test character; nothing is added until you save.
 

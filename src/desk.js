@@ -1625,6 +1625,7 @@ function refreshSaved() {
     $('shelf-list').append(row);
   }
   refreshOneshotProgress();
+  renderStorage(chronicles.concat(featuredChronicle ?? []));
   if (unreadable) status(`${unreadable} saved chronicle${unreadable === 1 ? ' is' : 's are'} damaged and not listed. The stored data has not been changed.`);
 }
 
@@ -1670,7 +1671,9 @@ function describeChronicle(table) {
 function showChronicleMenu(table, anchor) {
   const panel = $('chronicle-menu');
   if (panel.matches?.(':popover-open')) panel.hidePopover();
-  panel.replaceChildren(playerButton('Delete chronicle…', () => { panel.hidePopover(); reviewDelete(table); }, 'ghost'));
+  panel.replaceChildren(
+    playerButton('Export backup', () => { panel.hidePopover(); try { exportTable(table); } catch (error) { status(error.message); } }, 'ghost'),
+    playerButton('Delete chronicle…', () => { panel.hidePopover(); reviewDelete(table); }, 'ghost'));
   positionMenu(panel, anchor, 168);
   panel.showPopover({ source: anchor });
   panel.children[0]?.focus();
@@ -1710,6 +1713,55 @@ function resumeChronicle(table) {
 function setHost(next) {
   write('table:' + next.id, next);
   host = next;
+  watchStorage();
+}
+
+// Storage: a meter in the library, and one warning at the table when a save crosses 70 % or 90 %.
+const storageItems = () => Object.keys(localStorage).map(name => [name, localStorage.getItem(name)]);
+let storageLevel = null;
+let storagePersistAsked = false;
+function watchStorage() {
+  if (!storagePersistAsked) {
+    storagePersistAsked = true;
+    // Ask the browser not to clear saved chronicles when the disk runs low (Safari otherwise may after weeks unused).
+    try { navigator.storage?.persist?.().catch(() => {}); } catch { /* Optional. */ }
+  }
+  let report;
+  try { report = ChronicleStorage.report(storageItems(), key); } catch { return; }
+  if (storageLevel && ChronicleStorage.crossed(storageLevel, report.level)) {
+    notify(report.level === 'full'
+      ? `Browser storage is ${Math.round(report.share * 100)} % full. Export a backup now: saving stops when it is full.`
+      : `Browser storage is ${Math.round(report.share * 100)} % full. Export old chronicles from the library and delete them there.`, 'failure');
+  }
+  storageLevel = report.level;
+}
+function renderStorage(chronicles) {
+  const box = $('storage-note');
+  let report;
+  try { report = ChronicleStorage.report(storageItems(), key); } catch { box.hidden = true; return; }
+  storageLevel = report.level;
+  box.hidden = !chronicles.length && report.level === 'ok';
+  // A warning moves up under the chronicles, where it is seen; the plain meter stays at the foot of the page.
+  const place = report.level === 'ok' ? $('shelf') : document.querySelector?.('.playtest-row');
+  if (place && place.nextElementSibling !== box) place.after?.(box);
+  box.dataset.level = report.level;
+  $('storage-bar').style.width = Math.max(1, Math.round(report.share * 100)) + '%';
+  const used = `${ChronicleStorage.size(report.used)} of about ${ChronicleStorage.size(report.budget)}`;
+  if (report.level === 'ok') {
+    $('storage-text').textContent = `Saved in this browser: ${used}.`;
+    return;
+  }
+  const titles = new Map(chronicles.map(table => [table.id, table.title]));
+  const largest = report.tables.filter(item => titles.has(item.id)).slice(0, 3).map(item => `${titles.get(item.id)} (${ChronicleStorage.size(item.chars)})`);
+  $('storage-text').textContent = `Browser storage is ${Math.round(report.share * 100)} % full (${used}). ` +
+    'Export chronicles you are not playing with ⋯ → Export backup, then delete them here, or saving will stop.' +
+    (largest.length ? ' Largest: ' + largest.join(', ') + '.' : '');
+}
+
+function exportTable(table) {
+  const file = new Blob([ChronicleBackup.serialize(table)], { type: 'application/json' });
+  const safe = table.title.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/gu, '').slice(0, 40) || 'chronicle';
+  downloadFile(file, 'ChronicleDesk-' + safe + '-' + new Date().toISOString().slice(0, 10) + '.json');
 }
 
 async function openHost(table, create = false, playMode = 'local') {
@@ -3367,6 +3419,13 @@ function renderSeats() {
   option($('audience'), '', 'Everyone');
   $('seats').replaceChildren();
   $('players-empty').hidden = host.seats.length > 0;
+  const waiting = sessionMode === 'coop' ? ChronicleTools.awaiting(ChronicleTurns.visible(host), host.seats) : [];
+  const waitingFor = new Map(waiting.map(item => [item.seatId, item]));
+  const since = at => new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  $('waiting-summary').hidden = !waiting.length;
+  $('waiting-summary').textContent = waiting.length ? 'Waiting for your answer: ' + waiting.map(item => item.character).join(', ') + '.' : '';
+  if (sessionMode === 'coop') $('sidebar-label').textContent = waiting.length ? 'Players · ' + waiting.length + ' waiting' : 'Players';
+  $('sidebar-toggle').toggleAttribute('data-alert', waiting.length > 0);
   for (const seat of host.seats) {
     if (!seat.banned || seat.id === audience) {
       option($('audience'), seat.id, `Private to ${seat.character} (${seat.banned ? 'seat banned' : seat.name})`);
@@ -3382,6 +3441,12 @@ function renderSeats() {
     dot.title = state;
     const identity = element('div', '');
     identity.append(element('strong', seat.character), element('small', `${seat.name}, ${state.toLowerCase()}`));
+    const open = waitingFor.get(seat.id);
+    if (open) {
+      const mark = element('small', 'Waiting for you since ' + since(open.since), 'seat-waiting');
+      mark.title = seat.character + ' acted and has had no answer from the Storyteller yet.';
+      identity.append(mark);
+    }
     const seatHealth = seatSheet(seat) && healthState(seatSheet(seat));
     if (seatHealth && Number.isInteger(seatHealth.level) && host.rules === 'v20@1') {
       const open = playerButton('', () => openHealth(seat.sheetId), 'ghost seat-health');
@@ -3823,6 +3888,7 @@ function commit(entry) {
   entry = { ...entry, at: Date.now() };
   setHost({ ...host, entries: [...host.entries, entry] });
   appendEntry(entry);
+  if (sessionMode === 'coop' && (entry.kind === 'action' || entry.kind === 'narration')) renderSeats();
   for (const peer of peers) {
     if (peer.seat && !peer.closed && !peer.closing && (!entry.audience || entry.audience === peer.seat)) {
       send(peer, { type: 'entry', entry: entryForPlayer(entry) });
@@ -8080,6 +8146,14 @@ async function copyField(field, reveal, announce = status) {
 };
 $('copy').onclick = () => copyField($('code'), $('outgoing-code'), host ? inviteStatus : status);
 $('copy-relay').onclick = () => copyField($('relay-link'), undefined, inviteStatus);
+// On phones the system share sheet sends the invite straight to a messenger.
+$('share-relay').hidden = typeof globalThis.navigator?.share !== 'function';
+$('share-relay').onclick = async () => {
+  const url = $('relay-link').value;
+  if (!url) return;
+  try { await navigator.share({ title: 'ChronicleDesk: ' + (host?.title ?? 'Chronicle'), text: 'Join my chronicle at ChronicleDesk.', url }); }
+  catch (error) { if (error?.name !== 'AbortError') copyField($('relay-link'), undefined, inviteStatus); }
+};
 
 function downloadFile(blob, name) {
   const url = URL.createObjectURL(blob);
@@ -8159,8 +8233,7 @@ $('local-transcript').onclick = $('table-transcript').onclick = () => {
 $('local-backup').onclick = $('backup').onclick = () => {
   try {
     if (!host) return;
-    const file = new Blob([ChronicleBackup.serialize(host)], { type: 'application/json' });
-    downloadFile(file, 'ChronicleDesk-backup-' + host.id + '.json');
+    exportTable(host);
   } catch (error) { status(error.message); }
 };
 
@@ -8459,3 +8532,23 @@ if (meteredInvite) {
     scheduleMeteredGuest(guest, true);
   }
 }
+
+// Installable web app: offline support on the hosted HTTPS page, and an Install button where the browser offers one.
+// The Windows app and paired Wi-Fi serve their own copy and stay without a service worker.
+if (globalThis.location?.protocol === 'https:' && !document.documentElement?.hasAttribute?.('data-paired-wifi') && globalThis.navigator?.serviceWorker) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => { /* The page works without it. */ }); });
+}
+let installPrompt = null;
+window.addEventListener?.('beforeinstallprompt', event => {
+  event.preventDefault();
+  installPrompt = event;
+  $('install-app').hidden = false;
+});
+window.addEventListener?.('appinstalled', () => { installPrompt = null; $('install-app').hidden = true; status('ChronicleDesk is installed. Open it from your home screen or start menu.'); });
+$('install-app').onclick = async () => {
+  if (!installPrompt) return;
+  const prompt = installPrompt;
+  installPrompt = null;
+  $('install-app').hidden = true;
+  try { await prompt.prompt(); } catch { /* The browser may refuse a second prompt. */ }
+};

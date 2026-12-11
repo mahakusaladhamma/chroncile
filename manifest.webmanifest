@@ -1,0 +1,17 @@
+{
+  "name": "ChronicleDesk",
+  "short_name": "ChronicleDesk",
+  "description": "A table for Vampire: The Masquerade V20: journal, sheets, dice and co-op.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#13211e",
+  "theme_color": "#13211e",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

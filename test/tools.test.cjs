@@ -140,3 +140,15 @@ test('notes, presets and a running fight survive a backup; bad tool data is refu
   assert.throws(() => Tools.validate({ combat: { round: 1, turn: 0, order: [{ id: 'a', name: 'X', sheetId: 'missing', rating: 2, roll: 3, total: 5 }] } }), /combatant/);
   assert.throws(() => Tools.validate({ combat: { round: 1, turn: 0, order: [{ id: 'a', name: 'X', sheetId: '', rating: 2, roll: 3, total: 9 }] } }), /combatant/);
 });
+
+test('co-op: a player waits from their first unanswered action until a narration they can see', () => {
+  const seats = [{ id: 's1', character: 'Ana' }, { id: 's2', character: 'Ben' }, { id: 's3', character: 'Cleo', banned: true }];
+  const e = (kind, author, at, extra = {}) => ({ id: 'e' + at, kind, author, text: 'x', at, audience: '', ...extra });
+  let entries = [e('narration', 'Storyteller', 1), e('action', 'Ana', 2), e('action', 'Ben', 3), e('action', 'Ana', 4), e('action', 'Cleo', 5)];
+  assert.deepEqual(Tools.awaiting(entries, seats), [{ seatId: 's1', character: 'Ana', since: 2 }, { seatId: 's2', character: 'Ben', since: 3 }]);
+  entries = [...entries, e('narration', 'Clock', 6, { style: 'time' }), e('narration', 'Health', 7), e('narration', 'Storyteller', 8, { audience: 's1' })];
+  assert.deepEqual(Tools.awaiting(entries, seats).map(item => item.character), ['Ben']);
+  entries = [...entries, e('narration', 'Storyteller', 9)];
+  assert.deepEqual(Tools.awaiting(entries, seats), []);
+  assert.deepEqual(Tools.awaiting([e('action', 'Ben', 10, { deleted: true })], seats), []);
+});

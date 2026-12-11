@@ -10,6 +10,13 @@ The web/Windows app is the implementation target. The original Godot build is th
 
 Verified with the Node regression suite, a three-browser WebRTC smoke run, and the portable Windows smoke test.
 
+## Polish
+
+- [x] Storage meter in the library, a warning at 70 % and 90 %, Export backup per chronicle, persistent storage request.
+- [x] Installable web app: manifest, icons, network-first service worker for offline start, Install button.
+- [x] Co-op: "waiting for you" per seat and in the sidebar button; Share button for invite links on phones.
+- [ ] Co-op ideas: typing indicator, players see who else is at the table, host recovery after reload.
+
 ## City map
 
 - [x] Places as nodes and routes with kilometres as edges; shortest known route, travel times on foot, by subway and by car; secret places per character; positions; Maps app on the phone and the M key; travel moves the clock and the journal; Brooklyn starter map; location and nearby places for the AI Storyteller.

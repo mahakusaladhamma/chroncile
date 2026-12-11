@@ -1806,3 +1806,18 @@ button.mortal-kind:hover { border-color: var(--sheet-gold); }
 
 /* Round controls stay round: the generic close button's 2.5rem minimum must not stretch smaller circles. */
 .phone-app-head .dialog-close { min-width: 0; flex: 0 0 1.9rem; }
+
+/* Co-op: who has acted and still waits for the Storyteller. */
+.waiting-summary { margin: .2rem 0 .6rem; padding: .45rem .7rem; border-inline-start: 3px solid var(--brass); background: color-mix(in srgb, var(--surface) 85%, var(--brass)); font-size: .85rem; }
+.seat .seat-waiting { color: var(--brass); font-weight: 600; }
+#sidebar-toggle[data-alert], #sidebar-toggle[data-alert]:hover { border-color: var(--brass); background: var(--brass); color: #1b1309; }
+
+/* Library: how full this browser's storage is. */
+.storage-note { margin: 1.5rem 0 .5rem; max-width: 40rem; font-size: .85rem; color: var(--muted); }
+.storage-note p { margin: .35rem 0 0; }
+.storage-track { height: .35rem; border-radius: 1rem; background: color-mix(in srgb, var(--muted) 25%, transparent); overflow: hidden; }
+.storage-track span { display: block; height: 100%; background: var(--muted); }
+.storage-note[data-level="warn"] { color: var(--text); }
+.storage-note[data-level="warn"] .storage-track span { background: var(--brass); }
+.storage-note[data-level="full"] { color: var(--danger); }
+.storage-note[data-level="full"] .storage-track span { background: var(--danger); }
