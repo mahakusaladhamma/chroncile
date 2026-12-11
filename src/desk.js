@@ -5859,7 +5859,7 @@ $('tool-shortcuts').onclick = openShortcuts;
 $('close-shortcuts').onclick = () => $('shortcuts-dialog').close();
 const typingTarget = target => Boolean(target?.closest?.('input, textarea, select, [contenteditable="true"]'));
 function tableShortcut(event) {
-  if (event.defaultPrevented || event.isComposing) return;
+  if (event.defaultPrevented || event.isComposing || quickWheel?.isOpen()) return;
   const atTable = !$('table').hidden && Boolean(host || guest);
   const letter = String(event.key ?? '').toLowerCase();
   if ((event.ctrlKey || event.metaKey) && !event.altKey && letter === 'k' && atTable) { event.preventDefault(); openJournalFind(); return; }
@@ -5870,8 +5870,72 @@ function tableShortcut(event) {
   else if (letter === 's') { event.preventDefault(); toggleTableSidebar($('table-sidebar').hidden); }
   else if (letter === 'w' && !$('composer').hidden) { event.preventDefault(); $('entry').focus(); }
   else if (letter === 'm' && (host?.rules === 'v20@1' || guest?.world)) { event.preventDefault(); openMaps(); }
+  else if (letter === 'q' && quickWheel) { event.preventDefault(); quickWheel.open(); }
 }
 document.addEventListener?.('keydown', tableShortcut);
+
+// Quick wheel (src/chronicle-wheel.js): hold the middle mouse button at the table and swipe to a section, or
+// press Q. Sections: the current character's sheet, dice, sound and music, the people met, the map.
+function quickWheelSections() {
+  const sections = [];
+  const sheetHint = sheet => 'Open ' + sheet.name + '’s sheet';
+  if (host) {
+    const sheets = tableSheets();
+    const current = activeCharacter() ?? sheets.find(sheet => sheet.id === ChronicleTurns.active(host)?.actorId) ?? sheets[0] ?? null;
+    if (current || host.rules === 'v20@1') sections.push({
+      id: 'sheet', label: current ? current.name : 'Characters', icon: '◉', hint: current ? sheetHint(current) : 'Characters at the table',
+      run: () => current ? openSheetEditor(current, true) : $('character-shortcut').onclick(),
+      items: sheets.length > 1 ? sheets.map(sheet => ({ label: sheet.name, hint: sheetHint(sheet), pressed: sheet.id === current?.id, run: () => openSheetEditor(sheet, true) })) : []
+    });
+  } else if (guest?.sheet) {
+    const name = guest.sheet.name || guest.character;
+    sections.push({
+      id: 'sheet', label: name || 'My sheet', icon: '◉', hint: 'Open your sheet', run: () => openSheetEditor(guest.sheet),
+      items: name && canEditPortrait(name) ? [{ label: 'Picture and moods', run: () => openPortraits(name) }] : []
+    });
+  }
+  if (!$('tool-dice').hidden) {
+    let items = [];
+    if (host?.rules === 'v20@1' && tableSheets().length > 1) items = tableSheets().map(sheet => ({ label: sheet.name, hint: 'Roll for ' + sheet.name, run: () => showDice(true, '', sheet.id) }));
+    if (!host && guest?.sheet) items = recentRolls(guest.sheet).map(roll => ({
+      label: roll.attribute + (roll.ability ? ' + ' + roll.ability : ''), hint: 'Roll ' + roll.attribute + (roll.ability ? ' + ' + roll.ability : '') + ', difficulty ' + roll.difficulty,
+      run: () => { openPlayerRoll(roll.attribute, roll.ability); $('player-roll-difficulty').value = String(roll.difficulty); updatePlayerRoll(); }
+    }));
+    sections.push({ id: 'dice', label: 'Roll', icon: '⚄', hint: 'Open the dice', run: () => $('tool-dice').onclick(), items });
+  }
+  const sound = ChronicleAudio.settings();
+  const playing = ChronicleAudio.nowPlaying();
+  const toggle = { label: sound.on ? 'Sound off' : 'Sound on', hint: sound.on ? 'Mute this device' : 'Turn sound on for this device',
+    run: () => { ChronicleAudio.configure({ on: !sound.on }); if (!sound.on) ChronicleAudio.unlock(); saveSound(); status(sound.on ? 'Sound is off on this device.' : 'Sound is on.'); } };
+  sections.push({
+    id: 'sound', label: 'Sound', icon: '♪', hint: playing ? 'Now playing: ' + ChronicleAudio.label(playing) : 'Sound and music',
+    run: openSound,
+    items: [toggle, ...(host ? [{ id: null, label: 'Silence', mood: 'Fade the music out' }, ...ChronicleAudio.music].map(track => ({
+      label: track.label, hint: track.mood, pressed: track.id ? playing === track.id : !playing, run: () => tableCue({ kind: 'music', id: track.id })
+    })) : [])]
+  });
+  if (host?.rules === 'v20@1') {
+    // The NPC directory: who is in this scene first, then active NPCs, then people met who have no entry yet.
+    const seen = new Set();
+    const people = [];
+    const add = (name, npc) => { const id = npcKey(name); if (!seen.has(id)) { seen.add(id); people.push({ name, npc: npc ?? ChronicleNpcs.find(host, name), scene: npcNames().some(item => npcKey(item) === id) }); } };
+    for (const name of npcNames()) add(name);
+    for (const npc of ChronicleNpcs.sorted(host)) if (npc.status === 'active') add(npc.name, npc);
+    for (const person of npcIndex(host)) add(person.name);
+    sections.push({
+      id: 'npcs', label: 'NPCs', icon: '☍', hint: 'NPC directory', run: () => openNpcs(),
+      items: people.map(person => ({ label: person.name, pressed: person.scene,
+        hint: [person.scene ? 'In this scene' : '', person.npc ? ChronicleNpcs.summary(person.npc) : 'Not in the directory yet'].filter(Boolean).join(' · '),
+        run: () => openNpcs(person.name) }))
+    });
+  }
+  if (host?.rules === 'v20@1' || guest?.world) sections.push({ id: 'map', label: 'Map', icon: '⌖', hint: 'Open the map', run: openMaps, items: [] });
+  return sections;
+}
+const quickWheel = (typeof ChronicleWheel === 'undefined' ? null : ChronicleWheel.mount({
+  sections: quickWheelSections,
+  canOpen: () => !$('table').hidden && Boolean(host || guest?.admitted) && !document.querySelector('dialog[open]')
+})) ?? null;
 
 // Story so far: a recap written by the Storyteller model from the public journal, kept in this browser.
 const recapKey = tableId => 'recap:' + tableId;
