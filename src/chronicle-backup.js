@@ -218,6 +218,12 @@ const ChronicleBackup = (() => {
           (flag.correctedAt === undefined || timestamp(flag.correctedAt) && string(flag.original,1800)) &&
           (flag.original === undefined || string(flag.original,1800)), 'Invalid Storyteller report.');
       }
+      if (turn.swipes !== undefined) {
+        const swipes = turn.swipes;
+        check(turn.ai === true && obj(swipes) && Object.keys(swipes).every(key => ['texts','index'].includes(key)) && Array.isArray(swipes.texts) &&
+          swipes.texts.length >= 1 && swipes.texts.length <= turnsAPI().swipeLimit && swipes.texts.every(text => string(text,1850)) &&
+          Number.isInteger(swipes.index) && swipes.index >= 0 && swipes.index < swipes.texts.length, 'Invalid Storyteller reply versions.');
+      }
       const active = turn.status === 'open' || turn.status === 'closed';
       if (turn.status === 'open') openTurns++;
       if (active && turn.actorId !== null) check(sheetIds.has(turn.actorId), 'A turn refers to a missing character sheet.');

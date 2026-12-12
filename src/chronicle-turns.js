@@ -332,8 +332,44 @@ const ChronicleTurns = (() => {
     const update = {...prior,text,editedAt:at};
     const base = {...turn};
     delete base.aiEvidence;
+    if (base.swipes) base.swipes = {...base.swipes,texts:base.swipes.texts.map((row,index) => index === base.swipes.index ? text : row)};
     const next = change(table,{...base,...(aiEvidence ? {aiEvidence} : {}),gmFlag:{...turn.gmFlag,correctedAt:at,original:turn.gmFlag.original ?? prior.text}});
     return {table:{...next,entries:next.entries.map(row => row === prior ? update : row)},entry:update};
+  }
+  // Swipes: other versions of the latest AI narration. The turn keeps every version and which one the journal shows;
+  // only the prose changes, never a roll, a resource or the turn's bookkeeping.
+  const swipeLimit = 8;
+  function canSwipe(table, entryId) {
+    return canCorrect(table, entryId) && table.sceneProtocol === undefined && table.archiveVersion === undefined && !table.scenarioId;
+  }
+  function swipes(table, entryId) {
+    const turn = gmTurn(table, entryId);
+    const prior = table.entries.find(row => row.id === entryId);
+    if (!turn || !prior) return null;
+    return turn.swipes ?? { texts: [prior.text], index: 0 };
+  }
+  function addSwipe(table, entryId, replacement, at) {
+    if (!canSwipe(table, entryId)) throw Error('Only the latest Storyteller reply can get another version.');
+    const turn = gmTurn(table, entryId);
+    const prior = table.entries.find(row => row.id === entryId);
+    const text = clean(replacement, 1800);
+    const current = swipes(table, entryId);
+    if (current.texts.length >= swipeLimit) throw Error('This reply already has ' + swipeLimit + ' versions. Pick one of them.');
+    if (current.texts.includes(text)) throw Error('The Storyteller returned a version you already have.');
+    const next = { texts: [...current.texts, text], index: current.texts.length };
+    const update = { ...prior, text, editedAt: at };
+    const changed = change(table, { ...turn, swipes: next });
+    return { table: { ...changed, entries: changed.entries.map(row => row === prior ? update : row) }, entry: update, swipes: next };
+  }
+  function pickSwipe(table, entryId, index, at) {
+    if (!canSwipe(table, entryId)) throw Error('Later play already depends on this reply.');
+    const turn = gmTurn(table, entryId);
+    const prior = table.entries.find(row => row.id === entryId);
+    const current = turn.swipes;
+    if (!current || !Number.isInteger(index) || index < 0 || index >= current.texts.length) throw Error('There is no such version.');
+    const update = { ...prior, text: current.texts[index], editedAt: at };
+    const changed = change(table, { ...turn, swipes: { ...current, index } });
+    return { table: { ...changed, entries: changed.entries.map(row => row === prior ? update : row) }, entry: update, swipes: { ...current, index } };
   }
   function rollback(table, abort) {
     const open = active(table);
@@ -353,6 +389,6 @@ const ChronicleTurns = (() => {
     const paragraphs = visible(table).filter(entry => !entry.audience && shared(entry)).map(entry => "[" + entry.author + "]\n" + entry.text);
     return [...headings, ...paragraphs].join("\n\n") + "\n";
   }
-  return { sceneNote, sceneNotes, publicTranscript, shared, rollSpend, get resourceRules() { return v20Resources().changes; }, resourceEntries, latestResource, resourceCapacity, previewResource, postResource, undoResource, active, latest, balance, visible, start, roll, finish, actionScope, manualActionMessage, validateAiPool, checkPlan, strongThreshold, plannedOutcome, gmTurn, canCorrect, flagGm, correctGm, rollback, resolveArchiveBeat };
+  return { sceneNote, sceneNotes, publicTranscript, shared, rollSpend, get resourceRules() { return v20Resources().changes; }, resourceEntries, latestResource, resourceCapacity, previewResource, postResource, undoResource, active, latest, balance, visible, start, roll, finish, actionScope, manualActionMessage, validateAiPool, checkPlan, strongThreshold, plannedOutcome, gmTurn, canCorrect, flagGm, correctGm, canSwipe, swipes, addSwipe, pickSwipe, swipeLimit, rollback, resolveArchiveBeat };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ChronicleTurns;

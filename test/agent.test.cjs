@@ -104,3 +104,57 @@ test('a server without tool support gets a clear hint', async () => {
   const fetchImpl = async url => url.endsWith('/models') ? Response.json({ data: [{ id: 'local-gguf' }] }) : new Response('no', { status: 500 });
   await assert.rejects(() => requestProposal({ ...base, action: 'I order a drink.', fetchImpl }), /--jinja/);
 });
+
+const { parseLorebook, lorebookFor } = require('../src/storyteller-provider.js');
+const Turns = require('../src/chronicle-turns.js');
+
+test('lorebook entries enter a turn only when a keyword comes up', async () => {
+  const book = parseLorebook('Elysium, museum\nThe Elysium meets in the museum after closing.\n\nMick\nMick owes the Baron a favour.\n\n*\nIt always rains.');
+  assert.equal(book.length, 3);
+  assert.deepEqual(lorebookFor(book, 'I walk to the Museum.'), ['The Elysium meets in the museum after closing.', 'It always rains.']);
+  assert.deepEqual(lorebookFor(book, 'Mickey waves.'), ['It always rains.']);
+  assert.throws(() => parseLorebook('Only keys'), /needs a line of keys/);
+  // Classic mode: the hits and the author's note ride in the turn data; the note goes last by default.
+  const { sent, fetchImpl } = server([{ content: JSON.stringify({ kind: 'narrate', text: 'Rain on the glass.' }) }]);
+  await requestProposal({ ...base, agent: false, action: 'I ask Mick for a drink.', lorebook: 'Mick\nMick owes the Baron a favour.\n\nElysium\nNo violence.',
+    authorsNote: { text: 'Keep it slow and tense.' }, fetchImpl });
+  const context = JSON.parse(sent[0].messages[1].content);
+  assert.deepEqual(context.lorebook, ['Mick owes the Baron a favour.']);
+  assert.equal(Object.keys(context).at(-1), 'authorsNote');
+  assert.match(sent[0].messages[0].content, /LOREBOOK/);
+});
+
+test('agent mode puts the author\'s note last and keeps the system prompt stable', async () => {
+  ChronicleAgent.reset();
+  const { sent, fetchImpl } = server([
+    { tool_calls: [call('plan', { beats: 'Mick pours.' })] },
+    { tool_calls: [call('narrate', { text: 'Mick pours a drink.' })] }
+  ]);
+  await requestProposal({ ...base, action: 'I order a drink from Mick.', lorebook: 'Mick\nMick owes the Baron a favour.', authorsNote: { text: 'Slow and tense.', depth: 'end' }, fetchImpl });
+  assert.match(sent[0].messages[1].content, /AUTHOR'S NOTE: Slow and tense\.$/);
+  assert.match(sent[1].messages.at(-1).content, /AUTHOR'S NOTE: Slow and tense\.$/);
+  assert.match(sent[0].messages[1].content, /"lorebook":\["Mick owes the Baron a favour\."\]/);
+  assert.equal(sent[0].messages[0].content, sent[1].messages[0].content);
+});
+
+test('a swipe asks for a narration only and passes the earlier versions', async () => {
+  ChronicleAgent.reset();
+  const roll = { kind: 'roll', attribute: 'Dexterity', ability: 'Stealth', difficulty: 6, stakes: 'x' };
+  const { sent, fetchImpl } = server([{ content: JSON.stringify(roll) }, { content: JSON.stringify(roll) }]);
+  await assert.rejects(() => requestProposal({ ...base, agent: false, action: 'I hide.', variantOf: ['You hide.'], fetchImpl }), /recorded outcome|unsupported/);
+  assert.deepEqual(JSON.parse(sent[0].messages[1].content).previousVersions, ['You hide.']);
+});
+
+test('swipes keep every version and flip between them on the latest AI reply', () => {
+  const turn = { id: 't1', status: 'closed', ai: true, actorId: 's1', actionId: 'a1', rollId: 'r1', consequenceId: 'n1', at: 1 };
+  let table = { id: 'x', rules: 'v20@1', turns: [turn], entries: [{ id: 'a1', kind: 'action', text: 'I hide.' }, { id: 'n1', kind: 'narration', text: 'You hide.', turnId: 't1' }] };
+  assert.ok(Turns.canSwipe(table, 'n1'));
+  let next = Turns.addSwipe(table, 'n1', 'You duck behind the bar.', 5);
+  table = next.table;
+  assert.deepEqual(table.turns[0].swipes, { texts: ['You hide.', 'You duck behind the bar.'], index: 1 });
+  assert.equal(table.entries[1].text, 'You duck behind the bar.');
+  next = Turns.pickSwipe(table, 'n1', 0, 6);
+  assert.equal(next.table.entries[1].text, 'You hide.');
+  assert.throws(() => Turns.addSwipe(next.table, 'n1', 'You hide.', 7), /already have/);
+  assert.ok(!Turns.canSwipe({ ...table, scenarioId: 'oneshot' }, 'n1'));
+});
