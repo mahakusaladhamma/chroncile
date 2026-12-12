@@ -1402,6 +1402,8 @@
     <select id="storyteller-roll-mode"><option value="auto">Roll automatically</option><option value="ask">Ask before rolling</option></select>
     <label for="storyteller-narration">Narration length</label>
     <select id="storyteller-narration"><option value="short">Short: 1 to 3 sentences</option><option value="medium">Medium: 2 to 5 sentences, full outcome after a roll</option><option value="long">Long: one or two paragraphs, full outcome after a roll</option></select>
+    <label class="check"><input id="storyteller-agent" type="checkbox"> Agent mode: the model looks up memory, NPCs, journal and rules with tool calls</label>
+    <p class="hint">Local models only. Needs tool calling on the server (llama-server with --jinja). Turns take a few short requests, and the unchanging prompt start stays in the server's cache. Oneshots keep the classic mode.</p>
     </details>
     <details class="section-divider">
       <summary>System prompt</summary>
@@ -1452,7 +1454,8 @@
 <script src="./src/chronicle-storage.js?v=0.1.9" defer></script>
 <script src="./src/chronicle-backup.js?v=0.1.12" defer></script>
 <script src="./src/chronicle-wheel.js?v=0.1.8" defer></script>
-<script src="./src/storyteller-provider.js?v=0.1.14" defer></script>
+<script src="./src/storyteller-provider.js?v=0.1.15" defer></script>
+<script src="./src/storyteller-agent.js?v=0.1.15" defer></script>
 <script src="./src/v20-reference.js?v=0.1.8" defer></script>
 <script src="./src/v20-system.js?v=0.1.12" defer></script>
 <script src="./src/v20-mechanics.js?v=0.1.11" defer></script>

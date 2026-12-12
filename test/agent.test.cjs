@@ -1,0 +1,106 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+require('../src/v20-system.js');
+const { LLAMA_CPP_ENDPOINT, requestProposal } = require('../src/storyteller-provider.js');
+const ChronicleAgent = require('../src/storyteller-agent.js');
+
+const character = { name: 'Ana', attributes: { Dexterity: 3, Wits: 2 }, abilities: { Stealth: 2, Alertness: 1 } };
+const base = { provider: 'llamacpp', endpoint: LLAMA_CPP_ENDPOINT, model: 'local-gguf', character, agent: true,
+  entries: [{ kind: 'narration', author: 'ST', text: 'The bar is loud. Mick polishes glasses.', audience: '' },
+    { kind: 'action', author: 'Ana', text: 'I ask Mick about the back office.', audience: '' }] };
+const call = (name, args, id = name) => ({ id, type: 'function', function: { name, arguments: JSON.stringify(args) } });
+// A fake llama-server: answers each chat request with the next scripted message and records what it was sent.
+function server(script) {
+  const sent = [];
+  const fetchImpl = async (url, options) => {
+    if (url.endsWith('/models')) return Response.json({ data: [{ id: 'local-gguf' }] });
+    const body = JSON.parse(options.body);
+    sent.push(body);
+    const next = script.shift();
+    if (!next) throw Error('unexpected request');
+    return Response.json({ choices: [{ finish_reason: next.tool_calls ? 'tool_calls' : 'stop', message: { content: '', ...next } }] });
+  };
+  return { sent, fetchImpl };
+}
+
+test('agent mode looks things up with tools, plans, then narrates through the narrate tool', async () => {
+  ChronicleAgent.reset();
+  const asked = [];
+  const knowledge = { memory: query => { asked.push(['memory', query]); return { character: [{ text: 'Mick keeps the keys in the back office.' }] }; },
+    npc: name => (asked.push(['npc', name]), name === 'Mick' ? { name: 'Mick', role: 'Barkeeper', motive: 'Keep the bar quiet.' } : null) };
+  const { sent, fetchImpl } = server([
+    { tool_calls: [call('search_memory', { query: 'Mick keys' })] },
+    { tool_calls: [call('ask_npc', { name: 'Mick', situation: 'Ana asks about the back office.' })] },
+    { content: 'Mick: "Office is closed, love."' },
+    { tool_calls: [call('plan', { beats: 'Mick deflects, glances at the office door.' })] },
+    { tool_calls: [call('narrate', { text: 'Mick shrugs and glances at the office door. "Closed tonight."', changes: [{ type: 'time', minutes: 5 }] })] }
+  ]);
+  const steps = [];
+  const result = await requestProposal({ ...base, action: 'I ask Mick whether the office is open tonight.', knowledge,
+    npcs: [{ name: 'Mick', present: true, key: true }], bookkeeping: { vampire: true }, onAgentStep: step => steps.push(step), fetchImpl });
+  assert.equal(result.kind, 'narrate');
+  assert.match(result.text, /office door/);
+  assert.deepEqual(result.changes.map(change => change.type), ['time']);
+  assert.deepEqual(asked, [['memory', 'Mick keys'], ['npc', 'Mick']]);
+  const turns = sent.filter(body => body.tools);
+  // The system prompt and the tool list are identical in every request: the cached prefix never changes.
+  assert.ok(turns.length === 4 && turns.every(body => body.messages[0].content === turns[0].messages[0].content && JSON.stringify(body.tools) === JSON.stringify(turns[0].tools)));
+  assert.ok(turns.every(body => body.cache_prompt === true && !body.response_format));
+  // The NPC speaks from a separate conversation that holds only the dossier.
+  const npc = sent.find(body => !body.tools);
+  assert.match(npc.messages[0].content, /one non-player character/);
+  assert.doesNotMatch(npc.messages[1].content, /back office\.","stance/);
+  assert.ok(steps.includes('narrate'));
+  // The turn packet is small: no lore dump, only the recent journal and the sheet.
+  assert.ok(turns[0].messages[1].content.length < 2500);
+});
+
+test('a roll request keeps the conversation and continues it with the verified roll', async () => {
+  ChronicleAgent.reset();
+  const { sent, fetchImpl } = server([
+    { tool_calls: [call('request_roll', { attribute: 'Dexterity', ability: 'Stealth', difficulty: 6, stakes: 'Slip into the office unseen' })] },
+    { tool_calls: [call('narrate', { text: 'You slip through the door while Mick turns away.' })] }
+  ]);
+  const action = 'I sneak into the back office.';
+  const roll = await requestProposal({ ...base, action, fetchImpl });
+  assert.deepEqual({ ...roll }, { kind: 'roll', attribute: 'Dexterity', ability: 'Stealth', difficulty: 6, stakes: 'Slip into the office unseen' });
+  const receipt = { request: { attribute: 'Dexterity', ability: 'Stealth', difficulty: 6, stakes: 'Slip into the office unseen' },
+    result: { dice: [8, 9, 3], difficulty: 6, successes: 2, outcome: 'success' } };
+  const story = await requestProposal({ ...base, action, receipt, fetchImpl });
+  assert.equal(story.kind, 'narrate');
+  const [first, second] = sent;
+  // The second request extends the first: same messages, then the tool result and the narrator's cue.
+  assert.deepEqual(second.messages.slice(0, first.messages.length), first.messages);
+  const tool = second.messages.find(message => message.role === 'tool');
+  assert.equal(JSON.parse(tool.content).verifiedRoll.successes, 2);
+  assert.match(second.messages.at(-1).content, /NARRATE NOW/);
+});
+
+test('agent mode still runs every classic check on the result', async () => {
+  ChronicleAgent.reset();
+  const { fetchImpl } = server([
+    { tool_calls: [call('request_roll', { attribute: 'Charisma', ability: 'Stealth', difficulty: 6, stakes: 'x' })] },
+    { tool_calls: [call('request_roll', { attribute: 'Charisma', ability: 'Stealth', difficulty: 6, stakes: 'x' })] }
+  ]);
+  await assert.rejects(() => requestProposal({ ...base, action: 'I sneak past.', fetchImpl }), /unknown traits|unsupported/);
+});
+
+test('plain text while planning becomes the plan; plain text while narrating becomes the narration', async () => {
+  ChronicleAgent.reset();
+  const { sent, fetchImpl } = server([{ content: 'Mick answers, nothing to roll.' }, { content: 'Mick nods. "Sure, love."' }]);
+  const result = await requestProposal({ ...base, action: 'I order a drink.', fetchImpl });
+  assert.equal(result.text, 'Mick nods. "Sure, love."');
+  assert.equal(sent.length, 2);
+});
+
+test('without agent mode the classic single JSON request is unchanged', async () => {
+  const { sent, fetchImpl } = server([{ content: JSON.stringify({ kind: 'narrate', text: 'Fine.' }) }]);
+  await requestProposal({ ...base, agent: false, action: 'I order a drink.', fetchImpl });
+  assert.ok(!sent[0].tools && sent[0].response_format);
+});
+
+test('a server without tool support gets a clear hint', async () => {
+  ChronicleAgent.reset();
+  const fetchImpl = async url => url.endsWith('/models') ? Response.json({ data: [{ id: 'local-gguf' }] }) : new Response('no', { status: 500 });
+  await assert.rejects(() => requestProposal({ ...base, action: 'I order a drink.', fetchImpl }), /--jinja/);
+});

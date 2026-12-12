@@ -57,7 +57,9 @@ is used: the nine SRD races with their SRD subraces, the twelve classes, the eig
 2. Register the system in `src/<name>-system.js` with an id, a label, its features, add-ons, the dice roller
    (`roll.fields` and either `roll.roll` or `pool`/`title`), and for the AI Storyteller a `storyteller` setting
    (see `v20-system.js`; its optional `characterProfile(sheet)` adds the rest of the sheet to each AI turn as
-   bounded read-only text).
+   bounded read-only text). For the Storyteller's agent mode (`storyteller-agent.js`) the setting also offers
+   `agentPrompt(character)`, the role without the JSON contract, and `rollTool(graded)`, the system's
+   `request_roll` tool schema. Without them a table keeps the classic single-JSON Storyteller.
 3. Add the script to `index.html` after `systems.js`, and `require` it at the end of `systems.js` for Node tests.
 
 V20 keeps its sheet screens and creator in `desk.js` as the default for sheets without a `kind` of another system.

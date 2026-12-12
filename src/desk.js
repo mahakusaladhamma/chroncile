@@ -1875,6 +1875,28 @@ function loreForTurn(table, actorId, actionText) {
   return ChronicleLore.contextFor(table, { actor: actorId ? 'sheet:' + actorId : null, present, text: actionText + ' ' + recent, names, key });
 }
 
+// Agent mode: the Storyteller looks knowledge up by tool call instead of getting a large selection up front.
+// Read-only views over the table; each answer is small (a few KB).
+function agentKnowledge(table, actorId) {
+  const names = { party: World.groupName(table) };
+  for (const sheet of table.sheets ?? []) names['sheet:' + sheet.id] = sheet.name || 'Unnamed character';
+  for (const npc of ChronicleNpcs.sorted(table)) names['npc:' + npc.id] = npc.name;
+  const present = (Array.isArray(table.sceneNpcs) ? table.sceneNpcs : []).map(name => ChronicleNpcs.find(table, name)).filter(Boolean).map(npc => 'npc:' + npc.id);
+  const key = ChronicleNpcs.list(table).filter(npc => npc.central).map(npc => 'npc:' + npc.id);
+  return {
+    memory: query => table.lore ? ChronicleLore.contextFor(table, { actor: actorId ? 'sheet:' + actorId : null, present, text: query, names, key, budget: 3200 }) : null,
+    npc: name => {
+      const npc = ChronicleNpcs.find(table, name);
+      if (!npc) return null;
+      const ref = 'npc:' + npc.id;
+      const profile = ChronicleNpcs.storytellerView(table, [npc.name]).find(row => row.name === npc.name) ?? { name: npc.name };
+      const memory = table.lore ? ChronicleLore.contextFor(table, { actor: ref, present: [ref], text: npc.name, names, key: [ref], budget: 2200 }) : null;
+      return { ...profile, ...(memory?.character ? { knows: memory.character } : {}),
+        ...Object.fromEntries(['relationships', 'commitments', 'permissions', 'custody'].filter(kind => memory?.[kind]).map(kind => [kind, memory[kind]])) };
+    }
+  };
+}
+
 function resumeChronicle(table) {
   if (!table) return;
   // A chronicle that was hosting co-op recently reopens as co-op, so connected players can find it again.
@@ -5215,6 +5237,7 @@ $('storyteller-settings').onclick = () => {
   $('storyteller-auto').checked = config.automatic !== false;
   $('storyteller-roll-mode').value = config.rollMode === 'ask' ? 'ask' : 'auto';
   $('storyteller-narration').value = ChronicleStoryteller.normalizeNarration(config.narration);
+  $('storyteller-agent').checked = config.agent === true;
   $('storyteller-prompt').value = config.prompts?.[host?.id] ?? '';
   $('storyteller-oneshot-help').hidden = !host?.scenarioId;
   $('storyteller-core-prompt').textContent = ChronicleStoryteller.SYSTEM_PROMPT;
@@ -5271,6 +5294,7 @@ $('storyteller-save').onclick = async () => {
     }
     if (!table || sessionMode !== 'local' || selectedProvider() !== provider) return;
     const next = { endpoint, model, compaction, automatic: $('storyteller-auto').checked, rollMode: $('storyteller-roll-mode').value === 'ask' ? 'ask' : 'auto', narration: ChronicleStoryteller.normalizeNarration($('storyteller-narration').value),
+      agent: !cloud && $('storyteller-agent').checked,
       profiles: cloud ? {} : { ...(aiSettings.profiles ?? {}), [modelProfileKey(endpoint,model,provider)]:readProfile() },
       prompts: { ...(aiSettings.prompts ?? {}), ...(host ? {[host.id]:prompt} : {}) } };
     if (cloud) cloudChoice = {...next,provider,tableId:table.id};
@@ -5314,7 +5338,7 @@ async function runStoryteller(_event, researchApproval) {
   refreshAIStatus();
   $('storyteller-status').textContent = 'Waiting for ' + config.model + '...';
   refreshTurnUI();
-  const timeout = setTimeout(() => run.abort(), 180000);
+  const timeout = setTimeout(() => run.abort(), config.agent === true ? 420000 : 180000);
   const started = Date.now();
   const tick = () => {
     const live = aiRun === run && !run.signal.aborted;
@@ -5393,6 +5417,10 @@ async function runStoryteller(_event, researchApproval) {
       profile:config.profiles?.[modelProfileKey(config.endpoint ?? defaultStorytellerEndpoint(config.provider),config.model,config.provider)], systemPrompt:config.prompts?.[table.id], scenarioGuide:guide, scenarioId:scenario?.scenarioId, responseLanguage:scenario?.language,
       ...(guide ? { historyLimit: 36 } : {}),
       compaction:contextSettings(config),
+      agent: config.agent === true, knowledge: agentKnowledge(table, turn.actorId),
+      onAgentStep: step => {
+        if (aiRun === run) $('storyteller-status').textContent = step === 'lookup' ? 'The Storyteller is looking something up…' : step === 'narrate' ? 'The Storyteller is writing…' : 'The Storyteller is planning…';
+      },
       onContext: report => {
         if (isCurrent()) { aiContextReport = {table:table.id,report}; renderContextMeter(); }
       },
