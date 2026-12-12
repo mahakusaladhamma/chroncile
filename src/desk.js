@@ -3525,7 +3525,7 @@ function updateRoll() {
     } else try {
       if (privateSeat && privateSeat !== target.id) throw Error('Clear the private audience or select the same player.');
       const pool = derivePool(seatSheet(target), values.attribute, values.ability, values.difficulty);
-      $('roll-hint').textContent = rules.pool(pool) + 'd10 / Difficulty ' + pool.difficulty;
+      $('roll-hint').textContent = (pool.wound ? rules.title(pool) + ' · ' : '') + rules.pool(pool) + 'd10 / Difficulty ' + pool.difficulty;
       renderRollSummary(context, traits, rules.pool(pool) + 'd10', pool.difficulty);
     } catch (error) {
       $('roll-hint').textContent = error.message;
@@ -7634,7 +7634,7 @@ function requestGroupRoll() {
       catch (error) { group.members.push({ seatId: seat.id, character: seat.character, requestId: '', result: 'Cannot roll: ' + error.message }); continue; }
       const requestId = id();
       rollRequests.set(seat.id, { id: requestId, sheetId: sheet.id, revision: sheet.revision, attribute, ability, difficulty, audience: '', stakes,
-        pool: pool.attributeDots + pool.abilityDots, effectiveDifficulty: pool.difficulty, group: group.id });
+        pool: ChronicleSheets.poolDice(pool), effectiveDifficulty: pool.difficulty, group: group.id });
       group.members.push({ seatId: seat.id, character: seat.character, requestId, result: '' });
       sendCheck(connectedSeat(seat.id));
     }
@@ -8314,7 +8314,7 @@ function requestRoll() {
       if (audience && audience !== seat.id) throw Error("A private roll must use this player as its audience.");
       const pool = derivePool(sheet, attribute, ability, difficulty);
       rollRequests.set(seat.id, { id: id(), sheetId: sheet.id, revision: sheet.revision, attribute, ability, difficulty, audience,
-        stakes: clean($("stakes").value, 80), pool: pool.attributeDots + pool.abilityDots, effectiveDifficulty: pool.difficulty });
+        stakes: clean($("stakes").value, 80), pool: ChronicleSheets.poolDice(pool), effectiveDifficulty: pool.difficulty });
       status("Roll requested from " + seat.character + ".");
       $("stakes").value = "";
     }
@@ -8503,7 +8503,7 @@ function updatePlayerRoll() {
   let ready = false;
   try {
     const pool = derivePool(guest.sheet, attribute, ability, difficulty);
-    $('player-roll-pool').textContent = (pool.attributeDots + pool.abilityDots) + ' dice · Difficulty ' + pool.difficulty;
+    $('player-roll-pool').textContent = ChronicleSheets.poolDice(pool) + ' dice' + (pool.wound ? ' (' + pool.woundLabel + ' ' + pool.wound + ')' : '') + ' · Difficulty ' + pool.difficulty;
     ready = true;
   } catch (error) { $('player-roll-pool').textContent = error.message; }
   $('player-roll-send').disabled = !ready;

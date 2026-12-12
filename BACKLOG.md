@@ -33,9 +33,11 @@ Verified with the Node regression suite, a three-browser WebRTC smoke run, and t
 
 - [x] Verified resource controls: nightly upkeep, confirmed feeding and Willpower recovery, capacity checks, private receipts, and undo.
 - [ ] Physical boosts: generation-based spending, effective pools and scene expiry. Existing direct spends already enforce a per-turn cap.
-- [ ] Structured health/damage, wound penalties, soak and healing before full attacks.
+- [x] Wound penalties on every sheet roll (tracked boxes or the health text), with Virtue, Humanity and Willpower rolls exempt.
+- [ ] Soak and healing before full attacks.
 - [ ] Ordinary opposed checks, extended tasks and optional co-op turn order; keep genuine receipts for every participant.
-- [ ] Structured Disciplines, advantages, advancement and a reviewed XP ledger; active powers get explicit prerequisites, costs and targets.
+- [x] Experience: award, spend by the V20 chart, ghouls, co-op purchases by players.
+- [ ] Structured Disciplines, advantages and a reviewed XP ledger; active powers get explicit prerequisites, costs and targets.
 - [ ] Humanity/Path checks, frenzy and Red Fear as separate tested procedures.
 
 ## Next: Storyteller and operations

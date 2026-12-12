@@ -60,7 +60,7 @@ test('mortal sheets drop vampire-only fields; vampire sheets stay as they were',
   const vampire = Sheets.normalizeSheet({ name: 'Rowan', kind: 'vampire', clan: 'Brujah' });
   assert.equal(vampire.kind, undefined);
   assert.equal(vampire.clan, 'Brujah');
-  assert.throws(() => Sheets.normalizeSheet({ name: 'X', kind: 'werewolf' }), /vampire or a mortal/);
+  assert.throws(() => Sheets.normalizeSheet({ name: 'X', kind: 'werewolf' }), /a vampire, a mortal or a ghoul/);
   assert.equal(Sheets.isMortal(mortal), true);
   assert.equal(Sheets.isMortal(vampire), false);
 });

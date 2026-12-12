@@ -20,8 +20,9 @@
       { name: 'difficulty', label: 'Difficulty', min: 2, max: 10, initial: 6 },
       { name: 'specialty', label: 'Specialty' }
     ]),
-    pool: ({ ability, attributeDots, abilityDots }) => attributeDots + (ability ? abilityDots : 0),
-    title: ({ attribute, ability, attributeDots, abilityDots }) => ability ? `${attribute} ${attributeDots} + ${ability} ${abilityDots}` : `${attribute} ${attributeDots}`,
+    pool: ({ ability, attributeDots, abilityDots, wound }) => attributeDots + (ability ? abilityDots : 0) + (Number.isInteger(wound) && wound < 0 ? wound : 0),
+    title: ({ attribute, ability, attributeDots, abilityDots, wound, woundLabel }) => (ability ? `${attribute} ${attributeDots} + ${ability} ${abilityDots}` : `${attribute} ${attributeDots}`) +
+      (wound ? ` \u2212 ${-wound} ${woundLabel || 'wounds'}` : ''),
     hint: ({ ability, abilityDots }) => {
       if (!ability || abilityDots !== 0) return '';
       if (abilities.Skills.includes(ability)) return 'Untrained Skill: V20 raises the difficulty by 1. Adjust it above.';

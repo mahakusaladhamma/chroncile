@@ -259,9 +259,9 @@ const ChronicleTurns = (() => {
       if (!before) throw Error('Not enough Willpower.');
       rollSpend = { key: 'willpower', before, after: before - 1, amount: 1 };
     }
-    const raw = mechanics.roll(pool.attributeDots + pool.abilityDots, pool.difficulty, specialty);
+    const raw = mechanics.roll(pool.attributeDots + pool.abilityDots + (pool.wound ?? 0), pool.difficulty, specialty);
     const result = willpower ? mechanics.resolve(raw.dice, pool.difficulty, specialty, true) : raw;
-    const title = pool.attribute + ' ' + pool.attributeDots + (pool.ability ? ' + ' + pool.ability + ' ' + pool.abilityDots : '');
+    const title = pool.attribute + ' ' + pool.attributeDots + (pool.ability ? ' + ' + pool.ability + ' ' + pool.abilityDots : '') + (pool.wound ? ' \u2212 ' + -pool.wound + ' ' + pool.woundLabel : '');
     const stakes = typeof request.stakes === 'string' && request.stakes.trim() ? clean(request.stakes, 80) : '';
     const receipt = { type: 'turn-roll@1', requestId: turn.rollId, actorId: actor.id, revision: actor.revision ?? 0,
       request: { attribute, ability, difficulty, stakes, ...(outcomes ? {outcomes,...(strongThreshold(table.scenarioId) === 3 ? {strongAt:3} : {})} : {}), ...(specialty ? { specialty } : {}), ...(willpower ? { willpower } : {}) }, result, rng: 'Web Crypto getRandomValues' };

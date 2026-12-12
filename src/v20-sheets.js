@@ -199,8 +199,24 @@ const abilities = {
     const adjustment = abilityDots === 0 && abilities.Skills.includes(ability) ? 1 : 0;
     if (difficulty + adjustment > 10) throw Error('Untrained Skill adds +1 difficulty. Use a manual ruling above difficulty 10.');
     if (attributeDots + abilityDots < 1) throw Error('This dice pool is empty.');
-    return Object.freeze({ attribute, attributeDots, ability, abilityDots, difficulty: difficulty + adjustment, adjustment });
+    // Wound penalties from the health chart take dice from action pools. Virtue, Humanity and Willpower rolls keep their dice.
+    const hurt = rollTraits.Virtues.includes(attribute) ? null : woundOf(sheet);
+    const who = sheet?.name || 'This character';
+    if (hurt && hurt.penalty === null) throw Error(who + ' is ' + hurt.label + ' and cannot act.');
+    const wound = hurt?.penalty ?? 0;
+    if (attributeDots + abilityDots + wound < 1) throw Error(who + ' is ' + hurt.label + ' (' + wound + ' dice). No dice are left for this action.');
+    return Object.freeze({ attribute, attributeDots, ability, abilityDots, difficulty: difficulty + adjustment, adjustment,
+      ...(wound ? { wound, woundLabel: hurt.label } : {}) });
   }
+  // The wound level that sets a roll's penalty: tracked boxes first, else the level named at the start of the health text.
+  function woundOf(sheet) {
+    if (tracked(sheet)) { const state = woundState(damageOf(sheet)); return state.level ? state : null; }
+    const head = String(sheet?.health ?? '').trim().split(/[(\n·,;]/u)[0].trim().toLowerCase();
+    const level = head ? health.levels.findIndex(name => head.startsWith(name.toLowerCase())) : -1;
+    return level < 0 ? null : { level: level + 1, label: health.levels[level], penalty: health.penalties[level] };
+  }
+  // Dice actually rolled: the trait dots less any wound penalty.
+  const poolDice = pool => pool.attributeDots + (pool.ability ? pool.abilityDots : 0) + (pool.wound ?? 0);
   // "Conscience 3, Self-Control 2" style lists: the read view shows them as dots when every part parses.
   function parseRatedList(text) {
     const parts = String(text ?? '').split(/[,;\n·]+/u).map(part => part.trim()).filter(Boolean);
@@ -795,7 +811,7 @@ const abilities = {
   const vampire = Object.freeze({ rules: vampireRules, budget: draft => creationBudget(vampireRules, draft), base: draft => baseCharacter(vampireRules, draft), build: draft => buildCharacter(vampireRules, draft) });
   const freebies = Object.freeze({ costs: freebieCosts, total: freebieTotal, left: freebiesLeft, traits: freebieTraits, cost: freebieCost, spend: spendFreebies,
     merits, flaws, flawCap, flawBonus, takenFlawPoints, pointRange, pointOptions });
-  return Object.freeze({ attributes, abilities, rollTraits, rollAbilities, traitDots, sheetFields, kinds, vampireOnly, hiddenFields, isMortal, isGhoul, experience, normalizeSheet, derivePool, parseRatedList, mortal, vampire, freebies, archetypes, archetype: findArchetype,
+  return Object.freeze({ attributes, abilities, rollTraits, rollAbilities, traitDots, sheetFields, kinds, vampireOnly, hiddenFields, isMortal, isGhoul, experience, normalizeSheet, derivePool, poolDice, woundOf, parseRatedList, mortal, vampire, freebies, archetypes, archetype: findArchetype,
     clans, clanDisciplines, bloodPool,
     health, damageOf, tracked, damageBoxes, woundState, addDamage, healDamage });
 })();
