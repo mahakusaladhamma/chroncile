@@ -135,6 +135,7 @@ test('the AI Storyteller gets the chosen world knowledge with its rules', async 
   const text = posted.messages.map(message => message.content).join('\n');
   assert.match(text, /WORLD KNOWLEDGE/);
   assert.match(text, /Mick sold the route/);
+  assert.match(text, /lore\.threads .*never by force/);
   await requestProposal({ model: 'local-model', action: 'I watch the docks.', entries: [], fetchImpl });
   assert.doesNotMatch(posted.messages.map(message => message.content).join('\n'), /WORLD KNOWLEDGE/);
 });
@@ -166,4 +167,27 @@ test('a key NPC keeps a long-term memory: what they know, ties, open promises, a
   const plain = Lore.contextFor(table, { actor: ana, text: 'Ana calls Mick.', names, budget: 4000 });
   const keyed = Lore.contextFor(table, { actor: ana, text: 'Ana calls Mick.', names, key: [mick], budget: 4000 });
   assert.ok(keyed.npcs[0].knows.length > plain.npcs[0].knows.length, 'a key NPC named in the action brings more of what they know');
+});
+
+test('story threads: prepared and active ones reach the AI as direction, a named one brings its preparation', () => {
+  let table = { id: id(), title: 'Chicago', rules: 'v20@1', seats: [], entries: [], sheets: [] };
+  const thread = raw => { const r = Lore.save(table, 'threads', raw, id()); table = r.table; return r.record; };
+  const docks = thread({ title: 'The docks war', status: 'active', premise: 'Two crews fight over the river docks.', next: 'Mick asks Ana to pick a side.', parties: [mick] });
+  thread({ title: 'The old debt', premise: 'A ghoul from Ana\'s past wants payment.', notes: 'Starts only after Ana visits the north side.\n\nThe ghoul is called Pell.' });
+  thread({ title: 'A finished affair', status: 'resolved', premise: 'Long over.' });
+  assert.throws(() => Lore.save(table, 'threads', { title: 'x', status: 'someday' }, id()), /Unknown status/);
+  assert.throws(() => Lore.save(table, 'threads', { premise: 'No title' }, id()), /Title is missing/);
+  assert.equal(Lore.byId(table, 'threads', docks.id).status, 'active');
+  assert.match(Lore.list(table, 'threads')[1].notes, /\n\nThe ghoul/);
+  let context = Lore.contextFor(table, { actor: ana, text: 'I walk to the bar.' });
+  assert.deepEqual(context.threads.map(item => item.title), ['The docks war', 'The old debt']);
+  assert.equal(context.threads[0].notes, undefined);
+  assert.equal(context.threads[1].status, 'prepared');
+  context = Lore.contextFor(table, { actor: ana, text: 'I ask around about the old debt.' });
+  assert.equal(context.threads[0].title, 'The old debt');
+  assert.match(context.threads[0].notes, /Pell/);
+  context = Lore.contextFor(table, { actor: ana, present: [mick], text: 'Hello.', names: { [mick]: 'Mick' } });
+  assert.deepEqual(context.threads[0].involves, ['Mick']);
+  assert.deepEqual(Lore.validate(table.lore), table.lore);
+  assert.equal(Lore.counts(table).threads, 3);
 });

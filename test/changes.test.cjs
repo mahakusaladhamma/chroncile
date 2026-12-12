@@ -95,3 +95,15 @@ test('a feeling updates the NPC\'s relationship towards the character in place',
   assert.equal(Changes.cleanOne({ type: 'feeling', who: 'Mick', dimension: 'hatred', value: 'x' }), null);
   assert.equal(Changes.describe(Changes.cleanOne({ type: 'feeling', who: 'Mick', dimension: 'trust', value: 'Wary' }), { actor: 'Ana' }), 'Mick towards Ana, trust: Wary');
 });
+
+test('a thread change moves a recorded story thread on, and only a recorded one', () => {
+  let t = Lore.save(table(), 'threads', { title: 'The docks war', premise: 'Two crews fight.' }, id()).table;
+  const change = Changes.cleanOne({ type: 'thread', title: 'the docks war', status: 'active', next: 'Mick wants an answer by Friday.' });
+  assert.equal(Changes.describe(change), 'Story thread the docks war: in play; next: Mick wants an answer by Friday.');
+  t = Changes.apply(t, change, { actorId: actor, newId: id, at: 5, findNpc });
+  const [thread] = Lore.list(t, 'threads');
+  assert.deepEqual([thread.status, thread.next, thread.premise], ['active', 'Mick wants an answer by Friday.', 'Two crews fight.']);
+  assert.throws(() => Changes.apply(t, Changes.cleanOne({ type: 'thread', title: 'Unknown', status: 'resolved' }), { actorId: actor, newId: id }), /no story thread/);
+  assert.equal(Changes.cleanOne({ type: 'thread', title: 'The docks war' }), null);
+  assert.equal(Changes.cleanOne({ type: 'thread', title: 'The docks war', status: 'over' }), null);
+});

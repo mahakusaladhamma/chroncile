@@ -1675,6 +1675,26 @@ function appendEntry(entry) {
   notePhoneEntry(entry);
   renderPoolHints();
 }
+// Opening a chronicle renders the whole journal at once: one DOM insert and one scene list, not one layout per entry.
+function appendEntries(entries) {
+  if (!entries.length) return;
+  queuePhone();
+  const fragment = document.createDocumentFragment();
+  let marks = false;
+  for (const entry of entries) {
+    const item = makeEntry(entry);
+    if (item.dataset.sceneMark) marks = true;
+    if (journalFilter !== 'all') item.hidden = !ChronicleTools.shows(entry, journalFilter, myNames());
+    fragment.append(item);
+    entrySound(entry);
+    notePhoneEntry(entry);
+  }
+  $('empty').hidden = true;
+  $('journal').append(fragment);
+  if (marks) refreshSceneJump();
+  $('recap-card').hidden = true;
+  renderPoolHints();
+}
 function refreshSceneJump() {
   const marks = [...$('journal').children].filter(row => row.dataset?.sceneMark);
   const picker = $('scene-jump');
@@ -1940,7 +1960,7 @@ async function openHost(table, create = false, playMode = 'local') {
           refreshActiveCharacter();
           refreshRollSheets(activeCharacter()?.id);
           updateRoll();
-          ChronicleTurns.visible(host).forEach(appendEntry);
+          appendEntries(ChronicleTurns.visible(host));
           refreshTurnUI();
           $('journal').scrollTop = $('journal').scrollHeight;
           if (sessionMode === 'coop') renderSeats();
@@ -4793,7 +4813,7 @@ function refreshLocalJournal() {
   $('journal').replaceChildren();
   refreshSceneJump();
   $('empty').hidden = false;
-  ChronicleTurns.visible(host).forEach(appendEntry);
+  appendEntries(ChronicleTurns.visible(host));
   $('journal').scrollTop = $('journal').scrollHeight;
   refreshTurnUI();
   renderCharacterRoster();
@@ -7070,8 +7090,12 @@ const loreFields = {
     ['status', 'Status', 'choice', () => Object.entries(ChronicleLore.commitmentStatuses)], ['due', 'Due (in-world)', 'text']],
   permissions: [['grantor', 'Granted by', 'ref'], ['grantee', 'Granted to', 'ref'], ['right', 'Right (hunt, access, feed …)', 'text'], ['scope', 'Where or what', 'text'],
     ['status', 'Status', 'choice', () => Object.entries(ChronicleLore.permissionStatuses)]],
-  custody: [['item', 'Item', 'text'], ['holder', 'Held by', 'ref'], ['owner', 'Owned by', 'ref', true], ['location', 'Kept where', 'text'], ['notes', 'Notes', 'area']]
+  custody: [['item', 'Item', 'text'], ['holder', 'Held by', 'ref'], ['owner', 'Owned by', 'ref', true], ['location', 'Kept where', 'text'], ['notes', 'Notes', 'area']],
+  threads: [['title', 'Title', 'text'], ['status', 'Status', 'choice', () => Object.entries(ChronicleLore.threadStatuses)], ['premise', 'Premise: what it is about', 'area'],
+    ['next', 'Next step or trigger', 'area'], ['parties', 'Involves', 'refs'], ['notes', 'Preparation notes (only you and the AI see them)', 'area']]
 };
+// Longer limits for the bigger text fields; everything else takes 400 (areas) or 120 (lines).
+const loreLengths = { 'threads.premise': ChronicleLore.limits.premise, 'threads.notes': ChronicleLore.limits.prep, 'custody.notes': 600, 'relationships.notes': 600 };
 function openLore() {
   if (!host) return;
   editingLore = null;
@@ -7087,6 +7111,7 @@ function loreSummary(kind, record) {
   if (kind === 'commitments') return [record.text, [ChronicleLore.commitmentKinds[record.kind], ChronicleLore.commitmentStatuses[record.status], record.parties.map(loreName).join(', '), record.due && 'due ' + record.due].filter(Boolean).join(' · ')];
   if (kind === 'permissions') return [loreName(record.grantor) + ' lets ' + loreName(record.grantee) + ' ' + record.right + (record.scope ? ' (' + record.scope + ')' : ''), ChronicleLore.permissionStatuses[record.status]];
   if (kind === 'custody') return [record.item, ['held by ' + loreName(record.holder), record.owner && 'owned by ' + loreName(record.owner), record.location].filter(Boolean).join(' · ')];
+  if (kind === 'threads') return [record.title, [ChronicleLore.threadStatuses[record.status], (record.parties ?? []).map(loreName).join(', '), record.next || record.premise].filter(Boolean).join(' · ')];
   const knowers = ChronicleLore.list(host, 'knowledge').filter(item => item.fact === record.id);
   return [record.text, [record.truth !== 'established' && ChronicleLore.truths[record.truth], record.at, knowers.length ? knowers.length + (knowers.length === 1 ? ' knows' : ' know') : 'nobody knows yet'].filter(Boolean).join(' · ')];
 }
@@ -7096,7 +7121,7 @@ function renderLore() {
   const holder = $('lore-holder').value;
   const query = $('lore-search').value.trim().toLowerCase();
   const counts = ChronicleLore.counts(host);
-  $('lore-counts').textContent = counts.facts + ' facts, ' + counts.knowledge + ' knowledge entries, ' + counts.relationships + ' relationships, ' + counts.commitments + ' promises and debts.';
+  $('lore-counts').textContent = counts.facts + ' facts, ' + counts.knowledge + ' knowledge entries, ' + counts.relationships + ' relationships, ' + counts.commitments + ' promises and debts, ' + counts.threads + (counts.threads === 1 ? ' story thread.' : ' story threads.');
   $('lore-holder').hidden = kind !== 'facts';
   let rows;
   if (kind === 'facts' && holder) {
@@ -7128,7 +7153,7 @@ function fillLoreForm(kind, record = null) {
     const wrap = element('label', label);
     if (type === 'area' || ['text', 'notes'].includes(name) && type !== 'text') wrap.className = 'lore-wide';
     let input;
-    if (type === 'area') { input = document.createElement('textarea'); input.rows = 2; input.maxLength = name === 'notes' ? 600 : 400; input.value = record?.[name] ?? ''; }
+    if (type === 'area') { const max = loreLengths[kind + '.' + name] ?? 400; input = document.createElement('textarea'); input.rows = max > 1000 ? 6 : 2; input.maxLength = max; input.value = record?.[name] ?? ''; }
     else if (type === 'choice') { input = document.createElement('select'); fillSelect(input, extra(), record?.[name] ?? extra()[0][0]); }
     else if (type === 'ref') {
       // A second person field (towards, granted to) starts on someone else than the first.

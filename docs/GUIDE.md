@@ -71,8 +71,9 @@ The **NPCs** button in the Storyteller bar opens your cast for the whole chronic
 - Choose **As known by …** to see the facts as one character or NPC sees them. Unaware and forgotten entries and erased facts are left out; a character also sees what the whole group knows.
 - **Relationships** hold one line from one person towards another: affection, attraction, trust, respect, loyalty, consent and blood bond or other tie, each in your own words.
 - **Promises and debts** (boons, deals, threats, favours), **Permissions** (who allowed whom to hunt, enter or feed where) and **Who holds what** (items, their holder, owner and place) complete the record.
+- **Story threads** are your arcs: a title, a status (prepared, in play, dormant, resolved), the premise, the next step or trigger, who is involved, and longer preparation notes. The AI Storyteller gets the threads in play and the prepared ones as direction, not script: a prepared thread starts only when play meets its trigger. A thread named in the action, or whose people are in the scene, brings part of its preparation notes. The AI can propose a thread's new status or next step as bookkeeping.
 - Deleting a fact also deletes everyone's knowledge of it. The record is part of the chronicle backup.
-- The AI Storyteller does not get the whole record each turn, only what fits: what the acting character and the group know, what NPCs in the scene know beyond that, and the ties, open promises, permissions and possessions of the people present. Words shared with the action and the last journal entries, names, and recency decide the choice, within about 16,000 characters (some 4,000 tokens). Matching is by words, so a German action finds English facts only through shared names.
+- The AI Storyteller does not get the whole record each turn, only what fits: what the acting character and the group know, what NPCs in the scene know beyond that, the ties, open promises, permissions and possessions of the people present, and the story threads that fit the moment. Words shared with the action and the last journal entries, names, and recency decide the choice, within about 16,000 characters (some 4,000 tokens). Matching is by words, so a German action finds English facts only through shared names.
 
 ### Opposed rolls, extended tasks, healing and boosts (V20)
 
@@ -83,7 +84,7 @@ The **NPCs** button in the Storyteller bar opens your cast for the whole chronic
 
 ### Bookkeeping the AI proposes
 
-With a V20 chronicle, the AI Storyteller may attach bookkeeping to its narration: Blood or Willpower spent or gained, damage, time passing, items gained or lost, money, a fact someone learned, or a promise or debt. A box **The Storyteller proposes** appears under the journal with each change ticked. Untick what did not happen and choose **Apply ticked**, or **Dismiss all**. Nothing changes before that.
+With a V20 chronicle, the AI Storyteller may attach bookkeeping to its narration: Blood or Willpower spent or gained, damage, time passing, items gained or lost, money, a fact someone learned, a promise or debt, a change in how an NPC feels, or a story thread moving on. A box **The Storyteller proposes** appears under the journal with each change ticked. Untick what did not happen and choose **Apply ticked**, or **Dismiss all**. Nothing changes before that.
 
 - Each change goes through the same tool you would use by hand: Blood and Willpower become resource bookings (with their own journal line and undo), damage goes on the health track, time moves the clock, items go to the character's inventory, money to their cash, facts and promises into World knowledge. A change those rules refuse (not enough Blood, no clock set) stays unapplied with the reason.
 - The other applied changes get one journal line from **Bookkeeping**.

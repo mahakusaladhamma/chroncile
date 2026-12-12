@@ -6,8 +6,8 @@
 // A reference names who something is about: "sheet:<id>" (a character sheet), "npc:<id>" (the NPC directory),
 // "party" (the whole group) or "name:<text>" (someone or something not in either list yet).
 const ChronicleLore = (() => {
-  const limits = Object.freeze({ facts: 5000, knowledge: 20000, relationships: 600, commitments: 600, permissions: 600, custody: 600,
-    text: 400, short: 120, note: 600, about: 8, parties: 12 });
+  const limits = Object.freeze({ facts: 5000, knowledge: 20000, relationships: 600, commitments: 600, permissions: 600, custody: 600, threads: 200,
+    text: 400, short: 120, note: 600, premise: 1200, prep: 6000, about: 8, parties: 12 });
   const truths = Object.freeze({ established: 'Established', rumor: 'Rumour', false: 'False', erased: 'Erased' });
   const stances = Object.freeze({ knows: 'Knows', believes: 'Believes', suspects: 'Suspects', disbelieves: 'Disbelieves', unaware: 'Explicitly unaware', forgotten: 'Forgotten' });
   const routes = Object.freeze({ '': 'Unrecorded', witness: 'Witnessed', participant: 'Took part', told: 'Was told', inference: 'Worked it out', document: 'Read it', effect: 'Supernatural effect', other: 'Other' });
@@ -15,9 +15,11 @@ const ChronicleLore = (() => {
   const commitmentKinds = Object.freeze({ promise: 'Promise', debt: 'Debt', favor: 'Favour', deal: 'Deal', other: 'Other' });
   const commitmentStatuses = Object.freeze({ open: 'Open', kept: 'Kept', broken: 'Broken', released: 'Released' });
   const permissionStatuses = Object.freeze({ granted: 'Granted', pending: 'Pending', revoked: 'Revoked' });
+  // Story threads (arcs): what the Storyteller has prepared or is playing out. Prepared threads wait for their trigger.
+  const threadStatuses = Object.freeze({ prepared: 'Prepared', active: 'In play', dormant: 'Dormant', resolved: 'Resolved' });
   // Stances that do not put the fact in front of the holder.
   const hidden = new Set(['unaware', 'forgotten']);
-  const kinds = Object.freeze(['facts', 'knowledge', 'relationships', 'commitments', 'permissions', 'custody']);
+  const kinds = Object.freeze(['facts', 'knowledge', 'relationships', 'commitments', 'permissions', 'custody', 'threads']);
 
   const fail = message => { throw Error(message); };
   const obj = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -82,6 +84,16 @@ const ChronicleLore = (() => {
       return strip({ id: raw.id, item: line(raw.item, limits.short, 'Item', true), holder: ref(raw.holder, 'Holder'),
         owner: raw.owner == null || raw.owner === '' ? undefined : ref(raw.owner, 'Owner'), location: optional(raw.location, limits.short, 'Location'),
         notes: optional(raw.notes, limits.note, 'Notes'), at: when(raw.at) });
+    },
+    threads(raw) {
+      const parties = Array.isArray(raw.parties) ? [...new Set(raw.parties.map(item => ref(item, 'Party')))] : [];
+      if (parties.length > limits.parties) fail('A story thread involves at most ' + limits.parties + ' people.');
+      // Preparation notes keep their line breaks; the other fields are one line.
+      const prep = String(raw.notes ?? '').replace(/\r\n?/gu, '\n').replace(/[ \t]+/gu, ' ').replace(/\n{3,}/gu, '\n\n').trim();
+      if (prep.length > limits.prep) fail('Preparation notes are longer than ' + limits.prep + ' characters.');
+      return strip({ id: raw.id, title: line(raw.title, limits.short, 'Title', true), status: choice(raw.status, threadStatuses, 'status', 'prepared'),
+        premise: optional(raw.premise, limits.premise, 'Premise'), next: optional(raw.next, limits.text, 'Next step'),
+        parties: parties.length ? parties : undefined, notes: prep || undefined, at: when(raw.at) });
     }
   };
 
@@ -173,6 +185,7 @@ const ChronicleLore = (() => {
   const stopwords = new Set('the and that this with from have they them their what when where which while will would could should there here into about been were your than then also only just more most some such very does did not but for are was you his her him she its our who how why can may had has one two out off over under again after before because these those other each every being those ever never über eine einer einem einen einem nicht noch auch aber oder wenn dann dass sich sind wird wurde haben hatte sein ihre ihren ihrem seine seinen seinem mit von für auf aus bei nach über unter zum zur vom das die der den dem des ein'.split(' '));
   const wordsOf = text => new Set(String(text ?? '').toLowerCase().normalize('NFKC').match(/[\p{L}\p{N}']{3,}/gu)?.filter(word => !stopwords.has(word)) ?? []);
   const size = value => JSON.stringify(value).length;
+  const clipText = (text, max) => text.length <= max ? text : text.slice(0, max - 1).replace(/\s+\S*$/u, '') + '…';
   function contextFor(table, { actor = null, present = [], text = '', names = {}, key = [], budget = 16000 } = {}) {
     const all = lore(table);
     if (!kinds.some(kind => Array.isArray(all[kind]) && all[kind].length)) return null;
@@ -237,15 +250,27 @@ const ChronicleLore = (() => {
       ...list(table, 'custody').filter(item => touches([item.holder, ...(item.owner ? [item.owner] : [])]) || [...wordsOf(item.item)].some(word => query.has(word))).map((item, index, rows) => ({ kind: 'custody', score: score(wordsOf(item.item + ' ' + (item.notes ?? '')), [item.holder, ...(item.owner ? [item.owner] : [])], index, rows.length),
         value: strip({ item: item.item, holder: name(item.holder), owner: item.owner ? name(item.owner) : undefined, location: item.location }) }))
     ];
+    // 3b. Story threads in play or prepared, as direction: the ones touching this moment first. A thread the action
+    // names, or whose people are here, brings part of its preparation notes. At most 15 % of the budget.
+    const threadRows = list(table, 'threads').filter(item => item.status === 'active' || item.status === 'prepared').map((item, index, rows) => {
+      const parties = item.parties ?? [];
+      const hit = [...wordsOf(item.title)].some(word => query.has(word)) || parties.some(party => party !== actor && (scene.has(party) || mentioned.has(party)));
+      return { score: (item.status === 'active' ? 3 : 0) + (hit ? 6 : 0) + score(wordsOf(item.title + ' ' + (item.premise ?? '') + ' ' + (item.next ?? '')), parties, index, rows.length),
+        value: strip({ title: item.title, status: item.status === 'active' ? undefined : item.status, premise: item.premise && clipText(item.premise, hit ? 600 : 240),
+          next: item.next, involves: parties.length ? parties.map(name) : undefined, notes: hit && item.notes ? clipText(item.notes, 800) : undefined }) };
+    });
+    const threads = pick(threadRows, Math.min(budget * 0.15, Math.max(0, budget - own.used - theirs.used)));
+    omitted += threads.dropped;
+    if (threads.chosen.length) result.threads = threads.chosen.map(row => row.value);
     // At most 30 %, so a long list of open plans cannot crowd out what the character knows.
-    const rest = pick(ties, Math.min(budget * 0.3, budget - own.used - theirs.used));
+    const rest = pick(ties, Math.min(budget * 0.3, budget - own.used - theirs.used - threads.used));
     omitted += rest.dropped;
     for (const row of rest.chosen) (result[row.kind] ??= []).push(row.value);
     if (omitted) result.omitted = omitted;
     return Object.keys(result).length ? result : null;
   }
 
-  return Object.freeze({ limits, truths, stances, routes, dimensions, commitmentKinds, commitmentStatuses, permissionStatuses, kinds,
+  return Object.freeze({ limits, truths, stances, routes, dimensions, commitmentKinds, commitmentStatuses, permissionStatuses, threadStatuses, kinds,
     ref, list, byId, save, remove, holderView, relationshipsOf, openCommitments, validate, counts, contextFor, memoryOf });
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ChronicleLore;
