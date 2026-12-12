@@ -1,0 +1,166 @@
+// World knowledge for long chronicles: what is true in the fiction, who knows or believes what, how characters
+// stand towards each other, what they owe and allow each other, and who holds which object. Taken from the
+// Glasgow V2 harness: an objective fact is separate from each character's knowledge of it, so an NPC only acts on
+// what they could know. The Storyteller's private record; pure functions, the caller persists the returned table.
+//
+// A reference names who something is about: "sheet:<id>" (a character sheet), "npc:<id>" (the NPC directory),
+// "party" (the whole group) or "name:<text>" (someone or something not in either list yet).
+const ChronicleLore = (() => {
+  const limits = Object.freeze({ facts: 5000, knowledge: 20000, relationships: 600, commitments: 600, permissions: 600, custody: 600,
+    text: 400, short: 120, note: 600, about: 8, parties: 12 });
+  const truths = Object.freeze({ established: 'Established', rumor: 'Rumour', false: 'False', erased: 'Erased' });
+  const stances = Object.freeze({ knows: 'Knows', believes: 'Believes', suspects: 'Suspects', disbelieves: 'Disbelieves', unaware: 'Explicitly unaware', forgotten: 'Forgotten' });
+  const routes = Object.freeze({ '': 'Unrecorded', witness: 'Witnessed', participant: 'Took part', told: 'Was told', inference: 'Worked it out', document: 'Read it', effect: 'Supernatural effect', other: 'Other' });
+  const dimensions = Object.freeze(['affection', 'attraction', 'trust', 'respect', 'loyalty', 'consent', 'bond']);
+  const commitmentKinds = Object.freeze({ promise: 'Promise', debt: 'Debt', favor: 'Favour', deal: 'Deal', other: 'Other' });
+  const commitmentStatuses = Object.freeze({ open: 'Open', kept: 'Kept', broken: 'Broken', released: 'Released' });
+  const permissionStatuses = Object.freeze({ granted: 'Granted', pending: 'Pending', revoked: 'Revoked' });
+  // Stances that do not put the fact in front of the holder.
+  const hidden = new Set(['unaware', 'forgotten']);
+  const kinds = Object.freeze(['facts', 'knowledge', 'relationships', 'commitments', 'permissions', 'custody']);
+
+  const fail = message => { throw Error(message); };
+  const obj = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+  const uuid = /^[a-f0-9-]{36}$/u;
+  const line = (value, max, label, required = false) => {
+    const text = String(value ?? '').replace(/\s+/gu, ' ').trim();
+    if (text.length > max) fail(label + ' is longer than ' + max + ' characters.');
+    if (required && !text) fail(label + ' is missing.');
+    return text;
+  };
+  const optional = (value, max, label) => { const text = line(value, max, label); return text ? text : undefined; };
+  function ref(value, label = 'Reference') {
+    const text = String(value ?? '').trim();
+    if (text === 'party') return text;
+    const match = /^(sheet|npc|name):(.+)$/u.exec(text);
+    if (!match) fail(label + ' must be sheet:<id>, npc:<id>, party or name:<text>.');
+    if (match[1] === 'name') return 'name:' + line(match[2], 80, label, true);
+    if (!uuid.test(match[2])) fail(label + ' has an invalid id.');
+    return text;
+  }
+  const choice = (value, options, label, fallback) => {
+    const word = String(value ?? fallback ?? '').trim().toLowerCase();
+    if (Object.hasOwn(options, word)) return word;
+    return fail('Unknown ' + label + ' ' + value + '. Use one of: ' + Object.keys(options).filter(Boolean).join(', ') + '.');
+  };
+  // In-world time as the table's clock writes it (2027-06-06T03:00) or a plain date; free text is kept short.
+  const when = value => optional(value, 40, 'Time');
+  const strip = record => Object.fromEntries(Object.entries(record).filter(([, value]) => value !== undefined));
+
+  const cleaners = {
+    facts(raw) {
+      const about = Array.isArray(raw.about) ? raw.about.map(item => ref(item, 'Subject')) : [];
+      if (about.length > limits.about) fail('A fact is about at most ' + limits.about + ' people or things.');
+      return strip({ id: raw.id, text: line(raw.text, limits.text, 'Fact', true), about: about.length ? [...new Set(about)] : undefined,
+        truth: choice(raw.truth, truths, 'truth', 'established'), at: when(raw.at), source: optional(raw.source, limits.short, 'Source'),
+        turnId: typeof raw.turnId === 'string' && uuid.test(raw.turnId) ? raw.turnId : undefined });
+    },
+    knowledge(raw, factIds) {
+      const fact = String(raw.fact ?? '');
+      if (!factIds.has(fact)) fail('Knowledge must point to a recorded fact.');
+      return strip({ id: raw.id, holder: ref(raw.holder, 'Holder'), fact, stance: choice(raw.stance, stances, 'stance', 'knows'),
+        route: choice(raw.route, routes, 'route', '') || undefined, perspective: optional(raw.perspective, limits.text, 'Perspective'), at: when(raw.at) });
+    },
+    relationships(raw) {
+      const from = ref(raw.from, 'From'), to = ref(raw.to, 'To');
+      if (from === to) fail('A relationship needs two different people.');
+      const record = { id: raw.id, from, to, at: when(raw.at), notes: optional(raw.notes, limits.note, 'Notes') };
+      for (const dimension of dimensions) record[dimension] = optional(raw[dimension], limits.short, dimension[0].toUpperCase() + dimension.slice(1));
+      return strip(record);
+    },
+    commitments(raw) {
+      const parties = Array.isArray(raw.parties) ? [...new Set(raw.parties.map(item => ref(item, 'Party')))] : [];
+      if (!parties.length || parties.length > limits.parties) fail('A commitment needs 1 to ' + limits.parties + ' parties.');
+      return strip({ id: raw.id, parties, text: line(raw.text, limits.text, 'Commitment', true), kind: choice(raw.kind, commitmentKinds, 'kind', 'promise'),
+        status: choice(raw.status, commitmentStatuses, 'status', 'open'), due: when(raw.due), at: when(raw.at) });
+    },
+    permissions(raw) {
+      return strip({ id: raw.id, grantor: ref(raw.grantor, 'Grantor'), grantee: ref(raw.grantee, 'Grantee'), right: line(raw.right, 80, 'Right', true),
+        scope: optional(raw.scope, limits.short, 'Scope'), status: choice(raw.status, permissionStatuses, 'status', 'granted'), at: when(raw.at) });
+    },
+    custody(raw) {
+      return strip({ id: raw.id, item: line(raw.item, limits.short, 'Item', true), holder: ref(raw.holder, 'Holder'),
+        owner: raw.owner == null || raw.owner === '' ? undefined : ref(raw.owner, 'Owner'), location: optional(raw.location, limits.short, 'Location'),
+        notes: optional(raw.notes, limits.note, 'Notes'), at: when(raw.at) });
+    }
+  };
+
+  const lore = table => obj(table?.lore) ? table.lore : {};
+  const list = (table, kind) => Array.isArray(lore(table)[kind]) ? lore(table)[kind] : [];
+  const byId = (table, kind, id) => list(table, kind).find(item => item.id === id) ?? null;
+  const withList = (table, kind, items) => {
+    const next = { ...lore(table), [kind]: items };
+    for (const name of kinds) if (Array.isArray(next[name]) && !next[name].length) delete next[name];
+    const { lore: _old, ...rest } = table;
+    return Object.keys(next).length ? { ...rest, lore: next } : rest;
+  };
+
+  // Adds a record, or changes one when raw.id names an existing record (fields left out stay as they were).
+  function save(table, kind, raw, newId) {
+    if (!kinds.includes(kind)) fail('Unknown kind of record.');
+    if (!obj(raw)) fail('Invalid record.');
+    const items = list(table, kind);
+    const existing = raw.id ? byId(table, kind, raw.id) : null;
+    if (raw.id && !existing) fail('That record no longer exists.');
+    if (!existing && items.length >= limits[kind]) fail('This chronicle holds at most ' + limits[kind] + ' ' + kind + '.');
+    const factIds = new Set(kind === 'knowledge' ? list(table, 'facts').map(item => item.id) : []);
+    const record = cleaners[kind]({ ...(existing ?? {}), ...Object.fromEntries(Object.entries(raw).filter(([, value]) => value !== undefined)), id: existing?.id ?? newId }, factIds);
+    if (typeof record.id !== 'string' || !uuid.test(record.id)) fail('A record needs an id.');
+    // One record per holder and fact, and per pair of people: a second one replaces the first.
+    const same = kind === 'knowledge' ? item => item.holder === record.holder && item.fact === record.fact
+      : kind === 'relationships' ? item => item.from === record.from && item.to === record.to : () => false;
+    const clash = items.find(item => item.id !== record.id && same(item));
+    if (clash) fail(kind === 'knowledge' ? 'This holder already has a record for that fact.' : 'These two already have a relationship record.');
+    return { table: withList(table, kind, existing ? items.map(item => item.id === record.id ? record : item) : [...items, record]), record };
+  }
+  // Removing a fact also removes everyone's knowledge of it.
+  function remove(table, kind, id) {
+    let next = withList(table, kind, list(table, kind).filter(item => item.id !== id));
+    if (kind === 'facts') next = withList(next, 'knowledge', list(next, 'knowledge').filter(item => item.fact !== id));
+    return next;
+  }
+
+  // Everything a holder could act on: their knowledge joined with the facts, without forgotten or explicitly
+  // unaware entries and without erased facts. The party's shared knowledge counts for each character sheet.
+  function holderView(table, holder, { query = '' } = {}) {
+    const facts = new Map(list(table, 'facts').map(fact => [fact.id, fact]));
+    const holders = new Set([holder, ...(String(holder).startsWith('sheet:') ? ['party'] : [])]);
+    const words = String(query).toLowerCase().split(/\s+/u).filter(word => word.length > 1);
+    return list(table, 'knowledge').filter(item => holders.has(item.holder) && !hidden.has(item.stance))
+      .map(item => ({ item, fact: facts.get(item.fact) }))
+      .filter(({ fact }) => fact && fact.truth !== 'erased')
+      .filter(({ item, fact }) => !words.length || words.every(word => (fact.text + ' ' + (item.perspective ?? '')).toLowerCase().includes(word)))
+      .map(({ item, fact }) => strip({ fact: fact.id, text: fact.text, stance: item.stance, perspective: item.perspective, truth: fact.truth === 'established' ? undefined : fact.truth, at: fact.at }));
+  }
+  const relationshipsOf = (table, who) => list(table, 'relationships').filter(item => item.from === who || item.to === who);
+  const openCommitments = (table, who) => list(table, 'commitments').filter(item => item.status === 'open' && (!who || item.parties.includes(who)));
+  // References to an NPC or sheet that no longer exists are kept: the record may predate a deletion.
+  function validate(value) {
+    if (value === undefined) return undefined;
+    if (!obj(value) || Object.keys(value).some(key => !kinds.includes(key))) fail('Invalid world knowledge.');
+    const result = {};
+    let factIds = new Set();
+    for (const kind of kinds) {
+      const items = value[kind] ?? [];
+      if (!Array.isArray(items) || items.length > limits[kind]) fail('Invalid ' + kind + ' list.');
+      const seen = new Set(), pairs = new Set();
+      const cleaned = items.map(raw => {
+        if (!obj(raw) || typeof raw.id !== 'string' || !uuid.test(raw.id) || seen.has(raw.id)) fail('Invalid or duplicate ' + kind + ' record.');
+        seen.add(raw.id);
+        const record = cleaners[kind](raw, factIds);
+        const pair = kind === 'knowledge' ? record.holder + '|' + record.fact : kind === 'relationships' ? record.from + '|' + record.to : null;
+        if (pair && pairs.has(pair)) fail('Duplicate ' + kind + ' record.');
+        if (pair) pairs.add(pair);
+        return record;
+      });
+      if (kind === 'facts') factIds = seen;
+      if (cleaned.length) result[kind] = cleaned;
+    }
+    return Object.keys(result).length ? result : undefined;
+  }
+  const counts = table => Object.fromEntries(kinds.map(kind => [kind, list(table, kind).length]));
+
+  return Object.freeze({ limits, truths, stances, routes, dimensions, commitmentKinds, commitmentStatuses, permissionStatuses, kinds,
+    ref, list, byId, save, remove, holderView, relationshipsOf, openCommitments, validate, counts });
+})();
+if (typeof module !== 'undefined' && module.exports) module.exports = ChronicleLore;
