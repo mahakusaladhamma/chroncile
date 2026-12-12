@@ -2030,3 +2030,20 @@ span.dnd-condition { padding: .15rem .5rem; border: 1px solid; border-radius: 99
 .xp-award small { flex-basis: 100%; color: var(--sheet-muted); font-size: .76rem; }
 .xp-learn { margin-top: .45rem; }
 .xp-summary { margin: .75rem 0 0; padding: .55rem .7rem .55rem 1.6rem; border: 1px solid var(--sheet-edge); border-radius: .45rem; background: var(--sheet-card); font-size: .86rem; }
+
+/* World knowledge (src/chronicle-lore.js) */
+.lore-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .45rem .7rem; }
+.lore-fields label { display: grid; gap: .2rem; align-content: start; align-self: start; font-size: .8rem; color: var(--muted); }
+.lore-fields .lore-wide { grid-column: 1 / -1; }
+.lore-fields textarea { width: 100%; resize: vertical; font: inherit; }
+.lore-fields select[multiple] { min-height: 5.5rem; }
+.lore-knowers { border: 1px solid var(--line); border-radius: .45rem; padding: .4rem .6rem; }
+.lore-knowers legend { font-size: .8rem; color: var(--muted); padding: 0 .3rem; }
+.lore-knower-list { list-style: none; margin: 0 0 .4rem; padding: 0; display: grid; gap: .25rem; }
+.lore-knower-list li { display: flex; flex-wrap: wrap; gap: .4rem; align-items: baseline; font-size: .9rem; }
+.lore-knower-list li small { color: var(--muted); }
+.lore-knower-add { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.lore-knower-add select, .lore-knower-add input { width: auto; margin: 0; flex: 1 1 9rem; min-width: 0; }
+.lore-row { grid-template-columns: 1fr auto; }
+.lore-row p { margin: .15rem 0 0; }
+.lore-row small { color: var(--muted); }

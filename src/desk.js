@@ -6894,6 +6894,175 @@ $('npc-met-add').onclick = () => {
   if (ok) { renderNpcs(); renderNpcCards(); $('npc-feedback').textContent = 'Added ' + added + (added === 1 ? ' NPC.' : ' NPCs.') + ' Fill in roles with Edit.'; }
 };
 $('st-npcs').onclick = () => openNpcs();
+// World knowledge (src/chronicle-lore.js): facts, who knows or believes them, relationships, promises and debts,
+// permissions and who holds what. The Storyteller's private record; one dialog with a list and a form per kind.
+let editingLore = null;
+const loreShown = 150;
+function loreRefs() {
+  const sheets = (host?.sheets ?? []).map(sheet => ['sheet:' + sheet.id, sheet.name || 'Unnamed character']);
+  const npcs = ChronicleNpcs.sorted(host).map(npc => ['npc:' + npc.id, npc.name]);
+  return [['party', World.groupName(host)], ...sheets, ...npcs];
+}
+function loreName(ref) {
+  if (ref === 'party') return World.groupName(host);
+  if (String(ref).startsWith('name:')) return String(ref).slice(5);
+  return loreRefs().find(([value]) => value === ref)?.[1] ?? 'Someone removed';
+}
+function fillSelect(select, pairs, selected = '') {
+  select.replaceChildren(...pairs.map(([value, label]) => Object.assign(document.createElement('option'), { value, textContent: label })));
+  if (selected !== undefined) select.value = selected;
+}
+// The form fields of each kind: [field, label, type, options]. Types: text, area, choice, ref, refs.
+const loreFields = {
+  facts: [['text', 'Fact', 'area'], ['truth', 'Truth', 'choice', () => Object.entries(ChronicleLore.truths)], ['about', 'About', 'refs'], ['at', 'When (in-world)', 'text'], ['source', 'Source', 'text']],
+  relationships: [['from', 'From', 'ref'], ['to', 'Towards', 'ref'], ...ChronicleLore.dimensions.map(name => [name, name === 'bond' ? 'Blood bond or other tie' : name[0].toUpperCase() + name.slice(1), 'text']), ['notes', 'Notes', 'area']],
+  commitments: [['text', 'What was promised or is owed', 'area'], ['parties', 'Between', 'refs'], ['kind', 'Kind', 'choice', () => Object.entries(ChronicleLore.commitmentKinds)],
+    ['status', 'Status', 'choice', () => Object.entries(ChronicleLore.commitmentStatuses)], ['due', 'Due (in-world)', 'text']],
+  permissions: [['grantor', 'Granted by', 'ref'], ['grantee', 'Granted to', 'ref'], ['right', 'Right (hunt, access, feed …)', 'text'], ['scope', 'Where or what', 'text'],
+    ['status', 'Status', 'choice', () => Object.entries(ChronicleLore.permissionStatuses)]],
+  custody: [['item', 'Item', 'text'], ['holder', 'Held by', 'ref'], ['owner', 'Owned by', 'ref', true], ['location', 'Kept where', 'text'], ['notes', 'Notes', 'area']]
+};
+function openLore() {
+  if (!host) return;
+  editingLore = null;
+  $('lore-form').hidden = true;
+  $('lore-feedback').textContent = '';
+  fillSelect($('lore-holder'), [['', 'Storyteller: everything'], ...loreRefs().map(([value, label]) => [value, 'As known by ' + label])], $('lore-holder').value || '');
+  renderLore();
+  if (!$('lore-dialog').open) $('lore-dialog').showModal();
+}
+function loreSummary(kind, record) {
+  if (kind === 'relationships') return [loreName(record.from) + ' → ' + loreName(record.to),
+    ChronicleLore.dimensions.filter(name => record[name]).map(name => name + ': ' + record[name]).join(' · ') + (record.notes ? ' — ' + record.notes : '')];
+  if (kind === 'commitments') return [record.text, [ChronicleLore.commitmentKinds[record.kind], ChronicleLore.commitmentStatuses[record.status], record.parties.map(loreName).join(', '), record.due && 'due ' + record.due].filter(Boolean).join(' · ')];
+  if (kind === 'permissions') return [loreName(record.grantor) + ' lets ' + loreName(record.grantee) + ' ' + record.right + (record.scope ? ' (' + record.scope + ')' : ''), ChronicleLore.permissionStatuses[record.status]];
+  if (kind === 'custody') return [record.item, ['held by ' + loreName(record.holder), record.owner && 'owned by ' + loreName(record.owner), record.location].filter(Boolean).join(' · ')];
+  const knowers = ChronicleLore.list(host, 'knowledge').filter(item => item.fact === record.id);
+  return [record.text, [record.truth !== 'established' && ChronicleLore.truths[record.truth], record.at, knowers.length ? knowers.length + (knowers.length === 1 ? ' knows' : ' know') : 'nobody knows yet'].filter(Boolean).join(' · ')];
+}
+function renderLore() {
+  if (!host) return;
+  const kind = $('lore-kind').value;
+  const holder = $('lore-holder').value;
+  const query = $('lore-search').value.trim().toLowerCase();
+  const counts = ChronicleLore.counts(host);
+  $('lore-counts').textContent = counts.facts + ' facts, ' + counts.knowledge + ' knowledge entries, ' + counts.relationships + ' relationships, ' + counts.commitments + ' promises and debts.';
+  $('lore-holder').hidden = kind !== 'facts';
+  let rows;
+  if (kind === 'facts' && holder) {
+    // What one character could act on: their own view of each fact.
+    rows = ChronicleLore.holderView(host, holder, { query }).map(view => ({ record: ChronicleLore.byId(host, 'facts', view.fact), lines: [view.text,
+      [ChronicleLore.stances[view.stance], view.perspective].filter(Boolean).join(': ')] }));
+  } else {
+    rows = ChronicleLore.list(host, kind).map(record => ({ record, lines: loreSummary(kind, record) }))
+      .filter(row => !query || row.lines.join(' ').toLowerCase().includes(query));
+  }
+  const total = rows.length;
+  rows = rows.slice(-loreShown).reverse();
+  $('lore-empty').hidden = total > 0;
+  $('lore-empty').textContent = query || holder ? 'Nothing matches.' : 'Nothing recorded yet.';
+  $('lore-list').replaceChildren(...rows.map(({ record, lines }) => {
+    const row = element('li', '', 'npc-row lore-row');
+    const text = element('div', '', 'npc-row-text');
+    text.append(element('p', lines[0]));
+    if (lines[1]) text.append(element('small', lines[1]));
+    const edit = playerButton('Edit', () => fillLoreForm(kind, record), 'ghost small');
+    row.append(text, edit);
+    return row;
+  }), ...(total > loreShown ? [element('li', 'Showing the newest ' + loreShown + ' of ' + total + '. Search to narrow it down.', 'hint')] : []));
+}
+function fillLoreForm(kind, record = null) {
+  editingLore = { kind, id: record?.id ?? null };
+  const refs = loreRefs();
+  $('lore-fields').replaceChildren(...loreFields[kind].map(([name, label, type, extra]) => {
+    const wrap = element('label', label);
+    if (type === 'area' || ['text', 'notes'].includes(name) && type !== 'text') wrap.className = 'lore-wide';
+    let input;
+    if (type === 'area') { input = document.createElement('textarea'); input.rows = 2; input.maxLength = name === 'notes' ? 600 : 400; input.value = record?.[name] ?? ''; }
+    else if (type === 'choice') { input = document.createElement('select'); fillSelect(input, extra(), record?.[name] ?? extra()[0][0]); }
+    else if (type === 'ref') {
+      // A second person field (towards, granted to) starts on someone else than the first.
+      const fallback = extra ? '' : (['to', 'grantee'].includes(name) ? refs[1] ?? refs[0] : refs[0])?.[0];
+      input = document.createElement('select'); fillSelect(input, [...(extra ? [['', 'Nobody / unknown']] : []), ...refs], record?.[name] ?? fallback);
+    }
+    else if (type === 'refs') {
+      input = document.createElement('select'); input.multiple = true; fillSelect(input, refs, undefined);
+      for (const item of input.options) item.selected = (record?.[name] ?? []).includes(item.value);
+    } else { input = document.createElement('input'); input.maxLength = 120; input.value = record?.[name] ?? ''; }
+    input.dataset.field = name;
+    input.dataset.type = type;
+    wrap.append(input);
+    return wrap;
+  }));
+  $('lore-knowers').hidden = kind !== 'facts' || !record;
+  if (kind === 'facts' && record) renderKnowers(record.id);
+  $('lore-delete').hidden = !record;
+  $('lore-form').hidden = false;
+  $('lore-feedback').textContent = '';
+  $('lore-fields').querySelector('textarea, input, select')?.focus();
+  $('lore-form').scrollIntoView?.({ block: 'nearest' });
+}
+function renderKnowers(factId) {
+  const knowers = ChronicleLore.list(host, 'knowledge').filter(item => item.fact === factId);
+  $('lore-knower-list').replaceChildren(...knowers.map(item => {
+    const row = element('li', '');
+    row.append(element('strong', loreName(item.holder)), element('span', ChronicleLore.stances[item.stance]));
+    if (item.perspective) row.append(element('small', item.perspective));
+    row.append(playerButton('Remove', () => { if (changeDesk(table => ChronicleLore.remove(table, 'knowledge', item.id), 'lore-feedback')) { renderKnowers(factId); renderLore(); } }, 'ghost small'));
+    return row;
+  }));
+  fillSelect($('lore-knower-holder'), loreRefs(), $('lore-knower-holder').value || undefined);
+  fillSelect($('lore-knower-stance'), Object.entries(ChronicleLore.stances), $('lore-knower-stance').value || 'knows');
+}
+function readLoreForm() {
+  const draft = {};
+  for (const input of $('lore-fields').querySelectorAll('[data-field]')) {
+    draft[input.dataset.field] = input.dataset.type === 'refs' ? [...input.selectedOptions].map(item => item.value) : input.value;
+  }
+  if (Object.hasOwn(draft, 'owner') && !draft.owner) draft.owner = null;
+  return draft;
+}
+$('st-lore').onclick = () => openLore();
+$('lore-kind').onchange = () => { $('lore-form').hidden = true; editingLore = null; renderLore(); };
+$('lore-holder').onchange = renderLore;
+$('lore-search').oninput = renderLore;
+$('lore-new').onclick = () => fillLoreForm($('lore-kind').value);
+$('lore-cancel').onclick = () => { $('lore-form').hidden = true; editingLore = null; };
+$('lore-form').onsubmit = event => {
+  event.preventDefault();
+  if (!editingLore) return;
+  const { kind } = editingLore;
+  let saved = null;
+  const ok = changeDesk(table => {
+    const result = ChronicleLore.save(table, kind, { ...readLoreForm(), ...(editingLore.id ? { id: editingLore.id } : {}) }, id());
+    saved = result.record;
+    return result.table;
+  }, 'lore-feedback');
+  if (!ok) return;
+  const added = kind === 'facts' && !editingLore.id;
+  renderLore();
+  if (added) fillLoreForm(kind, saved); else { $('lore-form').hidden = true; editingLore = null; }
+  $('lore-feedback').textContent = 'Saved.' + (added ? ' Now add who knows it.' : '');
+};
+$('lore-delete').onclick = () => {
+  if (!editingLore?.id) return;
+  const { kind, id: recordId } = editingLore;
+  if (changeDesk(table => ChronicleLore.remove(table, kind, recordId), 'lore-feedback')) {
+    $('lore-form').hidden = true; editingLore = null;
+    $('lore-feedback').textContent = kind === 'facts' ? 'Fact deleted, with everyone’s knowledge of it.' : 'Deleted.';
+    renderLore();
+  }
+};
+$('lore-knower-add').onclick = () => {
+  if (editingLore?.kind !== 'facts' || !editingLore.id) return;
+  const factId = editingLore.id;
+  if (changeDesk(table => ChronicleLore.save(table, 'knowledge', { holder: $('lore-knower-holder').value, fact: factId, stance: $('lore-knower-stance').value, perspective: $('lore-knower-view').value }, id()).table, 'lore-feedback')) {
+    $('lore-knower-view').value = '';
+    renderKnowers(factId);
+    renderLore();
+  }
+};
+
 
 // Group rolls: one request to several players; the answers gather in a panel.
 let groupRoll = null;

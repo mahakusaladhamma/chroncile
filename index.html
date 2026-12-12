@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ChronicleDesk">
-<link rel="stylesheet" href="./src/desk.css?v=0.1.8">
+<link rel="stylesheet" href="./src/desk.css?v=0.1.9">
 </head>
 <body>
 <header class="masthead">
@@ -111,6 +111,7 @@
           <button type="button" id="st-phone" class="ghost small st-tool" aria-label="Phone" title="Phone"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></svg><span class="st-label">Phone</span></button>
           <button type="button" id="st-sound" class="ghost small st-tool" aria-label="Sound" title="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h3l5 4V6L7 10zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg><span class="st-label">Sound</span></button>
           <button type="button" id="st-npcs" class="ghost small st-tool" aria-label="NPCs" title="NPCs" aria-haspopup="dialog" aria-controls="npcs-dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v2M15 4.5a3 3 0 0 1 0 7M18 13.5a5 5 0 0 1 3 4.5v2"/></svg><span class="st-label">NPCs</span></button>
+          <button type="button" id="st-lore" class="ghost small st-tool" aria-label="World knowledge" title="World knowledge" aria-haspopup="dialog" aria-controls="lore-dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h10a4 4 0 0 1 4 4v12H9a4 4 0 0 1-4-4zM5 16a4 4 0 0 1 4-4h10M9 8h6"/></svg><span class="st-label">Lore</span></button>
           <button type="button" id="st-presets" class="ghost small st-tool" aria-label="Scenes" title="Scenes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h16v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM4 9l1.5-4.5 15 1.5L20 9M9 5l-1 4M14 5.5 13 9"/></svg><span class="st-label">Scenes</span></button>
           <button type="button" id="st-notes" class="ghost small st-tool" aria-label="Notes" title="Notes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l3 3v15H6zM9 9h6M9 13h6M9 17h4"/></svg><span class="st-label">Notes</span></button>
           <button type="button" id="st-import" class="ghost small st-tool" aria-label="Import" title="Import"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 17v3h16v-3"/></svg><span class="st-label">Import</span></button>
@@ -906,6 +907,48 @@
     <ul id="npc-list" class="npc-list"></ul>
     <p id="npc-empty" class="hint">No NPCs yet. Add the first one, or let the AI write them with Import.</p>
   </dialog>
+  <dialog id="lore-dialog" class="table-dialog npcs-dialog lore-dialog" aria-labelledby="lore-title">
+    <header class="dialog-header">
+      <div><p class="dialog-kicker">Storyteller</p><h2 id="lore-title">World knowledge</h2></div>
+      <button type="button" class="dialog-close" data-dismiss aria-label="Close world knowledge" title="Close (Esc)">&times;</button>
+    </header>
+    <p class="hint">What is true in your chronicle, and who knows or believes it. Only you see this. An NPC can act only on what they know here; the AI Storyteller gets the same.</p>
+    <div class="npc-dir-tools">
+      <select id="lore-kind" aria-label="Show">
+        <option value="facts">Facts</option>
+        <option value="relationships">Relationships</option>
+        <option value="commitments">Promises and debts</option>
+        <option value="permissions">Permissions</option>
+        <option value="custody">Who holds what</option>
+      </select>
+      <select id="lore-holder" aria-label="As known by"></select>
+      <input id="lore-search" type="search" placeholder="Search" aria-label="Search world knowledge">
+      <button type="button" id="lore-new" class="primary small">New</button>
+    </div>
+    <p id="lore-counts" class="hint"></p>
+    <form id="lore-form" class="npc-form lore-form" hidden>
+      <div id="lore-fields" class="lore-fields npc-wide"></div>
+      <fieldset id="lore-knowers" class="lore-knowers npc-wide" hidden>
+        <legend>Who knows this</legend>
+        <ul id="lore-knower-list" class="lore-knower-list"></ul>
+        <div class="lore-knower-add">
+          <select id="lore-knower-holder" aria-label="Who"></select>
+          <select id="lore-knower-stance" aria-label="How"></select>
+          <input id="lore-knower-view" maxlength="400" placeholder="Their own view (optional)" aria-label="Their own view">
+          <button type="button" id="lore-knower-add" class="ghost small">Add</button>
+        </div>
+      </fieldset>
+      <div class="button-row npc-wide">
+        <button type="button" id="lore-delete" class="ghost small">Delete</button>
+        <span class="npc-form-gap"></span>
+        <button type="button" id="lore-cancel" class="ghost small">Cancel</button>
+        <button id="lore-save" class="primary">Save</button>
+      </div>
+    </form>
+    <p id="lore-feedback" class="hint" role="status"></p>
+    <ul id="lore-list" class="npc-list lore-list"></ul>
+    <p id="lore-empty" class="hint">Nothing recorded yet.</p>
+  </dialog>
   <dialog id="presets-dialog" class="table-dialog presets-dialog" aria-labelledby="presets-title">
     <header class="dialog-header">
       <div><p class="dialog-kicker">Storyteller</p><h2 id="presets-title">Scenes</h2></div>
@@ -1369,7 +1412,7 @@
 <script src="./src/addon-phone.js?v=0.1.8" defer></script>
 <script src="./src/v20-creation.js?v=0.1.8" defer></script>
 <script src="./src/dnd5e-ui.js?v=0.1.8" defer></script>
-<script src="./src/desk.js?v=0.1.8" defer></script>
+<script src="./src/desk.js?v=0.1.9" defer></script>
 <script src="./src/llm-lab.js?v=0.1.8" defer></script>
 </body>
 </html>

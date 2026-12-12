@@ -61,6 +61,16 @@ The **NPCs** button in the Storyteller bar opens your cast for the whole chronic
 - The AI Storyteller gets the scene's NPCs and the other active ones from the directory, with the instruction not to reveal notes the character has not learned in play.
 - The directory is in the chronicle backup, and Import can add or update NPCs (`npcs` section).
 
+### World knowledge
+
+**World knowledge** in the Storyteller bar records what is true in the chronicle and who knows it. Only the Storyteller sees it; guests never receive it.
+
+- **Facts** have a truth (established, rumor, false, erased), who they are about, an in-world time and a source. After saving a fact, add who knows it: a character, an NPC or the whole group, with a stance (knows, believes, suspects, disbelieves, unaware, forgotten) and their own view of it.
+- Choose **As known by …** to see the facts as one character or NPC sees them. Unaware and forgotten entries and erased facts are left out; a character also sees what the whole group knows.
+- **Relationships** hold one line from one person towards another: affection, attraction, trust, respect, loyalty, consent and blood bond or other tie, each in your own words.
+- **Promises and debts** (boons, deals, threats, favours), **Permissions** (who allowed whom to hunt, enter or feed where) and **Who holds what** (items, their holder, owner and place) complete the record.
+- Deleting a fact also deletes everyone's knowledge of it. The record is part of the chronicle backup.
+
 ### Portraits and moods
 
 Each line of NPC dialogue shows in a dialogue box with the speaker's nameplate. Give a person a face under **People met** (**Add picture**), or click the picture spot beside a character sheet's name. Besides the portrait you can add faces for five moods: happy, angry, sad, afraid and hungry.
