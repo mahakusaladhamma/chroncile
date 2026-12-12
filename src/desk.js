@@ -108,9 +108,18 @@ const write = (name, value) => {
 };
 const isTable = table => Boolean(table) && validId(table.id) && typeof table.title === 'string' &&
   Object.hasOwn(rulesets, table.rules) && Array.isArray(table.seats) && Array.isArray(table.entries);
+// Saved chronicles: IndexedDB where the browser has it (moved there once from localStorage), else localStorage.
+let tableStore;
+function openTableStore() {
+  const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(key + 'tables') : null;
+  return ChronicleStorage.tableStore({ key, local: localStorage, backend: ChronicleStorage.indexedBackend(), channel,
+    onError: error => notify('Could not save the chronicle in this browser: ' + (error?.message || 'storage error') + ' Export a backup now.', 'failure'),
+    onChange: () => { if (!$('lobby').hidden) { try { refreshSaved(); } catch { /* The library shows it on the next visit. */ } } } });
+}
+try { tableStore = openTableStore(); } catch { tableStore = null; }
 function readTable(tableId) {
   try {
-    const table = read('table:' + tableId);
+    const table = tableStore.get(tableId);
     return isTable(table) ? table : null;
   } catch { return null; }
 }
@@ -1692,9 +1701,8 @@ function replaceJournalEntry(entry) {
 function refreshSaved() {
   const chronicles = [];
   let unreadable = 0;
-  for (const name of Object.keys(localStorage)) {
-    if (!name.startsWith(key + 'table:')) continue;
-    const table = readTable(name.slice((key + 'table:').length));
+  for (const tableId of tableStore.ids()) {
+    const table = readTable(tableId);
     if (table) chronicles.push(table);
     else unreadable++;
   }
@@ -1810,7 +1818,7 @@ async function deleteChronicle(table) {
   if (!navigator.locks) throw Error('This browser cannot safely delete a chronicle here.');
   await navigator.locks.request(key + table.id, { ifAvailable: true }, lock => {
     if (!lock) throw Error('This chronicle is open in another tab. Close it there first.');
-    localStorage.removeItem(key + 'table:' + table.id);
+    void tableStore.remove(table.id);
     for (const prefix of ['draft:local:', 'draft:coop:', 'solo-actor:']) localStorage.removeItem(key + prefix + table.id);
     actorChoices.delete(table.id);
   });
@@ -1830,13 +1838,18 @@ function resumeChronicle(table) {
 }
 
 function setHost(next) {
-  write('table:' + next.id, next);
+  try { void tableStore.put(next); }
+  catch { throw Error('Could not save in this browser. Storage may be full or blocked. Export your journal, then free up space.'); }
   host = next;
   watchStorage();
 }
 
 // Storage: a meter in the library, and one warning at the table when a save crosses 70 % or 90 %.
-const storageItems = () => Object.keys(localStorage).map(name => [name, localStorage.getItem(name)]);
+const storageItems = () => [...Object.keys(localStorage).map(name => [name, localStorage.getItem(name)]), ...tableStore.sizes()];
+// IndexedDB has far more room than localStorage: the meter uses the browser's own estimate once it is known.
+let storageQuota = null;
+const storageBudget = () => tableStore?.kind === 'localstorage' || !storageQuota ? ChronicleStorage.budget : Math.max(ChronicleStorage.budget, Math.floor(storageQuota / 2));
+try { navigator.storage?.estimate?.().then(estimate => { if (Number.isFinite(estimate?.quota)) storageQuota = estimate.quota; }).catch(() => {}); } catch { /* Keep the localStorage budget. */ }
 let storageLevel = null;
 let storagePersistAsked = false;
 function watchStorage() {
@@ -1846,7 +1859,7 @@ function watchStorage() {
     try { navigator.storage?.persist?.().catch(() => {}); } catch { /* Optional. */ }
   }
   let report;
-  try { report = ChronicleStorage.report(storageItems(), key); } catch { return; }
+  try { report = ChronicleStorage.report(storageItems(), key, storageBudget()); } catch { return; }
   if (storageLevel && ChronicleStorage.crossed(storageLevel, report.level)) {
     notify(report.level === 'full'
       ? `Browser storage is ${Math.round(report.share * 100)} % full. Export a backup now: saving stops when it is full.`
@@ -1857,7 +1870,7 @@ function watchStorage() {
 function renderStorage(chronicles) {
   const box = $('storage-note');
   let report;
-  try { report = ChronicleStorage.report(storageItems(), key); } catch { box.hidden = true; return; }
+  try { report = ChronicleStorage.report(storageItems(), key, storageBudget()); } catch { box.hidden = true; return; }
   storageLevel = report.level;
   box.hidden = !chronicles.length && report.level === 'ok';
   // A warning moves up under the chronicles, where it is seen; the plain meter stays at the foot of the page.
@@ -3976,6 +3989,8 @@ $('featured-actions').onclick = () => { if (featuredChronicle) showChronicleMenu
 
 for (const [value, rules] of Object.entries(rulesets)) option($('rules'), value, rules.label);
 try { refreshSaved(); } catch (error) { status('Browser storage is unavailable. Try opening the file in Chrome or Edge.'); }
+// Chronicles kept in IndexedDB arrive a moment after start; the library is drawn again then (see openTableStore).
+if (tableStore && !tableStore.ready) void tableStore.whenReady.then(() => { try { if (!$('lobby').hidden) refreshSaved(); } catch { /* Shown on the next visit. */ } });
 
 if (globalThis.location?.protocol === 'http:' || globalThis.location?.protocol === 'https:') {
   const fragment = new URLSearchParams(location.hash.slice(1));
@@ -8320,8 +8335,9 @@ if (meteredInvite) {
   // A Storyteller tab that was hosting co-op and is reloaded goes straight back to the table and reopens it.
   let hosting = null;
   try { hosting = sessionStorage.getItem(key + 'hosting'); } catch { /* Optional storage. */ }
-  const table = validId(hosting) && readHostSession(hosting) ? readTable(hosting) : null;
-  if (table) resumeChronicle(table);
+  const reopen = () => { const table = validId(hosting) && readHostSession(hosting) ? readTable(hosting) : null; if (table) resumeChronicle(table); };
+  if (!tableStore || tableStore.ready) reopen();
+  else void tableStore.whenReady.then(reopen);
 }
 
 // Installable web app: offline support on the hosted HTTPS page, and an Install button where the browser offers one.
