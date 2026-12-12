@@ -193,7 +193,7 @@ const ChronicleTools = (() => {
 
   // Co-op: players whose latest action has had no Storyteller narration they can see since. Mechanical lines
   // (clock, health, initiative, phone) do not count as an answer. Returns [{ seatId, character, since }], oldest first.
-  const mechanical = new Set(['Clock', 'Health', 'Initiative', 'Phone']);
+  const mechanical = new Set(['Clock', 'Experience', 'Health', 'Initiative', 'Phone']);
   function awaiting(entries, seats) {
     const list = (entries ?? []).filter(entry => entry && !entry.deleted && typeof entry.text === 'string');
     const found = [];

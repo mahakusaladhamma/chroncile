@@ -139,7 +139,7 @@ const clean = (value, max) => typeof value === 'string' && value.length <= max ?
 
 const { drawDie, rollV20, resolve: resolveV20, formatOutcome } = ChronicleDice;
 
-const { attributes, abilities, rollTraits, rollAbilities, traitDots, normalizeSheet, derivePool, sheetFields, isMortal, vampireOnly, parseRatedList } = ChronicleSheets;
+const { attributes, abilities, rollTraits, rollAbilities, traitDots, normalizeSheet, derivePool, sheetFields, isMortal, isGhoul, hiddenFields, parseRatedList } = ChronicleSheets;
 
 // Game systems and add-ons (src/systems.js). The core asks what the table's system supports instead of naming V20;
 // isV20 is left only where the V20 dice and their journal receipts themselves are meant.
@@ -1046,7 +1046,7 @@ async function startMeteredGuest(name, resume = null) {
         if (resume) peer.timer = setTimeout(() => {
           if (peer === guest?.peer && !guest.admitted) drop(peer, 'The Storyteller did not confirm your seat.');
         }, 12000);
-        send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true, presence: true, portraits: true });
+        send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true, presence: true, portraits: true, xp: true });
       });
     };
     watchPairing(peer);
@@ -2116,7 +2116,7 @@ const sheetPools = sheet => v20System.resources.pools(sheet);
 // "Mortal · Concept" or "Clan · Generation 10 · Concept" for headers and lists.
 function sheetLine(sheet, extra = []) {
   if (sheetSystem(sheet)) return sheetSystem(sheet).sheets.line(sheet, extra);
-  return (isMortal(sheet) ? ['Mortal', sheet.concept] : [sheet.clan, sheet.generation ? 'Generation ' + sheet.generation : '', sheet.concept])
+  return (isGhoul(sheet) ? ['Ghoul' + (sheet.clan ? ' (' + sheet.clan + ' domitor)' : ''), sheet.concept] : isMortal(sheet) ? ['Mortal', sheet.concept] : [sheet.clan, sheet.generation ? 'Generation ' + sheet.generation : '', sheet.concept])
     .concat(extra).filter(Boolean).join(' · ');
 }
 // V20 health levels in damage order. A sheet's health text leads with the current level.
@@ -2418,13 +2418,18 @@ function openSheetEditor(sheet, viewing = false) {
   $('sheet-freebies').textContent = 'Freebie points (' + freebiesLeft + ')';
   $('sheet-freebies').onclick = () => { if (host && sheet) openFreebieSpend(sheet); };
   $('sheet-to-resources').onclick = () => { if (host && sheet) openResources(sheet.id); };
+  // Experience: the Storyteller awards and spends on any sheet; a co-op player spends on their own.
+  const xpOpen = Boolean(sheet && readOnly && (host ? supports(host, 'experience') : guest?.xp && guest.sheet?.id === sheet.id));
+  $('sheet-xp').hidden = !xpOpen;
+  $('sheet-xp').textContent = 'Experience (' + ChronicleSheets.experience.left(sheet) + ')';
+  $('sheet-xp').onclick = () => { if (xpOpen) openXpSpend(sheet); };
   $('cancel-sheet').textContent = readOnly ? 'Close' : 'Cancel';
   $('sheet-debug').hidden = Boolean(sheet);
   $('sheet-joinable').checked = Boolean(sheet?.joinable);
   $('sheet-name').readOnly = readOnly;
   if ($('sheet-dialog').open) $('sheet-dialog').close();
   editingSheet = sheet?.id ?? null;
-  $('sheet-kicker').textContent = readOnly ? (isMortal(sheet) ? 'V20 / Mortal' : 'V20 / Vampire') : sheet ? 'V20 / Editing character' : 'V20 / New character';
+  $('sheet-kicker').textContent = readOnly ? (isGhoul(sheet) ? 'V20 / Ghoul' : isMortal(sheet) ? 'V20 / Mortal' : 'V20 / Vampire') : sheet ? 'V20 / Editing character' : 'V20 / New character';
   $('sheet-title').textContent = sheet?.name || 'New character';
   const subtitle = readOnly ? [sheet.pronouns, sheetLine(sheet)].filter(Boolean).join(' · ') : '';
   $('sheet-subtitle').textContent = subtitle;
@@ -2471,8 +2476,8 @@ function openSheetEditor(sheet, viewing = false) {
   const kindField = document.createElement('label');
   const kindInput = document.createElement('select');
   kindInput.id = 'sheet-kind';
-  for (const [value, label] of [['vampire', 'Vampire'], ['mortal', 'Mortal human']]) option(kindInput, value, label);
-  kindInput.value = isMortal(sheet) ? 'mortal' : 'vampire';
+  for (const [value, label] of [['vampire', 'Vampire'], ['mortal', 'Mortal human'], ['ghoul', 'Ghoul']]) option(kindInput, value, label);
+  kindInput.value = sheet?.kind ?? 'vampire';
   kindField.append('Kind', kindInput);
   const groups = new Map([
     ['Identity', editGroup('Identity')],
@@ -2520,9 +2525,13 @@ function openSheetEditor(sheet, viewing = false) {
     sheetDetails.push({field,input,label});
   }
   const showKind = () => {
-    const mortal = kindInput.value === 'mortal';
-    for (const {field, label} of sheetDetails) label.hidden = mortal && vampireOnly.includes(field.key);
-    groups.get('Advantages').closest?.('details')?.querySelector?.('summary')?.replaceChildren(mortal ? 'Advantages' : 'Disciplines & advantages');
+    const hidden = hiddenFields(kindInput.value);
+    for (const {field, label} of sheetDetails) {
+      label.hidden = hidden.includes(field.key);
+      // A ghoul's clan field names its domitor's clan, which makes those Disciplines cheaper.
+      if (field.key === 'clan') label.firstChild.textContent = kindInput.value === 'ghoul' ? "Domitor's clan" : field.label;
+    }
+    groups.get('Advantages').closest?.('details')?.querySelector?.('summary')?.replaceChildren(hidden.includes('disciplines') ? 'Advantages' : 'Disciplines & advantages');
   };
   kindInput.onchange = showKind;
   showKind();
@@ -2566,6 +2575,10 @@ function renderSheetRead(sheet) {
   pool('Willpower', 'willpower');
   const morality = metric(sheet.path || 'Humanity', sheet.humanity, sheet.humanity == null ? null : 10);
   if (Number.isInteger(sheet.humanity)) morality.append(trackBoxes(sheet.humanity, 10, 'humanity'));
+  if (Number.isInteger(sheet.xp) || Number.isInteger(sheet.xpTotal)) {
+    const xpStat = metric('Experience', sheet.xp ?? 0, null, 'sheet-xp');
+    if (Number.isInteger(sheet.xpTotal)) xpStat.append(element('p', sheet.xpTotal + ' earned', 'sheet-health-note'));
+  }
   const health = healthState(sheet);
   const healthStat = metric('Health', health ? healthLabel(health) : null, null, 'sheet-health');
   if (Number.isInteger(health?.level)) healthStat.append(healthTrack(health));
@@ -2664,7 +2677,7 @@ function renderSheetRead(sheet) {
   const groups = new Map();
   for (const field of sheetFields) {
     if (['pronouns','clan','generation','concept','path','humanity','health','nature','demeanor'].includes(field.key) || rated.some(item => item[2] === field.key) ||
-      (isMortal(sheet) && vampireOnly.includes(field.key)) ||
+      hiddenFields(sheet.kind ?? 'vampire').includes(field.key) || ['xp', 'xpTotal'].includes(field.key) ||
       field.key.startsWith('resources.') || (!host && ['notes','player'].includes(field.key))) continue;
     const value = sheet[field.key];
     if (value == null || value === '') continue;
@@ -3141,6 +3154,7 @@ function renderMortalReview() {
 }
 function renderMortalStep(keepFocus = false) {
   if (freebieSpend) return renderFreebieSpend(keepFocus);
+  if (xpSpend) return renderXpSpend(keepFocus);
   const focused = keepFocus ? document.activeElement?.getAttribute?.('aria-label') : null;
   const rules = creationRules();
   $('mortal-kicker').textContent = 'New character · Step ' + (mortalStep + 1) + ' of ' + creationSteps.length;
@@ -3174,6 +3188,7 @@ function openFreebieSpend(sheet) {
   if (!host || !supports(host, 'creation') || !sheet) return;
   if ($('sheet-dialog').open) $('sheet-dialog').close();
   mortalDraft = null;
+  xpSpend = null;
   freebieSpend = { sheetId: sheet.id, buys: {}, available: ChronicleSheets.freebies.left(sheet) };
   renderMortalStep();
   $('mortal-dialog').showModal();
@@ -3219,11 +3234,190 @@ function saveFreebieSpend() {
   updateRoll();
   openSheetEditor(saved, true);
 }
-$('mortal-dialog').onclose = () => { freebieSpend = null; };
+// Experience (V20 pp. 122-124): the Storyteller awards points, and points raise traits one dot per story.
+// At a co-op table a player spends on their own sheet; the Storyteller's table checks and saves it.
+let xpSpend = null;
+const xpSheet = () => host ? tableSheets().find(item => item.id === xpSpend?.sheetId) : guest?.sheet?.id === xpSpend?.sheetId ? guest.sheet : null;
+function openXpSpend(sheet) {
+  if (!sheet || (host ? !supports(host, 'experience') : !guest?.xp)) return;
+  if ($('sheet-dialog').open) $('sheet-dialog').close();
+  mortalDraft = null;
+  freebieSpend = null;
+  xpSpend = { sheetId: sheet.id, buys: {} };
+  renderMortalStep();
+  if (!$('mortal-dialog').open) $('mortal-dialog').showModal();
+}
+function xpEditor(sheet, buys, change) {
+  const xp = ChronicleSheets.experience;
+  const traits = xp.traits(sheet);
+  let quote = { cost: 0, lines: [] };
+  try { quote = xp.quote(sheet, buys); } catch (error) { $('mortal-feedback').textContent = error.message; }
+  const left = xp.left(sheet) - quote.cost;
+  const page = element('div');
+  page.append(element('p', 'Each trait can rise one dot per story. Cost per dot is the current rating times: Attribute 4, Ability 2 (new 3)' +
+    (traits.disciplines ? (isGhoul(sheet) ? ", domitor's clan Discipline 15, other 25 (new 20)" : ', clan Discipline 5, other 7, Caitiff 6 (new 10)') : '') +
+    ', Virtue 2, ' + (sheet.path || 'Humanity') + ' 2, Willpower 1. Backgrounds come from play, not experience.', 'hint'));
+  page.append(element('p', left + ' of ' + xp.left(sheet) + ' XP left' + (quote.cost ? ' · this costs ' + quote.cost : ''), 'mortal-budget freebie-left' + (left < 0 ? ' over' : '')));
+  const set = (kind, name, add) => {
+    const next = { ...buys, [kind]: name ? { ...buys[kind], [name]: add } : add };
+    if (name && !add) delete next[kind][name];
+    if (!add && (!name || !Object.keys(next[kind]).length)) delete next[kind];
+    let cost;
+    try { cost = xp.quote(sheet, next).cost; } catch (error) { $('mortal-feedback').textContent = error.message; return; }
+    if (cost > xp.left(sheet)) { $('mortal-feedback').textContent = 'Not enough XP for that. Take a dot away first.'; return; }
+    change(next);
+  };
+  const row = (kind, label, name, base, max) => {
+    const add = name ? buys[kind]?.[name] ?? 0 : buys[kind] ?? 0;
+    const top = Math.min(max, base + 1);
+    const hint = base >= max ? 'At its maximum' : (add ? 'Buying for ' : 'Next dot ') + xp.stepCost(sheet, kind, name || label, base) + ' XP';
+    return mortalDotRow(label, base + add, base, top, value => set(kind, name, Math.max(0, value - base)), hint);
+  };
+  const columns = element('div', '', 'mortal-columns freebie-columns xp-columns');
+  const card = (title, kind, list) => {
+    const box = element('section', '', 'mortal-card');
+    box.append(element('h3', title));
+    const group = traits[kind];
+    if (!group.values) { box.append(element('p', 'Written as free text on this sheet. The Storyteller can rewrite it as "Name 2, Name 1".', 'hint')); return box; }
+    for (const name of list ?? Object.keys(group.values)) box.append(row(kind, name, name, group.values[name], group.max(name)));
+    return box;
+  };
+  columns.append(card('Attributes', 'attributes'));
+  for (const [group, list] of Object.entries(abilities)) columns.append(card(group, 'abilities', list));
+  if (traits.disciplines) {
+    const box = card('Disciplines', 'disciplines');
+    if (traits.disciplines.values) {
+      // Disciplines being learned now, then a way to start a new one.
+      for (const name of Object.keys(buys.disciplines ?? {}).filter(name => !Object.hasOwn(traits.disciplines.values, name))) box.append(row('disciplines', name, name, 0, traits.disciplines.max(name)));
+      const learn = element('div', '', 'merit-own xp-learn');
+      const pick = document.createElement('input');
+      Object.assign(pick, { maxLength: 40, placeholder: 'Learn a new Discipline' });
+      pick.setAttribute('aria-label', 'New Discipline');
+      pick.setAttribute('list', 'xp-discipline-options');
+      learn.append(pick, datalist('xp-discipline-options', xp.disciplines.filter(name => !Object.hasOwn(traits.disciplines.values, name))),
+        playerButton('Learn', () => { const name = pick.value.trim(); if (name) set('disciplines', name, 1); }, 'ghost small'));
+      box.append(learn);
+      if (isGhoul(sheet)) box.append(element('p', 'Ghouls usually stop at 1 dot unless they drink from an older vampire (V20 p. 499).', 'hint'));
+      else box.append(element('p', 'A new Discipline needs a teacher or a taste of the blood (V20 p. 123).', 'hint'));
+    }
+    columns.append(box);
+  }
+  columns.append(card('Virtues', 'virtues'));
+  const state = element('section', '', 'mortal-card');
+  state.append(element('h3', (sheet.path || 'Humanity') + ' & Willpower'));
+  for (const [kind, label] of [['humanity', sheet.path || 'Humanity'], ['willpower', 'Willpower']]) {
+    const trait = traits[kind];
+    if (!trait) { state.append(element('p', label + ' is not set on this sheet yet.', 'hint')); continue; }
+    state.append(row(kind, label, '', trait.value, trait.max));
+  }
+  columns.append(state);
+  page.append(columns);
+  if (quote.lines.length) {
+    const summary = element('ul', '', 'xp-summary');
+    for (const line of quote.lines) summary.append(element('li', line));
+    page.append(summary);
+  }
+  return page;
+}
+function renderXpSpend(keepFocus = false) {
+  const focused = keepFocus ? document.activeElement?.getAttribute?.('aria-label') : null;
+  const sheet = xpSheet();
+  $('mortal-kicker').textContent = 'Experience · ' + (sheet?.name ?? '');
+  $('mortal-title').textContent = 'Spend experience';
+  $('mortal-steps').hidden = true;
+  $('mortal-feedback').textContent = '';
+  const page = element('div');
+  if (!sheet) page.append(element('p', 'That character sheet no longer exists.', 'hint'));
+  else {
+    // The Storyteller gives points here (or takes back a mistake). Players only spend.
+    if (host) {
+      const award = element('div', '', 'mortal-field xp-award');
+      const amount = document.createElement('input');
+      Object.assign(amount, { type: 'number', min: -100, max: 100, step: 1, value: '1' });
+      amount.setAttribute('aria-label', 'Experience to award');
+      const give = playerButton('Award', () => {
+        try { awardXp(sheet.id, amount.valueAsNumber); renderMortalStep(true); $('mortal-feedback').textContent = 'Awarded.'; }
+        catch (error) { $('mortal-feedback').textContent = error.message; }
+      }, 'ghost small');
+      award.append(element('span', 'Award XP'), amount, give,
+        element('small', 'V20: 1 per session automatically, up to 5 for learning, roleplay, heroism and success. A negative number takes points back.'));
+      page.append(award);
+    }
+    page.append(xpEditor(sheet, xpSpend.buys, buys => { xpSpend.buys = buys; renderMortalStep(true); }));
+  }
+  $('mortal-body').replaceChildren(page);
+  $('mortal-back').hidden = true;
+  $('mortal-next').textContent = host ? 'Spend' : 'Spend and tell the Storyteller';
+  if (focused) $('mortal-body').querySelector?.('[aria-label="' + focused.replace(/["\\]/gu, '') + '"]')?.focus();
+}
+// A line in the journal so the whole table sees how characters grow. Private to the player's seat like health.
+function xpJournal(sheetId, text) {
+  if (sessionMode === 'local' && ChronicleTurns.active(host)) return false;
+  const seat = host.seats.find(item => item.sheetId === sheetId && !item.banned);
+  commit({ id: id(), kind: 'narration', style: 'time', author: 'Experience', text, audience: sessionMode === 'local' ? '' : seat?.id ?? '' });
+  return true;
+}
+function awardXp(sheetId, points) {
+  const sheet = tableSheets().find(item => item.id === sheetId);
+  if (!sheet) throw Error('That character sheet no longer exists.');
+  const saved = saveHostSheet(sheet.id, { ...ChronicleSheets.experience.award(sheet, points), joinable: sheet.joinable });
+  xpJournal(sheet.id, sheet.name + (points > 0 ? ' gains ' + points : ' loses ' + -points) + ' XP. ' + saved.xp + ' unspent.');
+  refreshRollSheets(saved.id);
+  return saved;
+}
+function applyXpSpend(sheetId, buys) {
+  const sheet = tableSheets().find(item => item.id === sheetId);
+  if (!sheet) throw Error('That character sheet no longer exists.');
+  const result = ChronicleSheets.experience.spend(sheet, buys);
+  const saved = saveHostSheet(sheet.id, { ...result.sheet, joinable: sheet.joinable });
+  const text = sheet.name + ' spends ' + result.cost + ' XP: ' + result.lines.map(line => line.replace(/ \(\d+ XP\)$/u, '')).join(', ') + '. ' + saved.xp + ' left.';
+  xpJournal(sheet.id, text);
+  refreshRollSheets(saved.id);
+  renderCharacterRoster();
+  updateRoll();
+  return { saved, text };
+}
+function saveXpSpend() {
+  const sheet = xpSheet();
+  if (!sheet) throw Error('That character sheet no longer exists.');
+  if (!host) {
+    ChronicleSheets.experience.spend(sheet, xpSpend.buys);
+    send(guest.peer, { type: 'xp-spend', sheetId: sheet.id, buys: xpSpend.buys });
+    xpSpend = null;
+    $('mortal-dialog').close();
+    notify('Sent to the Storyteller. Your sheet updates when the table saves it.');
+    return;
+  }
+  const { saved } = applyXpSpend(sheet.id, xpSpend.buys);
+  xpSpend = null;
+  $('mortal-dialog').close();
+  openSheetEditor(saved, true);
+}
+// A player's spend arrives as { sheetId, buys }; only their own seat's sheet, checked again here.
+function receiveXpSpend(peer, packet) {
+  if (!supports(host, 'experience')) throw Error('This game system has no experience points.');
+  const seat = host.seats.find(item => item.id === peer.seat);
+  if (!seat?.sheetId || packet.sheetId !== seat.sheetId) throw Error('You can only spend experience on your own character.');
+  const buys = packet.buys;
+  const plain = value => value && typeof value === 'object' && !Array.isArray(value);
+  if (!plain(buys) || Object.keys(buys).length > 6) throw Error('Invalid experience purchase.');
+  for (const [kind, value] of Object.entries(buys)) {
+    if (typeof value === 'number') continue;
+    if (!plain(value) || Object.keys(value).length > 40 || Object.values(value).some(add => !Number.isInteger(add))) throw Error('Invalid experience purchase for ' + clean(kind, 20) + '.');
+  }
+  const { text } = applyXpSpend(seat.sheetId, buys);
+  notify(text);
+  send(peer, { type: 'table-feedback', text: 'Saved. ' + text });
+}
+$('mortal-dialog').onclose = () => { freebieSpend = null; xpSpend = null; };
 $('mortal-back').onclick = () => { if (mortalDraft && mortalStep > 0) { mortalStep--; renderMortalStep(); } };
 $('mortal-next').onclick = () => {
   if (freebieSpend) {
     try { saveFreebieSpend(); } catch (error) { $('mortal-feedback').textContent = error.message; }
+    return;
+  }
+  if (xpSpend) {
+    try { saveXpSpend(); } catch (error) { $('mortal-feedback').textContent = error.message; }
     return;
   }
   if (!mortalDraft) return;
@@ -3263,10 +3457,11 @@ $('sheet-form').addEventListener('submit', event => {
   event.preventDefault();
   try {
     if (!host || $('sheet-save').hidden) return;
-    const draft = { name: $('sheet-name').value, kind: $('sheet-kind')?.value === 'mortal' ? 'mortal' : undefined, joinable: $('sheet-joinable').checked, attributes: {}, abilities: {} };
+    const kind = ['mortal', 'ghoul'].includes($('sheet-kind')?.value) ? $('sheet-kind').value : undefined;
+    const draft = { name: $('sheet-name').value, kind, joinable: $('sheet-joinable').checked, attributes: {}, abilities: {} };
     for (const {kind,name,input} of sheetInputs) if (input.value !== '') draft[kind][name] = input.valueAsNumber;
     for (const {field,input} of sheetDetails) {
-      if (input.value === '' || (draft.kind === 'mortal' && vampireOnly.includes(field.key))) continue;
+      if (input.value === '' || hiddenFields(kind ?? 'vampire').includes(field.key)) continue;
       const [section,key] = field.key.split('.');
       const value = field.type === 'integer' ? input.valueAsNumber : input.value;
       if (key) (draft[section] ??= {})[key] = value;
@@ -3950,7 +4145,7 @@ function admit(peer, seat, assignedNow = false) {
   }
   peer.seat = seat.id;
   if (peer.metered?.link) { peer.metered.link.seatToken = seat.token; saveHostSession(); }
-  send(peer, { type: 'welcome', title: host.title, rules: rulesets[host.rules].label, character: seat.character, ...(peer.features ? { seatId: seat.id, editMessages: peer.editMessages === true, declineRoll: true, freeRoll: true, callOut: true } : {}), ...(peer.portraits ? { portraits: true } : {}) });
+  send(peer, { type: 'welcome', title: host.title, rules: rulesets[host.rules].label, character: seat.character, ...(peer.features ? { seatId: seat.id, editMessages: peer.editMessages === true, declineRoll: true, freeRoll: true, callOut: true, ...(peer.xp && supports(host, 'experience') ? { xp: true } : {}) } : {}), ...(peer.portraits ? { portraits: true } : {}) });
   sendPortraits(peer);
   // shortcut: replay visible history on reconnect, switch to cursors when journals grow large.
   for (const entry of ChronicleTurns.visible(host)) {
@@ -4104,6 +4299,7 @@ function receiveHost(peer, packet) {
     peer.editMessages = peer.features && packet.editMessages === true;
     peer.presence = packet.presence === true;
     peer.portraits = packet.portraits === true;
+    peer.xp = peer.features && packet.xp === true;
     if (seat) return admit(peer, seat);
     if ([...peers].some(item => pendingJoin(item) && item.request.token === packet.token)) {
       throw Error('Another join request is already open.');
@@ -4155,6 +4351,11 @@ function receiveHost(peer, packet) {
       if (validId(packet?.id)) send(peer, { type: 'call', call: { id: packet.id, state: 'ended', reason: 'busy' } });
       send(peer, { type: 'table-feedback', text: error.message });
     }
+    return;
+  }
+  if (peer.seat && peer.xp && packet?.type === 'xp-spend') {
+    try { receiveXpSpend(peer, packet); }
+    catch (error) { send(peer, { type: 'table-feedback', text: error.message }); }
     return;
   }
   if (peer.seat && peer.features && packet?.type === 'choose-character') {
@@ -4222,6 +4423,7 @@ function receiveGuest(peer, packet) {
     $('guest-check-no-decline').hidden = packet.declineRoll === true;
     guest.freeRoll = packet.freeRoll === true;
     guest.callOut = packet.callOut === true;
+    guest.xp = packet.xp === true;
     // A Storyteller that sends faces: start with an empty map until it arrives.
     if (packet.portraits === true) guest.portraits = guest.portraits ?? {};
     guest.assemble = ChroniclePortraits.assembler();
@@ -4624,7 +4826,7 @@ submit($('join-relay'), async () => {
     markAudience();
     guestEntries.clear();
     startRelay(session, false, peer);
-    send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true, presence: true, portraits: true });
+    send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true, presence: true, portraits: true, xp: true });
     $('guest-connection').textContent = 'Join request sent. Waiting for the Storyteller.';
     status('');
   } finally { button.disabled = false; }
@@ -4709,7 +4911,7 @@ submit($('join'), async () => {
   peer.pc.ondatachannel = event => {
     if (event.channel.label !== 'chronicle' || peer.channel) return event.channel.close();
     wire(peer, event.channel, receiveGuest, () => {
-      send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true, presence: true, portraits: true });
+      send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true, presence: true, portraits: true, xp: true });
       $('guest-connection').textContent = 'Connected. Waiting for the Storyteller to approve your seat.';
       status('');
     });
@@ -7792,7 +7994,7 @@ $('summary-post').onclick = () => {
     if ($('summary-apply-xp').checked && supports(host, 'experience')) {
       for (const award of awards) {
         const sheet = tableSheets().find(item => item.id === award.sheetId);
-        if (sheet && award.points) saveHostSheet(sheet.id, { ...sheet, xp: Math.min(100000, (sheet.xp ?? 0) + award.points) });
+        if (sheet && award.points) saveHostSheet(sheet.id, { ...ChronicleSheets.experience.award(sheet, award.points), joinable: sheet.joinable });
       }
       if (sessionMode === 'coop') syncGuestCharacters();
       refreshActiveCharacter();
