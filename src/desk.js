@@ -1590,6 +1590,9 @@ function makeEntry(entry) {
     flag.title = aiTurn.gmFlag?.correctedAt ? 'Storyteller corrected this reply' : 'Flag a rules or continuity mistake';
     flag.toggleAttribute('data-flagged',Boolean(aiTurn.gmFlag));
     margin.append(flag);
+    const versions = ChronicleTurns.swipes(host, entry.id);
+    const swipeable = ChronicleTurns.canSwipe(host, entry.id);
+    if (swipeable || versions?.texts.length > 1) body.append(swipeBar(entry.id, versions, swipeable));
     try {
       if (aiTurn.aiEvidence) {
         const evidence = ChronicleCanon.validateEvidence(aiTurn.aiEvidence);
@@ -1873,6 +1876,28 @@ function loreForTurn(table, actorId, actionText) {
   const recent = (table.entries ?? []).slice(-6).map(entry => entry.text ?? '').join(' ');
   const key = ChronicleNpcs.list(table).filter(npc => npc.central).map(npc => 'npc:' + npc.id);
   return ChronicleLore.contextFor(table, { actor: actorId ? 'sheet:' + actorId : null, present, text: actionText + ' ' + recent, names, key });
+}
+
+// Agent mode: the Storyteller looks knowledge up by tool call instead of getting a large selection up front.
+// Read-only views over the table; each answer is small (a few KB).
+function agentKnowledge(table, actorId) {
+  const names = { party: World.groupName(table) };
+  for (const sheet of table.sheets ?? []) names['sheet:' + sheet.id] = sheet.name || 'Unnamed character';
+  for (const npc of ChronicleNpcs.sorted(table)) names['npc:' + npc.id] = npc.name;
+  const present = (Array.isArray(table.sceneNpcs) ? table.sceneNpcs : []).map(name => ChronicleNpcs.find(table, name)).filter(Boolean).map(npc => 'npc:' + npc.id);
+  const key = ChronicleNpcs.list(table).filter(npc => npc.central).map(npc => 'npc:' + npc.id);
+  return {
+    memory: query => table.lore ? ChronicleLore.contextFor(table, { actor: actorId ? 'sheet:' + actorId : null, present, text: query, names, key, budget: 3200 }) : null,
+    npc: name => {
+      const npc = ChronicleNpcs.find(table, name);
+      if (!npc) return null;
+      const ref = 'npc:' + npc.id;
+      const profile = ChronicleNpcs.storytellerView(table, [npc.name]).find(row => row.name === npc.name) ?? { name: npc.name };
+      const memory = table.lore ? ChronicleLore.contextFor(table, { actor: ref, present: [ref], text: npc.name, names, key: [ref], budget: 2200 }) : null;
+      return { ...profile, ...(memory?.character ? { knows: memory.character } : {}),
+        ...Object.fromEntries(['relationships', 'commitments', 'permissions', 'custody'].filter(kind => memory?.[kind]).map(kind => [kind, memory[kind]])) };
+    }
+  };
 }
 
 function resumeChronicle(table) {
@@ -5215,6 +5240,10 @@ $('storyteller-settings').onclick = () => {
   $('storyteller-auto').checked = config.automatic !== false;
   $('storyteller-roll-mode').value = config.rollMode === 'ask' ? 'ask' : 'auto';
   $('storyteller-narration').value = ChronicleStoryteller.normalizeNarration(config.narration);
+  $('storyteller-agent').checked = config.agent === true;
+  $('storyteller-lorebook').value = config.lorebooks?.[host?.id] ?? '';
+  $('storyteller-note').value = config.notes?.[host?.id]?.text ?? '';
+  $('storyteller-note-depth').value = ChronicleStoryteller.normalizeNoteDepth(config.notes?.[host?.id]?.depth);
   $('storyteller-prompt').value = config.prompts?.[host?.id] ?? '';
   $('storyteller-oneshot-help').hidden = !host?.scenarioId;
   $('storyteller-core-prompt').textContent = ChronicleStoryteller.SYSTEM_PROMPT;
@@ -5264,6 +5293,11 @@ $('storyteller-save').onclick = async () => {
     const compaction = ChronicleStoryteller.normalizeCompaction({window:$('storyteller-context-window').valueAsNumber,threshold:$('storyteller-compact-threshold').valueAsNumber});
     const prompt = $('storyteller-prompt').value.trim();
     if (prompt.length > 8000) throw Error('Custom system prompt exceeds 8000 characters.');
+    const lorebook = $('storyteller-lorebook').value.trim();
+    ChronicleStoryteller.parseLorebook(lorebook);
+    const noteText = $('storyteller-note').value.trim();
+    if (noteText.length > ChronicleStoryteller.authorsNoteLimit) throw Error("The author's note exceeds " + ChronicleStoryteller.authorsNoteLimit + ' characters.');
+    const authorsNote = { text: noteText, depth: ChronicleStoryteller.normalizeNoteDepth($('storyteller-note-depth').value) };
     const table = host;
     if (table?.scenarioId) {
       await scenarioGuide(table);
@@ -5271,8 +5305,11 @@ $('storyteller-save').onclick = async () => {
     }
     if (!table || sessionMode !== 'local' || selectedProvider() !== provider) return;
     const next = { endpoint, model, compaction, automatic: $('storyteller-auto').checked, rollMode: $('storyteller-roll-mode').value === 'ask' ? 'ask' : 'auto', narration: ChronicleStoryteller.normalizeNarration($('storyteller-narration').value),
+      agent: !cloud && $('storyteller-agent').checked,
       profiles: cloud ? {} : { ...(aiSettings.profiles ?? {}), [modelProfileKey(endpoint,model,provider)]:readProfile() },
-      prompts: { ...(aiSettings.prompts ?? {}), ...(host ? {[host.id]:prompt} : {}) } };
+      prompts: { ...(aiSettings.prompts ?? {}), ...(host ? {[host.id]:prompt} : {}) },
+      lorebooks: { ...(aiSettings.lorebooks ?? {}), ...(host ? {[host.id]:lorebook} : {}) },
+      notes: { ...(aiSettings.notes ?? {}), ...(host ? {[host.id]:authorsNote} : {}) } };
     if (cloud) cloudChoice = {...next,provider,tableId:table.id};
     else {
       const previous = aiSettings.provider || 'local';
@@ -5314,7 +5351,7 @@ async function runStoryteller(_event, researchApproval) {
   refreshAIStatus();
   $('storyteller-status').textContent = 'Waiting for ' + config.model + '...';
   refreshTurnUI();
-  const timeout = setTimeout(() => run.abort(), 180000);
+  const timeout = setTimeout(() => run.abort(), config.agent === true ? 420000 : 180000);
   const started = Date.now();
   const tick = () => {
     const live = aiRun === run && !run.signal.aborted;
@@ -5393,6 +5430,11 @@ async function runStoryteller(_event, researchApproval) {
       profile:config.profiles?.[modelProfileKey(config.endpoint ?? defaultStorytellerEndpoint(config.provider),config.model,config.provider)], systemPrompt:config.prompts?.[table.id], scenarioGuide:guide, scenarioId:scenario?.scenarioId, responseLanguage:scenario?.language,
       ...(guide ? { historyLimit: 36 } : {}),
       compaction:contextSettings(config),
+      agent: config.agent === true, knowledge: agentKnowledge(table, turn.actorId),
+      lorebook: config.lorebooks?.[table.id], authorsNote: config.notes?.[table.id],
+      onAgentStep: step => {
+        if (aiRun === run) $('storyteller-status').textContent = step === 'lookup' ? 'The Storyteller is looking something up…' : step === 'narrate' ? 'The Storyteller is writing…' : 'The Storyteller is planning…';
+      },
       onContext: report => {
         if (isCurrent()) { aiContextReport = {table:table.id,report}; renderContextMeter(); }
       },
@@ -8034,6 +8076,78 @@ $('storyteller-apply').onclick = () => {
 
 
 let gmReview = null;
+// Swipes: ask for another version of the latest Storyteller reply, then flip between the versions.
+let swipeRun = null;
+function swipeBar(entryId, versions, live) {
+  const bar = element('div', '', 'swipe-bar');
+  const count = versions?.texts.length ?? 1, index = versions?.index ?? 0;
+  if (count > 1) {
+    const back = playerButton('\u2039', () => pickSwipe(entryId, index - 1), 'ghost');
+    back.setAttribute('aria-label', 'Previous version');
+    back.disabled = !live || index === 0;
+    const forward = playerButton('\u203a', () => pickSwipe(entryId, index + 1), 'ghost');
+    forward.setAttribute('aria-label', 'Next version');
+    forward.disabled = !live || index === count - 1;
+    bar.append(back, element('span', (index + 1) + ' / ' + count, 'swipe-count'), forward);
+  }
+  if (live) {
+    const again = playerButton('\u21bb', () => swipeReply(entryId), 'ghost swipe-again');
+    again.setAttribute('aria-label', 'Ask the Storyteller for another version');
+    again.title = 'Another version (same outcome; rolls and resources stay)';
+    again.disabled = Boolean(swipeRun || aiRun || gmRun) || count >= ChronicleTurns.swipeLimit;
+    bar.append(again);
+  }
+  return bar;
+}
+function pickSwipe(entryId, index) {
+  if (!host || sessionMode !== 'local' || swipeRun) return;
+  try {
+    const next = ChronicleTurns.pickSwipe(host, entryId, index, Date.now());
+    setHost(next.table);
+    replaceJournalEntry(next.entry);
+  } catch (error) { $('storyteller-status').textContent = error.message; }
+}
+async function swipeReply(entryId) {
+  const config = currentAI();
+  if (!host || sessionMode !== 'local' || swipeRun || aiRun || gmRun) return;
+  if (!config?.model) return $('storyteller-settings').onclick();
+  const table = host;
+  if (!ChronicleTurns.canSwipe(table, entryId)) return;
+  const turn = ChronicleTurns.gmTurn(table, entryId);
+  const action = table.entries.find(row => row.id === turn.actionId);
+  const receipt = table.entries.find(row => row.id === turn.rollId)?.receipt;
+  const character = tableSheets().find(sheet => sheet.id === turn.actorId);
+  const run = new AbortController();
+  swipeRun = run;
+  const timeout = setTimeout(() => run.abort(), config.agent === true ? 420000 : 180000);
+  replaceJournalEntry(table.entries.find(row => row.id === entryId));
+  $('storyteller-status').textContent = 'The Storyteller is writing another version…';
+  try {
+    const proposal = await ChronicleStoryteller.requestProposal({ narration:ChronicleStoryteller.normalizeNarration(config.narration), endpoint:config.endpoint, provider:config.provider, model:config.model,
+      action:action.text, character, receipt, signal:run.signal, variantOf:ChronicleTurns.swipes(table, entryId).texts,
+      sceneNotes:ChronicleTurns.sceneNotes(table), world:ChronicleWorld.storytellerView(table, turn.actorId), portraits:ChroniclePortraits.storytellerView(table.portraits),
+      npcs:ChronicleNpcs.storytellerView(table, Array.isArray(table.sceneNpcs) ? table.sceneNpcs : []), lore:loreForTurn(table, turn.actorId, action.text),
+      profile:config.profiles?.[modelProfileKey(config.endpoint ?? defaultStorytellerEndpoint(config.provider),config.model,config.provider)], systemPrompt:config.prompts?.[table.id],
+      compaction:contextSettings(config), agent:config.agent === true, knowledge:agentKnowledge(table, turn.actorId),
+      lorebook:config.lorebooks?.[table.id], authorsNote:config.notes?.[table.id],
+      entries:ChronicleTurns.visible(table).filter(row => row.turnId !== turn.id && ChronicleTurns.shared(row)) });
+    if (swipeRun !== run) return;
+    if (host !== table) throw Error('The table changed while the Storyteller was writing. Nothing was replaced.');
+    const next = ChronicleTurns.addSwipe(table, entryId, proposal.text, Date.now());
+    setHost(next.table);
+    $('storyteller-status').textContent = 'New version saved. Rolls, resources and bookkeeping are unchanged.';
+  } catch (error) {
+    if (swipeRun === run) $('storyteller-status').textContent = run.signal.aborted ? 'The Storyteller took too long. The reply was kept.' : error.message;
+  } finally {
+    clearTimeout(timeout);
+    if (swipeRun === run) {
+      swipeRun = null;
+      const entry = host?.entries.find(row => row.id === entryId);
+      if (entry) replaceJournalEntry(entry);
+    }
+  }
+}
+
 let gmRun = null;
 function openGmFlag(entryId) {
   const turn = ChronicleTurns.gmTurn(host,entryId);
