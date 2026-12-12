@@ -58,7 +58,9 @@ test('the AI Storyteller takes its V20 setting from the system', () => {
   assert.equal(setting.characterKind({ kind: 'mortal' }), 'mortal human, not a vampire');
   assert.equal(setting.characterKind({ kind: 'vampire' }), '');
   assert.match(setting.characterNotes({ kind: 'mortal', damage: { lethal: 1 } }), /MORTAL CHARACTER[\s\S]*HEALTH:/);
-  assert.equal(setting.characterNotes({ kind: 'vampire' }), '');
+  assert.match(setting.characterNotes({ kind: 'vampire' }), /^\nCHARACTER SHEET:/);
+  assert.doesNotMatch(setting.characterNotes({ kind: 'vampire' }), /MORTAL CHARACTER|HEALTH:/);
+  assert.equal(setting.characterNotes(null), '');
   assert.notEqual(setting.traitSlip('Mara frenzies and bares her fangs.', { kind: 'mortal', name: 'Mara' }), '');
   assert.equal(setting.traitSlip('Mara frenzies and bares her fangs.', { kind: 'vampire', name: 'Mara' }), '');
   assert.match(Storyteller.rulesLookup('ooc: how does frenzy work?')?.query ?? JSON.stringify(Storyteller.rulesLookup('ooc: how does frenzy work?')), /frenzy/i);

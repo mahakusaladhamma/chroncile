@@ -55,7 +55,8 @@ is used: the nine SRD races with their SRD subraces, the twelve classes, the eig
 1. Write the rules in their own files (for example `src/dnd5e-dice.js`, `src/dnd5e-sheets.js`).
 2. Register the system in `src/<name>-system.js` with an id, a label, its features, add-ons, the dice roller
    (`roll.fields` and either `roll.roll` or `pool`/`title`), and for the AI Storyteller a `storyteller` setting
-   (see `v20-system.js`).
+   (see `v20-system.js`; its optional `characterProfile(sheet)` adds the rest of the sheet to each AI turn as
+   bounded read-only text).
 3. Add the script to `index.html` after `systems.js`, and `require` it at the end of `systems.js` for Node tests.
 
 V20 keeps its sheet screens and creator in `desk.js` as the default for sheets without a `kind` of another system.

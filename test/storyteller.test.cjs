@@ -556,3 +556,60 @@ test('a difficulty sent as a quoted number is read as that number', async () => 
   assert.deepEqual(await requestProposal({ ...req, fetchImpl: fake({ ...roll, difficulty: '7' }) }), { ...roll, difficulty: 7 });
   await assert.rejects(() => requestProposal({ ...req, fetchImpl: fake({ ...roll, difficulty: 'hard' }) }), /unsupported mechanics/);
 });
+
+test('the Storyteller sees the whole V20 sheet: identity, advantages, pools and wounds', async () => {
+  let sent;
+  const character = { name: 'Hailey', clan: 'Toreador', generation: 12, sect: 'Camarilla', nature: 'Visionary', demeanor: 'Bon Vivant',
+    disciplines: 'Auspex 2, Presence 1', backgrounds: 'Herd 2, Resources 1', virtues: 'Conscience 3, Self-Control 2, Courage 3',
+    humanity: 6, flaws: 'Prey Exclusion (children)', weakness: 'Entranced by beauty.', notes: 'Private player notes',
+    damage: { bashing: 2, lethal: 1 }, resources: { blood: 4, bloodMax: 11, willpower: 3, willpowerMax: 5 },
+    attributes: { Wits: 3 }, abilities: { Subterfuge: 2 } };
+  await requestProposal({ ...req, character, fetchImpl: fake(narrate, (url, options) => { if (url.endsWith('/chat/completions')) sent = JSON.parse(options.body); }) });
+  const system = sent.messages[0].content;
+  const sheet = JSON.parse(sent.messages[1].content).character;
+  assert.equal(sheet.clan, 'Toreador');
+  assert.equal(sheet.generation, 12);
+  assert.equal(sheet.disciplines, 'Auspex 2, Presence 1');
+  assert.equal(sheet.humanity, 6);
+  assert.equal(sheet.bloodPool, '4/11');
+  assert.equal(sheet.willpower, '3/5');
+  assert.deepEqual(sheet.damage, { bashing: 2, lethal: 1 });
+  assert.equal(sheet.wound, 'Injured (-1 dice)');
+  assert.equal(sheet.notes, undefined, 'free player notes stay out of the prompt');
+  assert.match(system, /CHARACTER SHEET:/);
+  assert.match(system, /HEALTH: character\.wound/);
+});
+
+test('ghouls are framed as living servants and mortals carry no blood pool', async () => {
+  const bodies = [];
+  const capture = fake(narrate, (url, options) => { if (url.endsWith('/chat/completions')) bodies.push(JSON.parse(options.body)); });
+  await requestProposal({ ...req, character: { ...req.character, kind: 'ghoul', clan: 'Ventrue', disciplines: 'Potence 1', resources: { blood: 2, bloodMax: 3 } }, fetchImpl: capture });
+  await requestProposal({ ...req, character: { ...req.character, kind: 'mortal', resources: { blood: 2, bloodMax: 3, willpower: 4 } }, fetchImpl: capture });
+  const ghoul = JSON.parse(bodies[0].messages[1].content).character;
+  assert.equal(ghoul.kind, 'ghoul');
+  assert.equal(ghoul.bloodPool, '2/3');
+  assert.match(bodies[0].messages[0].content, /GHOUL CHARACTER/);
+  const mortal = JSON.parse(bodies[1].messages[1].content).character;
+  assert.equal(mortal.bloodPool, undefined);
+  assert.equal(mortal.willpower, '4');
+  assert.doesNotMatch(bodies[1].messages[0].content, /GHOUL CHARACTER/);
+});
+
+test('narration length changes the prose limit and a rolled outcome is narrated as committed', async () => {
+  const bodies = [];
+  const capture = fake(narrate, (url, options) => { if (url.endsWith('/chat/completions')) bodies.push(JSON.parse(options.body)); });
+  await requestProposal({ ...req, fetchImpl: capture });
+  await requestProposal({ ...req, narration: 'long', fetchImpl: capture });
+  await requestProposal({ ...req, narration: 'nonsense', fetchImpl: capture });
+  assert.match(bodies[0].messages[0].content, /no more than 600 characters/);
+  assert.match(bodies[1].messages[0].content, /one or two short paragraphs, no more than 1600 characters/);
+  assert.doesNotMatch(bodies[1].messages[0].content, /no more than 600 characters/);
+  assert.match(bodies[2].messages[0].content, /no more than 600 characters/);
+  const outcomes = { botch: 'B.', failure: 'F.', marginal: 'M.', solid: 'The guard looks away.', strong: 'S.' };
+  const receipt = { request: { attribute: 'Dexterity', ability: 'Stealth', difficulty: 6, stakes: 'Stay hidden', outcomes },
+    result: { dice: [8, 9, 3], difficulty: 6, successes: 2, outcome: 'success' } };
+  await requestProposal({ ...req, receipt, narration: 'medium', fetchImpl: capture });
+  const last = bodies.at(-1);
+  assert.match(last.messages[0].content, /plannedOutcome is the outcome you committed to/);
+  assert.deepEqual(JSON.parse(last.messages[1].content).verifiedRoll.plannedOutcome, { level: 'solid', text: 'The guard looks away.' });
+});

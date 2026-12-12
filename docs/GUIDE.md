@@ -217,6 +217,12 @@ Use the small flag on an AI reply for a rules or continuity mistake. The Storyte
 
 For solo AI turns the Storyteller submits the exact check objective and five distinct outcomes before any dice roll. ChronicleDesk stores that plan with the roll and posts the one branch selected by the engine (botch, failure, 1 net success, 2–3, or 4+). These are app narration bands, not new V20 resolution rules. The player does not need to approve a consequence. The GM should keep prior facts and NPC knowledge across all branches. Free-form planning is still model-generated; arbitrary offensive intent or continuity cannot be inferred reliably from natural language.
 
+With **Narration length** set to Medium or Long (AI Storyteller → Play options), the engine still selects the branch, but the Storyteller then narrates that committed outcome in full instead of posting the one-line plan. Short keeps the original 1 to 3 sentences.
+
+### What the Storyteller knows about the character
+
+Each AI turn sends the acting character's attributes and abilities plus the rest of the V20 sheet as read-only text: clan, generation, sect, sire, nature and demeanor, Path, Humanity, Disciplines, Backgrounds, Virtues, specialties, merits, flaws, clan weakness, blood pool and Willpower as current/maximum, and the current wound level with its dice penalty. Free-form sheet notes stay out of the prompt. Ghouls get their own framing; mortals get no blood pool. The Storyteller may let these shape the fiction but never spends blood or Willpower or uses a Discipline on the player's behalf.
+
 Recognized ordinary intents get a fit check (Stealth, social, or perception). Clear attack declarations cannot be resolved by a substitute generic roll. A separately declared approach can still be resolved with Stealth, using only the app's approach outcomes; applying damage or resolving the attack is not part of this harness. Older rolls and manual / co-op play retain their existing handling.
 
 ### Local Storyteller with llama.cpp

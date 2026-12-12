@@ -791,6 +791,27 @@ test('sending an action auto-rolls and posts one selected outcome', async () => 
 });
 
 
+test('with medium narration the Storyteller tells the selected outcome in full after the roll', async () => {
+  const api = browser({page:'http://127.0.0.1:4173/'});
+  const requests = [];
+  api.set('fetch', async (url, opts) => {
+    if (url.endsWith('/models?downloaded=true')) return Response.json({data:[{id:'local-fixture',downloaded:true,recipe:'llamacpp'}]});
+    const body = JSON.parse(opts.body);
+    const context = JSON.parse(body.messages[1].content);
+    requests.push({system:body.messages[0].content,context});
+    const proposal = context.verifiedRoll ? {kind:'narrate',text:'Rowan presses into the shadow of the stairwell. The guard pauses, sniffs, then walks on.'} : {kind:'roll',attribute:'Dexterity',ability:'Stealth',difficulty:6,stakes:'Avoid the guard',outcomes:{botch:'Spotted.',failure:'Not unnoticed.',marginal:'Barely.',solid:'Gets past.',strong:'Unseen.'}};
+    return Response.json({choices:[{message:{content:JSON.stringify(proposal)},finish_reason:'stop'}]});
+  });
+  await api.run('$("quick-playtest").onclick()');
+  api.run("aiSettings = {endpoint:'http://127.0.0.1:13305/v1',model:'local-fixture',narration:'medium'}; $('entry').value='Rowan hides.'; $('composer').submit({preventDefault(){}});");
+  for (let i = 0; i < 5 && requests.length < 2; i++) await setImmediate();
+  assert.equal(requests.length,2);
+  assert.match(requests[0].system,/no more than 1000 characters/);
+  assert.ok(requests[1].context.verifiedRoll.plannedOutcome);
+  assert.equal(api.run('host.entries.at(-1).text'),'Rowan presses into the shadow of the stairwell. The guard pauses, sniffs, then walks on.');
+  assert.equal(api.run('host.turns[0].status'),'closed');
+});
+
 test('a successful Storyteller reply does not carry a previous combat warning', async () => {
   const api = browser({page:'http://127.0.0.1:4173/'});
   let completions=0;
