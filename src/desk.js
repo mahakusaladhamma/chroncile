@@ -1948,6 +1948,7 @@ async function openHost(table, create = false, playMode = 'local') {
           renderCharacterRoster();
           refreshWorld();
           showRecapCard();
+          renderAiChanges();
           status(sessionMode === 'local'
             ? (host.scenarioId && !aiSettings.model ? 'To play this Oneshot, choose a local model under More > AI settings.' : '')
             : 'Use Invite above the journal to add a player.');
@@ -2352,9 +2353,9 @@ function renderResourcePreview() {
   const input = getResourceInput();
   $('resource-night-field').hidden = input.kind !== 'awaken';
   $('resource-note-field').hidden = input.kind === 'awaken';
-  $('resource-amount-field').hidden = !['feed', 'recover'].includes(input.kind);
+  $('resource-amount-field').hidden = !['feed', 'recover', 'blood-spend', 'willpower-spend'].includes(input.kind);
   $('resource-amount').disabled = $('resource-amount-field').hidden;
-  $('resource-amount').max = input.kind === 'recover' ? 10 : 100;
+  $('resource-amount').max = ['recover', 'willpower-spend'].includes(input.kind) ? 10 : 100;
   $('resource-apply').disabled = true;
   try {
     const preview = ChronicleTurns.previewResource(host, resourceActor, input);
@@ -2403,7 +2404,7 @@ function openResources(actorId) {
   resourceActor = actorId;
   $('resources-title').textContent = sheet.name + ' / Resources';
   $('resource-form').reset();
-  for (const choice of $('resource-kind').options ?? []) choice.hidden = choice.disabled = isMortal(sheet) && ['awaken', 'feed'].includes(choice.value);
+  for (const choice of $('resource-kind').options ?? []) choice.hidden = choice.disabled = isMortal(sheet) && ['awaken', 'feed', 'blood-spend'].includes(choice.value);
   if (isMortal(sheet)) $('resource-kind').value = 'recover';
   $('resource-feedback').textContent = '';
   renderResourceBook();
@@ -5300,7 +5301,7 @@ async function runStoryteller(_event, researchApproval) {
       if (!results.length) { $('storyteller-status').textContent = 'No matching sources. The turn is still open.'; return; }
       reviewedResearch = {source:researchApproval.source,results};
     }
-    const propose = () => ChronicleStoryteller.requestProposal({ narration:ChronicleStoryteller.normalizeNarration(config.narration), allowResearch:ChronicleStoryteller.canResearch() && researchedTurn !== turn.id, reviewedResearch, endpoint:config.endpoint, provider:config.provider, model:config.model, action: action.text, character, canon, checkpoint, archiveScene:ArchiveScene.context(table), sceneState:SceneLog.state(table), sceneNotes:ChronicleTurns.sceneNotes(table), world:ChronicleWorld.storytellerView(table, turn.actorId), portraits:ChroniclePortraits.storytellerView(table.portraits), npcs:ChronicleNpcs.storytellerView(table, Array.isArray(table.sceneNpcs) ? table.sceneNpcs : []), lore:loreForTurn(table, turn.actorId, action.text), graded:true,
+    const propose = () => ChronicleStoryteller.requestProposal({ narration:ChronicleStoryteller.normalizeNarration(config.narration), allowResearch:ChronicleStoryteller.canResearch() && researchedTurn !== turn.id, reviewedResearch, endpoint:config.endpoint, provider:config.provider, model:config.model, action: action.text, character, canon, checkpoint, archiveScene:ArchiveScene.context(table), sceneState:SceneLog.state(table), sceneNotes:ChronicleTurns.sceneNotes(table), world:ChronicleWorld.storytellerView(table, turn.actorId), portraits:ChroniclePortraits.storytellerView(table.portraits), npcs:ChronicleNpcs.storytellerView(table, Array.isArray(table.sceneNpcs) ? table.sceneNpcs : []), lore:loreForTurn(table, turn.actorId, action.text), bookkeeping:supports(table, 'resources') ? { vampire: character?.kind !== 'mortal' } : null, graded:true,
       profile:config.profiles?.[modelProfileKey(config.endpoint ?? defaultStorytellerEndpoint(config.provider),config.model,config.provider)], systemPrompt:config.prompts?.[table.id], scenarioGuide:guide, scenarioId:scenario?.scenarioId, responseLanguage:scenario?.language,
       ...(guide ? { historyLimit: 36 } : {}),
       compaction:contextSettings(config),
@@ -5354,6 +5355,8 @@ async function runStoryteller(_event, researchApproval) {
     if (proposal.kind === 'narrate') {
       const prose = proposal.text + (scope.deferredAttack ? scenario?.language !== 'en' && /\b(?:ich|wir)\b/i.test(action.text) ? '\n\nNur das Anschleichen wurde aufgelöst. Der Angriff bleibt offen.' : '\n\nOnly the approach was resolved. The attack remains unresolved.' : '');
       setHost(ChronicleTurns.finish(host,prose,null,id(),Date.now(),'script',true,ChronicleCanon.evidence(canon,proposal.sourceIds),proposal.sceneEvents,proposal.sceneNote));
+      if (proposal.changes?.length) setHost(ChronicleChanges.propose(host, { id: id(), turnId: turn.id, actorId: turn.actorId, at: Date.now(), changes: proposal.changes }));
+      renderAiChanges();
       aiDraft = null;
       showDice(false);
       refreshLocalJournal();
@@ -5371,6 +5374,66 @@ async function runStoryteller(_event, researchApproval) {
   }
 }
 $('storyteller-ask').onclick = runStoryteller;
+
+// Bookkeeping the AI proposed with its narration: the Storyteller ticks what happened and applies it in one go.
+function renderAiChanges() {
+  const rows = host && sessionMode !== 'guest' ? ChronicleChanges.open(host).slice(-3) : [];
+  $('ai-changes').hidden = !rows.length;
+  if (!rows.length) return;
+  const currency = World.currency(host);
+  $('ai-changes-list').replaceChildren(...rows.flatMap(row => {
+    const actor = tableSheets().find(sheet => sheet.id === row.actorId)?.name ?? 'The character';
+    return row.changes.map((change, index) => {
+      if (change.state !== 'open') return null;
+      const item = element('li', '', 'ai-change');
+      const label = document.createElement('label');
+      const box = Object.assign(document.createElement('input'), { type: 'checkbox', checked: true });
+      box.dataset.proposal = row.id;
+      box.dataset.index = String(index);
+      label.append(box, document.createTextNode(' ' + ChronicleChanges.describe(change, { actor, currency })));
+      item.append(label);
+      return item;
+    }).filter(Boolean);
+  }));
+}
+function applyAiChange(row, change) {
+  if (change.type === 'damage') {
+    const sheet = tableSheets().find(item => item.id === row.actorId);
+    if (!sheet) throw Error('That character no longer exists.');
+    saveHostSheet(sheet.id, { ...sheet, damage: ChronicleSheets.addDamage(ChronicleSheets.damageOf(sheet), change.kind, change.amount) });
+    return;
+  }
+  setHost(ChronicleChanges.apply(host, change, { actorId: row.actorId, newId: id, at: Date.now(), findNpc: ChronicleNpcs.find }));
+}
+function settleAiChanges(applyTicked) {
+  if (!host) return;
+  const boxes = [...$('ai-changes-list').querySelectorAll('input[type=checkbox]')];
+  const done = [], failed = [];
+  for (const box of boxes) {
+    const row = ChronicleChanges.pending(host).find(item => item.id === box.dataset.proposal);
+    const index = Number(box.dataset.index);
+    const change = row?.changes[index];
+    if (!change || change.state !== 'open') continue;
+    if (!applyTicked || !box.checked) { setHost(ChronicleChanges.mark(host, row.id, index, 'dismissed')); continue; }
+    const actor = tableSheets().find(sheet => sheet.id === row.actorId)?.name ?? 'The character';
+    try {
+      applyAiChange(row, change);
+      setHost(ChronicleChanges.mark(host, row.id, index, 'applied'));
+      // Blood and Willpower bookings write their own journal line.
+      if (!['blood', 'willpower'].includes(change.type)) done.push(ChronicleChanges.describe(change, { actor, currency: World.currency(host) }));
+    } catch (error) { failed.push(ChronicleChanges.describe(change, { actor }) + ': ' + error.message); }
+  }
+  if (done.length && !ChronicleTurns.active(host)) commit({ id: id(), kind: 'narration', style: 'time', author: 'Bookkeeping', text: done.join('. ') + '.', audience: '' });
+  refreshLocalJournal();
+  refreshWorld();
+  refreshActiveCharacter();
+  if (sessionMode === 'coop') { syncGuestCharacters(); broadcastWorld(); }
+  renderAiChanges();
+  $('ai-changes-feedback').textContent = failed.length ? 'Not applied: ' + failed.join(' · ') : '';
+  if (failed.length) $('ai-changes').hidden = false;
+}
+$('ai-changes-apply').onclick = () => settleAiChanges(true);
+$('ai-changes-dismiss').onclick = () => settleAiChanges(false);
 
 let findHits = [], findIndex = -1;
 function markFind(query) {
@@ -8405,7 +8468,7 @@ function leaveTable() {
   journalFilter = 'all';
   $('journal-filter').value = 'all';
   $('table').removeAttribute('data-player-view');
-  for (const panel of ['recap-card', 'combat-bar', 'turn-signal', 'group-roll-panel', 'vitals', 'pool-hints', 'st-bar']) $(panel).hidden = true;
+  for (const panel of ['recap-card', 'combat-bar', 'turn-signal', 'group-roll-panel', 'vitals', 'pool-hints', 'st-bar', 'ai-changes']) $(panel).hidden = true;
   clearTurnSignal();
   stopMockPlayers();
   tableMusic = null;

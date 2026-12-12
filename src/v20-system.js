@@ -38,7 +38,7 @@
     label: key => key === 'blood' ? 'Blood' : 'Willpower',
     short: key => key === 'willpower' ? 'WP' : 'Blood',
     // Changes the Storyteller books outside a turn (V20 pp. 266-268).
-    changes: Object.freeze({ awaken: 'Awakening', feed: 'Feeding', recover: 'Willpower recovery', 'story-end': 'End-of-story Willpower recovery' }),
+    changes: Object.freeze({ awaken: 'Awakening', feed: 'Feeding', recover: 'Willpower recovery', 'story-end': 'End-of-story Willpower recovery', 'blood-spend': 'Blood spent', 'willpower-spend': 'Willpower spent' }),
     // Blood pool maximum by generation (V20 p. 270).
     bloodCaps: Object.freeze({4:50,5:40,6:30,7:20,8:15,9:14,10:13,11:12,12:11,13:10,14:10,15:10,16:10})
   });

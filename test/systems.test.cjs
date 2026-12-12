@@ -45,7 +45,7 @@ test('the V20 roller, pools and checks moved out of the core unchanged', () => {
   assert.deepEqual(v20.resources.pools({ kind: 'mortal' }), ['willpower']);
   assert.deepEqual(v20.resources.pools({ kind: 'vampire' }), ['blood', 'willpower']);
   assert.deepEqual(v20.checks.map(check => check.id), ['frenzy', 'rotschreck', 'humanity']);
-  assert.deepEqual(Object.keys(Turns.resourceRules), ['awaken', 'feed', 'recover', 'story-end']);
+  assert.deepEqual(Object.keys(Turns.resourceRules), ['awaken', 'feed', 'recover', 'story-end', 'blood-spend', 'willpower-spend']);
   assert.equal(Turns.resourceCapacity({ generation: 13, resources: { bloodMax: 12 } }, 'blood'), 10);
   const freeform = Systems.get('freeform@1');
   assert.match(freeform.roll.roll({ sides: 20 }), /^d20 → ([1-9]|1[0-9]|20)$/);

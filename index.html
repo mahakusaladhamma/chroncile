@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ChronicleDesk">
-<link rel="stylesheet" href="./src/desk.css?v=0.1.9">
+<link rel="stylesheet" href="./src/desk.css?v=0.1.11">
 </head>
 <body>
 <header class="masthead">
@@ -262,6 +262,16 @@
         </div>
       </section>
       <details id="research-sources" class="hint" hidden><summary>Research sources</summary><ul id="research-links"></ul></details>
+      <section id="ai-changes" class="ai-changes" aria-labelledby="ai-changes-heading" hidden>
+        <h3 id="ai-changes-heading">The Storyteller proposes</h3>
+        <p class="hint">Nothing changes until you apply it. Untick what did not happen.</p>
+        <ul id="ai-changes-list"></ul>
+        <div class="button-row">
+          <button type="button" id="ai-changes-apply" class="primary small">Apply ticked</button>
+          <button type="button" id="ai-changes-dismiss" class="ghost small">Dismiss all</button>
+        </div>
+        <p id="ai-changes-feedback" class="hint" role="status"></p>
+      </section>
       <button type="button" id="vitals" class="vitals" hidden></button>
       <form id="composer" hidden>
         <div class="toolbar" role="group" aria-label="Message type">
@@ -699,7 +709,7 @@
     <p id="resource-balances" class="hint"></p>
     <form id="resource-form">
       <label for="resource-kind">Confirmed event</label>
-      <select id="resource-kind"><option value="awaken">Awakening: spend 1 Blood</option><option value="feed">Feeding: gain Blood</option><option value="recover">Approved Willpower recovery</option><option value="story-end">End of story: restore Willpower to maximum</option></select>
+      <select id="resource-kind"><option value="awaken">Awakening: spend 1 Blood</option><option value="feed">Feeding: gain Blood</option><option value="recover">Approved Willpower recovery</option><option value="story-end">End of story: restore Willpower to maximum</option><option value="blood-spend">Spend Blood</option><option value="willpower-spend">Spend Willpower</option></select>
       <label id="resource-night-field" for="resource-night">In-fiction night<input id="resource-night" maxlength="64" placeholder="e.g. 3 December 2026"></label>
       <label id="resource-note-field" for="resource-note" hidden>Reason for the change<input id="resource-note" maxlength="160" placeholder="e.g. Fed with the Storyteller confirming 2 Blood"></label>
       <label id="resource-amount-field" for="resource-amount" hidden>Points gained<input id="resource-amount" type="number" min="1" max="100" step="1" value="1"></label>
@@ -1388,7 +1398,7 @@
 <script src="./src/narration-audit.js?v=0.1.8" defer></script>
 <script src="./src/archive-scene.js?v=0.1.8" defer></script>
 <script src="./src/scene-log.js?v=0.1.8" defer></script>
-<script src="./src/chronicle-turns.js?v=0.1.8" defer></script>
+<script src="./src/chronicle-turns.js?v=0.1.11" defer></script>
 <script src="./src/chronicle-map.js?v=0.1.8" defer></script>
 <script src="./src/chronicle-world.js?v=0.1.8" defer></script>
 <script src="./src/beepbox-synth.js?v=4.2.0" defer></script>
@@ -1397,22 +1407,23 @@
 <script src="./src/chronicle-tools.js?v=0.1.8" defer></script>
 <script src="./src/chronicle-npcs.js?v=0.1.8" defer></script>
 <script src="./src/chronicle-lore.js?v=0.1.10" defer></script>
+<script src="./src/chronicle-changes.js?v=0.1.11" defer></script>
 <script src="./src/chronicle-import.js?v=0.1.8" defer></script>
 <script src="./src/chronicle-canon.js?v=0.1.8" defer></script>
 <script src="./src/chronicle-portraits.js?v=0.1.8" defer></script>
 <script src="./src/chronicle-storage.js?v=0.1.9" defer></script>
-<script src="./src/chronicle-backup.js?v=0.1.8" defer></script>
+<script src="./src/chronicle-backup.js?v=0.1.11" defer></script>
 <script src="./src/chronicle-wheel.js?v=0.1.8" defer></script>
-<script src="./src/storyteller-provider.js?v=0.1.10" defer></script>
+<script src="./src/storyteller-provider.js?v=0.1.11" defer></script>
 <script src="./src/v20-reference.js?v=0.1.8" defer></script>
-<script src="./src/v20-system.js?v=0.1.8" defer></script>
+<script src="./src/v20-system.js?v=0.1.11" defer></script>
 <script src="./src/freeform-system.js?v=0.1.8" defer></script>
 <script src="./src/dnd5e-rules.js?v=0.1.8" defer></script>
 <script src="./src/dnd5e-system.js?v=0.1.8" defer></script>
 <script src="./src/addon-phone.js?v=0.1.8" defer></script>
 <script src="./src/v20-creation.js?v=0.1.8" defer></script>
 <script src="./src/dnd5e-ui.js?v=0.1.8" defer></script>
-<script src="./src/desk.js?v=0.1.10" defer></script>
+<script src="./src/desk.js?v=0.1.11" defer></script>
 <script src="./src/llm-lab.js?v=0.1.8" defer></script>
 </body>
 </html>

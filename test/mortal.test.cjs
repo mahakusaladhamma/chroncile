@@ -92,7 +92,7 @@ test('creation dialog and roster entry exist; resources hide blood bookings for 
   const desk = fs.readFileSync(__dirname + '/../src/desk.js', 'utf8');
   assert.match(html, /<dialog id="mortal-dialog"/);
   assert.match(html, /id="roster-create"/);
-  assert.match(desk, /isMortal\(sheet\) && \['awaken', 'feed'\]\.includes\(choice\.value\)/);
+  assert.match(desk, /isMortal\(sheet\) && \['awaken', 'feed', 'blood-spend'\]\.includes\(choice\.value\)/);
   assert.match(desk, /sessionMode === 'local' && !tableSheets\(\)\.length\) openMortalCreation\(\)/);
 });
 

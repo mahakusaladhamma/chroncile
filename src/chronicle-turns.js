@@ -96,7 +96,8 @@ const ChronicleTurns = (() => {
     if (!actor) throw Error('Choose a saved character.');
     const kind = input.kind;
     if (!Object.hasOwn(systemsAPI().of(table).resources.changes, kind)) throw Error('Select a resource change.');
-    const pool = ['awaken', 'feed'].includes(kind) ? 'blood' : 'willpower';
+    const pool = ['awaken', 'feed', 'blood-spend'].includes(kind) ? 'blood' : 'willpower';
+    const spend = kind.endsWith('-spend');
     const before = balance(table, actorId, pool);
     if (before === null) throw Error('Set current ' + pool + ' on the sheet first.');
     const night = kind === 'awaken' ? normalizeNight(clean(input.night, 64)) : '';
@@ -106,10 +107,10 @@ const ChronicleTurns = (() => {
     }
     const cap = resourceCapacity(actor, pool);
     if (kind !== 'awaken' && cap === null) throw Error('Set maximum ' + pool + ' on the sheet first.');
-    const delta = kind === 'awaken' ? -1 : kind === 'story-end' ? cap - before : input.amount;
-    if (kind !== 'awaken' && (!Number.isInteger(delta) || delta < 1)) throw Error('Enter a positive amount or choose a pool below its maximum.');
+    const delta = kind === 'awaken' ? -1 : kind === 'story-end' ? cap - before : spend ? -input.amount : input.amount;
+    if (kind !== 'awaken' && (!Number.isInteger(delta) || (spend ? delta > -1 : delta < 1))) throw Error('Enter a positive amount or choose a pool below its maximum.');
     const after = before + delta;
-    if (after < 0) throw Error('Not enough blood to record normal awakening. Review the zero-blood outcome separately.');
+    if (after < 0) throw Error(spend ? 'Not enough ' + pool + ': only ' + before + ' left.' : 'Not enough blood to record normal awakening. Review the zero-blood outcome separately.');
     if (kind !== 'awaken' && after > cap) throw Error('This would exceed the maximum of ' + cap + ' ' + pool + '.');
     return { type: 'resource-change@1', actorId, kind, pool, before, after, delta, ...(night ? { night } : {}), ...(note ? { note } : {}) };
   }
@@ -119,7 +120,7 @@ const ChronicleTurns = (() => {
       const old = existing.receipt;
       if (!isResourceEntry(existing) || old.actorId !== actorId || old.kind !== input.kind ||
         (old.kind === 'awaken' ? old.night !== normalizeNight(clean(input.night, 64)) : old.note !== clean(input.note, 160)) ||
-        (['feed','recover'].includes(old.kind) && old.delta !== input.amount)) throw Error('That booking ID is already in use.');
+        (['feed','recover'].includes(old.kind) && old.delta !== input.amount) || (old.kind.endsWith('-spend') && old.delta !== -input.amount)) throw Error('That booking ID is already in use.');
       return { table, entry: existing };
     }
     const receipt = previewResource(table, actorId, input);

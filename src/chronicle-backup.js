@@ -92,13 +92,13 @@ const ChronicleBackup = (() => {
     check(obj(receipt) && string(receipt.type, 64), 'Invalid journal receipt.');
     if (receipt.type === 'resource-change@1') {
       const { actorId, kind, pool, before, after, delta, night, note, voidedAt } = receipt;
-      const blood = ['awaken', 'feed'].includes(kind);
+      const blood = ['awaken', 'feed', 'blood-spend'].includes(kind);
       const max = blood ? 100 : 10;
       check(entry.kind === 'resource' && !entry.deleted && !entry.turnId && !entry.audience && isId(actorId) &&
-        ['awaken', 'feed', 'recover', 'story-end'].includes(kind) && pool === (blood ? 'blood' : 'willpower') &&
+        ['awaken', 'feed', 'recover', 'story-end', 'blood-spend', 'willpower-spend'].includes(kind) && pool === (blood ? 'blood' : 'willpower') &&
         number(before, 0, max) && number(after, 0, max) && delta === after - before &&
         (kind === 'awaken' ? delta === -1 && string(night, 64) && night === night.trim().replace(/\s+/g, ' ').toLowerCase() && note === undefined
-          : delta > 0 && night === undefined && string(note, 160)) &&
+          : (String(kind).endsWith('-spend') ? delta < 0 : delta > 0) && night === undefined && string(note, 160)) &&
         (voidedAt === undefined || (timestamp(voidedAt) && timestamp(entry.at) && voidedAt >= entry.at)), 'Invalid resource booking.');
       return;
     }

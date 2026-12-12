@@ -72,6 +72,15 @@ The **NPCs** button in the Storyteller bar opens your cast for the whole chronic
 - Deleting a fact also deletes everyone's knowledge of it. The record is part of the chronicle backup.
 - The AI Storyteller does not get the whole record each turn, only what fits: what the acting character and the group know, what NPCs in the scene know beyond that, and the ties, open promises, permissions and possessions of the people present. Words shared with the action and the last journal entries, names, and recency decide the choice, within about 16,000 characters (some 4,000 tokens). Matching is by words, so a German action finds English facts only through shared names.
 
+### Bookkeeping the AI proposes
+
+With a V20 chronicle, the AI Storyteller may attach bookkeeping to its narration: Blood or Willpower spent or gained, damage, time passing, items gained or lost, money, a fact someone learned, or a promise or debt. A box **The Storyteller proposes** appears under the journal with each change ticked. Untick what did not happen and choose **Apply ticked**, or **Dismiss all**. Nothing changes before that.
+
+- Each change goes through the same tool you would use by hand: Blood and Willpower become resource bookings (with their own journal line and undo), damage goes on the health track, time moves the clock, items go to the character's inventory, money to their cash, facts and promises into World knowledge. A change those rules refuse (not enough Blood, no clock set) stays unapplied with the reason.
+- The other applied changes get one journal line from **Bookkeeping**.
+- Open proposals survive a reload but are not part of a backup.
+- The resource dialog also offers **Spend Blood** and **Spend Willpower** outside of a roll.
+
 ### Portraits and moods
 
 Each line of NPC dialogue shows in a dialogue box with the speaker's nameplate. Give a person a face under **People met** (**Add picture**), or click the picture spot beside a character sheet's name. Besides the portrait you can add faces for five moods: happy, angry, sad, afraid and hungry.
