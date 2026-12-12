@@ -96,7 +96,8 @@ const ChronicleTurns = (() => {
     if (!actor) throw Error('Choose a saved character.');
     const kind = input.kind;
     if (!Object.hasOwn(systemsAPI().of(table).resources.changes, kind)) throw Error('Select a resource change.');
-    const pool = ['awaken', 'feed'].includes(kind) ? 'blood' : 'willpower';
+    const pool = ['awaken', 'feed', 'blood-spend'].includes(kind) ? 'blood' : 'willpower';
+    const spend = kind.endsWith('-spend');
     const before = balance(table, actorId, pool);
     if (before === null) throw Error('Set current ' + pool + ' on the sheet first.');
     const night = kind === 'awaken' ? normalizeNight(clean(input.night, 64)) : '';
@@ -106,10 +107,10 @@ const ChronicleTurns = (() => {
     }
     const cap = resourceCapacity(actor, pool);
     if (kind !== 'awaken' && cap === null) throw Error('Set maximum ' + pool + ' on the sheet first.');
-    const delta = kind === 'awaken' ? -1 : kind === 'story-end' ? cap - before : input.amount;
-    if (kind !== 'awaken' && (!Number.isInteger(delta) || delta < 1)) throw Error('Enter a positive amount or choose a pool below its maximum.');
+    const delta = kind === 'awaken' ? -1 : kind === 'story-end' ? cap - before : spend ? -input.amount : input.amount;
+    if (kind !== 'awaken' && (!Number.isInteger(delta) || (spend ? delta > -1 : delta < 1))) throw Error('Enter a positive amount or choose a pool below its maximum.');
     const after = before + delta;
-    if (after < 0) throw Error('Not enough blood to record normal awakening. Review the zero-blood outcome separately.');
+    if (after < 0) throw Error(spend ? 'Not enough ' + pool + ': only ' + before + ' left.' : 'Not enough blood to record normal awakening. Review the zero-blood outcome separately.');
     if (kind !== 'awaken' && after > cap) throw Error('This would exceed the maximum of ' + cap + ' ' + pool + '.');
     return { type: 'resource-change@1', actorId, kind, pool, before, after, delta, ...(night ? { night } : {}), ...(note ? { note } : {}) };
   }
@@ -119,7 +120,7 @@ const ChronicleTurns = (() => {
       const old = existing.receipt;
       if (!isResourceEntry(existing) || old.actorId !== actorId || old.kind !== input.kind ||
         (old.kind === 'awaken' ? old.night !== normalizeNight(clean(input.night, 64)) : old.note !== clean(input.note, 160)) ||
-        (['feed','recover'].includes(old.kind) && old.delta !== input.amount)) throw Error('That booking ID is already in use.');
+        (['feed','recover'].includes(old.kind) && old.delta !== input.amount) || (old.kind.endsWith('-spend') && old.delta !== -input.amount)) throw Error('That booking ID is already in use.');
       return { table, entry: existing };
     }
     const receipt = previewResource(table, actorId, input);
@@ -259,9 +260,9 @@ const ChronicleTurns = (() => {
       if (!before) throw Error('Not enough Willpower.');
       rollSpend = { key: 'willpower', before, after: before - 1, amount: 1 };
     }
-    const raw = mechanics.roll(pool.attributeDots + pool.abilityDots, pool.difficulty, specialty);
+    const raw = mechanics.roll(pool.attributeDots + (pool.boost ?? 0) + pool.abilityDots + (pool.wound ?? 0), pool.difficulty, specialty);
     const result = willpower ? mechanics.resolve(raw.dice, pool.difficulty, specialty, true) : raw;
-    const title = pool.attribute + ' ' + pool.attributeDots + (pool.ability ? ' + ' + pool.ability + ' ' + pool.abilityDots : '');
+    const title = pool.attribute + ' ' + pool.attributeDots + (pool.boost ? ' (+' + pool.boost + ' Blood)' : '') + (pool.ability ? ' + ' + pool.ability + ' ' + pool.abilityDots : '') + (pool.wound ? ' \u2212 ' + -pool.wound + ' ' + pool.woundLabel : '');
     const stakes = typeof request.stakes === 'string' && request.stakes.trim() ? clean(request.stakes, 80) : '';
     const receipt = { type: 'turn-roll@1', requestId: turn.rollId, actorId: actor.id, revision: actor.revision ?? 0,
       request: { attribute, ability, difficulty, stakes, ...(outcomes ? {outcomes,...(strongThreshold(table.scenarioId) === 3 ? {strongAt:3} : {})} : {}), ...(specialty ? { specialty } : {}), ...(willpower ? { willpower } : {}) }, result, rng: 'Web Crypto getRandomValues' };
@@ -331,8 +332,44 @@ const ChronicleTurns = (() => {
     const update = {...prior,text,editedAt:at};
     const base = {...turn};
     delete base.aiEvidence;
+    if (base.swipes) base.swipes = {...base.swipes,texts:base.swipes.texts.map((row,index) => index === base.swipes.index ? text : row)};
     const next = change(table,{...base,...(aiEvidence ? {aiEvidence} : {}),gmFlag:{...turn.gmFlag,correctedAt:at,original:turn.gmFlag.original ?? prior.text}});
     return {table:{...next,entries:next.entries.map(row => row === prior ? update : row)},entry:update};
+  }
+  // Swipes: other versions of the latest AI narration. The turn keeps every version and which one the journal shows;
+  // only the prose changes, never a roll, a resource or the turn's bookkeeping.
+  const swipeLimit = 8;
+  function canSwipe(table, entryId) {
+    return canCorrect(table, entryId) && table.sceneProtocol === undefined && table.archiveVersion === undefined && !table.scenarioId;
+  }
+  function swipes(table, entryId) {
+    const turn = gmTurn(table, entryId);
+    const prior = table.entries.find(row => row.id === entryId);
+    if (!turn || !prior) return null;
+    return turn.swipes ?? { texts: [prior.text], index: 0 };
+  }
+  function addSwipe(table, entryId, replacement, at) {
+    if (!canSwipe(table, entryId)) throw Error('Only the latest Storyteller reply can get another version.');
+    const turn = gmTurn(table, entryId);
+    const prior = table.entries.find(row => row.id === entryId);
+    const text = clean(replacement, 1800);
+    const current = swipes(table, entryId);
+    if (current.texts.length >= swipeLimit) throw Error('This reply already has ' + swipeLimit + ' versions. Pick one of them.');
+    if (current.texts.includes(text)) throw Error('The Storyteller returned a version you already have.');
+    const next = { texts: [...current.texts, text], index: current.texts.length };
+    const update = { ...prior, text, editedAt: at };
+    const changed = change(table, { ...turn, swipes: next });
+    return { table: { ...changed, entries: changed.entries.map(row => row === prior ? update : row) }, entry: update, swipes: next };
+  }
+  function pickSwipe(table, entryId, index, at) {
+    if (!canSwipe(table, entryId)) throw Error('Later play already depends on this reply.');
+    const turn = gmTurn(table, entryId);
+    const prior = table.entries.find(row => row.id === entryId);
+    const current = turn.swipes;
+    if (!current || !Number.isInteger(index) || index < 0 || index >= current.texts.length) throw Error('There is no such version.');
+    const update = { ...prior, text: current.texts[index], editedAt: at };
+    const changed = change(table, { ...turn, swipes: { ...current, index } });
+    return { table: { ...changed, entries: changed.entries.map(row => row === prior ? update : row) }, entry: update, swipes: { ...current, index } };
   }
   function rollback(table, abort) {
     const open = active(table);
@@ -352,6 +389,6 @@ const ChronicleTurns = (() => {
     const paragraphs = visible(table).filter(entry => !entry.audience && shared(entry)).map(entry => "[" + entry.author + "]\n" + entry.text);
     return [...headings, ...paragraphs].join("\n\n") + "\n";
   }
-  return { sceneNote, sceneNotes, publicTranscript, shared, rollSpend, get resourceRules() { return v20Resources().changes; }, resourceEntries, latestResource, resourceCapacity, previewResource, postResource, undoResource, active, latest, balance, visible, start, roll, finish, actionScope, manualActionMessage, validateAiPool, checkPlan, strongThreshold, plannedOutcome, gmTurn, canCorrect, flagGm, correctGm, rollback, resolveArchiveBeat };
+  return { sceneNote, sceneNotes, publicTranscript, shared, rollSpend, get resourceRules() { return v20Resources().changes; }, resourceEntries, latestResource, resourceCapacity, previewResource, postResource, undoResource, active, latest, balance, visible, start, roll, finish, actionScope, manualActionMessage, validateAiPool, checkPlan, strongThreshold, plannedOutcome, gmTurn, canCorrect, flagGm, correctGm, canSwipe, swipes, addSwipe, pickSwipe, swipeLimit, rollback, resolveArchiveBeat };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ChronicleTurns;

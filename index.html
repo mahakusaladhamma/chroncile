@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ChronicleDesk">
-<link rel="stylesheet" href="./src/desk.css?v=0.1.8">
+<link rel="stylesheet" href="./src/desk.css?v=0.1.15">
 </head>
 <body>
 <header class="masthead">
@@ -111,6 +111,7 @@
           <button type="button" id="st-phone" class="ghost small st-tool" aria-label="Phone" title="Phone"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></svg><span class="st-label">Phone</span></button>
           <button type="button" id="st-sound" class="ghost small st-tool" aria-label="Sound" title="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h3l5 4V6L7 10zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg><span class="st-label">Sound</span></button>
           <button type="button" id="st-npcs" class="ghost small st-tool" aria-label="NPCs" title="NPCs" aria-haspopup="dialog" aria-controls="npcs-dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v2M15 4.5a3 3 0 0 1 0 7M18 13.5a5 5 0 0 1 3 4.5v2"/></svg><span class="st-label">NPCs</span></button>
+          <button type="button" id="st-lore" class="ghost small st-tool" aria-label="World knowledge" title="World knowledge" aria-haspopup="dialog" aria-controls="lore-dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h10a4 4 0 0 1 4 4v12H9a4 4 0 0 1-4-4zM5 16a4 4 0 0 1 4-4h10M9 8h6"/></svg><span class="st-label">Lore</span></button>
           <button type="button" id="st-presets" class="ghost small st-tool" aria-label="Scenes" title="Scenes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h16v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM4 9l1.5-4.5 15 1.5L20 9M9 5l-1 4M14 5.5 13 9"/></svg><span class="st-label">Scenes</span></button>
           <button type="button" id="st-notes" class="ghost small st-tool" aria-label="Notes" title="Notes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l3 3v15H6zM9 9h6M9 13h6M9 17h4"/></svg><span class="st-label">Notes</span></button>
           <button type="button" id="st-import" class="ghost small st-tool" aria-label="Import" title="Import"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 17v3h16v-3"/></svg><span class="st-label">Import</span></button>
@@ -261,7 +262,18 @@
         </div>
       </section>
       <details id="research-sources" class="hint" hidden><summary>Research sources</summary><ul id="research-links"></ul></details>
+      <section id="ai-changes" class="ai-changes" aria-labelledby="ai-changes-heading" hidden>
+        <h3 id="ai-changes-heading">The Storyteller proposes</h3>
+        <p class="hint">Nothing changes until you apply it. Untick what did not happen.</p>
+        <ul id="ai-changes-list"></ul>
+        <div class="button-row">
+          <button type="button" id="ai-changes-apply" class="primary small">Apply ticked</button>
+          <button type="button" id="ai-changes-dismiss" class="ghost small">Dismiss all</button>
+        </div>
+        <p id="ai-changes-feedback" class="hint" role="status"></p>
+      </section>
       <button type="button" id="vitals" class="vitals" hidden></button>
+      <div id="npc-stage" class="npc-stage" role="group" aria-label="NPCs in the scene" hidden></div>
       <form id="composer" hidden>
         <div class="toolbar" role="group" aria-label="Message type">
           <button type="button" id="solo-action" class="tool solo-action" data-mode="action" aria-pressed="false" aria-label="Write as player" title="Write as player" hidden>Player</button>
@@ -279,6 +291,7 @@
           <span id="writing-role" class="writing-role" role="status">Player</span>
           <label id="actor-field" hidden><span>Playing as</span><select id="active-character" aria-label="Active solo character"></select></label>
           <button type="button" class="ghost small" id="actor-resources" hidden></button>
+          <button type="button" id="speak-as" class="speak-as" aria-pressed="true" hidden></button>
           <span id="composer-audience" aria-live="polite"></span>
         </div>
         <div id="mood-chips" class="mood-chips" role="group" aria-label="Mood of this line" hidden></div>
@@ -465,6 +478,20 @@
         <input id="stakes" maxlength="80" placeholder="e.g. Slip past the doorman">
       </details>
       <div id="roll-willpower-row" hidden><label class="check"><input id="roll-willpower" type="checkbox"> Spend 1 Willpower for one automatic success</label><p class="hint" id="roll-willpower-hint"></p></div>
+      <details id="roll-contest" class="roll-contest" hidden><summary>Opposed or extended (optional)</summary>
+        <label for="roll-contest-kind">Kind of roll</label>
+        <select id="roll-contest-kind"><option value="">Simple roll</option><option value="opposed">Opposed: someone rolls against it</option><option value="extended">Extended: successes add up over several rolls</option></select>
+        <div id="roll-opposed-fields" class="roll-contest-fields" hidden>
+          <label>Opponent <input id="roll-opp-name" maxlength="48" placeholder="e.g. Mick"></label>
+          <label>Their dice <input id="roll-opp-pool" type="number" min="1" max="20" value="4"></label>
+          <label>Their difficulty <input id="roll-opp-difficulty" type="number" min="2" max="10" value="6"></label>
+        </div>
+        <div id="roll-extended-fields" class="roll-contest-fields" hidden>
+          <label>Task <select id="roll-project"></select></label>
+          <label id="roll-project-name-field">New task <input id="roll-project-name" maxlength="80" placeholder="e.g. Restore the ledger"></label>
+          <label id="roll-project-target-field">Successes needed <input id="roll-project-target" type="number" min="1" max="100" value="10"></label>
+        </div>
+      </details>
       <div id="roll-feedback">
         <p id="roll-hint" class="hint" aria-live="polite"></p>
         <button id="use-manual-pool" type="button" class="ghost" hidden>Use manual pool</button>
@@ -698,14 +725,24 @@
     <p id="resource-balances" class="hint"></p>
     <form id="resource-form">
       <label for="resource-kind">Confirmed event</label>
-      <select id="resource-kind"><option value="awaken">Awakening: spend 1 Blood</option><option value="feed">Feeding: gain Blood</option><option value="recover">Approved Willpower recovery</option><option value="story-end">End of story: restore Willpower to maximum</option></select>
+      <select id="resource-kind"><option value="awaken">Awakening: spend 1 Blood</option><option value="feed">Feeding: gain Blood</option><option value="recover">Approved Willpower recovery</option><option value="story-end">End of story: restore Willpower to maximum</option><option value="blood-spend">Spend Blood</option><option value="willpower-spend">Spend Willpower</option></select>
       <label id="resource-night-field" for="resource-night">In-fiction night<input id="resource-night" maxlength="64" placeholder="e.g. 3 December 2026"></label>
       <label id="resource-note-field" for="resource-note" hidden>Reason for the change<input id="resource-note" maxlength="160" placeholder="e.g. Fed with the Storyteller confirming 2 Blood"></label>
-      <label id="resource-amount-field" for="resource-amount" hidden>Points gained<input id="resource-amount" type="number" min="1" max="100" step="1" value="1"></label>
+      <label id="resource-amount-field" for="resource-amount" hidden>Points<input id="resource-amount" type="number" min="1" max="100" step="1" value="1"></label>
       <p id="resource-preview" class="hint" role="status"></p>
       <button id="resource-apply" class="primary">Confirm booking</button>
     </form>
     <p id="resource-feedback" class="hint" role="status"></p>
+    <section id="resource-boost" class="resource-boost" hidden>
+      <h3>Blood boost for this scene</h3>
+      <div class="resource-boost-row">
+        <select id="boost-attribute" aria-label="Attribute"><option>Strength</option><option>Dexterity</option><option>Stamina</option></select>
+        <input id="boost-amount" type="number" min="1" max="5" value="1" aria-label="Dots">
+        <button id="boost-apply" type="button" class="ghost small">Spend Blood</button>
+      </div>
+      <p id="boost-active" class="hint"></p>
+      <button id="boost-clear" type="button" class="ghost small" hidden>Scene over: clear boosts</button>
+    </section>
     <h3>Recent bookings (Storyteller only)</h3>
     <ol id="resource-history"></ol>
   </dialog>
@@ -880,6 +917,7 @@
         <option value="all">Everyone</option>
         <option value="active">Active</option>
         <option value="scene">In the scene</option>
+        <option value="key">Key NPCs</option>
         <option value="inactive">Missing, dead or gone</option>
       </select>
       <button type="button" id="npc-new" class="primary small">New NPC</button>
@@ -893,6 +931,15 @@
       <label>Attitude<select id="npc-attitude"></select></label>
       <label>Status<select id="npc-status"></select></label>
       <label class="npc-wide">Notes<textarea id="npc-note" rows="4" maxlength="1000" placeholder="Goals, secrets, debts, what they know"></textarea></label>
+      <label class="npc-wide check"><input id="npc-key" type="checkbox"> Key NPC: carries the story; the AI Storyteller gets more of what they know</label>
+      <label class="npc-wide">Motive<textarea id="npc-motive" rows="2" maxlength="400" placeholder="What they want, now and in the long run"></textarea></label>
+      <label class="npc-wide">Voice<input id="npc-voice" maxlength="200" placeholder="How they talk: dry, warm, clipped, a pet name for someone"></label>
+      <div id="npc-memory" class="npc-wide npc-memory" hidden>
+        <strong>Memory</strong>
+        <p id="npc-memory-text" class="hint"></p>
+        <ul id="npc-memory-list"></ul>
+        <button type="button" id="npc-memory-open" class="ghost small">Open in World knowledge</button>
+      </div>
       <div class="button-row npc-wide">
         <button type="button" id="npc-face" class="ghost small">Picture and moods</button>
         <button type="button" id="npc-delete" class="ghost small">Delete</button>
@@ -904,7 +951,51 @@
     <datalist id="npc-places"></datalist>
     <p id="npc-feedback" class="hint" role="status"></p>
     <ul id="npc-list" class="npc-list"></ul>
+    <section id="npc-menu" class="npc-menu" role="dialog" aria-label="NPC actions" popover></section>
     <p id="npc-empty" class="hint">No NPCs yet. Add the first one, or let the AI write them with Import.</p>
+  </dialog>
+  <dialog id="lore-dialog" class="table-dialog npcs-dialog lore-dialog" aria-labelledby="lore-title">
+    <header class="dialog-header">
+      <div><p class="dialog-kicker">Storyteller</p><h2 id="lore-title">World knowledge</h2></div>
+      <button type="button" class="dialog-close" data-dismiss aria-label="Close world knowledge" title="Close (Esc)">&times;</button>
+    </header>
+    <p class="hint">What is true in your chronicle, and who knows or believes it. Only you see this. An NPC can act only on what they know here; the AI Storyteller gets the same.</p>
+    <div class="npc-dir-tools">
+      <select id="lore-kind" aria-label="Show">
+        <option value="facts">Facts</option>
+        <option value="relationships">Relationships</option>
+        <option value="commitments">Promises and debts</option>
+        <option value="permissions">Permissions</option>
+        <option value="custody">Who holds what</option>
+        <option value="threads">Story threads</option>
+      </select>
+      <select id="lore-holder" aria-label="As known by"></select>
+      <input id="lore-search" type="search" placeholder="Search" aria-label="Search world knowledge">
+      <button type="button" id="lore-new" class="primary small">New</button>
+    </div>
+    <p id="lore-counts" class="hint"></p>
+    <form id="lore-form" class="npc-form lore-form" hidden>
+      <div id="lore-fields" class="lore-fields npc-wide"></div>
+      <fieldset id="lore-knowers" class="lore-knowers npc-wide" hidden>
+        <legend>Who knows this</legend>
+        <ul id="lore-knower-list" class="lore-knower-list"></ul>
+        <div class="lore-knower-add">
+          <select id="lore-knower-holder" aria-label="Who"></select>
+          <select id="lore-knower-stance" aria-label="How"></select>
+          <input id="lore-knower-view" maxlength="400" placeholder="Their own view (optional)" aria-label="Their own view">
+          <button type="button" id="lore-knower-add" class="ghost small">Add</button>
+        </div>
+      </fieldset>
+      <div class="button-row npc-wide">
+        <button type="button" id="lore-delete" class="ghost small">Delete</button>
+        <span class="npc-form-gap"></span>
+        <button type="button" id="lore-cancel" class="ghost small">Cancel</button>
+        <button id="lore-save" class="primary">Save</button>
+      </div>
+    </form>
+    <p id="lore-feedback" class="hint" role="status"></p>
+    <ul id="lore-list" class="npc-list lore-list"></ul>
+    <p id="lore-empty" class="hint">Nothing recorded yet.</p>
   </dialog>
   <dialog id="presets-dialog" class="table-dialog presets-dialog" aria-labelledby="presets-title">
     <header class="dialog-header">
@@ -1029,6 +1120,12 @@
               <label>Known by<select id="phone-add-owner"></select></label>
               <button class="phone-pill">Add contact</button>
             </form>
+            <form id="phone-group-add" class="phone-group" data-host-only>
+              <h3>New group chat</h3>
+              <label>Group name<input id="phone-group-name" maxlength="48" required placeholder="e.g. Coterie, Night shift"></label>
+              <fieldset id="phone-group-people" class="phone-ticks"><legend>Who is in it</legend></fieldset>
+              <button class="phone-pill">Create group</button>
+            </form>
             <div class="phone-group" data-host-only>
               <label class="phone-region">Numbers from<select id="phone-region"><option value="us">United States (555-01xx)</option><option value="uk">United Kingdom (07700 900xxx)</option><option value="de">Germany (drama numbers)</option></select></label>
               <p class="phone-note">Every number comes from a range reserved for films and fiction, so no real person can be reached. Changing the country gives everyone new numbers.</p>
@@ -1148,6 +1245,7 @@
       <footer id="sheet-footer" class="button-row">
         <p id="sheet-feedback" class="hint" role="status"></p>
         <button type="button" id="sheet-freebies" class="ghost" hidden>Freebie points</button>
+        <button type="button" id="sheet-xp" class="ghost" hidden>Experience</button>
         <button type="button" id="sheet-edit-from-view" class="ghost" hidden>Edit sheet</button>
         <button type="button" id="sheet-to-resources" class="ghost" hidden>Book resources</button>
         <button type="button" id="cancel-sheet" class="ghost">Cancel</button>
@@ -1302,6 +1400,10 @@
     <label class="check ai-auto"><input id="storyteller-auto" type="checkbox" checked> AI responds after each player action</label>
     <label for="storyteller-roll-mode">Ordinary checks requested by the Storyteller</label>
     <select id="storyteller-roll-mode"><option value="auto">Roll automatically</option><option value="ask">Ask before rolling</option></select>
+    <label for="storyteller-narration">Narration length</label>
+    <select id="storyteller-narration"><option value="short">Short: 1 to 3 sentences</option><option value="medium">Medium: 2 to 5 sentences, full outcome after a roll</option><option value="long">Long: one or two paragraphs, full outcome after a roll</option></select>
+    <label class="check"><input id="storyteller-agent" type="checkbox"> Agent mode: the model looks up memory, NPCs, journal and rules with tool calls</label>
+    <p class="hint">Local models only. Needs tool calling on the server (llama-server with --jinja). Turns take a few short requests, and the unchanging prompt start stays in the server's cache. Oneshots keep the classic mode.</p>
     </details>
     <details class="section-divider">
       <summary>System prompt</summary>
@@ -1309,6 +1411,13 @@
       <label for="storyteller-prompt">Custom instructions for this chronicle</label>
       <textarea id="storyteller-prompt" rows="5" maxlength="8000" placeholder="Voice, tone, pacing, or established house rulings"></textarea>
       <p class="hint">The core turn rules and validated dice always apply.</p>
+      <label for="storyteller-note">Author's note for this chronicle</label>
+      <textarea id="storyteller-note" rows="3" maxlength="1000" placeholder="Current tone or focus, for example: Slow, tense, keep the Prince offstage."></textarea>
+      <label for="storyteller-note-depth">Where the author's note goes</label>
+      <select id="storyteller-note-depth"><option value="end">End of each turn, right before the reply (strongest)</option><option value="start">Start of each turn, before the turn data</option></select>
+      <label for="storyteller-lorebook">Lorebook for this chronicle</label>
+      <textarea id="storyteller-lorebook" rows="6" maxlength="20000" placeholder="Elysium, museum&#10;The Elysium meets in the museum after closing. Violence there is forbidden.&#10;&#10;Mick&#10;Mick runs the bar and owes the Baron a favour."></textarea>
+      <p class="hint">One entry per paragraph: first line the keywords, comma-separated (* for always), then the note. An entry goes to the model only in turns where a keyword appears in the action or the last few journal entries.</p>
       <details><summary>View core Storyteller prompt</summary><pre id="storyteller-core-prompt"></pre></details>
     </details>
     <details class="section-divider">
@@ -1332,30 +1441,38 @@
 </main>
 <script src="./src/systems.js?v=0.1.8" defer></script>
 <script src="./src/v20-dice.js?v=0.1.8" defer></script>
-<script src="./src/v20-sheets.js?v=0.1.8" defer></script>
+<script src="./src/v20-sheets.js?v=0.1.12" defer></script>
 <script src="./src/narration-audit.js?v=0.1.8" defer></script>
 <script src="./src/archive-scene.js?v=0.1.8" defer></script>
 <script src="./src/scene-log.js?v=0.1.8" defer></script>
-<script src="./src/chronicle-turns.js?v=0.1.8" defer></script>
+<script src="./src/chronicle-turns.js?v=0.1.13" defer></script>
 <script src="./src/chronicle-map.js?v=0.1.8" defer></script>
 <script src="./src/chronicle-world.js?v=0.1.8" defer></script>
 <script src="./src/beepbox-synth.js?v=4.2.0" defer></script>
 <script src="./src/chronicle-songs.js?v=0.1.8" defer></script>
 <script src="./src/chronicle-audio.js?v=0.1.8" defer></script>
 <script src="./src/chronicle-tools.js?v=0.1.8" defer></script>
-<script src="./src/chronicle-npcs.js?v=0.1.8" defer></script>
-<script src="./src/chronicle-import.js?v=0.1.8" defer></script>
+<script src="./src/chronicle-npcs.js?v=0.1.14" defer></script>
+<script src="./src/chronicle-lore.js?v=0.1.14" defer></script>
+<script src="./src/chronicle-changes.js?v=0.1.14" defer></script>
+<script src="./src/chronicle-import.js?v=0.1.14" defer></script>
 <script src="./src/chronicle-canon.js?v=0.1.8" defer></script>
 <script src="./src/chronicle-portraits.js?v=0.1.8" defer></script>
-<script src="./src/chronicle-storage.js?v=0.1.8" defer></script>
-<script src="./src/chronicle-backup.js?v=0.1.8" defer></script>
+<script src="./src/chronicle-storage.js?v=0.1.9" defer></script>
+<script src="./src/chronicle-backup.js?v=0.1.13" defer></script>
 <script src="./src/chronicle-wheel.js?v=0.1.8" defer></script>
-<script src="./src/storyteller-provider.js?v=0.1.8" defer></script>
+<script src="./src/storyteller-provider.js?v=0.1.15" defer></script>
+<script src="./src/storyteller-agent.js?v=0.1.15" defer></script>
 <script src="./src/v20-reference.js?v=0.1.8" defer></script>
-<script src="./src/v20-system.js?v=0.1.8" defer></script>
+<script src="./src/v20-system.js?v=0.1.13" defer></script>
+<script src="./src/v20-mechanics.js?v=0.1.11" defer></script>
 <script src="./src/freeform-system.js?v=0.1.8" defer></script>
+<script src="./src/dnd5e-rules.js?v=0.1.8" defer></script>
+<script src="./src/dnd5e-system.js?v=0.1.8" defer></script>
 <script src="./src/addon-phone.js?v=0.1.8" defer></script>
-<script src="./src/desk.js?v=0.1.8" defer></script>
+<script src="./src/v20-creation.js?v=0.1.8" defer></script>
+<script src="./src/dnd5e-ui.js?v=0.1.8" defer></script>
+<script src="./src/desk.js?v=0.1.16" defer></script>
 <script src="./src/llm-lab.js?v=0.1.8" defer></script>
 </body>
 </html>

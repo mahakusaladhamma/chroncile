@@ -2,10 +2,10 @@
 // Each NPC has a name, a role (clan, job), a faction, where to find them, how they stand towards the party,
 // whether they are still around, and private notes. Pure functions: the caller persists the returned table.
 const ChronicleNpcs = (() => {
-  const limits = Object.freeze({ npcs: 300, name: 48, role: 60, faction: 48, place: 80, note: 1000 });
+  const limits = Object.freeze({ npcs: 300, name: 48, role: 60, faction: 48, place: 80, note: 1000, motive: 400, voice: 200 });
   const attitudes = Object.freeze({ '': 'Unknown', ally: 'Ally', friendly: 'Friendly', neutral: 'Neutral', wary: 'Wary', hostile: 'Hostile' });
   const statuses = Object.freeze({ active: 'Active', missing: 'Missing', torpor: 'Torpor', dead: 'Dead', gone: 'Gone' });
-  const fields = Object.freeze(['id', 'name', 'role', 'faction', 'place', 'attitude', 'status', 'note']);
+  const fields = Object.freeze(['id', 'name', 'role', 'faction', 'place', 'attitude', 'status', 'note', 'central', 'motive', 'voice']);
   const fail = message => { throw Error(message); };
   const obj = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
   const key = name => String(name ?? '').normalize('NFKC').trim().toLowerCase();
@@ -39,7 +39,12 @@ const ChronicleNpcs = (() => {
     const note = String(raw.note ?? '').replace(/\r\n?/gu, '\n').trim();
     if (note.length > limits.note) fail('Notes are longer than ' + limits.note + ' characters.');
     return { id, name, role: line(raw.role, limits.role, 'Role'), faction: line(raw.faction, limits.faction, 'Faction'), place: line(raw.place, limits.place, 'Place'),
-      attitude: attitudeOf(raw.attitude ?? ''), status: statusOf(raw.status ?? ''), note };
+      attitude: attitudeOf(raw.attitude ?? ''), status: statusOf(raw.status ?? ''), note,
+      // A key NPC carries the story: the AI Storyteller gets more of what they know, and their motive and voice.
+      // Stored as "central": a field named "key" would be scrubbed from backups as a credential.
+      ...(raw.central === true ? { central: true } : {}),
+      ...(line(raw.motive, limits.motive, 'Motive') ? { motive: line(raw.motive, limits.motive, 'Motive') } : {}),
+      ...(line(raw.voice, limits.voice, 'Voice') ? { voice: line(raw.voice, limits.voice, 'Voice') } : {}) };
   }
 
   const list = table => Array.isArray(table?.npcs) ? table.npcs : [];
@@ -74,7 +79,7 @@ const ChronicleNpcs = (() => {
   function matches(npc, query) {
     const words = key(query).split(/\s+/u).filter(Boolean);
     if (!words.length) return true;
-    const text = key([npc.name, npc.role, npc.faction, npc.place, attitudes[npc.attitude], statuses[npc.status], npc.note].join(' '));
+    const text = key([npc.name, npc.role, npc.faction, npc.place, attitudes[npc.attitude], statuses[npc.status], npc.note, npc.motive, npc.voice, npc.central ? 'key' : ''].join(' '));
     return words.every(word => text.includes(word));
   }
   // One short line for lists: "Brujah, bartender · The Iron Lantern · Anarchs".
@@ -98,11 +103,15 @@ const ChronicleNpcs = (() => {
   function storytellerView(table, present = []) {
     const here = new Set(present.map(key));
     const rows = sorted(table).filter(npc => here.has(key(npc.name)) || npc.status === 'active');
-    rows.sort((a, b) => Number(here.has(key(b.name))) - Number(here.has(key(a.name))));
+    // In the scene first, then key NPCs, then the rest.
+    const rank = npc => (here.has(key(npc.name)) ? 2 : 0) + (npc.central ? 1 : 0);
+    rows.sort((a, b) => rank(b) - rank(a));
     return rows.slice(0, 30).map(npc => ({ name: npc.name, ...(here.has(key(npc.name)) ? { present: true } : {}),
       ...Object.fromEntries(['role', 'faction', 'place'].filter(field => npc[field]).map(field => [field, npc[field]])),
       ...(npc.attitude ? { attitude: npc.attitude } : {}), ...(npc.status !== 'active' ? { status: npc.status } : {}),
-      ...(npc.note ? { note: npc.note.slice(0, 300) } : {}) }));
+      ...(npc.central ? { key: true } : {}), ...(npc.motive && (npc.central || here.has(key(npc.name))) ? { motive: npc.motive } : {}),
+      ...(npc.voice && (npc.central || here.has(key(npc.name))) ? { voice: npc.voice } : {}),
+      ...(npc.note ? { note: npc.note.slice(0, npc.central && here.has(key(npc.name)) ? 1000 : 300) } : {}) }));
   }
   return Object.freeze({ limits, attitudes, statuses, key, attitudeOf, statusOf, list, find, byId, save, remove, sorted, matches, summary, validate, storytellerView });
 })();

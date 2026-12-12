@@ -764,6 +764,10 @@ dialog .notice:empty { margin: 0; padding: 0; border: 0; }
 
 .gm-flag { margin-inline-start: auto; opacity: .46; min-inline-size: 2rem; min-block-size: 1.8rem; padding: 0 .35rem; }
 .gm-flag:hover, .gm-flag:focus-visible, .gm-flag[data-flagged] { opacity: 1; }
+.swipe-bar { display: flex; align-items: center; gap: .25rem; margin-block-start: .35rem; opacity: .6; }
+.swipe-bar:hover, .swipe-bar:focus-within { opacity: 1; }
+.swipe-bar button { min-inline-size: 1.8rem; min-block-size: 1.6rem; padding: 0 .35rem; }
+.swipe-count { font-size: .85em; font-variant-numeric: tabular-nums; }
 .gm-evidence { margin-top: .35rem; font-size: .75rem; overflow-wrap: anywhere; }
 .gm-evidence a { display: block; }
 
@@ -933,12 +937,15 @@ dialog .notice:empty { margin: 0; padding: 0; border: 0; }
 .text-bubble { max-width: 80%; padding: .45rem .7rem; border-radius: 1.1rem; background: color-mix(in srgb, var(--muted) 22%, var(--surface)); line-height: 1.35; overflow-wrap: anywhere; }
 .text-bubble[data-dir="in"] { border-bottom-left-radius: .3rem; }
 .text-bubble[data-dir="out"] { border-bottom-right-radius: .3rem; background: #2f6fd6; color: #fff; }
+.text-bubble[data-dir="out"] .text-head { color: rgb(255 255 255 / .8); }
 .text-bubble p { margin: 0; white-space: pre-wrap; }
 .text-head { display: block; font-size: .7rem; opacity: .75; margin-bottom: .1rem; }
 .text-time { display: block; font-size: .66rem; opacity: .65; text-align: end; margin-top: .1rem; }
 .entry-texts { display: flex; flex-direction: column; gap: .4rem; }
 .entry-texts > .text-bubble { align-self: flex-start; }
 .entry-texts > .text-bubble[data-dir="out"] { align-self: flex-end; }
+/* Incoming bubbles in the journal take their tint from the journal text, so they read on light and dark paper. */
+.entry-texts > .text-bubble:not([data-dir="out"]) { background: color-mix(in srgb, currentColor 11%, transparent); }
 
 /* Phone calls */
 .call-note { display: flex; align-items: center; justify-content: center; gap: .4rem; margin: .1rem auto; padding: .2rem .75rem; width: fit-content; border: 1px solid var(--line); border-radius: 1rem; font-size: .8rem; color: var(--muted); }
@@ -1128,6 +1135,12 @@ dialog .notice:empty { margin: 0; padding: 0; border: 0; }
 .phone-group label { display: grid; gap: .2rem; color: #8e8e93; font-size: .76rem; }
 .phone-group :is(input, select) { min-height: 2.2rem; border: 0; border-radius: .55rem; background: #2c2c2e; color: #f2f2f7; font: inherit; font-size: .88rem; }
 .phone-group .phone-pill { justify-self: start; background: #0a84ff; color: #fff; }
+.phone-ticks { display: flex; flex-wrap: wrap; gap: .3rem; margin: 0; padding: 0; border: 0; }
+.phone-ticks legend { padding: 0 0 .25rem; color: #8e8e93; font-size: .76rem; }
+.phone-group .phone-tick { display: inline-flex; align-items: center; gap: .3rem; padding: .2rem .6rem; border-radius: 1rem; background: #2c2c2e; color: #f2f2f7; font-size: .8rem; }
+.phone-tick input { margin: 0; accent-color: #0a84ff; }
+.phone-avatar-group { background: linear-gradient(180deg, #5e5ce6, #3a3a9e); }
+.text-bubble[data-group] .text-head::before { content: "\1F465\00A0"; }
 .phone-thread:not([hidden]) { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; min-height: 0; }
 .phone-thread-head { position: relative; display: grid; grid-template-columns: 2.5rem minmax(0, 1fr) auto; align-items: center; padding: 0 0 .5rem; margin: 0 -.9rem; padding-inline: .5rem 3.4rem; border-bottom: 1px solid #2c2c2e; background: rgb(22 22 24 / .9); }
 .phone-back { min-height: 0; padding: 0 .3rem; border: 0; background: transparent; color: #0a84ff; font-size: 2.1rem; line-height: 1; }
@@ -1550,6 +1563,8 @@ button.world-line[aria-pressed="true"] { border-color: var(--brass); background:
 
 /* Phone chat: contact in the header, call and "who writes" as chips, one input with one send button. */
 .phone-thread:not([hidden]) { grid-template-rows: auto auto minmax(0, 1fr) auto auto auto; }
+/* The bubbles keep the stretching row even when the call row is hidden (group chats, players without calls). */
+.phone-thread > .phone-bubbles { grid-row: 3; }
 .phone-thread-head { grid-template-columns: 2.5rem minmax(0, 1fr) 2.5rem; padding-inline: .5rem; }
 .phone-call-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .35rem; padding: .45rem 0; border-bottom: 1px solid #2c2c2e; margin: 0 -.9rem; padding-inline: .9rem; }
 .phone-call-row[hidden], .phone-chips[hidden] { display: none; }
@@ -1982,3 +1997,107 @@ button.mortal-kind:hover { border-color: var(--sheet-gold); }
 .quick-wheel-item[aria-pressed="true"] { border-color: var(--ok); }
 .quick-wheel-section.active, .quick-wheel-item.active, .quick-wheel button:focus-visible { background: var(--oxblood); border-color: var(--brass); color: #fff; outline: none; }
 @media (prefers-reduced-motion: reduce) { .quick-wheel { animation: none; } .quick-wheel button { transition: none; } }
+
+/* Fifth-edition fantasy screens (src/dnd5e-ui.js). */
+.dnd-dialog { width: min(46rem, calc(100% - 1.5rem)); }
+.dnd-dialog h3 { margin: 1rem 0 .4rem; font-size: 1rem; color: var(--brass); }
+.dnd-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: .5rem; margin: .6rem 0; }
+.dnd-stat, .dnd-ability { display: grid; gap: .1rem; padding: .5rem .6rem; border: 1px solid var(--line); border-radius: .6rem; background: var(--raised); text-align: center; }
+.dnd-stat small, .dnd-ability small { color: var(--muted); font-size: .72rem; }
+.dnd-stat strong, .dnd-ability strong { font-size: 1.25rem; }
+.dnd-abilities { display: grid; grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); gap: .5rem; }
+.dnd-mod { color: var(--brass); font-weight: 650; }
+.dnd-ability-rolls { display: grid; gap: .25rem; margin-top: .3rem; }
+.dnd-skills { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .25rem; padding: 0; margin: 0; list-style: none; }
+.dnd-skill { width: 100%; text-align: start; }
+.dnd-attacks .button-row, .dnd-slots { align-items: center; flex-wrap: wrap; }
+.dnd-conditions { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; }
+.dnd-condition[aria-pressed="true"], span.dnd-condition { border-color: var(--brass); color: var(--brass); }
+span.dnd-condition { padding: .15rem .5rem; border: 1px solid; border-radius: 999px; font-size: .85rem; }
+.dnd-hp input { width: 6rem; }
+.dnd-text { white-space: pre-wrap; }
+.dnd-edit, .dnd-roll-form { display: grid; gap: .6rem; }
+.dnd-edit label, .dnd-roll-form label { display: grid; gap: .2rem; }
+.dnd-edit label.check, .dnd-roll-form label.check { display: flex; gap: .4rem; align-items: center; }
+.dnd-score-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: .4rem; }
+.dnd-checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .2rem .6rem; }
+.dnd-score-grid legend, .dnd-checks legend { grid-column: 1 / -1; }
+.dnd-dialog button.ghost { border: 1px solid var(--line); border-radius: .5rem; padding: .3rem .6rem; }
+.dnd-checks .dnd-checks { grid-column: 1 / -1; margin-top: .4rem; }
+.dnd-dialog [hidden] { display: none !important; }
+.dnd-edit { grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }
+.dnd-edit > fieldset, .dnd-edit > label:has(textarea), .dnd-edit > .button-row, .dnd-edit > p, .dnd-edit > label.check { grid-column: 1 / -1; }
+/* Experience: award (Storyteller) and spend, one dot per trait per story. */
+.freebie-left.over { background: #7a2630; }
+.xp-award { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: .75rem; }
+.xp-award input { width: 5rem; }
+.xp-award small { flex-basis: 100%; color: var(--sheet-muted); font-size: .76rem; }
+.xp-learn { margin-top: .45rem; }
+.xp-summary { margin: .75rem 0 0; padding: .55rem .7rem .55rem 1.6rem; border: 1px solid var(--sheet-edge); border-radius: .45rem; background: var(--sheet-card); font-size: .86rem; }
+
+/* World knowledge (src/chronicle-lore.js) */
+.lore-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .45rem .7rem; }
+.lore-fields label { display: grid; gap: .2rem; align-content: start; align-self: start; font-size: .8rem; color: var(--muted); }
+.lore-fields .lore-wide { grid-column: 1 / -1; }
+.lore-fields textarea { width: 100%; resize: vertical; font: inherit; }
+.lore-fields select[multiple] { min-height: 5.5rem; }
+.lore-knowers { border: 1px solid var(--line); border-radius: .45rem; padding: .4rem .6rem; }
+.lore-knowers legend { font-size: .8rem; color: var(--muted); padding: 0 .3rem; }
+.lore-knower-list { list-style: none; margin: 0 0 .4rem; padding: 0; display: grid; gap: .25rem; }
+.lore-knower-list li { display: flex; flex-wrap: wrap; gap: .4rem; align-items: baseline; font-size: .9rem; }
+.lore-knower-list li small { color: var(--muted); }
+.lore-knower-add { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.lore-knower-add select, .lore-knower-add input { width: auto; margin: 0; flex: 1 1 9rem; min-width: 0; }
+.lore-row { grid-template-columns: 1fr auto; }
+.lore-row p { margin: .15rem 0 0; }
+.lore-row small { color: var(--muted); }
+
+/* Bookkeeping the AI Storyteller proposes (src/chronicle-changes.js) */
+.ai-changes { border: 1px solid var(--line); border-left: 3px solid var(--accent, #c9a45c); border-radius: .45rem; padding: .5rem .75rem; margin: .5rem 0; }
+.ai-changes h3 { margin: 0 0 .2rem; font-size: .95rem; }
+.ai-changes ul { list-style: none; margin: .3rem 0 .5rem; padding: 0; display: grid; gap: .25rem; }
+.ai-changes label { display: flex; gap: .45rem; align-items: baseline; font-size: .92rem; }
+.ai-changes input[type=checkbox] { width: auto; margin: 0; }
+
+/* An NPC's memory in the directory form */
+.npc-memory { border-top: 1px solid var(--line); padding-top: .4rem; }
+.npc-memory ul { margin: .2rem 0 .4rem; padding-left: 1.1rem; font-size: .85rem; display: grid; gap: .15rem; }
+
+/* NPC rows: Into scene plus a ⋯ menu; the text opens the editor. */
+.npc-row-open { cursor: pointer; border-radius: .3rem; }
+.npc-row-open:hover strong { text-decoration: underline; text-decoration-color: var(--brass); }
+.npcs-dialog .npc-row-tools button.npc-more { min-width: 2.4rem; padding-inline: .6rem; font-size: 1.1rem; line-height: 1; }
+.npc-badge[data-phone] { white-space: nowrap; border-color: var(--line); }
+.npc-menu { position: fixed; inset: auto; margin: 0; width: 200px; max-height: 70vh; overflow: auto; padding: .35rem; border: 1px solid var(--line); border-radius: .45rem;
+  color: var(--text); background: var(--surface); box-shadow: 0 .6rem 1.6rem #0008; }
+.npc-menu button { display: block; width: 100%; text-align: start; font-size: .86rem; padding: .45rem .6rem; }
+.npc-menu .npc-menu-head, .npc-menu .npc-menu-note { margin: .4rem .3rem .15rem; padding-top: .35rem; border-top: 1px solid var(--line); font-size: .72rem; color: var(--muted); }
+.npc-menu .npc-menu-head { text-transform: uppercase; letter-spacing: .06em; }
+.npc-menu button.npc-menu-phone { padding-inline-start: 1rem; }
+
+/* Stage: the scene's NPCs above the composer; the one in focus is large, the others step back. */
+.npc-stage { display: flex; align-items: flex-end; gap: .7rem; overflow-x: auto; padding: .6rem .8rem; border-top: 1px solid var(--line);
+  background: linear-gradient(to top, color-mix(in srgb, var(--brass) 6%, transparent), transparent); }
+.stage-npc { position: relative; display: grid; justify-items: center; gap: .25rem; flex: 0 0 auto; padding: .25rem; border: 0; border-radius: .5rem;
+  background: transparent; color: var(--muted); font: inherit; transition: opacity .2s, filter .2s, transform .2s; }
+button.stage-npc { cursor: pointer; }
+button.stage-npc:hover { background: var(--raised); color: var(--text); }
+.stage-face { display: grid; place-items: center; width: 3rem; height: 3rem; overflow: hidden; border: 1px solid var(--line); border-radius: .4rem;
+  background: var(--field); color: var(--brass); font: 700 1.2rem var(--serif); transition: width .2s, height .2s; }
+.stage-face[data-face] { background: #000; }
+.stage-name { max-width: 7rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .75rem; }
+.npc-stage[data-focus] .stage-npc:not([data-focused]) { opacity: .6; filter: grayscale(.6); }
+.stage-npc[data-focused] { color: var(--text); }
+.stage-npc[data-focused] .stage-face { width: 6.5rem; height: 6.5rem; border: 2px solid var(--brass); box-shadow: 0 0 1.2rem color-mix(in srgb, var(--brass) 35%, transparent); }
+.stage-npc[data-focused] .stage-name { max-width: 9rem; color: var(--brass); font: 700 .78rem var(--serif); letter-spacing: .08em; text-transform: uppercase; }
+.stage-moods { display: flex; gap: .25rem; }
+.stage-mood { width: 1.7rem; height: 1.7rem; overflow: hidden; border: 1px solid var(--line); border-radius: .3rem; cursor: pointer; opacity: .7; }
+.stage-mood:hover, .stage-mood[data-active] { opacity: 1; border-color: var(--brass); }
+.stage-mood img { width: 100%; height: 100%; object-fit: cover; }
+.speak-as { padding: .2rem .6rem; border: 1px solid var(--brass); border-radius: 1rem; background: color-mix(in srgb, var(--brass) 18%, transparent); color: var(--text); font-size: .78rem; }
+.speak-as[aria-pressed="false"] { background: transparent; border-color: var(--line); color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .stage-npc, .stage-face { transition: none; } }
+.stage-npc[data-hidden] .stage-face { border-style: dashed; opacity: .55; }
+.stage-hidden, .stage-shown { font-size: .62rem; letter-spacing: .05em; text-transform: uppercase; line-height: 1; }
+.stage-hidden { color: var(--muted); }
+.stage-shown { color: #3a8f4f; font-weight: 700; }

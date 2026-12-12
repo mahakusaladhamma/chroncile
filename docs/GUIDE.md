@@ -16,11 +16,13 @@ On the HTTPS web version, Chrome and Edge offer **Install app** in the library (
 
 ### Browser storage
 
-Chronicles are saved in this browser's local storage, which browsers limit to about 5 MB per site. The library shows how full it is. From 70 % on, the note moves up under your chronicles and names the largest ones, and the table shows a warning once when a save crosses 70 % or 90 %. Use **⋯ > Export backup** on a chronicle you are not playing, then delete it from the library to free space. The app also asks the browser to keep its data even when the disk runs low.
+Chronicles are saved in this browser's IndexedDB, which has room for hundreds of megabytes; chronicles from older versions move there from local storage on the first start. Browsers without IndexedDB keep using local storage, limited to about 5 MB per site. The library shows how full it is. From 70 % on, the note moves up under your chronicles and names the largest ones, and the table shows a warning once when a save crosses 70 % or 90 %. Use **⋯ > Export backup** on a chronicle you are not playing, then delete it from the library to free space. The app also asks the browser to keep its data even when the disk runs low.
 
 New games of **The Last Carbon Copy** have a versioned archive scene ledger. Try “I follow Nessa inside,” then “I skip the routine paperwork,” then “I refuse the hold.” The offer, clock and custody survive reload and backup. Undo restores the previous state. These supported beats are engine-authored; other actions still go to the Storyteller as free play. Older games keep their current rules and are not backfilled from prose. If you want one self-contained file to open locally, run node build.mjs to generate ChronicleDesk-Standalone.html. That file is not needed for GitHub Pages.
 
-At a V20 table, open **Characters** to manage the roster and **Roll dice** to roll from a character sheet or a manual pool. Pick one Attribute and one Ability directly from their grouped buttons, or choose Attribute only. The pool updates before you roll. Both dialogs close with Esc. The sidebar can be collapsed independently of both. Save explicit character ratings: blank is unknown and zero is a known value. Manual pools remain available for Storyteller rulings and specialties. Character sheets are stored in the host browser.
+At a V20 table, open **Characters** to manage the roster and **Roll dice** to roll from a character sheet or a manual pool. Pick one Attribute and one Ability directly from their grouped buttons, or choose Attribute only. The pool updates before you roll. Both dialogs close with Esc. The sidebar can be collapsed independently of both. Save explicit character ratings: blank is unknown and zero is a known value. Wound penalties apply on their own: a hurt character rolls fewer dice (Hurt and Injured −1, Wounded and Mauled −2, Crippled −5), the pool shows the penalty, and an Incapacitated character cannot roll an action. Virtue, Humanity and Willpower rolls keep their dice. Manual pools remain available for Storyteller rulings and specialties. Character sheets are stored in the host browser.
+
+**Experience.** Open a sheet and choose **Experience (N)**. The Storyteller awards points there (a negative number takes a mistake back), or all at once in the end-of-session summary. Spending follows the V20 chart: the current rating times 4 for an Attribute, 2 for an Ability (3 for a new one), 2 for a Virtue or Humanity, 1 for Willpower, and 5 for a clan Discipline, 7 for any other, 6 for Caitiff, 10 for a new one. Each trait rises at most one dot per story, and Backgrounds come from play, not experience. Mortals have no Disciplines. A sheet of kind **Ghoul** keeps its Disciplines and its domitor's clan: that clan's Disciplines cost the rating times 15, others 25 and a new one 20 (an independent ghoul gets the break on Celerity, Fortitude and Potence). At a co-op table, players spend on their own sheet; the Storyteller's browser checks the purchase, saves it and writes a line in the journal.
 
 In co-op, **Invite** in the journal toolbar opens a popover for creating and copying a link or exchanging a manual pairing code. On a phone, **Share** sends the link straight to a messenger. Closing it does not cancel an active invite. The Players sidebar can stay closed.
 
@@ -46,18 +48,54 @@ She waits for an answer.
 
 This saves as one journal entry with the speaker marked inline. To leave a line like `Vanessa: ...` as plain narration, prefix it with a backslash. The same format works when resolving a solo turn. Players still have their normal action and speech controls.
 
-Use **Scene NPCs** or enter `/npc Vanessa` by itself to add a name without posting to the journal. Type `Van` at the start of a new line and press **Tab**, or select a visible match. It inserts `Vanessa: `. The Storyteller can remove individual names or clear the list for a new scene. The list is saved per chronicle; it is not broadcast to guests.
+Use **Scene NPCs** or enter `/npc Vanessa` by itself to add a name without posting to the journal. Type `Van` at the start of a new line and press **Tab**, or select a visible match. It inserts `Vanessa: `. The Storyteller can remove individual names or clear the list for a new scene. The list is saved per chronicle. Players see only the NPCs you put on the stage (below).
 
+### Stage: NPCs in focus
+
+When the scene has NPCs, their portraits stand in a row above the message box. Click a portrait (or press **Alt+1** to **Alt+9**) to put that NPC in focus: their picture grows and gets a nameplate, the others step back. Click it again to clear the focus. Players see the NPC in focus, and only those other scene NPCs you make visible: right-click a portrait, Shift+click it or press **Alt+Shift+1** to **9** to show or hide it. Hidden ones have a dashed frame on your screen. Over voice chat this shows who is talking without a change of voice. With mood faces, the focused NPC shows small mood buttons; the players see the chosen face.
+
+While an NPC is in focus, a Storyteller post without its own `Name:` line is spoken by them (`Corey (angry): ...`). The **Speaking as** chip beside the message box switches back to plain narration. 
 ### NPC directory
 
 The **NPCs** button in the Storyteller bar opens your cast for the whole chronicle, independent of the current scene. Each NPC has a name, a role (clan, job), a faction, where to find them, an attitude towards the party (ally, friendly, neutral, wary, hostile), a status (active, missing, torpor, dead, gone) and private notes. Only the Storyteller sees the directory.
 
 - Search looks through every field; the filter shows everyone, active NPCs, the current scene, or those who are missing, dead or gone.
 - **Into scene** puts an NPC on the scene list in one click. Active NPCs from the directory also complete with **Tab** while you write, after the scene NPCs.
+- Click a name to edit the NPC. The **⋯** button holds Edit, the picture and **Add to phone**: pick all phones or one character's phone, and the NPC becomes a contact there with a fictional number. A ☎ badge shows whose phone they are in; **Open in phone** jumps to the conversation.
 - **People met** cards have **Save as NPC** or **Edit NPC**. The directory offers to add everyone you met who is not in it yet, with the notes you wrote on their cards.
 - Renaming an NPC keeps their picture and their place on the scene list. Deleting one leaves the picture and the journal untouched.
 - The AI Storyteller gets the scene's NPCs and the other active ones from the directory, with the instruction not to reveal notes the character has not learned in play.
 - The directory is in the chronicle backup, and Import can add or update NPCs (`npcs` section).
+- **Key NPC** marks someone who carries the story. Give them a **Motive** (what they want) and a **Voice** (how they talk). The AI Storyteller gets both, a longer note when they are in the scene, and a bigger share of what they know whenever they are in the scene or named in the action. The filter **Key NPCs** lists them.
+- **Memory** in an NPC's form is their part of World knowledge: how much they know, what is recorded about them, their relationships, open promises and the newest things they learned. **Open in World knowledge** shows everything as they see it. The AI Storyteller can propose new memories as bookkeeping: a fact an NPC learned, or a change in how they feel about the character (a **feeling**).
+
+### World knowledge
+
+**World knowledge** in the Storyteller bar records what is true in the chronicle and who knows it. Only the Storyteller sees it; guests never receive it.
+
+- **Facts** have a truth (established, rumor, false, erased), who they are about, an in-world time and a source. After saving a fact, add who knows it: a character, an NPC or the whole group, with a stance (knows, believes, suspects, disbelieves, unaware, forgotten) and their own view of it.
+- Choose **As known by …** to see the facts as one character or NPC sees them. Unaware and forgotten entries and erased facts are left out; a character also sees what the whole group knows.
+- **Relationships** hold one line from one person towards another: affection, attraction, trust, respect, loyalty, consent and blood bond or other tie, each in your own words.
+- **Promises and debts** (boons, deals, threats, favours), **Permissions** (who allowed whom to hunt, enter or feed where) and **Who holds what** (items, their holder, owner and place) complete the record.
+- **Story threads** are your arcs: a title, a status (prepared, in play, dormant, resolved), the premise, the next step or trigger, who is involved, and longer preparation notes. The AI Storyteller gets the threads in play and the prepared ones as direction, not script: a prepared thread starts only when play meets its trigger. A thread named in the action, or whose people are in the scene, brings part of its preparation notes. The AI can propose a thread's new status or next step as bookkeeping.
+- Deleting a fact also deletes everyone's knowledge of it. The record is part of the chronicle backup.
+- The AI Storyteller does not get the whole record each turn, only what fits: what the acting character and the group know, what NPCs in the scene know beyond that, the ties, open promises, permissions and possessions of the people present, and the story threads that fit the moment. Words shared with the action and the last journal entries, names, and recency decide the choice, within about 16,000 characters (some 4,000 tokens). Matching is by words, so a German action finds English facts only through shared names.
+
+### Opposed rolls, extended tasks, healing and boosts (V20)
+
+- **Opposed or extended** in the dice dialog (outside an open turn): for an opposed roll, name the opponent, their dice and difficulty. After your roll the app rolls theirs; more successes wins by the difference, a tie is a standoff. For an extended task, start a new task with the successes it needs, or pick a running one. Each roll adds its successes; a botch ruins the attempt. The journal keeps the progress, so deleting a roll takes its successes out again.
+- **Heal with Blood** in the health dialog: one Blood per level of bashing or lethal damage, mildest first, booked like any Blood spend. Aggravated damage stays a Storyteller ruling.
+- **Blood boost** in a vampire's resources dialog: one Blood adds one dot to Strength, Dexterity or Stamina for the scene, up to the generation's maximum (5 dots below the 7th generation). The dialog says how much Blood the generation may spend per turn. Rolls add the boost and show it, like "Dexterity 3 (+2 Blood)". **Scene over: clear boosts** ends it.
+- The resources dialog also offers **Spend Blood** and **Spend Willpower** outside a roll.
+
+### Bookkeeping the AI proposes
+
+With a V20 chronicle, the AI Storyteller may attach bookkeeping to its narration: Blood or Willpower spent or gained, damage, time passing, items gained or lost, money, a fact someone learned, a promise or debt, a change in how an NPC feels, or a story thread moving on. A box **The Storyteller proposes** appears under the journal with each change ticked. Untick what did not happen and choose **Apply ticked**, or **Dismiss all**. Nothing changes before that.
+
+- Each change goes through the same tool you would use by hand: Blood and Willpower become resource bookings (with their own journal line and undo), damage goes on the health track, time moves the clock, items go to the character's inventory, money to their cash, facts and promises into World knowledge. A change those rules refuse (not enough Blood, no clock set) stays unapplied with the reason.
+- The other applied changes get one journal line from **Bookkeeping**.
+- Open proposals survive a reload but are not part of a backup.
+- The resource dialog also offers **Spend Blood** and **Spend Willpower** outside of a roll.
 
 ### Portraits and moods
 
@@ -89,6 +127,10 @@ When the Storyteller plays music or an effect and your sound is off, a bar above
 Choose **New chronicle > Create & play locally** or **Quick V20 playtest** to try a separate sample chronicle with a ready-made character. The Characters panel has New sheet, Edit sheet, and Roll. In local play, choose the active character next to the composer. Rolling for someone else or saving a sheet does not change it. Act records player actions and the narration tools record the Storyteller side manually. The browser does not open a network session until you choose co-op and create an invite. Local V20 actions start a durable turn. Roll for action, resolve with a manual consequence and optional explicit blood or Willpower spend, abort, or undo. Undo archives the entries and restores the current resource balance.
 
 The **V20 rules** toolbar opens a short offline reference with PDF page numbers. On a manually adjudicated solo check, the Storyteller can opt into an applicable 4+ specialty and explicitly spend one current Willpower before rolling. The receipt includes the automatic success and abort/undo restores the point. The AI cannot choose these options for the player.
+
+## Group chats on the phone
+
+In the Storyteller phone, **New group chat** takes a name and the people in it: characters and contacts from the phone book. Group chats sit at the top of the Messages list. Every character in a group sees it on their own phone and writes in it as themselves. The Storyteller writes as one of the group's contacts (in solo play the chips under the messages switch between your character and those contacts). Messages are ordinary journal lines, `[Group Coterie] On my way.` from a character and `[Group Coterie · Iona] Hurry.` from a contact, so they reach backups and the AI Storyteller like texts. A message from a contact goes to everyone at the table, except in a group with a single character, where it stays private to that player. A player's phone opens on its own when someone else writes in one of their groups. Removing a contact takes them out of every group.
 
 ## City map
 
@@ -219,6 +261,12 @@ Use the small flag on an AI reply for a rules or continuity mistake. The Storyte
 ### Scoped, graded AI checks
 
 For solo AI turns the Storyteller submits the exact check objective and five distinct outcomes before any dice roll. ChronicleDesk stores that plan with the roll and posts the one branch selected by the engine (botch, failure, 1 net success, 2–3, or 4+). These are app narration bands, not new V20 resolution rules. The player does not need to approve a consequence. The GM should keep prior facts and NPC knowledge across all branches. Free-form planning is still model-generated; arbitrary offensive intent or continuity cannot be inferred reliably from natural language.
+
+With **Narration length** set to Medium or Long (AI Storyteller → Play options), the engine still selects the branch, but the Storyteller then narrates that committed outcome in full instead of posting the one-line plan. Short keeps the original 1 to 3 sentences.
+
+### What the Storyteller knows about the character
+
+Each AI turn sends the acting character's attributes and abilities plus the rest of the V20 sheet as read-only text: clan, generation, sect, sire, nature and demeanor, Path, Humanity, Disciplines, Backgrounds, Virtues, specialties, merits, flaws, clan weakness, blood pool and Willpower as current/maximum, and the current wound level with its dice penalty. Free-form sheet notes stay out of the prompt. Ghouls get their own framing; mortals get no blood pool. The Storyteller may let these shape the fiction but never spends blood or Willpower or uses a Discipline on the player's behalf.
 
 Recognized ordinary intents get a fit check (Stealth, social, or perception). Clear attack declarations cannot be resolved by a substitute generic roll. A separately declared approach can still be resolved with Stealth, using only the app's approach outcomes; applying damage or resolving the attack is not part of this harness. Older rolls and manual / co-op play retain their existing handling.
 

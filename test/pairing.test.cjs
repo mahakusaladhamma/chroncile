@@ -9,7 +9,7 @@ const html = readFileSync(join(__dirname, '..', 'index.html'), 'utf8');
 const assets = [...html.matchAll(/<script src="([^"]+)" defer><\/script>/g)].map(match => match[1].split('?')[0]);
 const script = assets.map(asset => readFileSync(join(__dirname, '..', asset), 'utf8')).join('\n\n');
 test('GitHub Pages root loads only relative source assets from a project subpath', () => {
-  assert.deepEqual(assets, ['./src/systems.js','./src/v20-dice.js','./src/v20-sheets.js','./src/narration-audit.js','./src/archive-scene.js', './src/scene-log.js','./src/chronicle-turns.js','./src/chronicle-map.js','./src/chronicle-world.js','./src/beepbox-synth.js','./src/chronicle-songs.js','./src/chronicle-audio.js','./src/chronicle-tools.js','./src/chronicle-npcs.js','./src/chronicle-import.js','./src/chronicle-canon.js','./src/chronicle-portraits.js','./src/chronicle-storage.js','./src/chronicle-backup.js','./src/chronicle-wheel.js','./src/storyteller-provider.js','./src/v20-reference.js','./src/v20-system.js','./src/freeform-system.js','./src/addon-phone.js','./src/desk.js','./src/llm-lab.js']);
+  assert.deepEqual(assets, ['./src/systems.js','./src/v20-dice.js','./src/v20-sheets.js','./src/narration-audit.js','./src/archive-scene.js', './src/scene-log.js','./src/chronicle-turns.js','./src/chronicle-map.js','./src/chronicle-world.js','./src/beepbox-synth.js','./src/chronicle-songs.js','./src/chronicle-audio.js','./src/chronicle-tools.js','./src/chronicle-npcs.js','./src/chronicle-lore.js','./src/chronicle-changes.js','./src/chronicle-import.js','./src/chronicle-canon.js','./src/chronicle-portraits.js','./src/chronicle-storage.js','./src/chronicle-backup.js','./src/chronicle-wheel.js','./src/storyteller-provider.js','./src/storyteller-agent.js','./src/v20-reference.js','./src/v20-system.js','./src/v20-mechanics.js','./src/freeform-system.js','./src/dnd5e-rules.js','./src/dnd5e-system.js','./src/addon-phone.js','./src/v20-creation.js','./src/dnd5e-ui.js','./src/desk.js','./src/llm-lab.js']);
   const css = html.match(/<link rel="stylesheet" href="([^"]+)">/)[1].split('?')[0];
   assert.equal(css, './src/desk.css');
   for (const asset of [...assets, css]) {
@@ -791,6 +791,27 @@ test('sending an action auto-rolls and posts one selected outcome', async () => 
 });
 
 
+test('with medium narration the Storyteller tells the selected outcome in full after the roll', async () => {
+  const api = browser({page:'http://127.0.0.1:4173/'});
+  const requests = [];
+  api.set('fetch', async (url, opts) => {
+    if (url.endsWith('/models?downloaded=true')) return Response.json({data:[{id:'local-fixture',downloaded:true,recipe:'llamacpp'}]});
+    const body = JSON.parse(opts.body);
+    const context = JSON.parse(body.messages[1].content);
+    requests.push({system:body.messages[0].content,context});
+    const proposal = context.verifiedRoll ? {kind:'narrate',text:'Rowan presses into the shadow of the stairwell. The guard pauses, sniffs, then walks on.'} : {kind:'roll',attribute:'Dexterity',ability:'Stealth',difficulty:6,stakes:'Avoid the guard',outcomes:{botch:'Spotted.',failure:'Not unnoticed.',marginal:'Barely.',solid:'Gets past.',strong:'Unseen.'}};
+    return Response.json({choices:[{message:{content:JSON.stringify(proposal)},finish_reason:'stop'}]});
+  });
+  await api.run('$("quick-playtest").onclick()');
+  api.run("aiSettings = {endpoint:'http://127.0.0.1:13305/v1',model:'local-fixture',narration:'medium'}; $('entry').value='Rowan hides.'; $('composer').submit({preventDefault(){}});");
+  for (let i = 0; i < 5 && requests.length < 2; i++) await setImmediate();
+  assert.equal(requests.length,2);
+  assert.match(requests[0].system,/no more than 1000 characters/);
+  assert.ok(requests[1].context.verifiedRoll.plannedOutcome);
+  assert.equal(api.run('host.entries.at(-1).text'),'Rowan presses into the shadow of the stairwell. The guard pauses, sniffs, then walks on.');
+  assert.equal(api.run('host.turns[0].status'),'closed');
+});
+
 test('a successful Storyteller reply does not carry a previous combat warning', async () => {
   const api = browser({page:'http://127.0.0.1:4173/'});
   let completions=0;
@@ -842,6 +863,42 @@ test('Storyteller sends one mixed scene; the guest and backup keep the same dial
   assert.equal(visitor.run('parts[4].textContent'), 'Vanessa: is written on the card.\nThe sign says: <em>Closed</em>');
   visitor.run("appendEntry({kind:'narration',style:'scene',author:'Storyteller',text:'Vanessa: legacy text'})");
   assert.equal(visitor.run("$('journal').children[1].children[1].children[0].textContent"), 'Vanessa: legacy text');
+});
+
+test('the stage puts a scene NPC in focus for every player, and a plain post is spoken by them', async () => {
+  const author = browser();
+  const visitor = browser();
+  const packets = [];
+  author.set('capture', packets);
+  author.run("host={id:id(),title:'Stage focus',rules:'freeform@1',seats:[{id:id(),token:id(),name:'Guest',character:'Nyx'}],entries:[]}; peers.add({ seat:host.seats[0].id, stage:true, relay:{active:true,outbox:capture}, relayId:'guest' }); setMode('narration'); addSceneNpc('Corey'); addSceneNpc('Victoria Ash')");
+  assert.equal(author.run("$('npc-stage').hidden"), false);
+  assert.equal(author.run("$('npc-stage').children.length"), 2);
+  author.run("setStageFocus('Corey', 'angry')");
+  assert.equal(author.run("$('speak-as').hidden"), false);
+  assert.match(author.run("$('speak-as').textContent"), /Speaking as Corey/);
+  const stage = packets.map(item => item.packet).filter(packet => packet.type === 'stage').at(-1);
+  // Only the NPC in focus reaches the players until the Storyteller shows another one.
+  assert.equal(JSON.stringify({ cast: stage.cast, focus: stage.focus, mood: stage.mood }), JSON.stringify({ cast: ['Corey'], focus: 'Corey', mood: 'angry' }));
+  author.run("toggleStageShown('Victoria Ash')");
+  assert.equal(JSON.stringify(packets.map(item => item.packet).filter(packet => packet.type === 'stage').at(-1).cast), JSON.stringify(['Corey', 'Victoria Ash']));
+  author.run("toggleStageShown('Victoria Ash')");
+  assert.equal(JSON.stringify(packets.map(item => item.packet).filter(packet => packet.type === 'stage').at(-1).cast), JSON.stringify(['Corey']));
+  visitor.set('incoming', stage);
+  visitor.run("guest={admitted:true}; receiveGuest(null,incoming)");
+  assert.equal(visitor.run("$('npc-stage').hidden"), false);
+  assert.equal(visitor.run("guestStage.focus"), 'Corey');
+  author.run("$('entry').value='Get lost.\\nNow.'; $('composer').submit({preventDefault(){}})");
+  await setImmediate();
+  assert.equal(author.run('host.entries.at(-1).text'), 'Corey (angry): Get lost. Now.');
+  author.run("$('entry').value='Victoria Ash: Let her be.'; $('composer').submit({preventDefault(){}})");
+  await setImmediate();
+  assert.equal(author.run('host.entries.at(-1).text'), 'Victoria Ash: Let her be.');
+  author.run("$('speak-as').onclick(); $('entry').value='The bar falls silent.'; $('composer').submit({preventDefault(){}})");
+  await setImmediate();
+  assert.equal(author.run('host.entries.at(-1).text'), 'The bar falls silent.');
+  author.run("setSceneNpcs(['Victoria Ash'])");
+  assert.equal(author.run('stageFocus'), null);
+  assert.equal(packets.map(item => item.packet).filter(packet => packet.type === 'stage').at(-1).focus, null);
 });
 
 test('scene NPC command is private, scoped to the chronicle, and suggests only at a new line', async () => {
@@ -1593,4 +1650,63 @@ test('the phone add-on shows only where the game system turns it on; without it 
   assert.equal(run('phoneApp'), 'maps');
   assert.equal(run("$('phone-app-messages').hidden"), true);
   assert.equal(run("$('phone-map-view').hidden"), false);
+});
+test('a fantasy 5e table: the host keeps the sheet, a player rolls on it and the table rolls the dice', () => {
+  const author = browser({ page: 'http://127.0.0.1:4173/' });
+  const packets = [];
+  author.set('capture', packets);
+  author.run(`
+    const ilsa = ChronicleDnd.createCharacter({ name: 'Ilsa', race: 'Human', class: 'Rogue', scores: { str: 8, dex: 15, con: 14, int: 12, wis: 10, cha: 13 }, skills: ['Stealth', 'Perception', 'Deception', 'Acrobatics'] });
+    const sheet = { ...ilsa, id: id(), revision: 1, joinable: true };
+    host = { id: id(), title: 'Keep', rules: 'dnd5e@1', seats: [{ id: id(), token: id(), name: 'Guest', character: 'Ilsa', sheetId: sheet.id }], entries: [], sheets: [sheet] };
+    sessionMode = 'coop';
+    peers.add({ seat: host.seats[0].id, features: true, relay: { active: true, outbox: capture }, relayId: 'guest' });
+  `);
+  // The player gets the sheet in its own format, without the Storyteller's notes.
+  assert.equal(author.run("guestSheet(host.seats[0]).kind"), 'dnd5e');
+  assert.equal(author.run("'notes' in guestSheet(host.seats[0])"), false);
+  assert.equal(author.run("sheetLine(host.sheets[0])"), 'Human · Rogue · Level 1');
+  assert.equal(author.run("resourceSummary(host.sheets[0])"), 'HP 10/10 · AC 13');
+  // A roll request from the player's seat: rolled here, kept with its receipt, once per id.
+  author.run("rollId = id(); receiveHost([...peers][0], { type: 'system-roll', id: rollId, request: { kind: 'skill', skill: 'Stealth', mode: 'advantage', dc: 12 }, stakes: 'past the guard' });");
+  assert.equal(author.run('host.entries.length'), 1);
+  assert.equal(author.run('host.entries[0].receipt.type'), 'roll-dnd5e@1');
+  assert.equal(author.run('host.entries[0].receipt.result.dice.length'), 2);
+  assert.match(author.run('host.entries[0].text'), /^Ilsa: Stealth \(Dexterity\): past the guard\n\[\d+, \d+\] advantage, keeps \d+ \+5 · DC 12\nTotal \d+: (Success|Failure)$/);
+  author.run("receiveHost([...peers][0], { type: 'system-roll', id: rollId, request: { kind: 'skill', skill: 'Stealth' } });");
+  assert.equal(author.run('host.entries.length'), 1);
+  // Damage and healing go through the Storyteller's table.
+  author.run("changeSystemSheet(host.sheets[0].id, sheet => ChronicleDnd.applyHp(sheet, { type: 'damage', amount: 4 }))");
+  assert.equal(author.run('host.sheets[0].hp.current'), 6);
+  assert.equal(author.run('host.sheets[0].revision'), 2);
+  assert.equal(author.run('ChronicleBackup.restore(ChronicleBackup.serialize(host), id()).sheets[0].hp.current'), 6);
+  // The V20 rolls stay closed to this table.
+  assert.throws(() => author.run("freeRoll([...peers][0], { id: id(), attribute: 'Dexterity', ability: 'Stealth', difficulty: 6 })"), /V20/);
+});
+test('a fantasy 5e player keeps their sheet in its own format and opens its roll dialog', () => {
+  const visitor = browser({ page: 'http://127.0.0.1:4173/' });
+  visitor.run(`
+    guest = { admitted: true, rulesLabel: 'Fantasy 5e (SRD)', freeRoll: true, peer: { relay: { active: true, outbox: [] }, relayId: 'host' } };
+    const ilsa = ChronicleDnd.createCharacter({ name: 'Ilsa', race: 'Human', class: 'Rogue', scores: { str: 8, dex: 15, con: 14, int: 12, wis: 10, cha: 13 }, skills: ['Stealth', 'Perception', 'Deception', 'Acrobatics'] });
+    receiveGuest(null, { type: 'your-sheet', sheet: { ...ilsa, id: id() } });
+  `);
+  assert.equal(visitor.run('guest.sheet.kind'), 'dnd5e');
+  assert.equal(visitor.run('guest.sheet.hp.max'), 10);
+  assert.equal(visitor.run("$('actor-resources').textContent"), 'HP 10/10 · AC 13');
+  assert.equal(visitor.run('tableSystem().id'), 'dnd5e@1');
+  visitor.run('openPlayerRoll()');
+  assert.equal(visitor.run("document.body.children.some(node => node.id === 'dnd-roll-dialog' && node.open)"), true);
+  assert.equal(visitor.run("$('player-roll-dialog').open"), undefined);
+});
+
+test('group chats: a player\'s phone opens for messages from others in their group, not for their own', () => {
+  const { run } = browser();
+  run("guest = { admitted: true, peer: { closed: false }, sheet: { id: 's1', name: 'Ana' }, world: readGuestWorld({ phone: { contacts: [], groups: [{ id: 'g1', name: 'Coterie', people: ['Ana', 'Ben', 'Iona'] }, { id: 'g2', name: 'Bad · name', people: [] }] } }) };");
+  assert.equal(run("guest.world.phone.groups.map(group => group.name).join(',')"), 'Coterie');
+  run("appendEntry({ id: id(), kind: 'action', author: 'Ana', at: Date.now(), text: '[Group Coterie] On my way.' })");
+  assert.equal(run("Boolean($('phone-dialog').open)"), false);
+  run("appendEntry({ id: id(), kind: 'narration', author: 'Storyteller', at: Date.now(), text: '[Group Coterie · Iona] Hurry.' })");
+  assert.equal(run("$('phone-dialog').open + '|' + phoneContact"), 'true|g1');
+  run("guestEntries.set('e1', { id: 'e1', kind: 'action', author: 'Ana', at: 1, text: '[Group Coterie] On my way.' }); guestEntries.set('e2', { id: 'e2', kind: 'narration', author: 'Storyteller', at: 2, text: '[Group Coterie · Iona] Hurry.' });");
+  assert.equal(run("groupMessages('Coterie').map(message => message.from + ': ' + message.message).join(' / ')"), 'Ana: On my way. / Iona: Hurry.');
 });

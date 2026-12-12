@@ -21,9 +21,10 @@ done
 [ "$identity" = "ChronicleDesk/2" ] || fail "The packaged app did not start its HTTP server."
 html=$(curl -sf "$base/")
 grep -q 'Quick V20 playtest' <<<"$html" && grep -q 'storyteller-provider.js' <<<"$html" || fail "Incorrect embedded entry page."
-for route in desk.css desk.js narration-audit.js archive-scene.js scene-log.js chronicle-turns.js chronicle-canon.js \
-  chronicle-storage.js chronicle-backup.js chronicle-wheel.js storyteller-provider.js llm-lab.js v20-dice.js v20-sheets.js \
-  v20-reference.js systems.js v20-system.js freeform-system.js addon-phone.js; do
+for route in desk.css desk.js narration-audit.js archive-scene.js scene-log.js chronicle-turns.js chronicle-canon.js chronicle-storage.js \
+  chronicle-lore.js chronicle-changes.js chronicle-backup.js chronicle-wheel.js storyteller-provider.js storyteller-agent.js llm-lab.js \
+  v20-dice.js v20-sheets.js v20-reference.js systems.js v20-system.js v20-mechanics.js freeform-system.js addon-phone.js v20-creation.js \
+  dnd5e-rules.js dnd5e-system.js dnd5e-ui.js; do
   [ -n "$(curl -sf "$base/src/$route" | tr -d '[:space:]' | head -c 1)" ] || fail "Missing embedded $route."
 done
 type=$(curl -sf -o /tmp/chronicle-oneshots.$$ -w '%{content_type}' "$base/scenarios/oneshots.json") || fail "Missing embedded Oneshot catalog."

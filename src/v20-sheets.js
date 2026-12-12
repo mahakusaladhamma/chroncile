@@ -61,6 +61,7 @@ const abilities = {
     stringField('path', 'Path / Humanity', 'State'),
     integerField('humanity', 'Humanity / Path rating', 'State', 0, 10),
     integerField('xp', 'Unspent experience', 'State', 0, 100000),
+    integerField('xpTotal', 'Experience earned', 'State', 0, 100000),
     integerField('freebies', 'Unspent freebie points', 'State', 0, 100),
     stringField('health', 'Health / wounds', 'State', 'longtext', 1000),
     integerField('damage.bashing', 'Bashing damage', 'State', 0, 7),
@@ -69,7 +70,11 @@ const abilities = {
     integerField('resources.blood', 'Blood', 'Resources', 0, 100),
     integerField('resources.bloodMax', 'Blood capacity', 'Resources', 0, 100),
     integerField('resources.willpower', 'Willpower', 'Resources', 0, 10),
-    integerField('resources.willpowerMax', 'Willpower capacity', 'Resources', 0, 10)
+    integerField('resources.willpowerMax', 'Willpower capacity', 'Resources', 0, 10),
+    // Blood spent to raise a Physical Attribute for the scene (V20 p. 268); cleared when the scene ends.
+    integerField('boost.Strength', 'Strength boost (Blood, this scene)', 'Resources', 0, 5),
+    integerField('boost.Dexterity', 'Dexterity boost (Blood, this scene)', 'Resources', 0, 5),
+    integerField('boost.Stamina', 'Stamina boost (Blood, this scene)', 'Resources', 0, 5)
   ].map(Object.freeze));
   function normalizeMetadata(input) {
     const metadata = {};
@@ -154,20 +159,26 @@ const abilities = {
     }
     return next;
   }
-  // A sheet is a vampire unless it says kind "mortal". Mortal sheets keep no vampire-only fields.
-  const kinds = Object.freeze(['vampire', 'mortal']);
-  const vampireOnly = Object.freeze(['clan', 'generation', 'sire', 'sect', 'disciplines', 'weakness', 'resources.blood', 'resources.bloodMax']);
-  const isMortal = sheet => sheet?.kind === 'mortal';
+  // A sheet is a vampire unless it says kind "mortal" or "ghoul". Mortal sheets keep no vampire-only fields.
+  // A ghoul is a living mortal fed on vitae (V20 pp. 497-501): mortal in every rule here, but it keeps its
+  // Disciplines and, in the clan field, its domitor's clan (which sets its cheaper Disciplines).
+  const kinds = Object.freeze(['vampire', 'mortal', 'ghoul']);
+  const vampireOnly = Object.freeze(['clan', 'generation', 'sire', 'sect', 'disciplines', 'weakness', 'resources.blood', 'resources.bloodMax', 'boost.Strength', 'boost.Dexterity', 'boost.Stamina']);
+  const ghoulKeeps = Object.freeze(['clan', 'disciplines']);
+  const isMortal = sheet => sheet?.kind === 'mortal' || sheet?.kind === 'ghoul';
+  const isGhoul = sheet => sheet?.kind === 'ghoul';
+  // Sheet fields a kind does not keep (a ghoul keeps clan and Disciplines).
+  const hiddenFields = kind => kind === 'mortal' ? vampireOnly : kind === 'ghoul' ? vampireOnly.filter(key => !ghoulKeeps.includes(key)) : [];
   function normalizeKind(sheet) {
     const kind = sheet?.kind ?? 'vampire';
-    if (!kinds.includes(kind)) throw Error('A character is either a vampire or a mortal.');
+    if (!kinds.includes(kind)) throw Error('A character is a vampire, a mortal or a ghoul.');
     return kind;
   }
   function normalizeSheet(sheet) {
     if (typeof sheet?.name !== 'string' || !sheet.name.trim() || sheet.name.length > 48) throw Error('Enter a character name of 1 to 48 characters.');
     const kind = normalizeKind(sheet);
     const metadata = normalizeMetadata(sheet);
-    if (kind === 'mortal') for (const key of vampireOnly) {
+    for (const key of hiddenFields(kind)) {
       const [group, nested] = key.split('.');
       if (!nested) delete metadata[group];
       else if (metadata[group]) { delete metadata[group][nested]; if (!Object.keys(metadata[group]).length) delete metadata[group]; }
@@ -178,13 +189,14 @@ const abilities = {
       if (!rating(value)) throw Error('Invalid rating for ' + name + '.');
       return [[name,value]];
     }));
-    return { name: sheet.name.trim(), ...(kind === 'mortal' ? { kind } : {}), attributes: normalize(sheet.attributes, attributes), abilities: normalize(sheet.abilities, abilities), ...metadata };
+    return { name: sheet.name.trim(), ...(kind !== 'vampire' ? { kind } : {}), attributes: normalize(sheet.attributes, attributes), abilities: normalize(sheet.abilities, abilities), ...metadata };
   }
   function derivePool(sheet, attribute, ability = '', difficulty = 6) {
     if (!names(rollTraits).includes(attribute) || (ability !== '' && !names(rollAbilities).includes(ability))) throw Error('Unknown V20 trait.');
     if (!Number.isInteger(difficulty) || difficulty < 2 || difficulty > 10) throw Error('Enter a difficulty from 2 to 10.');
     const attributeDots = traitDots(sheet, attribute);
     const abilityDots = ability ? traitDots(sheet, ability) : 0;
+    const boost = attributes.Physical.includes(attribute) && Number.isInteger(sheet?.boost?.[attribute]) ? sheet.boost[attribute] : 0;
     if (!rating(attributeDots) && rollTraits.Virtues.includes(attribute)) throw Error((sheet?.name || 'This character') + ' has no ' + attribute + ' rating on the sheet' +
       (attribute === 'Conviction' || attribute === 'Instinct' ? ' (it may use ' + (attribute === 'Conviction' ? 'Conscience' : 'Self-Control') + ' instead).' : '.'));
     if (!rating(attributeDots) || !rating(abilityDots)) throw Error('Add the missing trait rating on this sheet. Blank does not mean zero.');
@@ -192,8 +204,24 @@ const abilities = {
     const adjustment = abilityDots === 0 && abilities.Skills.includes(ability) ? 1 : 0;
     if (difficulty + adjustment > 10) throw Error('Untrained Skill adds +1 difficulty. Use a manual ruling above difficulty 10.');
     if (attributeDots + abilityDots < 1) throw Error('This dice pool is empty.');
-    return Object.freeze({ attribute, attributeDots, ability, abilityDots, difficulty: difficulty + adjustment, adjustment });
+    // Wound penalties from the health chart take dice from action pools. Virtue, Humanity and Willpower rolls keep their dice.
+    const hurt = rollTraits.Virtues.includes(attribute) ? null : woundOf(sheet);
+    const who = sheet?.name || 'This character';
+    if (hurt && hurt.penalty === null) throw Error(who + ' is ' + hurt.label + ' and cannot act.');
+    const wound = hurt?.penalty ?? 0;
+    if (attributeDots + abilityDots + wound < 1) throw Error(who + ' is ' + hurt.label + ' (' + wound + ' dice). No dice are left for this action.');
+    return Object.freeze({ attribute, attributeDots, ability, abilityDots, difficulty: difficulty + adjustment, adjustment, ...(boost ? { boost } : {}),
+      ...(wound ? { wound, woundLabel: hurt.label } : {}) });
   }
+  // The wound level that sets a roll's penalty: tracked boxes first, else the level named at the start of the health text.
+  function woundOf(sheet) {
+    if (tracked(sheet)) { const state = woundState(damageOf(sheet)); return state.level ? state : null; }
+    const head = String(sheet?.health ?? '').trim().split(/[(\n·,;]/u)[0].trim().toLowerCase();
+    const level = head ? health.levels.findIndex(name => head.startsWith(name.toLowerCase())) : -1;
+    return level < 0 ? null : { level: level + 1, label: health.levels[level], penalty: health.penalties[level] };
+  }
+  // Dice actually rolled: the trait dots less any wound penalty.
+  const poolDice = pool => pool.attributeDots + (pool.ability ? pool.abilityDots : 0) + (pool.wound ?? 0);
   // "Conscience 3, Self-Control 2" style lists: the read view shows them as dots when every part parses.
   function parseRatedList(text) {
     const parts = String(text ?? '').split(/[,;\n·]+/u).map(part => part.trim()).filter(Boolean);
@@ -665,11 +693,130 @@ const abilities = {
     next.freebies = available - cost;
     return normalizeSheet(next);
   }
+  // Experience (V20 core pp. 122-124; ghouls pp. 499-500). The Storyteller awards points; between stories they raise
+  // traits. Costs use the current rating: Attribute x4, Ability x2 (new 3), Virtue x2, Humanity or Path x2,
+  // Willpower x1; Disciplines: clan x5, other x7, Caitiff x6, new 10. Ghouls: their domitor's clan Disciplines x15
+  // (independents: Celerity, Fortitude, Potence), other x25, new 20. Mortals have no Disciplines. Backgrounds are
+  // not bought with experience; they come from play. No trait rises more than one dot per story, and a Virtue
+  // bought with experience does not raise Humanity or Willpower.
+  const disciplineNames = Object.freeze([...new Set([...clans.flatMap(item => item.disciplines), ...caitiffDisciplines])].sort());
+  const independentGhoul = Object.freeze(['Celerity', 'Fortitude', 'Potence']);
+  // A clan named loosely ("Brujah antitribu", "toreador") still finds its Disciplines.
+  const looseClan = text => {
+    const value = String(text ?? '').trim().toLowerCase();
+    return value ? clans.find(item => value === item.name.toLowerCase() || value.startsWith(item.name.toLowerCase() + ' ')) ?? null : null;
+  };
+  // The most dots a trait can reach: 5 below 8th generation's elders, 6 at 7th, up to 9 at 4th (V20 p. 140).
+  const traitCap = sheet => !isMortal(sheet) && Number.isInteger(sheet?.generation) && sheet.generation < 8 ? Math.min(10, 13 - sheet.generation) : 5;
+  function disciplineRate(sheet, name) {
+    const found = looseClan(sheet?.clan);
+    if (isGhoul(sheet)) return { fresh: 20, per: (found ? found.disciplines : independentGhoul).includes(name) ? 15 : 25 };
+    if (found?.anyDiscipline) return { fresh: 10, per: 6 };
+    return { fresh: 10, per: found?.disciplines.includes(name) ? 5 : 7 };
+  }
+  // XP for one more dot on a trait now at `from`.
+  function stepCost(sheet, kind, name, from) {
+    if (kind === 'attributes') return from * 4;
+    if (kind === 'abilities') return from ? from * 2 : 3;
+    if (kind === 'disciplines') { const rate = disciplineRate(sheet, name); return from ? from * rate.per : rate.fresh; }
+    if (kind === 'virtues' || kind === 'humanity') return from * 2;
+    if (kind === 'willpower') return Math.max(1, from);
+    throw Error('Unknown experience purchase: ' + kind + '.');
+  }
+  const xpLeft = sheet => Number.isInteger(sheet?.xp) ? sheet.xp : 0;
+  // What experience can raise on this sheet: freebie groups without Backgrounds, Disciplines for vampires and ghouls,
+  // every known Discipline as a possible new one, and caps from generation.
+  function xpTraits(sheet) {
+    const traits = freebieTraits(sheet);
+    delete traits.backgrounds;
+    const cap = traitCap(sheet);
+    const attributeMax = traits.attributes.max;
+    traits.attributes.max = name => attributeMax(name) === 0 ? 0 : cap;
+    traits.abilities.max = () => cap;
+    delete traits.disciplines;
+    if (!isMortal(sheet) || isGhoul(sheet)) {
+      const own = isGhoul(sheet) ? (looseClan(sheet?.clan)?.disciplines ?? independentGhoul) : clanDisciplines(looseClan(sheet?.clan)?.name ?? sheet?.clan);
+      let values = {};
+      const text = String(sheet?.disciplines ?? '').trim();
+      if (text) { const parsed = parseRatedList(text); values = parsed ? Object.fromEntries(parsed) : null; }
+      if (values) for (const name of own) if (!Object.hasOwn(values, name)) values[name] = 0;
+      traits.disciplines = { values, max: () => cap, known: disciplineNames };
+    }
+    return traits;
+  }
+  const xpGroups = ['attributes', 'abilities', 'disciplines', 'virtues'];
+  // buys: { attributes: { Strength: 1 }, abilities, disciplines, virtues, humanity: 1, willpower: 1 } in dots, at most
+  // one per trait. A Discipline the sheet lacks is learned new. Returns { cost, lines: ['Empathy 2 → 3 (4 XP)', ...] }.
+  function xpQuote(sheet, buys = {}) {
+    for (const kind of Object.keys(buys)) if (!xpGroups.includes(kind) && kind !== 'humanity' && kind !== 'willpower') throw Error(kind === 'backgrounds' ? 'Backgrounds grow through play, not experience (V20 p. 123).' : 'Unknown experience purchase: ' + kind + '.');
+    const traits = xpTraits(sheet);
+    let cost = 0; const lines = [];
+    const step = (kind, label, name, from, add, max) => {
+      if (!Number.isInteger(add) || add < 0) throw Error('Invalid experience purchase for ' + label + '.');
+      if (!add) return;
+      if (add > 1) throw Error('No trait rises more than one dot per story (V20 p. 123). ' + label + ' can go up by one.');
+      if (from + add > max) throw Error(label + ' cannot go above ' + max + '.');
+      const price = stepCost(sheet, kind, name, from);
+      cost += price;
+      lines.push(label + ' ' + from + ' → ' + (from + add) + ' (' + price + ' XP)');
+    };
+    for (const kind of xpGroups) {
+      const wanted = Object.entries(buys[kind] ?? {}).filter(([, add]) => add !== 0);
+      if (!wanted.length) continue;
+      const group = traits[kind];
+      if (!group) throw Error(isGhoul(sheet) || !isMortal(sheet) ? 'This sheet has no ' + kind + '.' : 'Mortals have no Disciplines.');
+      if (!group.values) throw Error(groupLabel[kind] + ' are not written as "Name 2, Name 1" on this sheet. Edit them by hand first.');
+      for (const [name, add] of wanted) {
+        const known = Object.hasOwn(group.values, name);
+        if (!known && !(kind === 'disciplines' && /^[^,;()\n\d]{2,40}$/u.test(name.trim()))) throw Error(name + ' cannot be raised with experience here.');
+        step(kind, name, name, known ? group.values[name] : 0, add, group.max(name));
+      }
+    }
+    for (const kind of ['humanity', 'willpower']) {
+      const add = buys[kind] ?? 0;
+      if (!add) continue;
+      const trait = traits[kind];
+      const label = kind === 'humanity' ? (String(sheet?.path ?? '').trim() || 'Humanity') : 'Willpower';
+      if (!trait) throw Error('Set ' + label + ' on the sheet first.');
+      step(kind, label, label, trait.value, add, trait.max);
+    }
+    return { cost, lines };
+  }
+  function spendXp(sheet, buys = {}) {
+    const { cost, lines } = xpQuote(sheet, buys);
+    if (!lines.length) throw Error('Choose a trait to raise first.');
+    const left = xpLeft(sheet);
+    if (cost > left) throw Error('That costs ' + cost + ' XP; only ' + left + ' left.');
+    const traits = xpTraits(sheet);
+    const next = { ...sheet, attributes: { ...sheet.attributes }, abilities: { ...sheet.abilities }, ...(sheet.resources ? { resources: { ...sheet.resources } } : {}) };
+    for (const kind of xpGroups) {
+      const wanted = Object.entries(buys[kind] ?? {}).filter(([, add]) => add);
+      if (!wanted.length) continue;
+      const values = traits[kind].values;
+      for (const [name, add] of wanted) values[name.trim()] = (values[name.trim()] ?? 0) + add;
+      if (kind === 'attributes' || kind === 'abilities') for (const [name] of wanted) next[kind][name] = values[name];
+      else next[kind] = ratedList(Object.entries(values)) || undefined;
+    }
+    if (buys.humanity) next.humanity = traits.humanity.value + buys.humanity;
+    if (buys.willpower) { next.resources.willpowerMax = traits.willpower.value + buys.willpower; next.resources.willpower = (sheet.resources.willpower ?? traits.willpower.value) + buys.willpower; }
+    next.xp = left - cost;
+    return { sheet: normalizeSheet(next), cost, lines };
+  }
+  // The Storyteller gives (or, to fix a mistake, takes back) points: unspent and earned move together.
+  function awardXp(sheet, points) {
+    if (!Number.isInteger(points) || points === 0 || Math.abs(points) > 100) throw Error('Award 1 to 100 XP, or take back up to 100.');
+    const xp = xpLeft(sheet) + points;
+    if (xp < 0) throw Error('Only ' + xpLeft(sheet) + ' unspent XP to take back.');
+    const earned = Math.max(xp, (Number.isInteger(sheet?.xpTotal) ? sheet.xpTotal : xpLeft(sheet)) + points);
+    if (xp > 100000 || earned > 100000) throw Error('That is more experience than a sheet can hold.');
+    return normalizeSheet({ ...sheet, xp, xpTotal: earned });
+  }
+  const experience = Object.freeze({ left: xpLeft, traits: xpTraits, stepCost, quote: xpQuote, spend: spendXp, award: awardXp, disciplines: disciplineNames, traitCap });
   const mortal = Object.freeze({ rules: mortalRules, budget: draft => creationBudget(mortalRules, draft), base: draft => baseCharacter(mortalRules, draft), build: draft => buildCharacter(mortalRules, draft) });
   const vampire = Object.freeze({ rules: vampireRules, budget: draft => creationBudget(vampireRules, draft), base: draft => baseCharacter(vampireRules, draft), build: draft => buildCharacter(vampireRules, draft) });
   const freebies = Object.freeze({ costs: freebieCosts, total: freebieTotal, left: freebiesLeft, traits: freebieTraits, cost: freebieCost, spend: spendFreebies,
     merits, flaws, flawCap, flawBonus, takenFlawPoints, pointRange, pointOptions });
-  return Object.freeze({ attributes, abilities, rollTraits, rollAbilities, traitDots, sheetFields, kinds, vampireOnly, isMortal, normalizeSheet, derivePool, parseRatedList, mortal, vampire, freebies, archetypes, archetype: findArchetype,
+  return Object.freeze({ attributes, abilities, rollTraits, rollAbilities, traitDots, sheetFields, kinds, vampireOnly, hiddenFields, isMortal, isGhoul, experience, normalizeSheet, derivePool, poolDice, woundOf, parseRatedList, mortal, vampire, freebies, archetypes, archetype: findArchetype,
     clans, clanDisciplines, bloodPool,
     health, damageOf, tracked, damageBoxes, woundState, addDamage, healDamage });
 })();

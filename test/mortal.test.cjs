@@ -60,7 +60,7 @@ test('mortal sheets drop vampire-only fields; vampire sheets stay as they were',
   const vampire = Sheets.normalizeSheet({ name: 'Rowan', kind: 'vampire', clan: 'Brujah' });
   assert.equal(vampire.kind, undefined);
   assert.equal(vampire.clan, 'Brujah');
-  assert.throws(() => Sheets.normalizeSheet({ name: 'X', kind: 'werewolf' }), /vampire or a mortal/);
+  assert.throws(() => Sheets.normalizeSheet({ name: 'X', kind: 'werewolf' }), /a vampire, a mortal or a ghoul/);
   assert.equal(Sheets.isMortal(mortal), true);
   assert.equal(Sheets.isMortal(vampire), false);
 });
@@ -92,7 +92,7 @@ test('creation dialog and roster entry exist; resources hide blood bookings for 
   const desk = fs.readFileSync(__dirname + '/../src/desk.js', 'utf8');
   assert.match(html, /<dialog id="mortal-dialog"/);
   assert.match(html, /id="roster-create"/);
-  assert.match(desk, /isMortal\(sheet\) && \['awaken', 'feed'\]\.includes\(choice\.value\)/);
+  assert.match(desk, /isMortal\(sheet\) && \['awaken', 'feed', 'blood-spend'\]\.includes\(choice\.value\)/);
   assert.match(desk, /sessionMode === 'local' && !tableSheets\(\)\.length\) openMortalCreation\(\)/);
 });
 

@@ -30,6 +30,26 @@ function phoneContacts() {
   const owner = phoneOwner();
   return owner ? World.visibleContacts(host, owner.id) : phoneAsPlayer ? [] : World.contacts(host);
 }
+// Group chats this screen shows: the character's own, or every group for the Storyteller.
+function phoneGroups() {
+  if (!host) return guest?.world?.phone?.groups ?? [];
+  const owner = phoneOwner();
+  return owner ? World.visibleGroups(host, owner.id) : phoneAsPlayer ? [] : World.groups(host);
+}
+const groupPeopleOf = group => host ? World.groupPeople(host, group) : group.people ?? [];
+// Messages in a group: who wrote it is the contact named in the line, or the character whose action it is.
+function groupMessages(name) {
+  const messages = [];
+  for (const entry of phoneEntries()) {
+    if (entry.kind === 'roll') continue;
+    for (const part of phoneLines(entry.text) ?? []) {
+      if (!part.group || part.name.toLowerCase() !== name.toLowerCase()) continue;
+      const from = part.sender || (entry.kind === 'action' ? entry.author : '') || 'Someone';
+      messages.push({ ...part, from, at: entry.at, worldAt: entryWorldTime(entry), entryId: entry.id });
+    }
+  }
+  return messages;
+}
 function phoneEntries() {
   if (host) return (sessionMode === 'local' ? ChronicleTurns.visible(host) : host.entries ?? []).filter(entry => !entry.deleted);
   return [...guestEntries.values()];
@@ -39,7 +59,7 @@ function phoneMessages(name) {
   for (const entry of phoneEntries()) {
     if (entry.kind === 'roll') continue;
     for (const part of phoneLines(entry.text) ?? []) {
-      if (part.dir && part.name.toLowerCase() === name.toLowerCase()) messages.push({ ...part, author: entry.kind === 'action' ? entry.author : '', at: entry.at, worldAt: entryWorldTime(entry), entryId: entry.id });
+      if (part.dir && !part.group && part.name.toLowerCase() === name.toLowerCase()) messages.push({ ...part, author: entry.kind === 'action' ? entry.author : '', at: entry.at, worldAt: entryWorldTime(entry), entryId: entry.id });
     }
   }
   return messages;
@@ -86,13 +106,43 @@ function renderPhone() {
   for (const [name, button] of [['messages', $('phone-app-messages')], ['maps', $('phone-app-maps')]]) button.setAttribute('aria-pressed', String(phoneApp === name));
   $('phone-map-view').hidden = phoneApp !== 'maps';
   if (phoneApp === 'maps') { $('phone-list-view').hidden = true; $('phone-thread-view').hidden = true; renderMap(); return; }
+  const chats = phoneGroups();
   const current = contacts.find(item => item.id === phoneContact);
-  if (phoneContact && !current) phoneContact = null;
-  $('phone-list-view').hidden = Boolean(current);
-  $('phone-thread-view').hidden = !current;
+  const chat = current ? null : chats.find(item => item.id === phoneContact);
+  if (phoneContact && !current && !chat) phoneContact = null;
+  $('phone-list-view').hidden = Boolean(current || chat);
+  $('phone-thread-view').hidden = !current && !chat;
+  if (chat) { renderGroupThread(chat, owner, isHost); return; }
+  $('phone-send-out').hidden = false;
+  $('phone-text').disabled = false;
+  $('phone-send-hint').hidden = true;
   if (!current) {
     const list = $('phone-contacts');
     list.replaceChildren();
+    for (const group of chats) {
+      const messages = groupMessages(group.name);
+      const last = messages.at(-1);
+      const row = element('li', '', 'phone-contact phone-contact-group');
+      const open = playerButton('', () => { phoneContact = group.id; renderPhone(); $('phone-text').focus(); }, 'phone-contact-open');
+      const avatar = element('span', '', 'phone-avatar phone-avatar-group');
+      avatar.textContent = group.name.trim().slice(0, 1).toUpperCase();
+      avatar.setAttribute('aria-hidden', 'true');
+      const words = element('span', '', 'phone-contact-text');
+      words.append(element('strong', group.name), element('small', last ? last.from + ': ' + last.message : groupPeopleOf(group).join(', ')));
+      open.append(avatar, words);
+      if (messages.length) open.append(element('span', String(messages.length), 'phone-count'));
+      open.setAttribute('aria-label', 'Open group chat ' + group.name + ' with ' + groupPeopleOf(group).join(', '));
+      row.append(open);
+      if (isHost) {
+        const tools = element('div', '', 'phone-contact-tools');
+        tools.append(element('small', 'Group · ' + groupPeopleOf(group).join(', ')));
+        const remove = playerButton('Remove', () => changeWorld(table => World.removeGroup(table, group.id)), 'ghost small');
+        remove.setAttribute('aria-label', 'Remove the group chat ' + group.name);
+        tools.append(remove);
+        row.append(tools);
+      }
+      list.append(row);
+    }
     for (const contact of contacts) {
       const messages = phoneMessages(contact.name);
       const last = messages.at(-1);
@@ -119,7 +169,7 @@ function renderPhone() {
       }
       list.append(row);
     }
-    $('phone-empty').hidden = contacts.length > 0;
+    $('phone-empty').hidden = contacts.length + chats.length > 0;
     $('phone-empty').textContent = isHost ? 'No contacts yet. Add the people the characters can text.' : 'No contacts yet. The Storyteller adds them.';
     if (isHost) {
       const known = $('phone-add-owner');
@@ -128,6 +178,7 @@ function renderPhone() {
       option(known, 'all', 'Everyone');
       for (const sheet of tableSheets()) option(known, sheet.id, sheet.name);
       known.value = [...known.options].some(choice => choice.value === keep) ? keep : 'all';
+      renderGroupForm();
       $('phone-region').value = World.phoneRegion(host);
     }
     return;
@@ -176,6 +227,84 @@ function renderPhone() {
   $('phone-text').placeholder = phoneFrom === 'in' ? 'Message from ' + current.name : 'Text ' + current.name;
 }
 let phoneFrom = 'out';
+// Who writes in a group chat: '' is the phone's own character, otherwise the name of a contact in the group.
+let phoneGroupAs = '';
+function renderGroupThread(group, owner, isHost) {
+  const people = groupPeopleOf(group);
+  $('phone-thread-name').textContent = group.name;
+  $('phone-thread-number').textContent = people.join(', ');
+  const avatar = $('phone-thread-avatar');
+  avatar.textContent = group.name.trim().slice(0, 1).toUpperCase();
+  avatar.removeAttribute('data-face');
+  $('phone-call-row').hidden = true;
+  const bubbles = $('phone-bubbles');
+  bubbles.replaceChildren();
+  const messages = groupMessages(group.name);
+  for (const message of messages) {
+    // Own messages sit on the right: the phone's character, or for the Storyteller the contacts they write as.
+    const mine = owner ? message.from === owner.name : isHost && Boolean(message.sender);
+    const row = element('li', '', 'phone-row');
+    row.dataset.dir = mine ? 'out' : 'in';
+    const bubble = element('div', '', 'text-bubble');
+    bubble.dataset.dir = row.dataset.dir;
+    if (!mine || !owner) bubble.append(element('small', message.from, 'text-head'));
+    bubble.append(element('p', message.message));
+    if (Number.isFinite(message.at)) {
+      const time = element('small', message.worldAt ? message.worldAt.slice(11, 16) : new Date(message.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), 'text-time');
+      if (message.worldAt) time.title = World.shortWhen(message.worldAt) + ' · ' + realStamp(message.at);
+      bubble.append(time);
+    }
+    row.append(bubble);
+    bubbles.append(row);
+  }
+  if (!messages.length) bubbles.append(element('li', 'No messages yet.', 'hint phone-none'));
+  bubbles.scrollTop = bubbles.scrollHeight;
+  // Players write as their character. In solo the Storyteller side also writes as the group's contacts;
+  // in co-op the Storyteller writes only as those contacts.
+  const npcs = host ? group.contacts.map(other => World.contacts(host).find(item => item.id === other)?.name).filter(Boolean) : [];
+  const solo = host && sessionMode === 'local' && !phoneAsPlayer;
+  const voices = !host || phoneAsPlayer ? [''] : solo ? ['', ...npcs] : npcs;
+  if (!voices.includes(phoneGroupAs)) phoneGroupAs = voices[0] ?? '';
+  const who = $('phone-who');
+  who.hidden = voices.length < 2;
+  who.replaceChildren(...(who.hidden ? [] : voices.map(voice => {
+    const chip = playerButton(voice || owner?.name || 'Me', () => { phoneGroupAs = voice; renderPhone(); $('phone-text').focus?.(); }, 'phone-chip');
+    chip.setAttribute('role', 'radio');
+    chip.setAttribute('aria-checked', String(phoneGroupAs === voice));
+    return chip;
+  })));
+  const silent = !voices.length;
+  $('phone-send-out').hidden = silent;
+  $('phone-send-out').dataset.dir = phoneGroupAs ? 'in' : 'out';
+  $('phone-text').disabled = silent;
+  $('phone-send-hint').hidden = !silent;
+  $('phone-send-hint').textContent = silent ? 'Add a contact to this group to write in it as them. Players write here from their own phones.' : '';
+  $('phone-text').placeholder = 'Message ' + group.name + (phoneGroupAs ? ' as ' + phoneGroupAs : '');
+}
+// The Storyteller's form for a new group chat: a name, the characters in it and the contacts in it.
+function renderGroupForm() {
+  const box = $('phone-group-people');
+  const keep = new Set([...(box.querySelectorAll?.('input:checked') ?? [])].map(input => input.value));
+  box.replaceChildren();
+  const tick = (value, label) => {
+    const row = element('label', '', 'phone-tick');
+    const input = document.createElement('input');
+    Object.assign(input, { type: 'checkbox', value, checked: keep.has(value) });
+    row.append(input, element('span', label));
+    box.append(row);
+  };
+  for (const sheet of tableSheets()) tick('sheet:' + sheet.id, sheet.name);
+  for (const contact of World.contacts(host)) tick('contact:' + contact.id, contact.name);
+}
+function sendGroupText(group, message) {
+  if (!phoneGroupAs) { sendPhoneText(World.groupText(group.name, message)); return; }
+  if (!host) return;
+  if (sessionMode === 'local' && ChronicleTurns.active(host)) throw Error('Resolve the open turn first, then add the reply.');
+  // A group with a single character stays private to that player in co-op.
+  const seats = group.members.map(member => host.seats.find(item => item.sheetId === member && !item.banned)).filter(Boolean);
+  commit({ id: id(), kind: 'narration', author: 'Storyteller', text: World.groupText(group.name, message, phoneGroupAs),
+    audience: sessionMode !== 'local' && group.members.length === 1 && seats.length === 1 ? seats[0].id : '' });
+}
 // A text from a character is an action: a turn for the AI Storyteller in solo play, a packet to the co-op Storyteller.
 function sendPhoneText(text) {
   if (supports(host, 'turns') && sessionMode === 'local') {
@@ -482,19 +611,36 @@ function notePhoneEntry(entry) {
     const text = World.parseText(line);
     const call = World.parseCall(line);
     if (text?.dir === incoming || (incoming === 'in' && call?.call === 'missed' && call.dir === 'in')) { name = (text ?? call).name; break; }
+    // A group message from someone else opens that group on the phones of its members.
+    const said = World.parseGroup(line);
+    const me = phoneOwner()?.name;
+    const from = said?.sender || (entry.kind === 'action' ? entry.author : '');
+    if (said && from !== me && !(host && sessionMode !== 'local' && said.sender)) {
+      const group = phoneGroups().find(item => item.name.toLowerCase() === said.name.toLowerCase());
+      if (group) { name = group.id; break; }
+    }
   }
   if (!name) return;
   if (document.querySelectorAll?.('dialog[open]')?.length) {
     if (host) { phoneUnread++; renderStBar(); }
     return;
   }
-  openPhone(phoneContacts().find(contact => contact.name === name)?.id ?? null);
+  openPhone(phoneGroups().some(group => group.id === name) ? name : phoneContacts().find(contact => contact.name === name)?.id ?? null);
 }
 
 // Buttons and forms of the phone dialog and the call panel.
 function wirePhone() {
   $('phone-send').addEventListener('submit', event => {
     event.preventDefault();
+    const group = phoneGroups().find(item => item.id === phoneContact);
+    if (group) {
+      try {
+        sendGroupText(group, $('phone-text').value);
+        $('phone-text').value = '';
+        $('phone-feedback').textContent = '';
+      } catch (error) { $('phone-feedback').textContent = error.message; }
+      return;
+    }
     const contact = phoneContacts().find(item => item.id === phoneContact);
     if (!contact) return;
     if (host && phoneFrom === 'in') { $('phone-receive').onclick(); return; }
@@ -536,6 +682,21 @@ function wirePhone() {
       refreshWorld();
       broadcastWorld();
       $('phone-add-name').value = '';
+      $('phone-feedback').textContent = '';
+      renderPhone();
+    } catch (error) { $('phone-feedback').textContent = error.message; }
+  });
+  $('phone-group-add').addEventListener('submit', event => {
+    event.preventDefault();
+    const picked = [...$('phone-group-people').querySelectorAll('input:checked')].map(input => input.value);
+    try {
+      setHost(World.addGroup(host, { name: $('phone-group-name').value,
+        members: picked.filter(value => value.startsWith('sheet:')).map(value => value.slice(6)),
+        contacts: picked.filter(value => value.startsWith('contact:')).map(value => value.slice(8)) }, id()));
+      refreshWorld();
+      broadcastWorld();
+      $('phone-group-name').value = '';
+      for (const input of $('phone-group-people').querySelectorAll('input')) input.checked = false;
       $('phone-feedback').textContent = '';
       renderPhone();
     } catch (error) { $('phone-feedback').textContent = error.message; }

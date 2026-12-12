@@ -2,7 +2,7 @@
 const ChronicleBackup = (() => {
   const format = 'chronicledesk-chronicle';
   const version = 1;
-  const maxChars = 2_000_000;
+  const maxChars = 20_000_000;
   // Portrait pictures ride beside the chronicle, each in text parts the size checks below allow.
   const maxImageChars = 6_000_000;
   const maxFileChars = maxChars + maxImageChars + 200_000;
@@ -92,14 +92,30 @@ const ChronicleBackup = (() => {
     check(obj(receipt) && string(receipt.type, 64), 'Invalid journal receipt.');
     if (receipt.type === 'resource-change@1') {
       const { actorId, kind, pool, before, after, delta, night, note, voidedAt } = receipt;
-      const blood = ['awaken', 'feed'].includes(kind);
+      const blood = ['awaken', 'feed', 'blood-spend'].includes(kind);
       const max = blood ? 100 : 10;
       check(entry.kind === 'resource' && !entry.deleted && !entry.turnId && !entry.audience && isId(actorId) &&
-        ['awaken', 'feed', 'recover', 'story-end'].includes(kind) && pool === (blood ? 'blood' : 'willpower') &&
+        ['awaken', 'feed', 'recover', 'story-end', 'blood-spend', 'willpower-spend'].includes(kind) && pool === (blood ? 'blood' : 'willpower') &&
         number(before, 0, max) && number(after, 0, max) && delta === after - before &&
         (kind === 'awaken' ? delta === -1 && string(night, 64) && night === night.trim().replace(/\s+/g, ' ').toLowerCase() && note === undefined
-          : delta > 0 && night === undefined && string(note, 160)) &&
+          : (String(kind).endsWith('-spend') ? delta < 0 : delta > 0) && night === undefined && string(note, 160)) &&
         (voidedAt === undefined || (timestamp(voidedAt) && timestamp(entry.at) && voidedAt >= entry.at)), 'Invalid resource booking.');
+      return;
+    }
+    if (receipt.type === 'contest-v20@1') {
+      const { opponent, own, result, margin, winner } = receipt;
+      check(entry.kind === 'roll' && receipt.requestId === entry.id && isId(receipt.against) && obj(opponent) && string(opponent.name, 48) &&
+        number(opponent.pool, 1, 20) && number(opponent.difficulty, 2, 10) && obj(own) && number(own.successes, 0, 40) && obj(result) &&
+        Array.isArray(result.dice) && result.dice.length === opponent.pool && result.difficulty === opponent.difficulty && result.specialty === false && result.willpower_success === 0 &&
+        margin === own.successes - result.successes && winner === (margin > 0 ? 'own' : margin < 0 ? 'opponent' : 'tie'), 'Invalid opposed roll.');
+      verifyDice(result);
+      return;
+    }
+    if (receipt.type === 'extended-v20@1') {
+      const { project, gained, progress, status } = receipt;
+      check(receipt.requestId === entry.id && isId(receipt.roll) && obj(project) && isId(project.id) && string(project.name, 80) && number(project.target, 1, 100) &&
+        number(gained, 0, 40) && number(progress, 0, 1000) && ['active', 'complete', 'botched'].includes(status) &&
+        (status !== 'complete' || progress >= project.target) && (status !== 'active' || progress < project.target), 'Invalid extended task.');
       return;
     }
     if (!['manual-v20@1','sheet-v20@1','turn-roll@1'].includes(receipt.type)) return;
@@ -117,6 +133,12 @@ const ChronicleBackup = (() => {
       check(receipt.type === 'turn-roll@1', 'Only solo turn checks can have graded outcomes.');
       (typeof ChronicleTurns !== 'undefined' ? ChronicleTurns : require('./chronicle-turns.js')).checkPlan(receipt.request.outcomes);
     }
+    verifyDice(result);
+  }
+  // The counted successes and outcome of a saved V20 roll must follow from its dice.
+  function verifyDice(result) {
+    check(Array.isArray(result.dice) && result.dice.length >= 1 && result.dice.length <= 20 && result.dice.every(die => number(die, 1, 10)) &&
+      number(result.difficulty, 2, 10) && typeof result.specialty === 'boolean' && number(result.willpower_success, 0, 1), 'Invalid V20 roll receipt.');
     const hits = result.dice.filter(die => die >= result.difficulty).length;
     const ones = result.dice.filter(die => die === 1).length;
     const gross = hits + (result.specialty ? result.dice.filter(die => die === 10).length : 0);
@@ -150,6 +172,9 @@ const ChronicleBackup = (() => {
       check(obj(sheet) && isId(sheet.id) && string(sheet.name, 48) && number(sheet.revision, 1, Number.MAX_SAFE_INTEGER),
         'Invalid character sheet.');
       check(sheet.pronouns === undefined || string(sheet.pronouns,48) && !/[\r\n]/.test(sheet.pronouns), 'Invalid character pronouns.');
+      // A system with its own sheets checks them itself (D&D 5e: dnd5e-system.js).
+      const own = systemsAPI().forSheet(sheet);
+      if (own) check(own.sheets.validate(sheet), 'Invalid character sheet.');
       for (const group of ['attributes', 'abilities']) {
         check(obj(sheet[group]) && Object.values(sheet[group]).every(value => value === null || number(value, 0, 10)),
           'Invalid character ratings.');
@@ -192,6 +217,12 @@ const ChronicleBackup = (() => {
           ['rules','continuity'].includes(flag.category) && string(flag.note,500,true) && timestamp(flag.at) &&
           (flag.correctedAt === undefined || timestamp(flag.correctedAt) && string(flag.original,1800)) &&
           (flag.original === undefined || string(flag.original,1800)), 'Invalid Storyteller report.');
+      }
+      if (turn.swipes !== undefined) {
+        const swipes = turn.swipes;
+        check(turn.ai === true && obj(swipes) && Object.keys(swipes).every(key => ['texts','index'].includes(key)) && Array.isArray(swipes.texts) &&
+          swipes.texts.length >= 1 && swipes.texts.length <= turnsAPI().swipeLimit && swipes.texts.every(text => string(text,1850)) &&
+          Number.isInteger(swipes.index) && swipes.index >= 0 && swipes.index < swipes.texts.length, 'Invalid Storyteller reply versions.');
       }
       const active = turn.status === 'open' || turn.status === 'closed';
       if (turn.status === 'open') openTurns++;
@@ -284,6 +315,7 @@ const ChronicleBackup = (() => {
     const sceneNpcs = records(table.sceneNpcs, 36, 'scene NPC', true);
     const portraits = portraitsAPI().validate(table.portraits);
     const npcs = (typeof ChronicleNpcs !== 'undefined' ? ChronicleNpcs : require('./chronicle-npcs.js')).validate(table.npcs);
+    const lore = (typeof ChronicleLore !== 'undefined' ? ChronicleLore : require('./chronicle-lore.js')).validate(table.lore);
     check(table.scenarioId === undefined || (systemsAPI().supports(table, 'storyteller') && typeof table.scenarioId === 'string' &&
       /^[a-z0-9][a-z0-9-]{0,63}$/.test(table.scenarioId)), 'Invalid Oneshot identifier.');
     check(sceneNpcs.every(name => string(name, 48)), 'Invalid scene NPC name.');
@@ -297,6 +329,7 @@ const ChronicleBackup = (() => {
       ...(table.sceneBaseline === undefined ? {} : {sceneBaseline:{note:turnsAPI().sceneNote(table.sceneBaseline.note),at:table.sceneBaseline.at,afterTurnId:table.sceneBaseline.afterTurnId ?? null}}),
       ...(table.npcNotes === undefined ? {} : {npcNotes:{...table.npcNotes}}),
       ...(npcs?.length ? {npcs} : {}),
+      ...(lore ? {lore} : {}),
       ...(portraits === undefined || !Object.keys(portraits).length ? {} : {portraits}),
       ...(table.world === undefined ? {} : {world:JSON.parse(JSON.stringify(table.world))}),
       ...(desk === undefined ? {} : {desk}) };
@@ -307,7 +340,7 @@ const ChronicleBackup = (() => {
     // credentials must never leave the browser as part of this document.
     const normalized = prepare({
       id: table?.id, title: table?.title, rules: table?.rules, entries: table?.entries,
-      sheets: table?.sheets, turns: table?.turns, seats: table?.seats, archivedSeats: table?.archivedSeats, sceneNpcs: table?.sceneNpcs, canon:table?.canon, canonCheckpoint:table?.canonCheckpoint, scenarioId:table?.scenarioId, archiveVersion:table?.archiveVersion, sceneProtocol:table?.sceneProtocol, sceneBaseline:table?.sceneBaseline, npcNotes:table?.npcNotes, npcs:table?.npcs, world:table?.world, desk:table?.desk, portraits:table?.portraits
+      sheets: table?.sheets, turns: table?.turns, seats: table?.seats, archivedSeats: table?.archivedSeats, sceneNpcs: table?.sceneNpcs, canon:table?.canon, canonCheckpoint:table?.canonCheckpoint, scenarioId:table?.scenarioId, archiveVersion:table?.archiveVersion, sceneProtocol:table?.sceneProtocol, sceneBaseline:table?.sceneBaseline, npcNotes:table?.npcNotes, npcs:table?.npcs, lore:table?.lore, world:table?.world, desk:table?.desk, portraits:table?.portraits
     });
     const chronicle = boundedData(normalized, true);
     check(JSON.stringify(chronicle).length <= maxChars, 'The chronicle backup is too large.');
@@ -340,7 +373,7 @@ const ChronicleBackup = (() => {
     check(Object.keys(envelope).every(key => ['format','version','chronicle','images'].includes(key)), 'Unexpected fields in backup envelope.');
     check(JSON.stringify(envelope.chronicle ?? null).length <= maxChars, 'The chronicle backup is too large.');
     const source = boundedData(envelope.chronicle, false);
-    check(obj(source) && Object.keys(source).every(key => ['id','title','rules','entries','sheets','turns','archivedSeats','sceneNpcs','canon','canonCheckpoint','scenarioId','archiveVersion','sceneProtocol','sceneBaseline','npcNotes','npcs','world','desk','portraits'].includes(key)),
+    check(obj(source) && Object.keys(source).every(key => ['id','title','rules','entries','sheets','turns','archivedSeats','sceneNpcs','canon','canonCheckpoint','scenarioId','archiveVersion','sceneProtocol','sceneBaseline','npcNotes','npcs','lore','world','desk','portraits'].includes(key)),
       'Unexpected data in the chronicle backup.');
     const parsed = prepare(source);
     check(parsed.id !== newId, 'Restore must create a separate chronicle.');

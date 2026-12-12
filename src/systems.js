@@ -6,7 +6,9 @@
 //   id        "name@version", stored in table.rules and in backups. Never change an id once tables use it.
 //   label     shown to people, and sent to co-op guests in the welcome packet.
 //   features  what the core may offer at this table:
-//               sheets      character sheets, sheet rolls, the character panel
+//               sheets      character sheets, the character panel, seats with characters
+//               trait-rolls V20 rolls from a sheet: Attribute + Ability in the roll dialog
+//               combat      the V20 combat tracker (initiative from Dexterity + Wits)
 //               creation    the step-by-step character creator
 //               health      health/damage tracking on sheets
 //               resources   per-character pools booked in the journal (for V20: blood and Willpower)
@@ -19,9 +21,15 @@
 //   addons    optional add-on modules that fit the setting, for example "phone" for a modern-day setting.
 //   roll      the manual dice roller: { fields, pool?, title?, hint?, roll? } (see desk.js).
 //   receipts  receipt types this system writes into the journal, so a backup can check them.
+//   sheets    optional, for a system with its own sheet format: { kind, normalize(sheet), validate(sheet),
+//             line(sheet), vitals(sheet) → [{ label, value }], roll(sheet, request) → result, format(result) }.
+//             Sheets carry their kind ("dnd5e"), so a guest's screen finds the system from the sheet alone.
+//             V20 sheets predate this and stay the default: kind "vampire", "mortal" or "ghoul".
+//   A system's screens (sheet dialog, character creation, roll dialog) register separately with registerUI(),
+//   since they only exist in the page.
 const ChronicleSystems = (() => {
   const idPattern = /^[a-z0-9][a-z0-9-]{0,31}@[0-9]{1,4}$/u;
-  const knownFeatures = Object.freeze(['sheets', 'creation', 'health', 'resources', 'experience', 'turns', 'storyteller', 'world', 'checks', 'reference']);
+  const knownFeatures = Object.freeze(['sheets', 'trait-rolls', 'combat', 'creation', 'health', 'resources', 'experience', 'turns', 'storyteller', 'world', 'checks', 'reference']);
   const systems = new Map();
   const addons = new Map();
 
@@ -50,6 +58,16 @@ const ChronicleSystems = (() => {
   const supports = (tableOrId, feature) => Boolean(of(tableOrId)?.features.includes(feature));
   const hasAddon = (tableOrId, name) => Boolean(of(tableOrId)?.addons.includes(name));
   const receiptTypes = () => [...new Set(list().flatMap(system => system.receipts))];
+  // The system that owns a sheet of its own kind; null for V20 sheets.
+  const forSheet = sheet => list().find(system => system.sheets?.kind && system.sheets.kind === sheet?.kind) ?? null;
+  // Page-only screens of a system: { openSheet(sheet, { viewing }), create(), openRoll(sheet, options) }.
+  const screens = new Map();
+  function registerUI(id, ui) {
+    if (!systems.has(id) || screens.has(id) || !ui || typeof ui !== 'object') throw Error('Invalid screens for ' + id + '.');
+    screens.set(id, Object.freeze(ui));
+    return ui;
+  }
+  const ui = tableOrId => screens.get(of(tableOrId)?.id) ?? null;
 
   // Add-ons describe themselves here (a label for settings and help); their code lives in their own file.
   function registerAddon(definition) {
@@ -71,11 +89,12 @@ const ChronicleSystems = (() => {
   }
 
   // Not frozen: Node's circular require of the built-in systems needs to extend it.
-  return ({ register, get, of, ids, list, byLabel, supports, hasAddon, receiptTypes, registerAddon, addon, drawDie, features: knownFeatures });
+  return ({ register, get, of, ids, list, byLabel, supports, hasAddon, receiptTypes, forSheet, registerUI, ui, registerAddon, addon, drawDie, features: knownFeatures });
 })();
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = ChronicleSystems;
   // In Node the built-in systems register themselves on first use; the page loads them as their own scripts.
   require('./v20-system.js');
   require('./freeform-system.js');
+  require('./dnd5e-system.js');
 }

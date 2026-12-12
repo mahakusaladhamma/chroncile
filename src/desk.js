@@ -82,6 +82,20 @@ if (lanGuestPage) {
 }
 $('lan-guest-notice').hidden = !lanGuestPage;
 if (lanGuestPage || globalThis.location?.hostname === '127.0.0.1' || globalThis.location?.hostname === 'localhost') $('download-windows').hidden = true;
+// Show which Windows version the download button gets: the newest desktop release on GitHub.
+if (!$('download-windows').hidden && typeof fetch === 'function' && globalThis.location?.protocol === 'https:') {
+  fetch('https://api.github.com/repos/mahakusaladhamma/chroncile/releases/latest', {headers:{Accept:'application/vnd.github+json'}, cache:'no-cache'})
+    .then(response => response.ok ? response.json() : null)
+    .then(release => {
+      const version = /^desktop-v(\d+\.\d+\.\d+)$/.exec(release?.tag_name || '')?.[1];
+      if (!version) return;
+      const link = $('download-windows');
+      link.textContent = 'Download for Windows · v' + version;
+      const published = Date.parse(release.published_at);
+      link.title = 'ChronicleDesk ' + version + (Number.isFinite(published) ? ', released ' + new Date(published).toLocaleDateString() : '');
+    })
+    .catch(() => { /* Offline or rate-limited: the button keeps its plain label. */ });
+}
 const limits = { code: 32000, packet: 12000, entry: 2000, seats: 7 };
 const connectionTimeout = 65000;
 const discoveryServer = { urls: 'stun:stun.cloudflare.com:3478' };
@@ -108,9 +122,18 @@ const write = (name, value) => {
 };
 const isTable = table => Boolean(table) && validId(table.id) && typeof table.title === 'string' &&
   Object.hasOwn(rulesets, table.rules) && Array.isArray(table.seats) && Array.isArray(table.entries);
+// Saved chronicles: IndexedDB where the browser has it (moved there once from localStorage), else localStorage.
+let tableStore;
+function openTableStore() {
+  const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(key + 'tables') : null;
+  return ChronicleStorage.tableStore({ key, local: localStorage, backend: ChronicleStorage.indexedBackend(), channel,
+    onError: error => notify('Could not save the chronicle in this browser: ' + (error?.message || 'storage error') + ' Export a backup now.', 'failure'),
+    onChange: () => { if (!$('lobby').hidden) { try { refreshSaved(); } catch { /* The library shows it on the next visit. */ } } } });
+}
+try { tableStore = openTableStore(); } catch { tableStore = null; }
 function readTable(tableId) {
   try {
-    const table = read('table:' + tableId);
+    const table = tableStore.get(tableId);
     return isTable(table) ? table : null;
   } catch { return null; }
 }
@@ -139,13 +162,19 @@ const clean = (value, max) => typeof value === 'string' && value.length <= max ?
 
 const { drawDie, rollV20, resolve: resolveV20, formatOutcome } = ChronicleDice;
 
-const { attributes, abilities, rollTraits, rollAbilities, traitDots, normalizeSheet, derivePool, sheetFields, isMortal, vampireOnly, parseRatedList } = ChronicleSheets;
+const { attributes, abilities, rollTraits, rollAbilities, traitDots, normalizeSheet, derivePool, sheetFields, isMortal, isGhoul, hiddenFields, parseRatedList } = ChronicleSheets;
 
 // Game systems and add-ons (src/systems.js). The core asks what the table's system supports instead of naming V20;
 // isV20 is left only where the V20 dice and their journal receipts themselves are meant.
 const supports = (table, feature) => ChronicleSystems.supports(table, feature);
 const hasAddon = (table, name) => ChronicleSystems.hasAddon(table, name);
 const isV20 = table => table?.rules === 'v20@1';
+// The system of what this screen shows: the Storyteller's table, or for a guest the one the welcome named.
+const tableSystem = () => host ? ChronicleSystems.of(host) : ChronicleSystems.byLabel(guest?.rulesLabel ?? '');
+const systemUI = () => ChronicleSystems.ui(tableSystem()?.id);
+// Sheets of a system's own kind (D&D 5e) bring their own format; V20 sheets stay the default.
+const sheetSystem = sheet => ChronicleSystems.forSheet(sheet);
+const normalizeAnySheet = sheet => sheetSystem(sheet)?.sheets.normalize(sheet) ?? normalizeSheet(sheet);
 const v20System = ChronicleSystems.get('v20@1');
 // The dice roller of each system, keyed by table.rules, with the label shown to people and co-op guests.
 const rulesets = Object.fromEntries(ChronicleSystems.list().map(system => [system.id, { label: system.label, ...system.roll }]));
@@ -1040,7 +1069,7 @@ async function startMeteredGuest(name, resume = null) {
         if (resume) peer.timer = setTimeout(() => {
           if (peer === guest?.peer && !guest.admitted) drop(peer, 'The Storyteller did not confirm your seat.');
         }, 12000);
-        send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true, presence: true, portraits: true });
+        send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true, presence: true, portraits: true, xp: true, stage: true });
       });
     };
     watchPairing(peer);
@@ -1561,6 +1590,9 @@ function makeEntry(entry) {
     flag.title = aiTurn.gmFlag?.correctedAt ? 'Storyteller corrected this reply' : 'Flag a rules or continuity mistake';
     flag.toggleAttribute('data-flagged',Boolean(aiTurn.gmFlag));
     margin.append(flag);
+    const versions = ChronicleTurns.swipes(host, entry.id);
+    const swipeable = ChronicleTurns.canSwipe(host, entry.id);
+    if (swipeable || versions?.texts.length > 1) body.append(swipeBar(entry.id, versions, swipeable));
     try {
       if (aiTurn.aiEvidence) {
         const evidence = ChronicleCanon.validateEvidence(aiTurn.aiEvidence);
@@ -1590,7 +1622,7 @@ function phoneLines(text) {
   const parts = [];
   let prose = [];
   for (const line of String(text).split(/\r?\n/)) {
-    const message = ChronicleWorld.parseText(line) ?? ChronicleWorld.parseCall(line);
+    const message = ChronicleWorld.parseText(line) ?? ChronicleWorld.parseGroup(line) ?? ChronicleWorld.parseCall(line);
     if (!message || (!message.call && !message.message)) { prose.push(line); continue; }
     if (prose.join('').trim()) parts.push({ prose: prose.join('\n').trim() });
     prose = [];
@@ -1621,8 +1653,10 @@ function entryForPlayer(entry) {
 function textBubble(message, sender, at) {
   const bubble = element('div', '', 'text-bubble');
   bubble.dataset.dir = message.dir;
-  const number = phoneNumberOf(message.name);
-  const head = message.dir === 'out' ? (sender ? sender + ' → ' : 'To ') + message.name : message.name;
+  const number = message.group ? '' : phoneNumberOf(message.name);
+  const head = message.group ? (message.sender || sender || 'Someone') + ' in ' + message.name
+    : message.dir === 'out' ? (sender ? sender + ' → ' : 'To ') + message.name : message.name;
+  if (message.group) bubble.dataset.group = '';
   bubble.append(element('small', head + (number ? ' · ' + number : ''), 'text-head'), element('p', message.message));
   if (Number.isFinite(at)) bubble.append(element('small', new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), 'text-time'));
   return bubble;
@@ -1658,6 +1692,26 @@ function appendEntry(entry) {
   notePhoneEntry(entry);
   renderPoolHints();
 }
+// Opening a chronicle renders the whole journal at once: one DOM insert and one scene list, not one layout per entry.
+function appendEntries(entries) {
+  if (!entries.length) return;
+  queuePhone();
+  const fragment = document.createDocumentFragment();
+  let marks = false;
+  for (const entry of entries) {
+    const item = makeEntry(entry);
+    if (item.dataset.sceneMark) marks = true;
+    if (journalFilter !== 'all') item.hidden = !ChronicleTools.shows(entry, journalFilter, myNames());
+    fragment.append(item);
+    entrySound(entry);
+    notePhoneEntry(entry);
+  }
+  $('empty').hidden = true;
+  $('journal').append(fragment);
+  if (marks) refreshSceneJump();
+  $('recap-card').hidden = true;
+  renderPoolHints();
+}
 function refreshSceneJump() {
   const marks = [...$('journal').children].filter(row => row.dataset?.sceneMark);
   const picker = $('scene-jump');
@@ -1684,9 +1738,8 @@ function replaceJournalEntry(entry) {
 function refreshSaved() {
   const chronicles = [];
   let unreadable = 0;
-  for (const name of Object.keys(localStorage)) {
-    if (!name.startsWith(key + 'table:')) continue;
-    const table = readTable(name.slice((key + 'table:').length));
+  for (const tableId of tableStore.ids()) {
+    const table = readTable(tableId);
     if (table) chronicles.push(table);
     else unreadable++;
   }
@@ -1802,7 +1855,7 @@ async function deleteChronicle(table) {
   if (!navigator.locks) throw Error('This browser cannot safely delete a chronicle here.');
   await navigator.locks.request(key + table.id, { ifAvailable: true }, lock => {
     if (!lock) throw Error('This chronicle is open in another tab. Close it there first.');
-    localStorage.removeItem(key + 'table:' + table.id);
+    void tableStore.remove(table.id);
     for (const prefix of ['draft:local:', 'draft:coop:', 'solo-actor:']) localStorage.removeItem(key + prefix + table.id);
     actorChoices.delete(table.id);
   });
@@ -1811,6 +1864,40 @@ async function deleteChronicle(table) {
   ChroniclePortraits.remove(ChroniclePortraits.ids(table.portraits).filter(imageId => !kept.has(imageId)));
   refreshSaved();
   status(`${table.title} was deleted.`);
+}
+
+// World knowledge for one AI turn: the acting character, the NPCs named in the scene and the recent journal decide what fits.
+function loreForTurn(table, actorId, actionText) {
+  if (!table?.lore) return null;
+  const names = { party: World.groupName(table) };
+  for (const sheet of table.sheets ?? []) names['sheet:' + sheet.id] = sheet.name || 'Unnamed character';
+  for (const npc of ChronicleNpcs.sorted(table)) names['npc:' + npc.id] = npc.name;
+  const present = (Array.isArray(table.sceneNpcs) ? table.sceneNpcs : []).map(name => ChronicleNpcs.find(table, name)).filter(Boolean).map(npc => 'npc:' + npc.id);
+  const recent = (table.entries ?? []).slice(-6).map(entry => entry.text ?? '').join(' ');
+  const key = ChronicleNpcs.list(table).filter(npc => npc.central).map(npc => 'npc:' + npc.id);
+  return ChronicleLore.contextFor(table, { actor: actorId ? 'sheet:' + actorId : null, present, text: actionText + ' ' + recent, names, key });
+}
+
+// Agent mode: the Storyteller looks knowledge up by tool call instead of getting a large selection up front.
+// Read-only views over the table; each answer is small (a few KB).
+function agentKnowledge(table, actorId) {
+  const names = { party: World.groupName(table) };
+  for (const sheet of table.sheets ?? []) names['sheet:' + sheet.id] = sheet.name || 'Unnamed character';
+  for (const npc of ChronicleNpcs.sorted(table)) names['npc:' + npc.id] = npc.name;
+  const present = (Array.isArray(table.sceneNpcs) ? table.sceneNpcs : []).map(name => ChronicleNpcs.find(table, name)).filter(Boolean).map(npc => 'npc:' + npc.id);
+  const key = ChronicleNpcs.list(table).filter(npc => npc.central).map(npc => 'npc:' + npc.id);
+  return {
+    memory: query => table.lore ? ChronicleLore.contextFor(table, { actor: actorId ? 'sheet:' + actorId : null, present, text: query, names, key, budget: 3200 }) : null,
+    npc: name => {
+      const npc = ChronicleNpcs.find(table, name);
+      if (!npc) return null;
+      const ref = 'npc:' + npc.id;
+      const profile = ChronicleNpcs.storytellerView(table, [npc.name]).find(row => row.name === npc.name) ?? { name: npc.name };
+      const memory = table.lore ? ChronicleLore.contextFor(table, { actor: ref, present: [ref], text: npc.name, names, key: [ref], budget: 2200 }) : null;
+      return { ...profile, ...(memory?.character ? { knows: memory.character } : {}),
+        ...Object.fromEntries(['relationships', 'commitments', 'permissions', 'custody'].filter(kind => memory?.[kind]).map(kind => [kind, memory[kind]])) };
+    }
+  };
 }
 
 function resumeChronicle(table) {
@@ -1822,13 +1909,18 @@ function resumeChronicle(table) {
 }
 
 function setHost(next) {
-  write('table:' + next.id, next);
+  try { void tableStore.put(next); }
+  catch { throw Error('Could not save in this browser. Storage may be full or blocked. Export your journal, then free up space.'); }
   host = next;
   watchStorage();
 }
 
 // Storage: a meter in the library, and one warning at the table when a save crosses 70 % or 90 %.
-const storageItems = () => Object.keys(localStorage).map(name => [name, localStorage.getItem(name)]);
+const storageItems = () => [...Object.keys(localStorage).map(name => [name, localStorage.getItem(name)]), ...tableStore.sizes()];
+// IndexedDB has far more room than localStorage: the meter uses the browser's own estimate once it is known.
+let storageQuota = null;
+const storageBudget = () => tableStore?.kind === 'localstorage' || !storageQuota ? ChronicleStorage.budget : Math.max(ChronicleStorage.budget, Math.floor(storageQuota / 2));
+try { navigator.storage?.estimate?.().then(estimate => { if (Number.isFinite(estimate?.quota)) storageQuota = estimate.quota; }).catch(() => {}); } catch { /* Keep the localStorage budget. */ }
 let storageLevel = null;
 let storagePersistAsked = false;
 function watchStorage() {
@@ -1838,7 +1930,7 @@ function watchStorage() {
     try { navigator.storage?.persist?.().catch(() => {}); } catch { /* Optional. */ }
   }
   let report;
-  try { report = ChronicleStorage.report(storageItems(), key); } catch { return; }
+  try { report = ChronicleStorage.report(storageItems(), key, storageBudget()); } catch { return; }
   if (storageLevel && ChronicleStorage.crossed(storageLevel, report.level)) {
     notify(report.level === 'full'
       ? `Browser storage is ${Math.round(report.share * 100)} % full. Export a backup now: saving stops when it is full.`
@@ -1849,7 +1941,7 @@ function watchStorage() {
 function renderStorage(chronicles) {
   const box = $('storage-note');
   let report;
-  try { report = ChronicleStorage.report(storageItems(), key); } catch { box.hidden = true; return; }
+  try { report = ChronicleStorage.report(storageItems(), key, storageBudget()); } catch { box.hidden = true; return; }
   storageLevel = report.level;
   box.hidden = !chronicles.length && report.level === 'ok';
   // A warning moves up under the chronicles, where it is seen; the plain meter stays at the foot of the page.
@@ -1903,11 +1995,11 @@ async function openHost(table, create = false, playMode = 'local') {
             (field.name === 'difficulty' ? $('roll-difficulty') : field.groups ? $('rule-fields') : modifiers).append(ruleField(field));
           }
           $('rule-fields').append(modifiers);
-          $('mechanics').classList.toggle('trait-roll', supports(table, 'sheets'));
+          $('mechanics').classList.toggle('trait-roll', supports(table, 'trait-rolls'));
           refreshActiveCharacter();
           refreshRollSheets(activeCharacter()?.id);
           updateRoll();
-          ChronicleTurns.visible(host).forEach(appendEntry);
+          appendEntries(ChronicleTurns.visible(host));
           refreshTurnUI();
           $('journal').scrollTop = $('journal').scrollHeight;
           if (sessionMode === 'coop') renderSeats();
@@ -1916,6 +2008,7 @@ async function openHost(table, create = false, playMode = 'local') {
           renderCharacterRoster();
           refreshWorld();
           showRecapCard();
+          renderAiChanges();
           status(sessionMode === 'local'
             ? (host.scenarioId && !aiSettings.model ? 'To play this Oneshot, choose a local model under More > AI settings.' : '')
             : 'Use Invite above the journal to add a player.');
@@ -2100,6 +2193,7 @@ function refreshActiveCharacter() {
   renderVitals();
 }
 function resourceSummary(sheet, table) {
+  if (sheetSystem(sheet)) return sheetSystem(sheet).sheets.summary(sheet);
   const health = healthState(sheet);
   return [...(health ? [healthLabel(health)] : []), ...sheetPools(sheet).map(pool => (pool === 'willpower' ? 'WP ' : 'Blood ') +
     ((table ? ChronicleTurns.balance(table, sheet.id, pool) : sheet.resources?.[pool]) ?? '?'))].join(' · ');
@@ -2108,7 +2202,8 @@ function resourceSummary(sheet, table) {
 const sheetPools = sheet => v20System.resources.pools(sheet);
 // "Mortal · Concept" or "Clan · Generation 10 · Concept" for headers and lists.
 function sheetLine(sheet, extra = []) {
-  return (isMortal(sheet) ? ['Mortal', sheet.concept] : [sheet.clan, sheet.generation ? 'Generation ' + sheet.generation : '', sheet.concept])
+  if (sheetSystem(sheet)) return sheetSystem(sheet).sheets.line(sheet, extra);
+  return (isGhoul(sheet) ? ['Ghoul' + (sheet.clan ? ' (' + sheet.clan + ' domitor)' : ''), sheet.concept] : isMortal(sheet) ? ['Mortal', sheet.concept] : [sheet.clan, sheet.generation ? 'Generation ' + sheet.generation : '', sheet.concept])
     .concat(extra).filter(Boolean).join(' · ');
 }
 // V20 health levels in damage order. A sheet's health text leads with the current level.
@@ -2179,6 +2274,16 @@ function renderActorCard(actor) {
     row.append(element('span', label, 'actor-track-label'), track ?? element('span', ''), element('span', value, 'actor-track-value'));
     return row;
   };
+  if (sheetSystem(actor)) {
+    // A sheet of its own system: its name, one line, and the vitals that system names.
+    const open = playerButton('', () => openSheetEditor(actor, true), 'ghost small actor-card-open');
+    open.setAttribute('aria-label', 'Open the sheet for ' + actor.name);
+    const who = element('span', '', 'actor-card-name');
+    who.append(element('strong', actor.name));
+    open.append(who, element('span', sheetLine(actor) + ' · Sheet', 'actor-card-hint'));
+    card.append(open, ...sheetSystem(actor).sheets.vitals(actor).map(item => line(item.label, item.value)));
+    return;
+  }
   const health = healthState(actor);
   const open = playerButton('', () => openSheetEditor(actor, true), 'ghost small actor-card-open');
   open.setAttribute('aria-label', 'Open the sheet for ' + actor.name);
@@ -2225,7 +2330,7 @@ function refreshRollSheets(selection = "") {
   option(picker, '', 'Manual dice pool');
   for (const sheet of tableSheets()) option(picker, sheet.id, sheet.name);
   picker.value = tableSheets().some(sheet => sheet.id === selection) ? selection : '';
-  $('roll-sheet-row').hidden = !supports(host, 'sheets');
+  $('roll-sheet-row').hidden = !supports(host, 'trait-rolls');
 }
 function renderLocalAudience() {
   $('audience').replaceChildren();
@@ -2308,9 +2413,9 @@ function renderResourcePreview() {
   const input = getResourceInput();
   $('resource-night-field').hidden = input.kind !== 'awaken';
   $('resource-note-field').hidden = input.kind === 'awaken';
-  $('resource-amount-field').hidden = !['feed', 'recover'].includes(input.kind);
+  $('resource-amount-field').hidden = !['feed', 'recover', 'blood-spend', 'willpower-spend'].includes(input.kind);
   $('resource-amount').disabled = $('resource-amount-field').hidden;
-  $('resource-amount').max = input.kind === 'recover' ? 10 : 100;
+  $('resource-amount').max = ['recover', 'willpower-spend'].includes(input.kind) ? 10 : 100;
   $('resource-apply').disabled = true;
   try {
     const preview = ChronicleTurns.previewResource(host, resourceActor, input);
@@ -2323,6 +2428,7 @@ function renderResourcePreview() {
 function renderResourceBook() {
   const sheet = tableSheets().find(item => item.id === resourceActor);
   if (!sheet) return;
+  renderBoost(sheet);
   $('resource-balances').textContent = ['blood', 'willpower'].map(pool => {
     const max = ChronicleTurns.resourceCapacity(sheet, pool);
     return pool + ': ' + (ChronicleTurns.balance(host, sheet.id, pool) ?? 'unknown') + (max === null ? '' : ' / ' + max);
@@ -2348,6 +2454,52 @@ function renderResourceBook() {
   if (!history.children.length) history.append(element('li', 'No bookings yet.', 'hint'));
   renderResourcePreview();
 }
+// Blood boost (src/v20-mechanics.js): the Blood is a normal booking, the dots sit on the sheet until the scene ends.
+function renderBoost(sheet) {
+  const show = Boolean(sheet) && !isMortal(sheet) && supports(host, 'resources');
+  $('resource-boost').hidden = !show;
+  if (!show) return;
+  const active = V20Mechanics.boosts(sheet);
+  $('boost-active').textContent = active.length ? 'Active: ' + active.map(([trait, dots]) => trait + ' +' + dots).join(', ') + '. Rolls add these dots.' : 'No boost active. Max ' + V20Mechanics.traitMax(sheet) + ' dots per Attribute, ' + V20Mechanics.bloodPerTurn(sheet) + ' Blood per turn at this generation.';
+  $('boost-clear').hidden = !active.length;
+}
+$('boost-apply').onclick = () => {
+  try {
+    const sheet = tableSheets().find(item => item.id === resourceActor);
+    if (!sheet) return;
+    const plan = V20Mechanics.boost(sheet, $('boost-attribute').value, $('boost-amount').valueAsNumber, ChronicleTurns.balance(host, sheet.id, 'blood'));
+    setHost(ChronicleTurns.postResource(host, sheet.id, { kind: 'blood-spend', amount: plan.blood, note: plan.note }, id(), Date.now()).table);
+    saveHostSheet(sheet.id, { ...tableSheets().find(item => item.id === sheet.id), boost: plan.boost });
+    refreshAfterResource();
+    $('resource-feedback').textContent = 'Boosted. ' + plan.overTurn;
+  } catch (error) { $('resource-feedback').textContent = error.message; }
+};
+$('boost-clear').onclick = () => {
+  try {
+    const sheet = tableSheets().find(item => item.id === resourceActor);
+    if (!sheet) return;
+    const { boost, ...rest } = sheet;
+    saveHostSheet(sheet.id, rest);
+    refreshAfterResource();
+    $('resource-feedback').textContent = 'Boosts cleared.';
+  } catch (error) { $('resource-feedback').textContent = error.message; }
+};
+// Healing with Blood from the health dialog: one Blood per bashing or lethal level, booked like any spend.
+function healWithBlood(sheetId) {
+  try {
+    const sheet = tableSheets().find(item => item.id === sheetId);
+    if (!sheet) throw Error('That character no longer exists.');
+    const plan = V20Mechanics.heal(sheet, healthAmount(), ChronicleTurns.balance(host, sheet.id, 'blood'));
+    const before = ChronicleSheets.damageOf(sheet);
+    setHost(ChronicleTurns.postResource(host, sheet.id, { kind: 'blood-spend', amount: plan.blood, note: plan.note }, id(), Date.now()).table);
+    saveHostSheet(sheet.id, { ...tableSheets().find(item => item.id === sheetId), damage: plan.damage });
+    healthFocus = sheetId;
+    $('health-feedback').textContent = healthJournalLine(sheet, before, plan.damage, 'heal');
+    refreshLocalJournal();
+    if (sessionMode === 'coop') { syncGuestCharacters(); renderSeats(); }
+    renderHealth();
+  } catch (error) { $('health-feedback').textContent = error.message; }
+}
 function refreshAfterResource() {
   refreshLocalJournal();
   if (sessionMode === 'coop') syncGuestCharacters();
@@ -2359,7 +2511,7 @@ function openResources(actorId) {
   resourceActor = actorId;
   $('resources-title').textContent = sheet.name + ' / Resources';
   $('resource-form').reset();
-  for (const choice of $('resource-kind').options ?? []) choice.hidden = choice.disabled = isMortal(sheet) && ['awaken', 'feed'].includes(choice.value);
+  for (const choice of $('resource-kind').options ?? []) choice.hidden = choice.disabled = isMortal(sheet) && ['awaken', 'feed', 'blood-spend'].includes(choice.value);
   if (isMortal(sheet)) $('resource-kind').value = 'recover';
   $('resource-feedback').textContent = '';
   renderResourceBook();
@@ -2382,6 +2534,9 @@ $('close-resources').onclick = () => $('resources-dialog').close();
 $('resources-dialog').onclose = () => { if (!$('resources-dialog').open) resourceActor = null; };
 
 function openSheetEditor(sheet, viewing = false) {
+  // A system with its own sheets draws them itself (dnd5e-ui.js).
+  const screens = systemUI();
+  if (screens?.openSheet && (!sheet || sheetSystem(sheet))) { screens.openSheet(sheet, { viewing: !host || viewing }); return; }
   const readOnly = !host || viewing;
   if ((!host && (!sheet || !guest?.admitted)) || (host && !supports(host, 'sheets'))) return;
   $('sheet-host-tools').hidden = readOnly;
@@ -2397,13 +2552,18 @@ function openSheetEditor(sheet, viewing = false) {
   $('sheet-freebies').textContent = 'Freebie points (' + freebiesLeft + ')';
   $('sheet-freebies').onclick = () => { if (host && sheet) openFreebieSpend(sheet); };
   $('sheet-to-resources').onclick = () => { if (host && sheet) openResources(sheet.id); };
+  // Experience: the Storyteller awards and spends on any sheet; a co-op player spends on their own.
+  const xpOpen = Boolean(sheet && readOnly && (host ? supports(host, 'experience') : guest?.xp && guest.sheet?.id === sheet.id));
+  $('sheet-xp').hidden = !xpOpen;
+  $('sheet-xp').textContent = 'Experience (' + ChronicleSheets.experience.left(sheet) + ')';
+  $('sheet-xp').onclick = () => { if (xpOpen) openXpSpend(sheet); };
   $('cancel-sheet').textContent = readOnly ? 'Close' : 'Cancel';
   $('sheet-debug').hidden = Boolean(sheet);
   $('sheet-joinable').checked = Boolean(sheet?.joinable);
   $('sheet-name').readOnly = readOnly;
   if ($('sheet-dialog').open) $('sheet-dialog').close();
   editingSheet = sheet?.id ?? null;
-  $('sheet-kicker').textContent = readOnly ? (isMortal(sheet) ? 'V20 / Mortal' : 'V20 / Vampire') : sheet ? 'V20 / Editing character' : 'V20 / New character';
+  $('sheet-kicker').textContent = readOnly ? (isGhoul(sheet) ? 'V20 / Ghoul' : isMortal(sheet) ? 'V20 / Mortal' : 'V20 / Vampire') : sheet ? 'V20 / Editing character' : 'V20 / New character';
   $('sheet-title').textContent = sheet?.name || 'New character';
   const subtitle = readOnly ? [sheet.pronouns, sheetLine(sheet)].filter(Boolean).join(' · ') : '';
   $('sheet-subtitle').textContent = subtitle;
@@ -2450,8 +2610,8 @@ function openSheetEditor(sheet, viewing = false) {
   const kindField = document.createElement('label');
   const kindInput = document.createElement('select');
   kindInput.id = 'sheet-kind';
-  for (const [value, label] of [['vampire', 'Vampire'], ['mortal', 'Mortal human']]) option(kindInput, value, label);
-  kindInput.value = isMortal(sheet) ? 'mortal' : 'vampire';
+  for (const [value, label] of [['vampire', 'Vampire'], ['mortal', 'Mortal human'], ['ghoul', 'Ghoul']]) option(kindInput, value, label);
+  kindInput.value = sheet?.kind ?? 'vampire';
   kindField.append('Kind', kindInput);
   const groups = new Map([
     ['Identity', editGroup('Identity')],
@@ -2499,9 +2659,13 @@ function openSheetEditor(sheet, viewing = false) {
     sheetDetails.push({field,input,label});
   }
   const showKind = () => {
-    const mortal = kindInput.value === 'mortal';
-    for (const {field, label} of sheetDetails) label.hidden = mortal && vampireOnly.includes(field.key);
-    groups.get('Advantages').closest?.('details')?.querySelector?.('summary')?.replaceChildren(mortal ? 'Advantages' : 'Disciplines & advantages');
+    const hidden = hiddenFields(kindInput.value);
+    for (const {field, label} of sheetDetails) {
+      label.hidden = hidden.includes(field.key);
+      // A ghoul's clan field names its domitor's clan, which makes those Disciplines cheaper.
+      if (field.key === 'clan') label.firstChild.textContent = kindInput.value === 'ghoul' ? "Domitor's clan" : field.label;
+    }
+    groups.get('Advantages').closest?.('details')?.querySelector?.('summary')?.replaceChildren(hidden.includes('disciplines') ? 'Advantages' : 'Disciplines & advantages');
   };
   kindInput.onchange = showKind;
   showKind();
@@ -2545,6 +2709,10 @@ function renderSheetRead(sheet) {
   pool('Willpower', 'willpower');
   const morality = metric(sheet.path || 'Humanity', sheet.humanity, sheet.humanity == null ? null : 10);
   if (Number.isInteger(sheet.humanity)) morality.append(trackBoxes(sheet.humanity, 10, 'humanity'));
+  if (Number.isInteger(sheet.xp) || Number.isInteger(sheet.xpTotal)) {
+    const xpStat = metric('Experience', sheet.xp ?? 0, null, 'sheet-xp');
+    if (Number.isInteger(sheet.xpTotal)) xpStat.append(element('p', sheet.xpTotal + ' earned', 'sheet-health-note'));
+  }
   const health = healthState(sheet);
   const healthStat = metric('Health', health ? healthLabel(health) : null, null, 'sheet-health');
   if (Number.isInteger(health?.level)) healthStat.append(healthTrack(health));
@@ -2643,7 +2811,7 @@ function renderSheetRead(sheet) {
   const groups = new Map();
   for (const field of sheetFields) {
     if (['pronouns','clan','generation','concept','path','humanity','health','nature','demeanor'].includes(field.key) || rated.some(item => item[2] === field.key) ||
-      (isMortal(sheet) && vampireOnly.includes(field.key)) ||
+      hiddenFields(sheet.kind ?? 'vampire').includes(field.key) || ['xp', 'xpTotal'].includes(field.key) ||
       field.key.startsWith('resources.') || (!host && ['notes','player'].includes(field.key))) continue;
     const value = sheet[field.key];
     if (value == null || value === '') continue;
@@ -2686,8 +2854,10 @@ function saveHostSheet(sheetId, draft) {
   if (!supports(host, 'sheets')) throw Error('Open a V20 table as Storyteller first.');
   const previous = sheetId && tableSheets().find(sheet => sheet.id === sheetId);
   if (sheetId && !previous) throw Error('That character sheet no longer exists.');
-  const sheet = { ...normalizeSheet(draft), joinable: Boolean(draft.joinable), id: previous?.id ?? id(), revision: (previous?.revision ?? 0) + 1 };
-  for (const key of ['blood','willpower']) {
+  const custom = sheetSystem(draft);
+  const sheet = { ...normalizeAnySheet(draft), joinable: Boolean(draft.joinable), ...(clean(draft.player, 48) ? { player: clean(draft.player, 48) } : {}),
+    id: previous?.id ?? id(), revision: (previous?.revision ?? 0) + 1 };
+  if (!custom) for (const key of ['blood','willpower']) {
     const locked = sheetBalanceLocked(sheet.id,key);
     if (locked && sheet.resources?.[key] !== previous?.resources?.[key]) throw Error('Undo dependent turns and bookings before changing starting ' + key + '.');
     const cap = ChronicleTurns.resourceCapacity(sheet, key);
@@ -2720,514 +2890,8 @@ $('sheet-debug').onclick = () => {
 };
 $('new-sheet').onclick = () => openSheetEditor(null);
 
-// Character creation after the V20 core rules: a vampire or a mortal human, step by step, freebie points last.
-// The same freebie page also lets an existing character spend points they still have.
-const creationSteps = ['Who', 'Attributes', 'Abilities', 'Advantages', 'Freebies', 'Review'];
-const virtueHints = { Conscience: 'Your sense of right and wrong.', 'Self-Control': 'Keeping temper and fear in check.', Courage: 'Facing danger and horror.' };
-const backgroundHints = { Allies: 'People who help when asked.', 'Alternate Identity': 'A second name with papers to match.', Contacts: 'People who tell you things.',
-  Domain: 'A hunting ground that is yours.', Fame: 'A name the public knows.', Generation: 'Closer to Caine: lower generation, more blood.',
-  Herd: 'Vessels who feed you willingly.', Influence: 'Pull in local institutions.', Mentor: 'Someone who guides and protects you.',
-  Resources: 'Money, property and income.', Retainers: 'Servants, ghouls or loyal mortals.', Status: 'Standing among the Kindred.' };
-const sectChoices = ['Camarilla', 'Sabbat', 'Anarch', 'Independent'];
-const creationKind = () => mortalDraft?.kind === 'mortal' ? ChronicleSheets.mortal : ChronicleSheets.vampire;
-const creationRules = () => creationKind().rules;
-const ugly = () => mortalDraft?.kind === 'vampire' && ChronicleSheets.clans.find(clan => clan.name === mortalDraft.clan)?.appearanceZero;
-const attributeBase = name => name === 'Appearance' && ugly() ? 0 : 1;
-let mortalDraft = null;
-let mortalStep = 0;
-let mortalReached = 0;
-// Spending freebie points on a sheet that already exists: { sheetId, buys, available }.
-let freebieSpend = null;
-function openMortalCreation() {
-  if (!supports(host, 'creation')) return;
-  for (const dialog of ['character-panel', 'sheet-dialog']) if ($(dialog).open) $(dialog).close();
-  freebieSpend = null;
-  mortalDraft = { kind: 'vampire', name: '', pronouns: '', concept: '', nature: '', demeanor: '', clan: '', sect: '', sire: '',
-    attributesPriority: Object.keys(attributes), abilitiesPriority: Object.keys(abilities),
-    attributes: {}, abilities: {}, disciplines: {}, virtues: {}, backgrounds: {}, freebies: {}, bloodRoll: rollDie() };
-  mortalStep = mortalReached = 0;
-  renderMortalStep();
-  $('mortal-dialog').showModal();
-}
-const mortalSpent = (map, names, base) => names.reduce((total, name) => {
-  const floor = typeof base === 'function' ? base(name) : base;
-  return total + (map[name] ?? floor) - floor;
-}, 0);
-const dotsLeft = (label, budget, spent) => budget === spent ? '' :
-  label + ': ' + (budget > spent ? 'spend ' + (budget - spent) + ' more' : 'remove ' + (spent - budget)) + (Math.abs(budget - spent) === 1 ? ' dot.' : ' dots.');
-// What still blocks a step, or '' when it is complete.
-function mortalStepProblem(step) {
-  const draft = mortalDraft;
-  if (step === 0) return !draft.name.trim() ? 'Give your character a name.' : draft.kind === 'vampire' && !draft.clan ? 'Choose a clan.' : '';
-  const { steps } = creationKind().budget(draft);
-  if (step === 1 || step === 2) {
-    for (const row of steps[step === 1 ? 'attributes' : 'abilities']) { const problem = dotsLeft(row.group, row.budget, row.spent); if (problem) return problem; }
-    return '';
-  }
-  if (step === 3) return (steps.disciplines ? dotsLeft('Disciplines', steps.disciplines.budget, steps.disciplines.spent) : '') ||
-    dotsLeft('Virtues', steps.virtues.budget, steps.virtues.spent) || dotsLeft('Backgrounds', steps.backgrounds.budget, steps.backgrounds.spent);
-  if (step === 4) { try { creationKind().build(draft); return ''; } catch (error) { return error.message; } }
-  return '';
-}
-function mortalDotRow(label, value, base, max, pick, hint = '') {
-  const row = element('div', '', 'mortal-trait');
-  const name = element('span', '', 'mortal-trait-name');
-  name.append(element('span', label));
-  if (hint) name.append(element('small', hint));
-  const dots = element('span', '', 'mortal-dots' + (max > 5 ? ' mortal-dots-long' : ''));
-  dots.setAttribute('role', 'group');
-  dots.setAttribute('aria-label', label + ', ' + value + (value === 1 ? ' dot' : ' dots'));
-  for (let n = 1; n <= max; n++) {
-    const dot = playerButton('', () => pick(n === value && n > base ? n - 1 : n), 'mortal-dot' + (n <= value ? ' filled' : '') + (n > base && n <= value ? ' bought' : ''));
-    dot.setAttribute('aria-label', label + ' ' + n);
-    dot.setAttribute('aria-pressed', String(n <= value));
-    if (n <= base) { dot.disabled = true; dot.title = 'Already ' + base + (base === 1 ? ' dot.' : ' dots.'); }
-    dots.append(dot);
-  }
-  if (!max) dots.append(element('span', '0', 'mortal-zero'));
-  row.append(name, dots);
-  return row;
-}
-// Sets one rating unless that would spend more than the group's dots.
-function mortalSet(kind, name, value, base, groupNames, budget) {
-  const map = mortalDraft[kind];
-  if (value > (map[name] ?? base) && mortalSpent({ ...map, [name]: value }, groupNames, base) > budget) {
-    $('mortal-feedback').textContent = 'No dots left there. Take one away first.';
-    return;
-  }
-  map[name] = value;
-  // Dots bought with freebies sit on top of the creation dots; changing the base starts them over.
-  mortalDraft.freebies = keptMeritsFlaws();
-  renderMortalStep(true);
-}
-function mortalBudgetLine(spent, budget) {
-  const left = budget - spent;
-  return element('p', left === 0 ? 'All ' + budget + ' dots spent' : left > 0 ? left + ' of ' + budget + (left === 1 && budget === 1 ? ' dot left' : ' dots left') : 'Remove ' + -left + (left === -1 ? ' dot' : ' dots'),
-    'mortal-budget' + (left === 0 ? ' done' : left < 0 ? ' over' : ''));
-}
-function renderRankedStep(kind, groups, priorities, base, max, intro) {
-  const page = element('div');
-  page.append(element('p', intro, 'hint'));
-  const order = mortalDraft[kind + 'Priority'];
-  const columns = element('div', '', 'mortal-columns');
-  for (const group of Object.keys(groups)) {
-    const budget = priorities[order.indexOf(group)];
-    const card = element('section', '', 'mortal-card');
-    const head = element('div', '', 'mortal-card-head');
-    const pick = document.createElement('select');
-    pick.setAttribute('aria-label', group + ' priority');
-    priorities.forEach((dots, i) => option(pick, String(i), ['Primary', 'Secondary', 'Tertiary'][i] + ' · ' + dots));
-    pick.value = String(order.indexOf(group));
-    pick.onchange = () => {
-      const next = [...order];
-      const to = Number(pick.value);
-      next[order.indexOf(group)] = order[to];
-      next[to] = group;
-      mortalDraft[kind + 'Priority'] = next;
-      mortalDraft.freebies = keptMeritsFlaws();
-      renderMortalStep();
-    };
-    head.append(element('h3', group), pick);
-    card.append(head, mortalBudgetLine(mortalSpent(mortalDraft[kind], groups[group], base), budget));
-    for (const name of groups[group]) {
-      const floor = base(name);
-      card.append(mortalDotRow(name, mortalDraft[kind][name] ?? floor, floor, max(name), value => mortalSet(kind, name, value, base, groups[group], budget),
-        name === 'Appearance' && ugly() ? 'Nosferatu: always 0' : ''));
-    }
-    columns.append(card);
-  }
-  page.append(columns);
-  return page;
-}
-function mortalInput(label, key, { required = false, max = 100, placeholder = '', list = null } = {}) {
-  const field = element('label', '', 'mortal-field');
-  const input = document.createElement('input');
-  Object.assign(input, { value: mortalDraft[key], maxLength: max, required, placeholder });
-  if (list) input.setAttribute('list', list);
-  input.oninput = () => { mortalDraft[key] = input.value; $('mortal-feedback').textContent = ''; };
-  input.dataset.key = key;
-  field.append(element('span', label + (required ? '' : ' (optional)')), input);
-  return field;
-}
-// The Willpower rule of a Nature Archetype from the book, or a note for an Archetype of the player's own.
-function archetypeRule(name) {
-  if (!String(name ?? '').trim()) return 'Nature and Demeanor are Archetypes (V20 p. 87). Pick one from the list or write your own.';
-  const known = ChronicleSheets.archetype(name);
-  return known ? 'Regain Willpower as ' + known.name + ': ' + known.regain : 'Your own Archetype: agree with the Storyteller when it restores Willpower.';
-}
-function datalist(listId, values) {
-  const list = document.createElement('datalist');
-  list.id = listId;
-  for (const value of values) { const item = document.createElement('option'); item.value = value; list.append(item); }
-  return list;
-}
-// Switching between vampire and mortal, or to another clan, starts the dots that depend on it over.
-function setCreationKind(kind) {
-  if (mortalDraft.kind === kind) return;
-  Object.assign(mortalDraft, { kind, attributes: {}, abilities: {}, disciplines: {}, backgrounds: {}, freebies: {} });
-  mortalReached = 0;
-  renderMortalStep();
-}
-function renderMortalWho() {
-  const page = element('div');
-  const kinds = element('div', '', 'mortal-kinds');
-  kinds.setAttribute('role', 'group');
-  kinds.setAttribute('aria-label', 'What kind of character');
-  for (const [kind, title, text] of [['vampire', 'Vampire', 'One of the Kindred: a clan, Disciplines and the Beast inside. Starts as a fledgling neonate.'],
-    ['mortal', 'Mortal human', 'An ordinary person who stumbles into the World of Darkness. No powers, only nerve and friends.']]) {
-    const card = playerButton('', () => setCreationKind(kind), 'mortal-kind' + (mortalDraft.kind === kind ? ' selected' : ''));
-    card.setAttribute('aria-pressed', String(mortalDraft.kind === kind));
-    card.append(element('strong', title), element('span', text));
-    kinds.append(card);
-  }
-  const fields = element('div', '', 'mortal-fields');
-  fields.append(mortalInput('Name', 'name', { required: true, max: 48 }), mortalInput('Pronouns', 'pronouns', { max: 48, list: 'mortal-pronoun-options' }),
-    mortalInput('Concept', 'concept', { placeholder: 'e.g. night nurse, cab driver, student' }),
-    mortalInput('Nature', 'nature', { placeholder: 'Who they are inside', list: 'archetype-options' }),
-    mortalInput('Demeanor', 'demeanor', { placeholder: 'How they come across', list: 'archetype-options' }));
-  // Nature is the one with a rule: acting on it lets the character regain Willpower.
-  const natureRule = element('p', '', 'hint archetype-rule');
-  natureRule.setAttribute('aria-live', 'polite');
-  const showRule = () => { natureRule.textContent = archetypeRule(mortalDraft.nature); };
-  const natureInput = fields.querySelector?.('input[data-key="nature"]');
-  if (natureInput) natureInput.addEventListener('input', showRule);
-  showRule();
-  page.append(kinds, datalist('mortal-pronoun-options', ['she/her', 'he/him', 'they/them', 'she/they', 'he/they', 'any pronouns']),
-    datalist('archetype-options', ChronicleSheets.archetypes.map(item => item.name)), fields, natureRule);
-  if (mortalDraft.kind === 'vampire') page.append(renderClanPicker());
-  return page;
-}
-function renderClanPicker() {
-  const box = element('section', '', 'mortal-clan');
-  box.append(element('h3', 'Clan'));
-  const clans = element('div', '', 'mortal-clans');
-  clans.setAttribute('role', 'radiogroup');
-  clans.setAttribute('aria-label', 'Clan');
-  for (const clan of ChronicleSheets.clans) {
-    const chip = playerButton(clan.name, () => {
-      if (mortalDraft.clan === clan.name) return;
-      Object.assign(mortalDraft, { clan: clan.name, disciplines: {}, freebies: keptMeritsFlaws() });
-      delete mortalDraft.attributes.Appearance;
-      renderMortalStep(true);
-    }, 'phone-chip mortal-clan-chip');
-    chip.setAttribute('role', 'radio');
-    chip.setAttribute('aria-checked', String(mortalDraft.clan === clan.name));
-    clans.append(chip);
-  }
-  box.append(clans);
-  const chosen = ChronicleSheets.clans.find(clan => clan.name === mortalDraft.clan);
-  if (chosen) {
-    const about = element('dl', '', 'mortal-clan-about');
-    const line = (label, text) => { const item = element('div'); item.append(element('dt', label), element('dd', text)); about.append(item); };
-    line('Disciplines', chosen.anyDiscipline ? 'Any three of ' + ChronicleSheets.clanDisciplines(chosen.name).join(', ') : chosen.disciplines.join(', '));
-    line('Weakness', chosen.weakness);
-    box.append(about);
-  } else box.append(element('p', 'Pick a clan. It decides your Disciplines and your curse.', 'hint'));
-  const fields = element('div', '', 'mortal-fields mortal-fields-even');
-  fields.append(mortalInput('Sect', 'sect', { max: 100, list: 'mortal-sect-options', placeholder: 'e.g. Camarilla' }), mortalInput('Sire', 'sire', { placeholder: 'Who Embraced you' }));
-  box.append(datalist('mortal-sect-options', sectChoices), fields);
-  return box;
-}
-function poolCard(title, key, list, base, max, budget, hints = {}) {
-  const card = element('section', '', 'mortal-card');
-  card.append(element('h3', title), mortalBudgetLine(mortalSpent(mortalDraft[key], list, base), budget));
-  for (const name of list) card.append(mortalDotRow(name, mortalDraft[key][name] ?? base, base, max, value => mortalSet(key, name, value, base, list, budget), hints[name]));
-  return card;
-}
-function renderMortalVirtues() {
-  const rules = creationRules();
-  const vampire = mortalDraft.kind === 'vampire';
-  const page = element('div');
-  page.append(element('p', (vampire ? 'Disciplines start at 0; spend ' + rules.disciplineDots + ' among your clan\'s. ' : '') +
-    'Virtues start at 1; spend ' + rules.virtueDots + ' more. Backgrounds start at 0; spend ' + rules.backgroundDots + '.', 'hint'));
-  const columns = element('div', '', 'mortal-columns' + (vampire ? '' : ' mortal-columns-two'));
-  if (vampire) columns.append(poolCard('Disciplines', 'disciplines', ChronicleSheets.clanDisciplines(mortalDraft.clan), 0, rules.disciplineMax, rules.disciplineDots));
-  const virtues = poolCard('Virtues', 'virtues', rules.virtues, 1, rules.virtueMax, rules.virtueDots, virtueHints);
-  const virtue = name => mortalDraft.virtues[name] ?? 1;
-  const generation = 13 - (mortalDraft.backgrounds.Generation ?? 0);
-  virtues.append(element('p', 'Humanity ' + (virtue('Conscience') + virtue('Self-Control')) + ' (Conscience + Self-Control) · Willpower ' + virtue('Courage') + ' (Courage)' +
-    (vampire ? ' · ' + generation + 'th generation, blood pool ' + ChronicleSheets.bloodPool(generation) : ''), 'mortal-derived'));
-  columns.append(virtues, poolCard('Backgrounds', 'backgrounds', rules.backgrounds, 0, rules.backgroundMax, rules.backgroundDots, backgroundHints));
-  page.append(columns);
-  return page;
-}
-// The freebie page: every trait the points can raise, with the dots already owned locked in.
-// change(buys) gets the new purchases; it is only called when they are affordable.
-function freebieEditor(sheet, buys, available, change) {
-  const page = element('div');
-  const sheets = ChronicleSheets.freebies;
-  const traits = sheets.traits(sheet);
-  const left = available - sheets.cost(buys, sheet);
-  page.append(element('p', 'Freebie points raise any trait. Per dot: Attribute 5, Ability 2' + (traits.disciplines ? ', Discipline 7' : '') +
-    ', Background 1, Virtue 2, Humanity 2, Willpower 1. A Virtue bought here does not raise Humanity or Willpower.', 'hint'));
-  // Flaws add to the pool: "16 of 18 freebie points left (3 from flaws)".
-  const pool = available + sheets.flawBonus(buys, sheet);
-  const fromFlaws = pool > available ? ' (' + (pool - available) + ' from flaws)' : '';
-  page.append(element('p', (left === 0 ? 'All ' + pool + ' freebie points spent' : left + ' of ' + pool + ' freebie points left') + fromFlaws, 'mortal-budget freebie-left' + (left === 0 ? ' done' : '')));
-  const set = (kind, name, base, value) => {
-    const next = { ...buys, [kind]: name ? { ...buys[kind], [name]: Math.max(0, value - base) } : Math.max(0, value - base) };
-    if (sheets.cost(next, sheet) > available) { $('mortal-feedback').textContent = 'Not enough freebie points left. Take a dot away first.'; return; }
-    try { sheets.spend(sheet, next, available); } catch (error) { $('mortal-feedback').textContent = error.message; return; }
-    change(next);
-  };
-  const columns = element('div', '', 'mortal-columns freebie-columns');
-  const card = (title, kind, list) => {
-    const box = element('section', '', 'mortal-card');
-    const head = element('div', '', 'mortal-card-head');
-    head.append(element('h3', title), element('small', sheets.costs[kind] + ' per dot', 'freebie-cost'));
-    box.append(head);
-    const group = traits[kind];
-    if (!group.values) { box.append(element('p', 'Written as free text on this sheet. Edit the sheet to change these.', 'hint')); return box; }
-    for (const name of list ?? Object.keys(group.values)) {
-      const base = group.values[name];
-      box.append(mortalDotRow(name, base + (buys[kind]?.[name] ?? 0), base, group.max(name), value => set(kind, name, base, value)));
-    }
-    return box;
-  };
-  columns.append(card('Attributes', 'attributes'));
-  for (const [group, list] of Object.entries(abilities)) columns.append(card(group, 'abilities', list));
-  if (traits.disciplines) columns.append(card('Disciplines', 'disciplines'));
-  columns.append(card('Backgrounds', 'backgrounds'), card('Virtues', 'virtues'));
-  const state = element('section', '', 'mortal-card');
-  state.append(element('h3', 'Humanity & Willpower'));
-  for (const [kind, label] of [['humanity', 'Humanity'], ['willpower', 'Willpower']]) {
-    const trait = traits[kind];
-    if (!trait) { state.append(element('p', label + ' is not set on this sheet yet.', 'hint')); continue; }
-    state.append(mortalDotRow(label, trait.value + (buys[kind] ?? 0), trait.value, trait.max, value => set(kind, '', trait.value, value), sheets.costs[kind] + ' per dot'));
-  }
-  columns.append(state);
-  page.append(columns, meritFlawCard(sheet, buys, available, change));
-  return page;
-}
-const keptMeritsFlaws = () => {
-  const { merits, flaws } = mortalDraft?.freebies ?? {};
-  return { ...(merits ? { merits } : {}), ...(flaws ? { flaws } : {}) };
-};
-// Merits cost freebie points; flaws give some back, at most 7 in all. Catalog chips plus any merit or flaw by name.
-function meritFlawCard(sheet, buys, available, change) {
-  const sheets = ChronicleSheets.freebies;
-  const box = element('section', '', 'mortal-card merit-flaw');
-  const head = element('div', '', 'mortal-card-head');
-  const room = Math.max(0, sheets.flawCap - sheets.takenFlawPoints(sheet));
-  head.append(element('h3', 'Merits & Flaws'), element('small', 'Flaws give back ' + sheets.flawBonus(buys, sheet) + ' of at most ' + room + (room === 1 ? ' point' : ' points'), 'freebie-cost'));
-  box.append(head, element('p', 'Merits cost freebie points. Flaws give points back, at most ' + sheets.flawCap + ' in all. Hover a name to see what it means.', 'hint'));
-  const apply = (kind, name, points) => {
-    const map = { ...buys[kind] };
-    if (points == null) delete map[name]; else map[name] = points;
-    const next = { ...buys, [kind]: map };
-    if (!Object.keys(map).length) delete next[kind];
-    try { sheets.spend(sheet, next, available); } catch (error) { $('mortal-feedback').textContent = error.message; return; }
-    change(next);
-  };
-  const catalogs = { merits: sheets.merits, flaws: sheets.flaws };
-  const chosen = element('div', '', 'merit-chosen');
-  for (const kind of ['merits', 'flaws']) for (const [name, points] of Object.entries(buys[kind] ?? {})) {
-    const item = element('span', '', 'merit-pick ' + kind);
-    item.append(element('span', (kind === 'merits' ? 'Merit · ' : 'Flaw · ') + name));
-    const known = catalogs[kind].find(entry => entry.name === name);
-    const values = known ? sheets.pointOptions(known) : [1, 2, 3, 4, 5, 6, 7];
-    if (values.length > 1) {
-      const pick = document.createElement('select');
-      pick.setAttribute('aria-label', name + ' points');
-      for (const n of values) option(pick, String(n), String(n));
-      pick.value = String(points);
-      pick.onchange = () => apply(kind, name, Number(pick.value));
-      item.append(pick);
-    } else item.append(element('span', (kind === 'merits' ? '−' : '+') + points, 'merit-points'));
-    const remove = playerButton('×', () => apply(kind, name, null), 'merit-remove');
-    remove.setAttribute('aria-label', 'Remove ' + name);
-    item.append(remove);
-    chosen.append(item);
-  }
-  if (!chosen.children?.length && !chosen.childNodes?.length) chosen.append(element('p', 'None chosen yet.', 'hint'));
-  box.append(chosen);
-  const sheetHas = kind => String(sheet[kind] ?? '').toLowerCase();
-  for (const kind of ['merits', 'flaws']) {
-    const more = document.createElement('details');
-    more.className = 'merit-catalog';
-    const summary = document.createElement('summary');
-    summary.textContent = kind === 'merits' ? 'Add a merit' : 'Add a flaw';
-    more.append(summary);
-    let group = '';
-    let row = null;
-    for (const entry of catalogs[kind]) {
-      if (entry.vampire && isMortal(sheet)) continue;
-      if (Object.hasOwn(buys[kind] ?? {}, entry.name) || sheetHas(kind).includes(entry.name.toLowerCase())) continue;
-      if (entry.group !== group) {
-        group = entry.group;
-        more.append(element('h4', group));
-        row = element('div', '', 'merit-chips');
-        more.append(row);
-      }
-      const values = sheets.pointOptions(entry);
-      const [min, max] = sheets.pointRange(entry);
-      const worth = values.length === 1 ? String(min) : values.length === max - min + 1 ? min + '–' + max : values.join(' or ');
-      const chip = playerButton(entry.name + ' · ' + worth, () => apply(kind, entry.name, min), 'phone-chip merit-chip');
-      chip.title = entry.hint;
-      row.append(chip);
-    }
-    // Anything else the Storyteller allows, by name.
-    const own = element('div', '', 'merit-own');
-    const name = document.createElement('input');
-    Object.assign(name, { maxLength: 40, placeholder: kind === 'merits' ? 'Another merit' : 'Another flaw' });
-    name.setAttribute('aria-label', kind === 'merits' ? 'Other merit name' : 'Other flaw name');
-    const points = document.createElement('select');
-    points.setAttribute('aria-label', kind === 'merits' ? 'Other merit points' : 'Other flaw points');
-    for (let n = 1; n <= 7; n++) option(points, String(n), String(n));
-    own.append(name, points, playerButton('Add', () => { if (name.value.trim()) apply(kind, name.value.trim(), Number(points.value)); }, 'ghost small'));
-    more.append(own);
-    box.append(more);
-  }
-  return box;
-}
-function renderMortalFreebies() {
-  let base;
-  try { base = creationKind().base(mortalDraft); } catch (error) { return element('p', error.message, 'hint'); }
-  return freebieEditor(base, mortalDraft.freebies, creationRules().freebies, buys => { mortalDraft.freebies = buys; renderMortalStep(true); });
-}
-function renderMortalReview() {
-  const page = element('div');
-  let sheet;
-  try { sheet = creationKind().build(mortalDraft); } catch (error) { page.append(element('p', error.message, 'hint')); return page; }
-  const summary = element('dl', '', 'mortal-review');
-  const row = (label, value) => { if (!value) return; const item = element('div'); item.append(element('dt', label), element('dd', value)); summary.append(item); };
-  const rated = (groups, ratings, min) => Object.entries(groups).map(([group, names]) => {
-    const list = names.filter(name => ratings[name] >= min).map(name => name + ' ' + ratings[name]);
-    return list.length ? group + ': ' + list.join(', ') : '';
-  }).filter(Boolean).join('\n');
-  const vampire = !isMortal(sheet);
-  row('Who', [sheet.name, sheet.pronouns, vampire ? sheet.clan : 'Mortal', sheet.concept].filter(Boolean).join(' · '));
-  if (vampire) row('Generation', sheet.generation + 'th' + [sheet.sect, sheet.sire && 'sire ' + sheet.sire].filter(Boolean).map(part => ' · ' + part).join(''));
-  row('Nature / Demeanor', [sheet.nature, sheet.demeanor].filter(Boolean).join(' / '));
-  row('Attributes', rated(attributes, sheet.attributes, 1));
-  row('Abilities', rated(abilities, sheet.abilities, 1));
-  if (vampire) row('Disciplines', sheet.disciplines);
-  row('Virtues', sheet.virtues);
-  row('Backgrounds', sheet.backgrounds);
-  row('Merits', sheet.merits);
-  row('Flaws', sheet.flaws);
-  row('Humanity', String(sheet.humanity));
-  row('Willpower', sheet.resources.willpower + ' / ' + sheet.resources.willpowerMax);
-  if (vampire) row('Blood pool', sheet.resources.blood + ' / ' + sheet.resources.bloodMax + ' (rolled ' + mortalDraft.bloodRoll + ' on a d10)');
-  if (vampire) row('Weakness', sheet.weakness);
-  row('Health', sheet.health);
-  page.append(summary);
-  if (sheet.freebies) page.append(element('p', sheet.freebies + ' freebie ' + (sheet.freebies === 1 ? 'point stays' : 'points stay') + ' on the sheet. You can spend them later from the character sheet.', 'hint'));
-  return page;
-}
-function renderMortalStep(keepFocus = false) {
-  if (freebieSpend) return renderFreebieSpend(keepFocus);
-  const focused = keepFocus ? document.activeElement?.getAttribute?.('aria-label') : null;
-  const rules = creationRules();
-  $('mortal-kicker').textContent = 'New character · Step ' + (mortalStep + 1) + ' of ' + creationSteps.length;
-  $('mortal-title').textContent = ['Who are you?', 'Attributes', 'Abilities', mortalDraft.kind === 'vampire' ? 'Disciplines, virtues & backgrounds' : 'Virtues & backgrounds', 'Freebie points', 'Ready to play'][mortalStep];
-  const steps = $('mortal-steps');
-  steps.hidden = false;
-  steps.replaceChildren();
-  creationSteps.forEach((label, index) => {
-    const item = element('li', '', index < mortalStep ? 'done' : '');
-    const go = playerButton((index + 1) + ' ' + label, () => { mortalStep = index; renderMortalStep(); }, 'ghost small');
-    go.disabled = index > mortalReached;
-    if (index === mortalStep) item.setAttribute('aria-current', 'step');
-    item.append(go);
-    steps.append(item);
-  });
-  const pages = [renderMortalWho,
-    () => renderRankedStep('attributes', attributes, rules.attributePriorities, attributeBase, name => name === 'Appearance' && ugly() ? 0 : rules.attributeMax,
-      'Rank the three groups, then fill the dots. Every attribute starts at 1; the most is 5.'),
-    () => renderRankedStep('abilities', abilities, rules.abilityPriorities, () => 0, () => rules.abilityMax,
-      'Rank the three groups, then fill the dots. Abilities start at 0; at most 3 dots in one ability before freebie points.'),
-    renderMortalVirtues, renderMortalFreebies, renderMortalReview];
-  $('mortal-body').replaceChildren(pages[mortalStep]());
-  $('mortal-feedback').textContent = '';
-  $('mortal-back').hidden = mortalStep === 0;
-  $('mortal-next').textContent = mortalStep === creationSteps.length - 1 ? 'Create character' : 'Next';
-  if (focused) $('mortal-body').querySelector?.('[aria-label="' + focused.replace(/["\\]/gu, '') + '"]')?.focus();
-  else if (!keepFocus) $('mortal-body').scrollTop = 0;
-}
-// Existing characters: spend the freebie points the sheet still has (or the starting amount when it never recorded any).
-function openFreebieSpend(sheet) {
-  if (!host || !supports(host, 'creation') || !sheet) return;
-  if ($('sheet-dialog').open) $('sheet-dialog').close();
-  mortalDraft = null;
-  freebieSpend = { sheetId: sheet.id, buys: {}, available: ChronicleSheets.freebies.left(sheet) };
-  renderMortalStep();
-  $('mortal-dialog').showModal();
-}
-function renderFreebieSpend(keepFocus = false) {
-  const focused = keepFocus ? document.activeElement?.getAttribute?.('aria-label') : null;
-  const sheet = tableSheets().find(item => item.id === freebieSpend.sheetId);
-  $('mortal-kicker').textContent = 'Freebie points · ' + (sheet?.name ?? '');
-  $('mortal-title').textContent = 'Spend freebie points';
-  $('mortal-steps').hidden = true;
-  const page = element('div');
-  if (sheet) {
-    const field = element('label', '', 'mortal-field freebie-available');
-    const input = document.createElement('input');
-    Object.assign(input, { type: 'number', min: 0, max: 100, step: 1, value: String(freebieSpend.available) });
-    input.setAttribute('aria-label', 'Freebie points to spend');
-    input.onchange = () => {
-      const value = input.valueAsNumber;
-      if (!Number.isInteger(value) || value < 0 || value > 100) { $('mortal-feedback').textContent = 'Enter 0 to 100 points.'; return; }
-      freebieSpend.available = value;
-      if (ChronicleSheets.freebies.cost(freebieSpend.buys, sheet) > value) freebieSpend.buys = {};
-      renderMortalStep(true);
-    };
-    field.append(element('span', 'Points to spend'), input,
-      element('small', Number.isInteger(sheet.freebies) ? 'Left over from creation.' : 'This sheet has no freebie record yet: V20 starts ' + (isMortal(sheet) ? 'mortals with 21.' : 'vampires with 15.') + ' Lower it if some were already spent.'));
-    page.append(field, freebieEditor(sheet, freebieSpend.buys, freebieSpend.available, buys => { freebieSpend.buys = buys; renderMortalStep(true); }));
-  } else page.append(element('p', 'That character sheet no longer exists.', 'hint'));
-  $('mortal-body').replaceChildren(page);
-  $('mortal-feedback').textContent = '';
-  $('mortal-back').hidden = true;
-  $('mortal-next').textContent = 'Save';
-  if (focused) $('mortal-body').querySelector?.('[aria-label="' + focused.replace(/["\\]/gu, '') + '"]')?.focus();
-}
-function saveFreebieSpend() {
-  const sheet = tableSheets().find(item => item.id === freebieSpend.sheetId);
-  if (!sheet) throw Error('That character sheet no longer exists.');
-  const spent = ChronicleSheets.freebies.spend(sheet, freebieSpend.buys, freebieSpend.available);
-  const saved = saveHostSheet(sheet.id, { ...spent, joinable: sheet.joinable });
-  freebieSpend = null;
-  $('mortal-dialog').close();
-  refreshRollSheets(saved.id);
-  renderCharacterRoster();
-  updateRoll();
-  openSheetEditor(saved, true);
-}
-$('mortal-dialog').onclose = () => { freebieSpend = null; };
-$('mortal-back').onclick = () => { if (mortalDraft && mortalStep > 0) { mortalStep--; renderMortalStep(); } };
-$('mortal-next').onclick = () => {
-  if (freebieSpend) {
-    try { saveFreebieSpend(); } catch (error) { $('mortal-feedback').textContent = error.message; }
-    return;
-  }
-  if (!mortalDraft) return;
-  const problem = mortalStepProblem(mortalStep);
-  if (problem) {
-    $('mortal-feedback').textContent = problem;
-    if (mortalStep === 0) $('mortal-body').querySelector?.('[data-key="name"]')?.focus();
-    return;
-  }
-  if (mortalStep < creationSteps.length - 1) {
-    mortalStep++;
-    mortalReached = Math.max(mortalReached, mortalStep);
-    renderMortalStep();
-    return;
-  }
-  try {
-    const sheet = saveHostSheet(null, creationKind().build(mortalDraft));
-    mortalDraft = null;
-    $('mortal-dialog').close();
-    actorChoices.set(host.id, sheet.id);
-    try { write(actorKey(), sheet.id); } catch { /* The in-memory choice is enough. */ }
-    refreshActiveCharacter();
-    refreshRollSheets(sheet.id);
-    renderCharacterRoster();
-    updateRoll();
-    openSheetEditor(sheet, true);
-  } catch (error) { $('mortal-feedback').textContent = error.message; }
-};
+// Character creation, freebies and experience live in src/v20-creation.js.
+wireCreation();
 $('edit-sheet').onclick = () => { const sheet = selectedSheet(); if (sheet) openSheetEditor(sheet); };
 $('sheet-close-top').onclick = $('cancel-sheet').onclick = () => $('sheet-dialog').close();
 $('roll-sheet').onchange = () => { if (selectedSheet()) $('roll').elements.namedItem('specialty').checked = false; updateRoll(); };
@@ -3239,10 +2903,11 @@ $('sheet-form').addEventListener('submit', event => {
   event.preventDefault();
   try {
     if (!host || $('sheet-save').hidden) return;
-    const draft = { name: $('sheet-name').value, kind: $('sheet-kind')?.value === 'mortal' ? 'mortal' : undefined, joinable: $('sheet-joinable').checked, attributes: {}, abilities: {} };
+    const kind = ['mortal', 'ghoul'].includes($('sheet-kind')?.value) ? $('sheet-kind').value : undefined;
+    const draft = { name: $('sheet-name').value, kind, joinable: $('sheet-joinable').checked, attributes: {}, abilities: {} };
     for (const {kind,name,input} of sheetInputs) if (input.value !== '') draft[kind][name] = input.valueAsNumber;
     for (const {field,input} of sheetDetails) {
-      if (input.value === '' || (draft.kind === 'mortal' && vampireOnly.includes(field.key))) continue;
+      if (input.value === '' || hiddenFields(kind ?? 'vampire').includes(field.key)) continue;
       const [section,key] = field.key.split('.');
       const value = field.type === 'integer' ? input.valueAsNumber : input.value;
       if (key) (draft[section] ??= {})[key] = value;
@@ -3284,7 +2949,7 @@ function updateRoll() {
   for (const group of $('roll-check').querySelectorAll?.('optgroup') ?? []) group.hidden = group.disabled = mortalRoll && Boolean(v20Checks.find(check => check.id === group.dataset.check)?.vampire);
   if (lastCheck && (!lastCheck.virtues.includes(values.attribute) || (mortalRoll && lastCheck.vampire))) clearCheck();
   if ($('roll-target').value === 'group') return updateGroupRoll(values, traits);
-  $('roll-sheet-row').hidden = !supports(host, 'sheets') || Boolean(target);
+  $('roll-sheet-row').hidden = !supports(host, 'trait-rolls') || Boolean(target);
   $('request-roll').hidden = !target;
   $('roll-button').hidden = Boolean(target);
   $('request-roll').disabled = false;
@@ -3306,7 +2971,7 @@ function updateRoll() {
     } else try {
       if (privateSeat && privateSeat !== target.id) throw Error('Clear the private audience or select the same player.');
       const pool = derivePool(seatSheet(target), values.attribute, values.ability, values.difficulty);
-      $('roll-hint').textContent = rules.pool(pool) + 'd10 / Difficulty ' + pool.difficulty;
+      $('roll-hint').textContent = (pool.wound ? rules.title(pool) + ' · ' : '') + rules.pool(pool) + 'd10 / Difficulty ' + pool.difficulty;
       renderRollSummary(context, traits, rules.pool(pool) + 'd10', pool.difficulty);
     } catch (error) {
       $('roll-hint').textContent = error.message;
@@ -3317,10 +2982,11 @@ function updateRoll() {
   }
   updateRollAudience();
   const active = sessionMode === 'local' ? ChronicleTurns.active(host) : null;
+  renderRollContest(v20 && !active);
   if (active?.actorId) $('roll-sheet').value = active.actorId;
-  const sheet = supports(host, 'sheets') ? selectedSheet() : null;
+  const sheet = supports(host, 'trait-rolls') ? selectedSheet() : null;
   if (v20) annotateTraitChips(sheet);
-  if (supports(host, 'sheets')) {
+  if (supports(host, 'trait-rolls')) {
     $('roll-sheet').disabled = Boolean(active);
     $('edit-sheet').disabled = !sheet;
     for (const field of ['attributeDots','abilityDots','specialty']) $('roll').elements.namedItem(field).disabled = Boolean(sheet);
@@ -3357,9 +3023,9 @@ function updateRoll() {
     return;
   }
   const pool = rules.pool?.(values);
-  $('roll-button').textContent = rules.pool ? (pool >= 1 ? `Roll ${pool}d10` : 'Roll') : `Roll d${values.sides || ''}`;
+  $('roll-button').textContent = rules.pool ? (pool >= 1 ? `Roll ${pool}d10` : 'Roll') : rules.button ? rules.button(values) : `Roll d${values.sides || ''}`;
   $('roll-hint').textContent = rules.hint?.(values) ?? '';
-  const manualDice = rules.pool ? (pool >= 1 ? pool + 'd10' : 'No valid pool') : (values.sides ? 'd' + values.sides : '');
+  const manualDice = rules.pool ? (pool >= 1 ? pool + 'd10' : 'No valid pool') : rules.dice ? rules.dice(values) : (values.sides ? 'd' + values.sides : '');
   renderRollSummary(v20 ? 'Manual pool' : 'Manual roll', traits, manualDice, v20 ? (values.difficulty || '?') : null);
   if (v20 && pool >= 1) renderOdds(pool, values.difficulty, values.specialty === true);
 }
@@ -3377,6 +3043,7 @@ function setMode(next) {
   document.body.dataset.writingRole = isStoryteller ? 'storyteller' : 'player';
   if ($('pool-hints')) renderPoolHints();
   renderMoodChips();
+  renderStage();
   $('writing-role').textContent = isStoryteller ? 'Writing as Storyteller' : 'Writing as Player';
   const [hostLabel, hostText, guestLabel, guestText] = modes[mode];
   $('entry').placeholder = asHost ? hostText : guestText;
@@ -3447,6 +3114,8 @@ function updateRollAudience() {
 }
 function showDice(open, target = '', explicitSheet = '') {
   const dialog = $('mechanics');
+  const rollSheet = open && !target && explicitSheet ? tableSheets().find(sheet => sheet.id === explicitSheet) : null;
+  if (rollSheet && sheetSystem(rollSheet) && systemUI()?.openRoll) { systemUI().openRoll(rollSheet); return; }
   if (!open) {
     if (dialog.open) dialog.close();
     return;
@@ -3454,7 +3123,7 @@ function showDice(open, target = '', explicitSheet = '') {
   if (!host || dialog.open) return;
   $('roll-error').textContent = '';
   refreshRollTargets(target);
-  if (!target && supports(host, 'sheets')) {
+  if (!target && supports(host, 'trait-rolls')) {
     if (explicitSheet) refreshRollSheets(explicitSheet);
     else if (sessionMode === 'local') refreshRollSheets(ChronicleTurns.active(host)?.actorId ?? activeCharacter()?.id);
   }
@@ -3844,6 +3513,10 @@ const seatSheet = seat => tableSheets().find(sheet => sheet.id === seat?.sheetId
 function guestSheet(seat) {
   const sheet = seatSheet(seat);
   if (!sheet) return null;
+  if (sheetSystem(sheet)) {
+    const { notes, player, joinable, ...shown } = sheetSystem(sheet).sheets.normalize(sheet);
+    return { ...shown, id: sheet.id };
+  }
   const { notes, player, joinable, ...publicSheet } = normalizeSheet(sheet);
   publicSheet.id = sheet.id;
   for (const key of ["blood", "willpower"]) {
@@ -3920,8 +3593,9 @@ function admit(peer, seat, assignedNow = false) {
   }
   peer.seat = seat.id;
   if (peer.metered?.link) { peer.metered.link.seatToken = seat.token; saveHostSession(); }
-  send(peer, { type: 'welcome', title: host.title, rules: rulesets[host.rules].label, character: seat.character, ...(peer.features ? { seatId: seat.id, editMessages: peer.editMessages === true, declineRoll: true, freeRoll: true, callOut: true } : {}), ...(peer.portraits ? { portraits: true } : {}) });
+  send(peer, { type: 'welcome', title: host.title, rules: rulesets[host.rules].label, character: seat.character, ...(peer.features ? { seatId: seat.id, editMessages: peer.editMessages === true, declineRoll: true, freeRoll: true, callOut: true, ...(peer.xp && supports(host, 'experience') ? { xp: true } : {}) } : {}), ...(peer.portraits ? { portraits: true } : {}) });
   sendPortraits(peer);
+  sendStage(peer);
   // shortcut: replay visible history on reconnect, switch to cursors when journals grow large.
   for (const entry of ChronicleTurns.visible(host)) {
     if (ChronicleTurns.shared(entry) && (!entry.audience || entry.audience === seat.id)) send(peer, { type: 'entry', entry: entryForPlayer(entry) });
@@ -4074,6 +3748,8 @@ function receiveHost(peer, packet) {
     peer.editMessages = peer.features && packet.editMessages === true;
     peer.presence = packet.presence === true;
     peer.portraits = packet.portraits === true;
+    peer.stage = packet.stage === true;
+    peer.xp = peer.features && packet.xp === true;
     if (seat) return admit(peer, seat);
     if ([...peers].some(item => pendingJoin(item) && item.request.token === packet.token)) {
       throw Error('Another join request is already open.');
@@ -4087,6 +3763,18 @@ function receiveHost(peer, packet) {
   }
   if (peer.seat && peer.portraits && ['image-get', 'portrait-upload', 'portrait-clear'].includes(packet?.type)) {
     receivePortraitPacket(peer, packet);
+    return;
+  }
+  // A player rolls on their own sheet of a system with its own sheets; this table rolls the dice and keeps the receipt.
+  if (peer.seat && peer.features && packet?.type === 'system-roll') {
+    try {
+      const seat = host.seats.find(item => item.id === peer.seat && !item.banned);
+      const sheet = seatSheet(seat);
+      if (!seat || !sheet || !sheetSystem(sheet)) throw Error('Choose a character before you roll.');
+      if (!validId(packet.id) || !packet.request || typeof packet.request !== 'object') throw Error('Invalid roll.');
+      const entry = executeSystemRoll(packet.id, sheet.id, packet.request, clean(packet.stakes ?? '', 80), packet.private === true ? seat.id : '');
+      notify(seat.character + ': ' + entry.text.split('\n').slice(1).join(' · ') + '.');
+    } catch (error) { send(peer, { type: 'table-feedback', text: error.message }); }
     return;
   }
   if (peer.seat && peer.features && packet?.type === 'free-roll') {
@@ -4113,6 +3801,11 @@ function receiveHost(peer, packet) {
       if (validId(packet?.id)) send(peer, { type: 'call', call: { id: packet.id, state: 'ended', reason: 'busy' } });
       send(peer, { type: 'table-feedback', text: error.message });
     }
+    return;
+  }
+  if (peer.seat && peer.xp && packet?.type === 'xp-spend') {
+    try { receiveXpSpend(peer, packet); }
+    catch (error) { send(peer, { type: 'table-feedback', text: error.message }); }
     return;
   }
   if (peer.seat && peer.features && packet?.type === 'choose-character') {
@@ -4180,6 +3873,7 @@ function receiveGuest(peer, packet) {
     $('guest-check-no-decline').hidden = packet.declineRoll === true;
     guest.freeRoll = packet.freeRoll === true;
     guest.callOut = packet.callOut === true;
+    guest.xp = packet.xp === true;
     // A Storyteller that sends faces: start with an empty map until it arrives.
     if (packet.portraits === true) guest.portraits = guest.portraits ?? {};
     guest.assemble = ChroniclePortraits.assembler();
@@ -4254,7 +3948,7 @@ function receiveGuest(peer, packet) {
     return;
   }
   if (guest.admitted && packet?.type === 'your-sheet') {
-    const sheet = { ...normalizeSheet(packet.sheet), id: packet.sheet.id };
+    const sheet = { ...normalizeAnySheet(packet.sheet), id: packet.sheet.id };
     const alreadyViewed = $('sheet-dialog').open;
     guest.sheet = sheet;
     refreshPlayerRoll();
@@ -4315,6 +4009,7 @@ function receiveGuest(peer, packet) {
     if (cue) playCue(cue);
     return;
   }
+  if (guest.admitted && packet?.type === 'stage') { readGuestStage(packet); return; }
   if (guest.admitted && packet?.type === 'world') {
     guest.world = readGuestWorld(packet.world);
     refreshWorld();
@@ -4418,6 +4113,8 @@ $('featured-actions').onclick = () => { if (featuredChronicle) showChronicleMenu
 
 for (const [value, rules] of Object.entries(rulesets)) option($('rules'), value, rules.label);
 try { refreshSaved(); } catch (error) { status('Browser storage is unavailable. Try opening the file in Chrome or Edge.'); }
+// Chronicles kept in IndexedDB arrive a moment after start; the library is drawn again then (see openTableStore).
+if (tableStore && !tableStore.ready) void tableStore.whenReady.then(() => { try { if (!$('lobby').hidden) refreshSaved(); } catch { /* Shown on the next visit. */ } });
 
 if (globalThis.location?.protocol === 'http:' || globalThis.location?.protocol === 'https:') {
   const fragment = new URLSearchParams(location.hash.slice(1));
@@ -4582,7 +4279,7 @@ submit($('join-relay'), async () => {
     markAudience();
     guestEntries.clear();
     startRelay(session, false, peer);
-    send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true, presence: true, portraits: true });
+    send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true, presence: true, portraits: true, xp: true, stage: true });
     $('guest-connection').textContent = 'Join request sent. Waiting for the Storyteller.';
     status('');
   } finally { button.disabled = false; }
@@ -4667,7 +4364,7 @@ submit($('join'), async () => {
   peer.pc.ondatachannel = event => {
     if (event.channel.label !== 'chronicle' || peer.channel) return event.channel.close();
     wire(peer, event.channel, receiveGuest, () => {
-      send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true, presence: true, portraits: true });
+      send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true, presence: true, portraits: true, xp: true, stage: true });
       $('guest-connection').textContent = 'Connected. Waiting for the Storyteller to approve your seat.';
       status('');
     });
@@ -4730,7 +4427,7 @@ submit($('composer'), () => {
     commit({ id: id(), kind: 'action', author: activeCharacter()?.name || 'Player', text, audience: '' });
   } else if (host) {
     if (sessionMode === 'local' && ChronicleTurns.active(host)) throw Error('Use Resolve turn to attach narration to the open action.');
-    commit({ id: id(), kind: 'narration', style: 'script', author: 'Storyteller', text, audience: $('audience').value });
+    commit({ id: id(), kind: 'narration', style: 'script', author: 'Storyteller', text: clean(spokenByFocus(text), limits.entry), audience: $('audience').value });
   }
   else {
     if (guest.pending || guest.peer.closed || !guest.admitted) return;
@@ -4831,6 +4528,7 @@ function refreshPortraitViews() {
   queuePhone();
   renderSheetFace();
   renderMoodChips();
+  renderStage();
   if ($('portrait-dialog').open) renderPortraitDialog();
 }
 function sendPortraits(peer) {
@@ -5159,7 +4857,7 @@ function refreshLocalJournal() {
   $('journal').replaceChildren();
   refreshSceneJump();
   $('empty').hidden = false;
-  ChronicleTurns.visible(host).forEach(appendEntry);
+  appendEntries(ChronicleTurns.visible(host));
   $('journal').scrollTop = $('journal').scrollHeight;
   refreshTurnUI();
   renderCharacterRoster();
@@ -5541,6 +5239,11 @@ $('storyteller-settings').onclick = () => {
   $('storyteller-cloud-consent').checked = !ChronicleStoryteller.isLocalProvider(config.provider);
   $('storyteller-auto').checked = config.automatic !== false;
   $('storyteller-roll-mode').value = config.rollMode === 'ask' ? 'ask' : 'auto';
+  $('storyteller-narration').value = ChronicleStoryteller.normalizeNarration(config.narration);
+  $('storyteller-agent').checked = config.agent === true;
+  $('storyteller-lorebook').value = config.lorebooks?.[host?.id] ?? '';
+  $('storyteller-note').value = config.notes?.[host?.id]?.text ?? '';
+  $('storyteller-note-depth').value = ChronicleStoryteller.normalizeNoteDepth(config.notes?.[host?.id]?.depth);
   $('storyteller-prompt').value = config.prompts?.[host?.id] ?? '';
   $('storyteller-oneshot-help').hidden = !host?.scenarioId;
   $('storyteller-core-prompt').textContent = ChronicleStoryteller.SYSTEM_PROMPT;
@@ -5590,15 +5293,23 @@ $('storyteller-save').onclick = async () => {
     const compaction = ChronicleStoryteller.normalizeCompaction({window:$('storyteller-context-window').valueAsNumber,threshold:$('storyteller-compact-threshold').valueAsNumber});
     const prompt = $('storyteller-prompt').value.trim();
     if (prompt.length > 8000) throw Error('Custom system prompt exceeds 8000 characters.');
+    const lorebook = $('storyteller-lorebook').value.trim();
+    ChronicleStoryteller.parseLorebook(lorebook);
+    const noteText = $('storyteller-note').value.trim();
+    if (noteText.length > ChronicleStoryteller.authorsNoteLimit) throw Error("The author's note exceeds " + ChronicleStoryteller.authorsNoteLimit + ' characters.');
+    const authorsNote = { text: noteText, depth: ChronicleStoryteller.normalizeNoteDepth($('storyteller-note-depth').value) };
     const table = host;
     if (table?.scenarioId) {
       await scenarioGuide(table);
       if (host?.id !== table.id || !$('storyteller-dialog').open) return;
     }
     if (!table || sessionMode !== 'local' || selectedProvider() !== provider) return;
-    const next = { endpoint, model, compaction, automatic: $('storyteller-auto').checked, rollMode: $('storyteller-roll-mode').value === 'ask' ? 'ask' : 'auto',
+    const next = { endpoint, model, compaction, automatic: $('storyteller-auto').checked, rollMode: $('storyteller-roll-mode').value === 'ask' ? 'ask' : 'auto', narration: ChronicleStoryteller.normalizeNarration($('storyteller-narration').value),
+      agent: !cloud && $('storyteller-agent').checked,
       profiles: cloud ? {} : { ...(aiSettings.profiles ?? {}), [modelProfileKey(endpoint,model,provider)]:readProfile() },
-      prompts: { ...(aiSettings.prompts ?? {}), ...(host ? {[host.id]:prompt} : {}) } };
+      prompts: { ...(aiSettings.prompts ?? {}), ...(host ? {[host.id]:prompt} : {}) },
+      lorebooks: { ...(aiSettings.lorebooks ?? {}), ...(host ? {[host.id]:lorebook} : {}) },
+      notes: { ...(aiSettings.notes ?? {}), ...(host ? {[host.id]:authorsNote} : {}) } };
     if (cloud) cloudChoice = {...next,provider,tableId:table.id};
     else {
       const previous = aiSettings.provider || 'local';
@@ -5640,7 +5351,7 @@ async function runStoryteller(_event, researchApproval) {
   refreshAIStatus();
   $('storyteller-status').textContent = 'Waiting for ' + config.model + '...';
   refreshTurnUI();
-  const timeout = setTimeout(() => run.abort(), 180000);
+  const timeout = setTimeout(() => run.abort(), config.agent === true ? 420000 : 180000);
   const started = Date.now();
   const tick = () => {
     const live = aiRun === run && !run.signal.aborted;
@@ -5674,7 +5385,8 @@ async function runStoryteller(_event, researchApproval) {
     const checkpoint = savedCheckpoint?.commit === (canon?.commit ?? null) ? savedCheckpoint : null;
     const concludePlanned = () => {
       const planned = ChronicleTurns.plannedOutcome(receipt);
-      if (table.sceneProtocol !== undefined || !planned) return false;
+      // Medium and long narration let the Storyteller tell the selected outcome in full instead of posting its one-line plan.
+      if (table.sceneProtocol !== undefined || !planned || ChronicleStoryteller.normalizeNarration(config.narration) !== 'short') return false;
       let prose = planned.text;
       if (scope.deferredAttack) prose += scenario?.language !== 'en' && /\b(?:ich|wir)\b/i.test(action.text)
         ? '\n\nNur das Anschleichen wurde aufgelöst. Der Angriff bleibt offen.'
@@ -5714,10 +5426,15 @@ async function runStoryteller(_event, researchApproval) {
       if (!results.length) { $('storyteller-status').textContent = 'No matching sources. The turn is still open.'; return; }
       reviewedResearch = {source:researchApproval.source,results};
     }
-    const propose = () => ChronicleStoryteller.requestProposal({ allowResearch:ChronicleStoryteller.canResearch() && researchedTurn !== turn.id, reviewedResearch, endpoint:config.endpoint, provider:config.provider, model:config.model, action: action.text, character, canon, checkpoint, archiveScene:ArchiveScene.context(table), sceneState:SceneLog.state(table), sceneNotes:ChronicleTurns.sceneNotes(table), world:ChronicleWorld.storytellerView(table, turn.actorId), portraits:ChroniclePortraits.storytellerView(table.portraits), npcs:ChronicleNpcs.storytellerView(table, Array.isArray(table.sceneNpcs) ? table.sceneNpcs : []), graded:true,
+    const propose = () => ChronicleStoryteller.requestProposal({ narration:ChronicleStoryteller.normalizeNarration(config.narration), allowResearch:ChronicleStoryteller.canResearch() && researchedTurn !== turn.id, reviewedResearch, endpoint:config.endpoint, provider:config.provider, model:config.model, action: action.text, character, canon, checkpoint, archiveScene:ArchiveScene.context(table), sceneState:SceneLog.state(table), sceneNotes:ChronicleTurns.sceneNotes(table), world:ChronicleWorld.storytellerView(table, turn.actorId), portraits:ChroniclePortraits.storytellerView(table.portraits), npcs:ChronicleNpcs.storytellerView(table, Array.isArray(table.sceneNpcs) ? table.sceneNpcs : []), lore:loreForTurn(table, turn.actorId, action.text), bookkeeping:supports(table, 'resources') ? { vampire: character?.kind !== 'mortal' } : null, graded:true,
       profile:config.profiles?.[modelProfileKey(config.endpoint ?? defaultStorytellerEndpoint(config.provider),config.model,config.provider)], systemPrompt:config.prompts?.[table.id], scenarioGuide:guide, scenarioId:scenario?.scenarioId, responseLanguage:scenario?.language,
       ...(guide ? { historyLimit: 36 } : {}),
       compaction:contextSettings(config),
+      agent: config.agent === true, knowledge: agentKnowledge(table, turn.actorId),
+      lorebook: config.lorebooks?.[table.id], authorsNote: config.notes?.[table.id],
+      onAgentStep: step => {
+        if (aiRun === run) $('storyteller-status').textContent = step === 'lookup' ? 'The Storyteller is looking something up…' : step === 'narrate' ? 'The Storyteller is writing…' : 'The Storyteller is planning…';
+      },
       onContext: report => {
         if (isCurrent()) { aiContextReport = {table:table.id,report}; renderContextMeter(); }
       },
@@ -5768,6 +5485,8 @@ async function runStoryteller(_event, researchApproval) {
     if (proposal.kind === 'narrate') {
       const prose = proposal.text + (scope.deferredAttack ? scenario?.language !== 'en' && /\b(?:ich|wir)\b/i.test(action.text) ? '\n\nNur das Anschleichen wurde aufgelöst. Der Angriff bleibt offen.' : '\n\nOnly the approach was resolved. The attack remains unresolved.' : '');
       setHost(ChronicleTurns.finish(host,prose,null,id(),Date.now(),'script',true,ChronicleCanon.evidence(canon,proposal.sourceIds),proposal.sceneEvents,proposal.sceneNote));
+      if (proposal.changes?.length) setHost(ChronicleChanges.propose(host, { id: id(), turnId: turn.id, actorId: turn.actorId, at: Date.now(), changes: proposal.changes }));
+      renderAiChanges();
       aiDraft = null;
       showDice(false);
       refreshLocalJournal();
@@ -5785,6 +5504,66 @@ async function runStoryteller(_event, researchApproval) {
   }
 }
 $('storyteller-ask').onclick = runStoryteller;
+
+// Bookkeeping the AI proposed with its narration: the Storyteller ticks what happened and applies it in one go.
+function renderAiChanges() {
+  const rows = host && sessionMode !== 'guest' ? ChronicleChanges.open(host).slice(-3) : [];
+  $('ai-changes').hidden = !rows.length;
+  if (!rows.length) return;
+  const currency = World.currency(host);
+  $('ai-changes-list').replaceChildren(...rows.flatMap(row => {
+    const actor = tableSheets().find(sheet => sheet.id === row.actorId)?.name ?? 'The character';
+    return row.changes.map((change, index) => {
+      if (change.state !== 'open') return null;
+      const item = element('li', '', 'ai-change');
+      const label = document.createElement('label');
+      const box = Object.assign(document.createElement('input'), { type: 'checkbox', checked: true });
+      box.dataset.proposal = row.id;
+      box.dataset.index = String(index);
+      label.append(box, document.createTextNode(' ' + ChronicleChanges.describe(change, { actor, currency })));
+      item.append(label);
+      return item;
+    }).filter(Boolean);
+  }));
+}
+function applyAiChange(row, change) {
+  if (change.type === 'damage') {
+    const sheet = tableSheets().find(item => item.id === row.actorId);
+    if (!sheet) throw Error('That character no longer exists.');
+    saveHostSheet(sheet.id, { ...sheet, damage: ChronicleSheets.addDamage(ChronicleSheets.damageOf(sheet), change.kind, change.amount) });
+    return;
+  }
+  setHost(ChronicleChanges.apply(host, change, { actorId: row.actorId, newId: id, at: Date.now(), findNpc: ChronicleNpcs.find }));
+}
+function settleAiChanges(applyTicked) {
+  if (!host) return;
+  const boxes = [...$('ai-changes-list').querySelectorAll('input[type=checkbox]')];
+  const done = [], failed = [];
+  for (const box of boxes) {
+    const row = ChronicleChanges.pending(host).find(item => item.id === box.dataset.proposal);
+    const index = Number(box.dataset.index);
+    const change = row?.changes[index];
+    if (!change || change.state !== 'open') continue;
+    if (!applyTicked || !box.checked) { setHost(ChronicleChanges.mark(host, row.id, index, 'dismissed')); continue; }
+    const actor = tableSheets().find(sheet => sheet.id === row.actorId)?.name ?? 'The character';
+    try {
+      applyAiChange(row, change);
+      setHost(ChronicleChanges.mark(host, row.id, index, 'applied'));
+      // Blood and Willpower bookings write their own journal line.
+      if (!['blood', 'willpower'].includes(change.type)) done.push(ChronicleChanges.describe(change, { actor, currency: World.currency(host) }));
+    } catch (error) { failed.push(ChronicleChanges.describe(change, { actor }) + ': ' + error.message); }
+  }
+  if (done.length && !ChronicleTurns.active(host)) commit({ id: id(), kind: 'narration', style: 'time', author: 'Bookkeeping', text: done.join('. ') + '.', audience: '' });
+  refreshLocalJournal();
+  refreshWorld();
+  refreshActiveCharacter();
+  if (sessionMode === 'coop') { syncGuestCharacters(); broadcastWorld(); }
+  renderAiChanges();
+  $('ai-changes-feedback').textContent = failed.length ? 'Not applied: ' + failed.join(' · ') : '';
+  if (failed.length) $('ai-changes').hidden = false;
+}
+$('ai-changes-apply').onclick = () => settleAiChanges(true);
+$('ai-changes-dismiss').onclick = () => settleAiChanges(false);
 
 let findHits = [], findIndex = -1;
 function markFind(query) {
@@ -6390,7 +6169,10 @@ function readGuestWorld(input) {
     phone: {
       own: World.fictional(input.phone?.own) ? input.phone.own : null,
       contacts: (Array.isArray(input.phone?.contacts) ? input.phone.contacts : []).slice(0, World.limits.contacts)
-        .filter(item => text(item?.name, 48) && World.fictional(item?.number)).map(item => ({ id: text(item.id, 80), name: text(item.name, 48), number: item.number }))
+        .filter(item => text(item?.name, 48) && World.fictional(item?.number)).map(item => ({ id: text(item.id, 80), name: text(item.name, 48), number: item.number })),
+      groups: (Array.isArray(input.phone?.groups) ? input.phone.groups : []).slice(0, World.limits.groups)
+        .filter(item => text(item?.name, 48) && !String(item.name).includes('·')).map(item => ({ id: text(item.id, 80), name: text(item.name, 48),
+          people: (Array.isArray(item.people) ? item.people : []).slice(0, World.limits.groupMembers).map(name => text(name, 48)).filter(Boolean) }))
     }
   };
 }
@@ -6801,6 +6583,11 @@ function renderHealth() {
     const clear = playerButton('Clear', () => changeHealth(sheet.id, () => ({ bashing: 0, lethal: 0, aggravated: 0 }), 'clear'), 'ghost small');
     clear.setAttribute('aria-label', 'Clear all damage of ' + sheet.name);
     tools.append(add('bashing', '/ Bashing'), add('lethal', '× Lethal'), add('aggravated', '✱ Aggravated'), heal, clear);
+    if (!isMortal(sheet) && supports(host, 'resources')) {
+      const blood = playerButton('Heal with Blood', () => healWithBlood(sheet.id), 'ghost small');
+      blood.setAttribute('aria-label', 'Heal ' + sheet.name + ' by ' + healthAmount() + ' with Blood');
+      tools.append(blood);
+    }
     row.append(who, track, tools);
     list.append(row);
   }
@@ -6971,7 +6758,7 @@ function renderStBar() {
   $('st-group').hidden = !supports(host, 'checks') || sessionMode !== 'coop';
   $('st-health').hidden = !supports(host, 'health');
   $('st-phone').hidden = !hasAddon(host, 'phone');
-  $('st-fight').hidden = !supports(host, 'sheets');
+  $('st-fight').hidden = !supports(host, 'combat');
   if (sessionMode !== 'local') $('recap-card-full').hidden = true;
   const waiting = groupRoll ? groupRoll.members.filter(item => !item.result).length : 0;
   const fight = ChronicleTools.combat(host);
@@ -7150,6 +6937,140 @@ $('preset-current').onclick = () => {
 };
 $('preset-new').onclick = () => fillPresetForm(null);
 
+// The stage: portraits of the scene NPCs above the composer. The Storyteller taps one to put them in focus
+// (speaking now, with an optional mood); every player sees the same focus. In focus, a Storyteller post without
+// its own "Name:" line is spoken by that NPC. Over voice chat the stage alone shows who is talking.
+var stageFocus = null;
+var stageMood = null;
+var speakAsFocus = true;
+var guestStage = null;
+function stageCast() { return host ? npcNames() : guestStage?.cast ?? []; }
+// Players see the NPC in focus and those the Storyteller made visible; the rest of the scene list stays private.
+function stageShown() { return Array.isArray(host?.stageShown) ? host.stageShown : []; }
+function stageVisible(name) { return stageShown().some(item => npcKey(item) === npcKey(name)) || Boolean(stageFocus && npcKey(stageFocus) === npcKey(name)); }
+function stageView() { return { cast: npcNames().filter(stageVisible).slice(0, 36), focus: stageFocus, mood: stageMood }; }
+function toggleStageShown(name) {
+  if (!host) return;
+  const shown = stageShown().some(item => npcKey(item) === npcKey(name));
+  const next = shown ? stageShown().filter(item => npcKey(item) !== npcKey(name)) : [...stageShown(), name];
+  const { stageShown: _old, ...rest } = host;
+  setHost(next.length ? { ...rest, stageShown: next } : rest);
+  renderStage();
+  broadcastStage();
+}
+function sendStage(peer) {
+  if (host && peer.stage && peer.seat && !peer.closed && !peer.closing) send(peer, { type: 'stage', ...stageView() });
+}
+function broadcastStage() { for (const peer of peers) sendStage(peer); }
+function readGuestStage(packet) {
+  const cast = Array.isArray(packet.cast) ? packet.cast.filter(name => typeof name === 'string' && name.trim() && name.length <= 48).slice(0, 36) : [];
+  const focus = typeof packet.focus === 'string' && cast.some(name => npcKey(name) === npcKey(packet.focus)) ? packet.focus : null;
+  guestStage = { cast, focus, mood: focus && ChroniclePortraits.moods.includes(packet.mood) ? packet.mood : null };
+  renderStage();
+}
+function setStageFocus(name, mood = null) {
+  if (!host) return;
+  stageFocus = name && npcNames().some(item => npcKey(item) === npcKey(name)) ? name : null;
+  stageMood = stageFocus ? mood : null;
+  speakAsFocus = true;
+  renderStage();
+  broadcastStage();
+}
+// The scene list changed: drop a focus on someone who left.
+function syncStage() {
+  if (host && stageShown().some(item => !npcNames().some(name => npcKey(name) === npcKey(item)))) {
+    const next = stageShown().filter(item => npcNames().some(name => npcKey(name) === npcKey(item)));
+    const { stageShown: _old, ...rest } = host;
+    setHost(next.length ? { ...rest, stageShown: next } : rest);
+  }
+  if (host && stageFocus && !npcNames().some(item => npcKey(item) === npcKey(stageFocus))) { stageFocus = null; stageMood = null; }
+  renderStage();
+  broadcastStage();
+}
+function stageFace(name, mood, className) {
+  const face = element('span', '', className);
+  const imageId = ChroniclePortraits.pick(portraitMap(), name, mood);
+  if (imageId) face.append(portraitImage(imageId, 'avatar-image', ''));
+  else face.textContent = String(name).trim().slice(0, 1).toUpperCase();
+  face.toggleAttribute('data-face', Boolean(imageId));
+  return face;
+}
+function renderStage() {
+  const box = $('npc-stage');
+  const cast = stageCast();
+  const focus = host ? stageFocus : guestStage?.focus ?? null;
+  const mood = host ? stageMood : guestStage?.mood ?? null;
+  box.hidden = !cast.length || (!host && !guest);
+  box.toggleAttribute('data-focus', Boolean(focus));
+  box.replaceChildren(...cast.map((name, index) => {
+    const focused = focus && npcKey(name) === npcKey(focus);
+    const item = element(host ? 'button' : 'div', '', 'stage-npc');
+    if (host) {
+      item.type = 'button';
+      const shown = stageShown().some(entry => npcKey(entry) === npcKey(name));
+      item.title = (focused ? 'Click: take ' + name + ' out of focus' : 'Click: put ' + name + ' in focus' + (index < 9 ? ' (Alt+' + (index + 1) + ')' : '')) +
+        '\nRight-click or Shift+click: ' + (shown ? 'hide from players' : 'show to players') + (index < 9 ? ' (Alt+Shift+' + (index + 1) + ')' : '');
+      item.setAttribute('aria-pressed', String(Boolean(focused)));
+      item.setAttribute('aria-label', name + (focused ? ', in focus' : '') + (shown || focused ? ', players see them' : ', hidden from players'));
+      if (!shown && !focused) item.dataset.hidden = '';
+      item.onclick = event => event.shiftKey ? toggleStageShown(name) : setStageFocus(focused ? null : name);
+      item.oncontextmenu = event => { event.preventDefault(); toggleStageShown(name); };
+    }
+    if (focused) item.dataset.focused = '';
+    item.append(stageFace(name, focused ? mood : 'neutral', 'stage-face'), element('span', name, 'stage-name'));
+    if (host && item.dataset.hidden !== undefined) item.append(element('span', 'Hidden', 'stage-hidden'));
+    else if (host && !focused) item.append(element('span', 'Visible', 'stage-shown'));
+    if (focused && host) {
+      const figure = ChroniclePortraits.figure(portraitMap(), name);
+      const moods = figure ? ChroniclePortraits.moods.filter(entry => entry !== 'neutral' && figure.moods[entry]) : [];
+      if (moods.length) {
+        const row = element('span', '', 'stage-moods');
+        for (const entry of moods) {
+          const chip = element('span', '', 'stage-mood');
+          chip.setAttribute('role', 'button');
+          chip.tabIndex = 0;
+          chip.title = ChroniclePortraits.labels[entry];
+          chip.setAttribute('aria-label', name + ' ' + ChroniclePortraits.labels[entry].toLowerCase());
+          chip.toggleAttribute('data-active', entry === mood);
+          chip.append(portraitImage(figure.moods[entry], 'mood-chip-image', ''));
+          const pick = event => { event.stopPropagation(); setStageFocus(name, entry === mood ? null : entry); };
+          chip.onclick = pick;
+          chip.onkeydown = event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); pick(event); } };
+          row.append(chip);
+        }
+        item.append(row);
+      }
+    }
+    return item;
+  }));
+  renderSpeakAs();
+}
+// The composer says who a Storyteller post will be spoken by, and lets the narrator take it back.
+function renderSpeakAs() {
+  const chip = $('speak-as');
+  const show = Boolean(host && stageFocus && mode === 'narration');
+  chip.hidden = !show;
+  if (!show) return;
+  chip.setAttribute('aria-pressed', String(speakAsFocus));
+  chip.textContent = speakAsFocus ? 'Speaking as ' + stageFocus + (stageMood ? ' (' + ChroniclePortraits.labels[stageMood].toLowerCase() + ')' : '') : 'Narrating · ' + stageFocus + ' in focus';
+  chip.title = speakAsFocus ? 'Click to write as narrator instead' : 'Click to speak as ' + stageFocus;
+}
+// A Storyteller post while an NPC is in focus: plain text becomes that NPC's line.
+function spokenByFocus(text) {
+  if (!host || !stageFocus || !speakAsFocus || mode !== 'narration') return text;
+  if (text.split(/\r?\n/u).some(line => ChroniclePortraits.parseLine(line, scriptCue))) return text;
+  return stageFocus + (stageMood ? ' (' + stageMood + ')' : '') + ': ' + text.replace(/\s*\r?\n\s*/gu, ' ');
+}
+$('speak-as').onclick = () => { speakAsFocus = !speakAsFocus; renderSpeakAs(); };
+document.addEventListener?.('keydown', event => {
+  if (!host || !event.altKey || event.ctrlKey || event.metaKey || !/^Digit[1-9]$/u.test(event.code) || !$('npc-stage') || $('npc-stage').hidden) return;
+  const name = npcNames()[Number(event.code.slice(5)) - 1];
+  if (!name) return;
+  event.preventDefault();
+  if (event.shiftKey) return toggleStageShown(name);
+  setStageFocus(stageFocus && npcKey(stageFocus) === npcKey(name) ? null : name);
+});
+
 // NPC directory (src/chronicle-npcs.js): the Storyteller's cast for the whole chronicle, beside the scene list.
 let editingNpc = null;
 const inScene = name => npcNames().some(item => npcKey(item) === npcKey(name));
@@ -7176,6 +7097,10 @@ function fillNpcForm(npc, show = true) {
   $('npc-attitude').value = npc?.attitude ?? '';
   $('npc-status').value = npc?.status ?? 'active';
   $('npc-note').value = npc?.note ?? '';
+  $('npc-key').checked = npc?.central === true;
+  $('npc-motive').value = npc?.motive ?? '';
+  $('npc-voice').value = npc?.voice ?? '';
+  renderNpcMemory(npc);
   $('npc-delete').hidden = !editingNpc;
   $('npc-face').hidden = !npc?.name;
   $('npc-face').textContent = npc?.name && ChroniclePortraits.figure(host?.portraits, npc.name) ? 'Picture and moods' : 'Add picture';
@@ -7183,6 +7108,22 @@ function fillNpcForm(npc, show = true) {
   $('npc-places').replaceChildren(...(host ? ChronicleMap.places(host) : []).map(place => new Option(place.name)));
   $('npc-form').hidden = !show;
   $('npc-new').hidden = show;
+}
+// An NPC's long-term memory is their part of World knowledge: what they know or believe, their ties and open promises.
+function renderNpcMemory(npc) {
+  const ref = npc?.id ? 'npc:' + npc.id : null;
+  const memory = ref && host ? ChronicleLore.memoryOf(host, ref) : null;
+  $('npc-memory').hidden = !memory;
+  if (!memory) return;
+  const name = ref => ref === 'party' ? World.groupName(host) : ref.startsWith('sheet:') ? tableSheets().find(sheet => 'sheet:' + sheet.id === ref)?.name ?? 'Someone removed'
+    : ref.startsWith('npc:') ? ChronicleNpcs.byId(host, ref.slice(4))?.name ?? 'Someone removed' : ref.replace(/^name:/u, '');
+  $('npc-memory-text').textContent = memory.knows + (memory.knows === 1 ? ' thing they know' : ' things they know') + ', ' + memory.about + ' about them, ' +
+    memory.ties.length + (memory.ties.length === 1 ? ' relationship' : ' relationships') + ', ' + memory.promises.length + ' open ' + (memory.promises.length === 1 ? 'promise' : 'promises') + '.';
+  $('npc-memory-list').replaceChildren(
+    ...memory.ties.map(tie => element('li', (tie.from === ref ? 'Towards ' + name(tie.to) : 'From ' + name(tie.from)) + ': ' + ChronicleLore.dimensions.filter(key => tie[key]).map(key => key + ' ' + tie[key]).join(' · '))),
+    ...memory.promises.slice(0, 5).map(item => element('li', 'Open: ' + item.text)),
+    ...memory.recent.map(item => element('li', 'Knows: ' + item.text)));
+  $('npc-memory-open').onclick = () => { $('npcs-dialog').close(); $('lore-kind').value = 'facts'; openLore(); $('lore-holder').value = ref; renderLore(); };
 }
 function closeNpcForm() {
   editingNpc = null;
@@ -7200,7 +7141,7 @@ function renderNpcs() {
   const filter = $('npc-filter').value;
   const all = ChronicleNpcs.sorted(host);
   const shown = all.filter(npc => ChronicleNpcs.matches(npc, query) && (filter === 'all' || (filter === 'active' ? npc.status === 'active'
-    : filter === 'scene' ? inScene(npc.name) : npc.status !== 'active')));
+    : filter === 'scene' ? inScene(npc.name) : filter === 'key' ? npc.central === true : npc.status !== 'active')));
   $('npc-empty').hidden = shown.length > 0;
   $('npc-empty').textContent = all.length ? 'No NPC matches.' : 'No NPCs yet. Add the first one, or let the AI write them with Import.';
   const unsaved = npcsUnsaved();
@@ -7220,6 +7161,9 @@ function renderNpcs() {
     title.append(element('strong', npc.name));
     if (npc.attitude) title.append(npcBadge(ChronicleNpcs.attitudes[npc.attitude], 'attitude', npc.attitude));
     if (npc.status !== 'active') title.append(npcBadge(ChronicleNpcs.statuses[npc.status], 'status', npc.status));
+    if (npc.central) title.append(npcBadge('Key', 'key', 'key'));
+    const contact = npcContact(npc.name);
+    if (contact) title.append(npcBadge('☎ ' + npcPhoneLabel(contact.owner), 'phone', 'yes'));
     text.append(title);
     const line = ChronicleNpcs.summary(npc);
     if (line) text.append(element('small', line));
@@ -7229,13 +7173,65 @@ function renderNpcs() {
     const scene = playerButton(here ? 'In scene ✓' : 'Into scene', () => toggleNpcScene(npc.name), here ? 'small npc-in-scene' : 'ghost small');
     scene.setAttribute('aria-pressed', String(here));
     scene.setAttribute('aria-label', (here ? 'Take ' + npc.name + ' out of the scene' : 'Put ' + npc.name + ' into the scene'));
-    const edit = playerButton('Edit', () => { fillNpcForm(npc); $('npc-name').focus(); $('npc-form').scrollIntoView?.({ block: 'nearest' }); }, 'ghost small');
-    edit.setAttribute('aria-label', 'Edit ' + npc.name);
-    tools.append(scene, edit);
+    const more = playerButton('⋯', () => showNpcMenu(npc, more), 'ghost small npc-more');
+    Object.assign(more, { title: 'More for ' + npc.name });
+    more.setAttribute('aria-label', 'More for ' + npc.name);
+    more.setAttribute('aria-haspopup', 'menu');
+    tools.append(scene, more);
+    // The name and text open the editor, so the row needs no separate Edit button.
+    text.classList.add('npc-row-open');
+    text.title = 'Edit ' + npc.name;
+    text.onclick = () => editNpc(npc);
     row.append(face, text, tools);
     return row;
   }));
   updateNpcTool();
+}
+function editNpc(npc) {
+  fillNpcForm(npc);
+  $('npc-name').focus();
+  $('npc-form').scrollIntoView?.({ block: 'nearest' });
+}
+// Phone contacts are unique by name; their owner is one character's phone or everyone's.
+const npcContact = name => hasAddon(host, 'phone') ? World.contacts(host).find(item => npcKey(item.name) === npcKey(name)) ?? null : null;
+const npcPhoneLabel = owner => owner === 'all' ? 'All phones' : tableSheets().find(sheet => sheet.id === owner)?.name ?? 'Phone';
+function addNpcToPhone(npc, owner) {
+  try {
+    ensurePhoneNumbers();
+    setHost(World.addContact(host, { name: npc.name, owner }, id()));
+    refreshWorld();
+    broadcastWorld();
+    $('npc-feedback').textContent = npc.name + ' is now in ' + (owner === 'all' ? 'every phone.' : npcPhoneLabel(owner) + '\'s phone.');
+  } catch (error) { $('npc-feedback').textContent = error.message; }
+  renderNpcs();
+}
+// The ⋯ menu of a row: edit, picture, and which phone the NPC goes into.
+function showNpcMenu(npc, anchor) {
+  const panel = $('npc-menu');
+  if (panel.matches?.(':popover-open')) panel.hidePopover();
+  const close = action => () => { panel.hidePopover(); action(); };
+  const items = [playerButton('Edit', close(() => editNpc(npc)), 'ghost'),
+    playerButton(ChroniclePortraits.figure(host.portraits, npc.name) ? 'Picture and moods' : 'Add picture', close(() => openPortraits(npc.name)), 'ghost')];
+  if (hasAddon(host, 'phone')) {
+    const contact = npcContact(npc.name);
+    if (contact) items.push(element('p', 'In ' + (contact.owner === 'all' ? 'every phone' : npcPhoneLabel(contact.owner) + '\'s phone') + ' · ' + contact.number, 'npc-menu-note'),
+      playerButton('Open in phone', close(() => { $('npcs-dialog').close(); openPhone(contact.id); }), 'ghost'));
+    else {
+      items.push(element('p', 'Add to phone', 'npc-menu-head'));
+      for (const [owner, label] of [['all', 'All phones'], ...tableSheets().map(sheet => [sheet.id, sheet.name])]) {
+        const choice = playerButton(label, close(() => addNpcToPhone(npc, owner)), 'ghost npc-menu-phone');
+        choice.setAttribute('aria-label', 'Add ' + npc.name + ' to ' + (owner === 'all' ? 'all phones' : label + '\'s phone'));
+        items.push(choice);
+      }
+    }
+  }
+  panel.replaceChildren(...items);
+  positionMenu(panel, anchor, 200);
+  panel.showPopover({ source: anchor });
+  // Taller than the shared menus: open upwards when it would run off the bottom.
+  const box = anchor.getBoundingClientRect();
+  if (box.bottom + 5 + panel.offsetHeight > document.documentElement.clientHeight) panel.style.top = Math.max(8, box.top - panel.offsetHeight - 5) + 'px';
+  panel.querySelector('button')?.focus();
 }
 function toggleNpcScene(name) {
   try {
@@ -7275,7 +7271,8 @@ function takeNpcNote(table, name) {
 function saveNpc() {
   const before = editingNpc ? ChronicleNpcs.byId(host, editingNpc) : null;
   const draft = { id: editingNpc ?? undefined, name: $('npc-name').value, role: $('npc-role').value, faction: $('npc-faction').value, place: $('npc-place').value,
-    attitude: $('npc-attitude').value, status: $('npc-status').value, note: $('npc-note').value };
+    attitude: $('npc-attitude').value, status: $('npc-status').value, note: $('npc-note').value,
+    central: $('npc-key').checked, motive: $('npc-motive').value, voice: $('npc-voice').value };
   let saved = null;
   const ok = changeDesk(table => {
     let next = ChronicleNpcs.save(table, draft, id());
@@ -7316,6 +7313,180 @@ $('npc-met-add').onclick = () => {
   if (ok) { renderNpcs(); renderNpcCards(); $('npc-feedback').textContent = 'Added ' + added + (added === 1 ? ' NPC.' : ' NPCs.') + ' Fill in roles with Edit.'; }
 };
 $('st-npcs').onclick = () => openNpcs();
+// World knowledge (src/chronicle-lore.js): facts, who knows or believes them, relationships, promises and debts,
+// permissions and who holds what. The Storyteller's private record; one dialog with a list and a form per kind.
+let editingLore = null;
+const loreShown = 150;
+function loreRefs() {
+  const sheets = (host?.sheets ?? []).map(sheet => ['sheet:' + sheet.id, sheet.name || 'Unnamed character']);
+  const npcs = ChronicleNpcs.sorted(host).map(npc => ['npc:' + npc.id, npc.name]);
+  return [['party', World.groupName(host)], ...sheets, ...npcs];
+}
+function loreName(ref) {
+  if (ref === 'party') return World.groupName(host);
+  if (String(ref).startsWith('name:')) return String(ref).slice(5);
+  return loreRefs().find(([value]) => value === ref)?.[1] ?? 'Someone removed';
+}
+function fillSelect(select, pairs, selected = '') {
+  select.replaceChildren(...pairs.map(([value, label]) => Object.assign(document.createElement('option'), { value, textContent: label })));
+  if (selected !== undefined) select.value = selected;
+}
+// The form fields of each kind: [field, label, type, options]. Types: text, area, choice, ref, refs.
+const loreFields = {
+  facts: [['text', 'Fact', 'area'], ['truth', 'Truth', 'choice', () => Object.entries(ChronicleLore.truths)], ['about', 'About', 'refs'], ['at', 'When (in-world)', 'text'], ['source', 'Source', 'text']],
+  relationships: [['from', 'From', 'ref'], ['to', 'Towards', 'ref'], ...ChronicleLore.dimensions.map(name => [name, name === 'bond' ? 'Blood bond or other tie' : name[0].toUpperCase() + name.slice(1), 'text']), ['notes', 'Notes', 'area']],
+  commitments: [['text', 'What was promised or is owed', 'area'], ['parties', 'Between', 'refs'], ['kind', 'Kind', 'choice', () => Object.entries(ChronicleLore.commitmentKinds)],
+    ['status', 'Status', 'choice', () => Object.entries(ChronicleLore.commitmentStatuses)], ['due', 'Due (in-world)', 'text']],
+  permissions: [['grantor', 'Granted by', 'ref'], ['grantee', 'Granted to', 'ref'], ['right', 'Right (hunt, access, feed …)', 'text'], ['scope', 'Where or what', 'text'],
+    ['status', 'Status', 'choice', () => Object.entries(ChronicleLore.permissionStatuses)]],
+  custody: [['item', 'Item', 'text'], ['holder', 'Held by', 'ref'], ['owner', 'Owned by', 'ref', true], ['location', 'Kept where', 'text'], ['notes', 'Notes', 'area']],
+  threads: [['title', 'Title', 'text'], ['status', 'Status', 'choice', () => Object.entries(ChronicleLore.threadStatuses)], ['premise', 'Premise: what it is about', 'area'],
+    ['next', 'Next step or trigger', 'area'], ['parties', 'Involves', 'refs'], ['notes', 'Preparation notes (only you and the AI see them)', 'area']]
+};
+// Longer limits for the bigger text fields; everything else takes 400 (areas) or 120 (lines).
+const loreLengths = { 'threads.premise': ChronicleLore.limits.premise, 'threads.notes': ChronicleLore.limits.prep, 'custody.notes': 600, 'relationships.notes': 600 };
+function openLore() {
+  if (!host) return;
+  editingLore = null;
+  $('lore-form').hidden = true;
+  $('lore-feedback').textContent = '';
+  fillSelect($('lore-holder'), [['', 'Storyteller: everything'], ...loreRefs().map(([value, label]) => [value, 'As known by ' + label])], $('lore-holder').value || '');
+  renderLore();
+  if (!$('lore-dialog').open) $('lore-dialog').showModal();
+}
+function loreSummary(kind, record) {
+  if (kind === 'relationships') return [loreName(record.from) + ' → ' + loreName(record.to),
+    ChronicleLore.dimensions.filter(name => record[name]).map(name => name + ': ' + record[name]).join(' · ') + (record.notes ? ' — ' + record.notes : '')];
+  if (kind === 'commitments') return [record.text, [ChronicleLore.commitmentKinds[record.kind], ChronicleLore.commitmentStatuses[record.status], record.parties.map(loreName).join(', '), record.due && 'due ' + record.due].filter(Boolean).join(' · ')];
+  if (kind === 'permissions') return [loreName(record.grantor) + ' lets ' + loreName(record.grantee) + ' ' + record.right + (record.scope ? ' (' + record.scope + ')' : ''), ChronicleLore.permissionStatuses[record.status]];
+  if (kind === 'custody') return [record.item, ['held by ' + loreName(record.holder), record.owner && 'owned by ' + loreName(record.owner), record.location].filter(Boolean).join(' · ')];
+  if (kind === 'threads') return [record.title, [ChronicleLore.threadStatuses[record.status], (record.parties ?? []).map(loreName).join(', '), record.next || record.premise].filter(Boolean).join(' · ')];
+  const knowers = ChronicleLore.list(host, 'knowledge').filter(item => item.fact === record.id);
+  return [record.text, [record.truth !== 'established' && ChronicleLore.truths[record.truth], record.at, knowers.length ? knowers.length + (knowers.length === 1 ? ' knows' : ' know') : 'nobody knows yet'].filter(Boolean).join(' · ')];
+}
+function renderLore() {
+  if (!host) return;
+  const kind = $('lore-kind').value;
+  const holder = $('lore-holder').value;
+  const query = $('lore-search').value.trim().toLowerCase();
+  const counts = ChronicleLore.counts(host);
+  $('lore-counts').textContent = counts.facts + ' facts, ' + counts.knowledge + ' knowledge entries, ' + counts.relationships + ' relationships, ' + counts.commitments + ' promises and debts, ' + counts.threads + (counts.threads === 1 ? ' story thread.' : ' story threads.');
+  $('lore-holder').hidden = kind !== 'facts';
+  let rows;
+  if (kind === 'facts' && holder) {
+    // What one character could act on: their own view of each fact.
+    rows = ChronicleLore.holderView(host, holder, { query }).map(view => ({ record: ChronicleLore.byId(host, 'facts', view.fact), lines: [view.text,
+      [ChronicleLore.stances[view.stance], view.perspective].filter(Boolean).join(': ')] }));
+  } else {
+    rows = ChronicleLore.list(host, kind).map(record => ({ record, lines: loreSummary(kind, record) }))
+      .filter(row => !query || row.lines.join(' ').toLowerCase().includes(query));
+  }
+  const total = rows.length;
+  rows = rows.slice(-loreShown).reverse();
+  $('lore-empty').hidden = total > 0;
+  $('lore-empty').textContent = query || holder ? 'Nothing matches.' : 'Nothing recorded yet.';
+  $('lore-list').replaceChildren(...rows.map(({ record, lines }) => {
+    const row = element('li', '', 'npc-row lore-row');
+    const text = element('div', '', 'npc-row-text');
+    text.append(element('p', lines[0]));
+    if (lines[1]) text.append(element('small', lines[1]));
+    const edit = playerButton('Edit', () => fillLoreForm(kind, record), 'ghost small');
+    row.append(text, edit);
+    return row;
+  }), ...(total > loreShown ? [element('li', 'Showing the newest ' + loreShown + ' of ' + total + '. Search to narrow it down.', 'hint')] : []));
+}
+function fillLoreForm(kind, record = null) {
+  editingLore = { kind, id: record?.id ?? null };
+  const refs = loreRefs();
+  $('lore-fields').replaceChildren(...loreFields[kind].map(([name, label, type, extra]) => {
+    const wrap = element('label', label);
+    if (type === 'area' || ['text', 'notes'].includes(name) && type !== 'text') wrap.className = 'lore-wide';
+    let input;
+    if (type === 'area') { const max = loreLengths[kind + '.' + name] ?? 400; input = document.createElement('textarea'); input.rows = max > 1000 ? 6 : 2; input.maxLength = max; input.value = record?.[name] ?? ''; }
+    else if (type === 'choice') { input = document.createElement('select'); fillSelect(input, extra(), record?.[name] ?? extra()[0][0]); }
+    else if (type === 'ref') {
+      // A second person field (towards, granted to) starts on someone else than the first.
+      const fallback = extra ? '' : (['to', 'grantee'].includes(name) ? refs[1] ?? refs[0] : refs[0])?.[0];
+      input = document.createElement('select'); fillSelect(input, [...(extra ? [['', 'Nobody / unknown']] : []), ...refs], record?.[name] ?? fallback);
+    }
+    else if (type === 'refs') {
+      input = document.createElement('select'); input.multiple = true; fillSelect(input, refs, undefined);
+      for (const item of input.options) item.selected = (record?.[name] ?? []).includes(item.value);
+    } else { input = document.createElement('input'); input.maxLength = 120; input.value = record?.[name] ?? ''; }
+    input.dataset.field = name;
+    input.dataset.type = type;
+    wrap.append(input);
+    return wrap;
+  }));
+  $('lore-knowers').hidden = kind !== 'facts' || !record;
+  if (kind === 'facts' && record) renderKnowers(record.id);
+  $('lore-delete').hidden = !record;
+  $('lore-form').hidden = false;
+  $('lore-feedback').textContent = '';
+  $('lore-fields').querySelector('textarea, input, select')?.focus();
+  $('lore-form').scrollIntoView?.({ block: 'nearest' });
+}
+function renderKnowers(factId) {
+  const knowers = ChronicleLore.list(host, 'knowledge').filter(item => item.fact === factId);
+  $('lore-knower-list').replaceChildren(...knowers.map(item => {
+    const row = element('li', '');
+    row.append(element('strong', loreName(item.holder)), element('span', ChronicleLore.stances[item.stance]));
+    if (item.perspective) row.append(element('small', item.perspective));
+    row.append(playerButton('Remove', () => { if (changeDesk(table => ChronicleLore.remove(table, 'knowledge', item.id), 'lore-feedback')) { renderKnowers(factId); renderLore(); } }, 'ghost small'));
+    return row;
+  }));
+  fillSelect($('lore-knower-holder'), loreRefs(), $('lore-knower-holder').value || undefined);
+  fillSelect($('lore-knower-stance'), Object.entries(ChronicleLore.stances), $('lore-knower-stance').value || 'knows');
+}
+function readLoreForm() {
+  const draft = {};
+  for (const input of $('lore-fields').querySelectorAll('[data-field]')) {
+    draft[input.dataset.field] = input.dataset.type === 'refs' ? [...input.selectedOptions].map(item => item.value) : input.value;
+  }
+  if (Object.hasOwn(draft, 'owner') && !draft.owner) draft.owner = null;
+  return draft;
+}
+$('st-lore').onclick = () => openLore();
+$('lore-kind').onchange = () => { $('lore-form').hidden = true; editingLore = null; renderLore(); };
+$('lore-holder').onchange = renderLore;
+$('lore-search').oninput = renderLore;
+$('lore-new').onclick = () => fillLoreForm($('lore-kind').value);
+$('lore-cancel').onclick = () => { $('lore-form').hidden = true; editingLore = null; };
+$('lore-form').onsubmit = event => {
+  event.preventDefault();
+  if (!editingLore) return;
+  const { kind } = editingLore;
+  let saved = null;
+  const ok = changeDesk(table => {
+    const result = ChronicleLore.save(table, kind, { ...readLoreForm(), ...(editingLore.id ? { id: editingLore.id } : {}) }, id());
+    saved = result.record;
+    return result.table;
+  }, 'lore-feedback');
+  if (!ok) return;
+  const added = kind === 'facts' && !editingLore.id;
+  renderLore();
+  if (added) fillLoreForm(kind, saved); else { $('lore-form').hidden = true; editingLore = null; }
+  $('lore-feedback').textContent = 'Saved.' + (added ? ' Now add who knows it.' : '');
+};
+$('lore-delete').onclick = () => {
+  if (!editingLore?.id) return;
+  const { kind, id: recordId } = editingLore;
+  if (changeDesk(table => ChronicleLore.remove(table, kind, recordId), 'lore-feedback')) {
+    $('lore-form').hidden = true; editingLore = null;
+    $('lore-feedback').textContent = kind === 'facts' ? 'Fact deleted, with everyone’s knowledge of it.' : 'Deleted.';
+    renderLore();
+  }
+};
+$('lore-knower-add').onclick = () => {
+  if (editingLore?.kind !== 'facts' || !editingLore.id) return;
+  const factId = editingLore.id;
+  if (changeDesk(table => ChronicleLore.save(table, 'knowledge', { holder: $('lore-knower-holder').value, fact: factId, stance: $('lore-knower-stance').value, perspective: $('lore-knower-view').value }, id()).table, 'lore-feedback')) {
+    $('lore-knower-view').value = '';
+    renderKnowers(factId);
+    renderLore();
+  }
+};
+
 
 // Group rolls: one request to several players; the answers gather in a panel.
 let groupRoll = null;
@@ -7390,7 +7561,7 @@ function requestGroupRoll() {
       catch (error) { group.members.push({ seatId: seat.id, character: seat.character, requestId: '', result: 'Cannot roll: ' + error.message }); continue; }
       const requestId = id();
       rollRequests.set(seat.id, { id: requestId, sheetId: sheet.id, revision: sheet.revision, attribute, ability, difficulty, audience: '', stakes,
-        pool: pool.attributeDots + pool.abilityDots, effectiveDifficulty: pool.difficulty, group: group.id });
+        pool: ChronicleSheets.poolDice(pool), effectiveDifficulty: pool.difficulty, group: group.id });
       group.members.push({ seatId: seat.id, character: seat.character, requestId, result: '' });
       sendCheck(connectedSeat(seat.id));
     }
@@ -7590,6 +7761,15 @@ function renderVitals() {
   const sheet = vitalsSheet();
   box.hidden = !sheet;
   if (!sheet) { box.replaceChildren(); return; }
+  if (sheetSystem(sheet)) {
+    box.replaceChildren(element('strong', sheet.name, 'vitals-name'), ...sheetSystem(sheet).sheets.vitals(sheet).map(item => {
+      const cell = element('span', '', 'vitals-item');
+      cell.append(element('small', item.label), element('span', item.value, 'vitals-value'));
+      return cell;
+    }));
+    box.setAttribute('aria-label', sheet.name + '. Open the sheet');
+    return;
+  }
   const health = healthState(sheet);
   const parts = [element('strong', sheet.name, 'vitals-name')];
   const item = (label, value, track) => {
@@ -7741,7 +7921,7 @@ $('summary-post').onclick = () => {
     if ($('summary-apply-xp').checked && supports(host, 'experience')) {
       for (const award of awards) {
         const sheet = tableSheets().find(item => item.id === award.sheetId);
-        if (sheet && award.points) saveHostSheet(sheet.id, { ...sheet, xp: Math.min(100000, (sheet.xp ?? 0) + award.points) });
+        if (sheet && award.points) saveHostSheet(sheet.id, { ...ChronicleSheets.experience.award(sheet, award.points), joinable: sheet.joinable });
       }
       if (sessionMode === 'coop') syncGuestCharacters();
       refreshActiveCharacter();
@@ -7896,6 +8076,78 @@ $('storyteller-apply').onclick = () => {
 
 
 let gmReview = null;
+// Swipes: ask for another version of the latest Storyteller reply, then flip between the versions.
+let swipeRun = null;
+function swipeBar(entryId, versions, live) {
+  const bar = element('div', '', 'swipe-bar');
+  const count = versions?.texts.length ?? 1, index = versions?.index ?? 0;
+  if (count > 1) {
+    const back = playerButton('\u2039', () => pickSwipe(entryId, index - 1), 'ghost');
+    back.setAttribute('aria-label', 'Previous version');
+    back.disabled = !live || index === 0;
+    const forward = playerButton('\u203a', () => pickSwipe(entryId, index + 1), 'ghost');
+    forward.setAttribute('aria-label', 'Next version');
+    forward.disabled = !live || index === count - 1;
+    bar.append(back, element('span', (index + 1) + ' / ' + count, 'swipe-count'), forward);
+  }
+  if (live) {
+    const again = playerButton('\u21bb', () => swipeReply(entryId), 'ghost swipe-again');
+    again.setAttribute('aria-label', 'Ask the Storyteller for another version');
+    again.title = 'Another version (same outcome; rolls and resources stay)';
+    again.disabled = Boolean(swipeRun || aiRun || gmRun) || count >= ChronicleTurns.swipeLimit;
+    bar.append(again);
+  }
+  return bar;
+}
+function pickSwipe(entryId, index) {
+  if (!host || sessionMode !== 'local' || swipeRun) return;
+  try {
+    const next = ChronicleTurns.pickSwipe(host, entryId, index, Date.now());
+    setHost(next.table);
+    replaceJournalEntry(next.entry);
+  } catch (error) { $('storyteller-status').textContent = error.message; }
+}
+async function swipeReply(entryId) {
+  const config = currentAI();
+  if (!host || sessionMode !== 'local' || swipeRun || aiRun || gmRun) return;
+  if (!config?.model) return $('storyteller-settings').onclick();
+  const table = host;
+  if (!ChronicleTurns.canSwipe(table, entryId)) return;
+  const turn = ChronicleTurns.gmTurn(table, entryId);
+  const action = table.entries.find(row => row.id === turn.actionId);
+  const receipt = table.entries.find(row => row.id === turn.rollId)?.receipt;
+  const character = tableSheets().find(sheet => sheet.id === turn.actorId);
+  const run = new AbortController();
+  swipeRun = run;
+  const timeout = setTimeout(() => run.abort(), config.agent === true ? 420000 : 180000);
+  replaceJournalEntry(table.entries.find(row => row.id === entryId));
+  $('storyteller-status').textContent = 'The Storyteller is writing another version…';
+  try {
+    const proposal = await ChronicleStoryteller.requestProposal({ narration:ChronicleStoryteller.normalizeNarration(config.narration), endpoint:config.endpoint, provider:config.provider, model:config.model,
+      action:action.text, character, receipt, signal:run.signal, variantOf:ChronicleTurns.swipes(table, entryId).texts,
+      sceneNotes:ChronicleTurns.sceneNotes(table), world:ChronicleWorld.storytellerView(table, turn.actorId), portraits:ChroniclePortraits.storytellerView(table.portraits),
+      npcs:ChronicleNpcs.storytellerView(table, Array.isArray(table.sceneNpcs) ? table.sceneNpcs : []), lore:loreForTurn(table, turn.actorId, action.text),
+      profile:config.profiles?.[modelProfileKey(config.endpoint ?? defaultStorytellerEndpoint(config.provider),config.model,config.provider)], systemPrompt:config.prompts?.[table.id],
+      compaction:contextSettings(config), agent:config.agent === true, knowledge:agentKnowledge(table, turn.actorId),
+      lorebook:config.lorebooks?.[table.id], authorsNote:config.notes?.[table.id],
+      entries:ChronicleTurns.visible(table).filter(row => row.turnId !== turn.id && ChronicleTurns.shared(row)) });
+    if (swipeRun !== run) return;
+    if (host !== table) throw Error('The table changed while the Storyteller was writing. Nothing was replaced.');
+    const next = ChronicleTurns.addSwipe(table, entryId, proposal.text, Date.now());
+    setHost(next.table);
+    $('storyteller-status').textContent = 'New version saved. Rolls, resources and bookkeeping are unchanged.';
+  } catch (error) {
+    if (swipeRun === run) $('storyteller-status').textContent = run.signal.aborted ? 'The Storyteller took too long. The reply was kept.' : error.message;
+  } finally {
+    clearTimeout(timeout);
+    if (swipeRun === run) {
+      swipeRun = null;
+      const entry = host?.entries.find(row => row.id === entryId);
+      if (entry) replaceJournalEntry(entry);
+    }
+  }
+}
+
 let gmRun = null;
 function openGmFlag(entryId) {
   const turn = ChronicleTurns.gmTurn(host,entryId);
@@ -7952,6 +8204,7 @@ $('gm-flag-form').addEventListener('submit',async event => {
     const canon = table.canon ? ChronicleCanon.lookup(ChronicleCanon.validate(table.canon),query,{forModel:true}) : null;
     const checkpoint = table.canonCheckpoint?.commit === (canon?.commit ?? null) ? table.canonCheckpoint : null;
     const proposal = await ChronicleStoryteller.requestProposal({endpoint:config.endpoint,provider:config.provider,model:config.model,action:action.text,
+      narration:ChronicleStoryteller.normalizeNarration(config.narration),
       character:tableSheets().find(sheet => sheet.id === turn.actorId),canon,checkpoint,receipt,signal:run.signal,
       correction:{category:turn.gmFlag.category,note:turn.gmFlag.note,previous:prior.text},
       archiveScene:ArchiveScene.context(table,turn.id), sceneState:SceneLog.state(table),
@@ -7994,6 +8247,55 @@ function storeV20Roll(type, requestId, request, normalized, character) {
   return receipt;
 }
 
+// Opposed and extended rolls (src/v20-mechanics.js): the own roll goes first, then the opponent's or the task's record.
+function renderRollContest(available) {
+  $('roll-contest').hidden = !available;
+  if (!available) return;
+  const kind = $('roll-contest-kind').value;
+  $('roll-opposed-fields').hidden = kind !== 'opposed';
+  $('roll-extended-fields').hidden = kind !== 'extended';
+  if (kind !== 'extended') return;
+  const picker = $('roll-project');
+  const chosen = picker.value;
+  const open = V20Mechanics.activeProjects(host.entries);
+  picker.replaceChildren(new Option('New task…', ''), ...open.map(project => new Option(project.name + ' (' + project.progress + ' of ' + project.target + ')', project.id)));
+  picker.value = open.some(project => project.id === chosen) ? chosen : '';
+  $('roll-project-name-field').hidden = $('roll-project-target-field').hidden = Boolean(picker.value);
+}
+function readRollContest() {
+  if ($('roll-contest').hidden) return null;
+  const kind = $('roll-contest-kind').value;
+  if (kind === 'opposed') {
+    const opponent = { name: clean($('roll-opp-name').value, 48), pool: $('roll-opp-pool').valueAsNumber, difficulty: $('roll-opp-difficulty').valueAsNumber };
+    if (!opponent.name) throw Error('Name the opponent.');
+    if (!Number.isInteger(opponent.pool) || opponent.pool < 1 || opponent.pool > 20) throw Error('Give the opponent 1 to 20 dice.');
+    if (!Number.isInteger(opponent.difficulty) || opponent.difficulty < 2 || opponent.difficulty > 10) throw Error('The opponent needs a difficulty from 2 to 10.');
+    return { kind, opponent };
+  }
+  if (kind === 'extended') {
+    const known = $('roll-project').value;
+    if (known) return { kind, project: { id: known } };
+    const project = { id: id(), name: clean($('roll-project-name').value, 80), target: $('roll-project-target').valueAsNumber };
+    if (!project.name) throw Error('Name the extended task.');
+    if (!Number.isInteger(project.target) || project.target < 1 || project.target > 100) throw Error('Set how many successes the task needs (1 to 100).');
+    return { kind, project };
+  }
+  return null;
+}
+function settleRollContest(contest, rollId, receipt, ownName, audience) {
+  if (contest.kind === 'opposed') {
+    const { receipt: opposed, text } = V20Mechanics.contest({ requestId: id(), againstId: rollId, ownName, own: receipt.result, opponent: contest.opponent });
+    commit({ id: opposed.requestId, kind: 'roll', author: 'Storyteller', text, audience, receipt: opposed });
+  } else {
+    const { receipt: step, text } = V20Mechanics.extend(host.entries, { requestId: id(), rollId, result: receipt.result, project: contest.project });
+    commit({ id: step.requestId, kind: 'system', author: 'Storyteller', text, audience, receipt: step });
+    if (step.status !== 'active') $('roll-project').value = '';
+    $('roll-project-name').value = '';
+  }
+}
+$('roll-contest-kind').addEventListener('change', () => renderRollContest(true));
+$('roll-project').addEventListener('change', () => renderRollContest(true));
+
 $('roll').addEventListener('submit', event => {
   event.preventDefault();
   if (!host || !$('mechanics').open) return;
@@ -8009,8 +8311,13 @@ $('roll').addEventListener('submit', event => {
       if (sessionMode === 'local' && ChronicleTurns.active(host)) localTurnRoll({...values, stakes:args[1],
         specialty: !$('roll').elements.namedItem('specialty').disabled && values.specialty === true,
         willpower: !$('roll-willpower').disabled && $('roll-willpower').checked === true });
-      else if (sheet) { executeSheetV20Roll(id(), sheet.id, ...args, { willpower: !$('roll-willpower').disabled && $('roll-willpower').checked === true }); afterWillpowerChange(); }
-      else executeManualV20Roll(id(), ...args);
+      else {
+        const contest = readRollContest();
+        const rollId = id();
+        const receipt = sheet ? executeSheetV20Roll(rollId, sheet.id, ...args, { willpower: !$('roll-willpower').disabled && $('roll-willpower').checked === true }) : executeManualV20Roll(rollId, ...args);
+        if (sheet) afterWillpowerChange();
+        if (contest) settleRollContest(contest, rollId, receipt, sheet?.name || 'The roller', args[2]);
+      }
     } else {
       const outcome = rules.roll(values);
       const heading = clean($('stakes').value, 80) || 'Dice roll';
@@ -8061,7 +8368,7 @@ function requestRoll() {
       if (audience && audience !== seat.id) throw Error("A private roll must use this player as its audience.");
       const pool = derivePool(sheet, attribute, ability, difficulty);
       rollRequests.set(seat.id, { id: id(), sheetId: sheet.id, revision: sheet.revision, attribute, ability, difficulty, audience,
-        stakes: clean($("stakes").value, 80), pool: pool.attributeDots + pool.abilityDots, effectiveDifficulty: pool.difficulty });
+        stakes: clean($("stakes").value, 80), pool: ChronicleSheets.poolDice(pool), effectiveDifficulty: pool.difficulty });
       status("Roll requested from " + seat.character + ".");
       $("stakes").value = "";
     }
@@ -8180,6 +8487,7 @@ function refreshPlayerRoll() {
 function openPlayerRoll(attribute = '', ability = '') {
   const sheet = guest?.sheet;
   if (!sheet || !guest.freeRoll) return;
+  if (sheetSystem(sheet) && systemUI()?.openRoll) { systemUI().openRoll(sheet); return; }
   const traits = $('player-roll-attribute');
   const skills = $('player-roll-ability');
   // Grouped like the sheet, each with this character's rating, so the pool is clear before rolling.
@@ -8249,7 +8557,7 @@ function updatePlayerRoll() {
   let ready = false;
   try {
     const pool = derivePool(guest.sheet, attribute, ability, difficulty);
-    $('player-roll-pool').textContent = (pool.attributeDots + pool.abilityDots) + ' dice · Difficulty ' + pool.difficulty;
+    $('player-roll-pool').textContent = ChronicleSheets.poolDice(pool) + ' dice' + (pool.wound ? ' (' + pool.woundLabel + ' ' + pool.wound + ')' : '') + ' · Difficulty ' + pool.difficulty;
     ready = true;
   } catch (error) { $('player-roll-pool').textContent = error.message; }
   $('player-roll-send').disabled = !ready;
@@ -8273,6 +8581,36 @@ for (const key of ['player-roll-attribute', 'player-roll-ability', 'player-roll-
 for (const key of ['player-roll-attribute', 'player-roll-ability']) $(key).addEventListener('change', updatePlayerRoll);
 $('player-roll-form').addEventListener('submit', event => { event.preventDefault(); sendPlayerRoll(); });
 // Host side of a free roll: only the player's own sheet, in the table journal.
+// A roll on a sheet of a system with its own sheets (D&D 5e). The Storyteller's table draws the dice; a retry with
+// the same id returns the saved entry instead of rolling again.
+function executeSystemRoll(requestId, sheetId, request, stakes = '', audience = '') {
+  if (!host || !validId(requestId)) throw Error('Invalid roll.');
+  const existing = host.entries.find(entry => entry.id === requestId);
+  if (existing) return existing;
+  const sheet = tableSheets().find(item => item.id === sheetId);
+  const system = sheetSystem(sheet);
+  if (!system) throw Error('Choose a character before you roll.');
+  checkAudience(audience);
+  const asked = Object.fromEntries(Object.entries(request).filter(([key, value]) => ['kind','skill','ability','attack','damage','mode','dc','bonus','critical'].includes(key) &&
+    ['string','number','boolean'].includes(typeof value)).map(([key, value]) => [key, typeof value === 'string' ? value.slice(0, 40) : value]));
+  const result = system.sheets.roll(sheet, asked);
+  const receipt = Object.freeze({ type: system.receipts[0], requestId, rng: 'Web Crypto getRandomValues', request: Object.freeze(asked),
+    character: Object.freeze({ id: sheet.id, name: sheet.name, revision: sheet.revision }), result: Object.freeze(result) });
+  const text = [sheet.name, result.label, stakes].filter(Boolean).join(': ') + '\n' + system.sheets.format(result);
+  const entry = { id: requestId, kind: 'roll', author: 'Storyteller', text, audience, receipt };
+  commit(entry);
+  return entry;
+}
+// The Storyteller changes a sheet of a system with its own sheets (hit points, a rest, a level).
+function changeSystemSheet(sheetId, change) {
+  const sheet = tableSheets().find(item => item.id === sheetId);
+  if (!host || !sheetSystem(sheet)) throw Error('That character sheet no longer exists.');
+  const saved = saveHostSheet(sheet.id, { ...change(sheet), joinable: sheet.joinable, player: sheet.player });
+  renderCharacterRoster();
+  refreshActiveCharacter();
+  renderVitals();
+  return saved;
+}
 function freeRoll(peer, packet) {
   if (!isV20(host)) throw Error('This table does not use V20 sheets.');
   if (!validId(packet.id) || typeof packet.attribute !== 'string' || typeof packet.ability !== 'string') throw Error('Invalid roll.');
@@ -8455,6 +8793,7 @@ function setSceneNpcs(names) {
   if (!host) throw Error('Open a chronicle as Storyteller first.');
   setHost({ ...host, sceneNpcs: names });
   updateNpcTool();
+  syncStage();
 }
 function addSceneNpc(value) {
   const parts = value.trim().split(/\s+/).map((part, i) =>
@@ -8606,7 +8945,7 @@ function leaveTable() {
   journalFilter = 'all';
   $('journal-filter').value = 'all';
   $('table').removeAttribute('data-player-view');
-  for (const panel of ['recap-card', 'combat-bar', 'turn-signal', 'group-roll-panel', 'vitals', 'pool-hints', 'st-bar']) $(panel).hidden = true;
+  for (const panel of ['recap-card', 'combat-bar', 'turn-signal', 'group-roll-panel', 'vitals', 'pool-hints', 'st-bar', 'ai-changes']) $(panel).hidden = true;
   clearTurnSignal();
   stopMockPlayers();
   tableMusic = null;
@@ -8618,6 +8957,8 @@ function leaveTable() {
   $('table-more').hidePopover?.();
   if ($('scene-npcs-dialog').open) $('scene-npcs-dialog').close();
   if ($('npcs-dialog').open) $('npcs-dialog').close();
+  stageFocus = null; stageMood = null; guestStage = null;
+  renderStage();
   hideNpcSuggestions($('entry'));
   hideNpcSuggestions($('turn-consequence'));
   if ($('mechanics').open) $('mechanics').close();
@@ -8716,8 +9057,9 @@ if (meteredInvite) {
   // A Storyteller tab that was hosting co-op and is reloaded goes straight back to the table and reopens it.
   let hosting = null;
   try { hosting = sessionStorage.getItem(key + 'hosting'); } catch { /* Optional storage. */ }
-  const table = validId(hosting) && readHostSession(hosting) ? readTable(hosting) : null;
-  if (table) resumeChronicle(table);
+  const reopen = () => { const table = validId(hosting) && readHostSession(hosting) ? readTable(hosting) : null; if (table) resumeChronicle(table); };
+  if (!tableStore || tableStore.ready) reopen();
+  else void tableStore.whenReady.then(reopen);
 }
 
 // Installable web app: offline support on the hosted HTTPS page, and an Install button where the browser offers one.
