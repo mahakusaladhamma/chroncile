@@ -75,3 +75,66 @@ test('a campaign the size of Glasgow validates quickly', () => {
   assert.ok(Date.now() - started < 1000);
   assert.throws(() => Lore.validate({ facts, knowledge: [...knowledge, { ...knowledge[0], id: id() }] }), /Duplicate knowledge/);
 });
+
+test('a turn gets the knowledge that fits the action and the scene, within the budget', () => {
+  let { table } = glasgow();
+  const names = { [hailey]: 'Hailey', [leigh]: 'Leigh Kerr', [niamh]: 'Niamh', party: 'Coterie' };
+  // A long chronicle: many unrelated facts Hailey knows, one about the docks.
+  for (let i = 0; i < 400; i++) {
+    const r = Lore.save(table, 'facts', { text: 'Filler fact number ' + i + ' about some quiet street in the West End.' }, id());
+    table = Lore.save(r.table, 'knowledge', { holder: hailey, fact: r.record.id }, id()).table;
+  }
+  const docks = Lore.save(table, 'facts', { text: 'The Tolliver crates arrive at Govan docks on Thursday.' }, id());
+  table = Lore.save(docks.table, 'knowledge', { holder: hailey, fact: docks.record.id, stance: 'suspects' }, id()).table;
+  for (let i = 0; i < 50; i++) {
+    const r = Lore.save(table, 'facts', { text: 'Later filler ' + i + ' about the weather over the Clyde.' }, id());
+    table = Lore.save(r.table, 'knowledge', { holder: hailey, fact: r.record.id }, id()).table;
+  }
+  table = Lore.save(table, 'relationships', { from: leigh, to: hailey, trust: 'wary', bond: 'none' }, id()).table;
+  table = Lore.save(table, 'relationships', { from: niamh, to: 'npc:30000000-0000-4000-8000-000000000009', affection: 'old flame' }, id()).table;
+  table = Lore.save(table, 'commitments', { parties: [hailey, leigh], text: 'Hailey owes Leigh a minor boon.', kind: 'debt' }, id()).table;
+  table = Lore.save(table, 'commitments', { parties: [hailey], text: 'Settled long ago.', status: 'kept' }, id()).table;
+  table = Lore.save(table, 'custody', { item: 'Perthshire keys', holder: leigh, location: 'studio safe' }, id()).table;
+
+  const secret = Lore.save(table, 'facts', { text: 'Leigh sold the Tolliver route to the Sabbat.' }, id());
+  table = Lore.save(secret.table, 'knowledge', { holder: leigh, fact: secret.record.id }, id()).table;
+  const budget = 4000;
+  const context = Lore.contextFor(table, { actor: hailey, present: [leigh], text: 'Hailey drives to Govan docks to watch the crates.', names, budget });
+  assert.ok(JSON.stringify(context).length < budget + 400, 'the budget holds');
+  assert.ok(context.character.some(row => row.text.includes('Govan docks') && row.stance === 'suspects'), 'the fact the action names is chosen');
+  assert.ok(context.character.length < 100 && context.omitted > 300, 'most filler is left out and counted');
+  assert.ok(!context.character.some(row => /erased/iu.test(row.text)), 'erased facts never reach the model');
+  assert.equal(context.npcs?.[0]?.name, 'Leigh Kerr');
+  assert.deepEqual(context.npcs[0].knows.map(row => row.text), ['Leigh sold the Tolliver route to the Sabbat.'], 'what the party already suspects is not repeated as an NPC secret');
+  assert.deepEqual(context.relationships, [{ from: 'Leigh Kerr', to: 'Hailey', trust: 'wary', bond: 'none' }], 'only ties of people present');
+  assert.deepEqual(context.commitments.map(row => row.text), ['Hailey owes Leigh a minor boon.'], 'only open promises');
+  assert.equal(context.custody[0].holder, 'Leigh Kerr');
+
+  assert.equal(Lore.contextFor({ id: id() }, { actor: hailey }), null, 'nothing recorded, nothing sent');
+});
+
+test('an NPC in the scene brings their own secrets, named in the action or not', () => {
+  const { table } = glasgow();
+  const names = { [hailey]: 'Hailey', [leigh]: 'Leigh Kerr', [niamh]: 'Niamh' };
+  const quiet = Lore.contextFor(table, { actor: hailey, present: [], text: 'Hailey waits.', names });
+  assert.equal(quiet.npcs, undefined, 'no NPC present, no NPC knowledge');
+  const withNiamh = Lore.contextFor(table, { actor: hailey, present: [niamh], text: 'Hailey waits.', names });
+  assert.equal(withNiamh.npcs, undefined, 'unaware is not knowledge');
+});
+
+test('the AI Storyteller gets the chosen world knowledge with its rules', async () => {
+  const { requestProposal } = require('../src/storyteller-provider.js');
+  let posted;
+  const fetchImpl = async (url, options) => {
+    if (url.endsWith('downloaded=true')) return Response.json({ data: [{ id: 'local-model', downloaded: true, recipe: 'llamacpp', labels: ['chat'] }] });
+    posted = JSON.parse(options.body);
+    return Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ kind: 'narrate', text: 'The docks are quiet.' }) } }] });
+  };
+  const lore = { character: [{ text: 'The crates arrive Thursday.', stance: 'suspects' }], npcs: [{ name: 'Leigh', knows: [{ text: 'Leigh sold the route.' }] }] };
+  await requestProposal({ model: 'local-model', action: 'I watch the docks.', entries: [], lore, fetchImpl });
+  const text = posted.messages.map(message => message.content).join('\n');
+  assert.match(text, /WORLD KNOWLEDGE/);
+  assert.match(text, /Leigh sold the route/);
+  await requestProposal({ model: 'local-model', action: 'I watch the docks.', entries: [], fetchImpl });
+  assert.doesNotMatch(posted.messages.map(message => message.content).join('\n'), /WORLD KNOWLEDGE/);
+});

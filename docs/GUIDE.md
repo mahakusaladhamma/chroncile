@@ -70,6 +70,7 @@ The **NPCs** button in the Storyteller bar opens your cast for the whole chronic
 - **Relationships** hold one line from one person towards another: affection, attraction, trust, respect, loyalty, consent and blood bond or other tie, each in your own words.
 - **Promises and debts** (boons, deals, threats, favours), **Permissions** (who allowed whom to hunt, enter or feed where) and **Who holds what** (items, their holder, owner and place) complete the record.
 - Deleting a fact also deletes everyone's knowledge of it. The record is part of the chronicle backup.
+- The AI Storyteller does not get the whole record each turn, only what fits: what the acting character and the group know, what NPCs in the scene know beyond that, and the ties, open promises, permissions and possessions of the people present. Words shared with the action and the last journal entries, names, and recency decide the choice, within about 16,000 characters (some 4,000 tokens). Matching is by words, so a German action finds English facts only through shared names.
 
 ### Portraits and moods
 

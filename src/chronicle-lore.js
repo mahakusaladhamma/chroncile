@@ -160,7 +160,80 @@ const ChronicleLore = (() => {
   }
   const counts = table => Object.fromEntries(kinds.map(kind => [kind, list(table, kind).length]));
 
+  // What the AI Storyteller gets for one turn: not the whole record, but what fits the moment within a size budget.
+  // A long chronicle holds thousands of entries; a local model reads a few thousand tokens of them.
+  // Relevance: words shared with the action and the recent journal, people in the scene, then recency.
+  const stopwords = new Set('the and that this with from have they them their what when where which while will would could should there here into about been were your than then also only just more most some such very does did not but for are was you his her him she its our who how why can may had has one two out off over under again after before because these those other each every being those ever never über eine einer einem einen einem nicht noch auch aber oder wenn dann dass sich sind wird wurde haben hatte sein ihre ihren ihrem seine seinen seinem mit von für auf aus bei nach über unter zum zur vom das die der den dem des ein'.split(' '));
+  const wordsOf = text => new Set(String(text ?? '').toLowerCase().normalize('NFKC').match(/[\p{L}\p{N}']{3,}/gu)?.filter(word => !stopwords.has(word)) ?? []);
+  const size = value => JSON.stringify(value).length;
+  function contextFor(table, { actor = null, present = [], text = '', names = {}, budget = 16000 } = {}) {
+    const all = lore(table);
+    if (!kinds.some(kind => Array.isArray(all[kind]) && all[kind].length)) return null;
+    const name = item => names[item] ?? (String(item).startsWith('name:') ? String(item).slice(5) : item === 'party' ? 'the party' : 'someone unnamed');
+    const query = wordsOf(text);
+    const scene = new Set(present);
+    const people = new Set([...(actor ? [actor] : []), 'party', ...present]);
+    // Names in the scene or the action count as words too, so "Leigh" finds every fact about Leigh.
+    const mentioned = new Set(Object.entries(names).filter(([, label]) => [...wordsOf(label)].some(word => query.has(word))).map(([key]) => key));
+    const score = (words, refs, position, count) => {
+      let value = 0;
+      for (const word of words) if (query.has(word)) value += 3;
+      for (const item of refs) value += item === actor ? 2 : scene.has(item) ? 3 : mentioned.has(item) ? 4 : 0;
+      return value + (count ? 2 * position / count : 0);
+    };
+    const facts = new Map(list(table, 'facts').map((fact, index) => [fact.id, { fact, index }]));
+    const factCount = facts.size;
+    const pick = (rows, limit) => {
+      const chosen = [];
+      let used = 0;
+      for (const row of rows.sort((a, b) => b.score - a.score)) {
+        const cost = size(row.value) + 1;
+        if (used + cost > limit) continue;
+        chosen.push(row);
+        used += cost;
+      }
+      return { chosen, used, dropped: rows.length - chosen.length };
+    };
+    const knownBy = holders => list(table, 'knowledge').filter(item => holders.has(item.holder) && !hidden.has(item.stance))
+      .map(item => ({ item, entry: facts.get(item.fact) })).filter(({ entry }) => entry && entry.fact.truth !== 'erased');
+    const factRow = ({ item, entry }) => ({
+      score: score(wordsOf(entry.fact.text + ' ' + (item.perspective ?? '') + ' ' + (entry.fact.about ?? []).map(name).join(' ')), entry.fact.about ?? [], entry.index, factCount),
+      value: strip({ text: entry.fact.text, stance: item.stance === 'knows' ? undefined : item.stance, view: item.perspective, truth: entry.fact.truth === 'established' ? undefined : entry.fact.truth, at: entry.fact.at }), id: entry.fact.id });
+    let omitted = 0;
+    const result = {};
+    // 1. What the player character (and the whole group) knows or believes: half of the budget.
+    const own = actor ? pick(knownBy(new Set([actor, 'party'])).map(factRow), budget * 0.5) : { chosen: [], used: 0, dropped: 0 };
+    if (own.chosen.length) result.character = own.chosen.sort((a, b) => facts.get(a.id).index - facts.get(b.id).index).map(row => row.value);
+    omitted += own.dropped;
+    const ownFacts = new Set(own.chosen.map(row => row.id));
+    // 2. What NPCs in the scene know beyond that: a quarter, shared between them.
+    const npcs = [...scene].filter(item => item.startsWith('npc:'));
+    const npcRows = npcs.flatMap(holder => knownBy(new Set([holder])).filter(({ entry }) => !ownFacts.has(entry.fact.id)).map(row => ({ ...factRow(row), holder })));
+    const theirs = pick(npcRows, budget * 0.25);
+    omitted += theirs.dropped;
+    const byHolder = new Map();
+    for (const row of theirs.chosen) byHolder.set(row.holder, [...(byHolder.get(row.holder) ?? []), row.value]);
+    if (byHolder.size) result.npcs = [...byHolder].map(([holder, knows]) => ({ name: name(holder), knows }));
+    // 3. Ties, open promises, permissions and possessions of the people present: the rest.
+    const touches = refs => refs.some(item => people.has(item) || mentioned.has(item));
+    const ties = [
+      ...list(table, 'relationships').filter(item => touches([item.from, item.to])).map((item, index, rows) => ({ kind: 'relationships', score: score(wordsOf(item.notes), [item.from, item.to], index, rows.length),
+        value: strip({ from: name(item.from), to: name(item.to), ...Object.fromEntries(dimensions.filter(key => item[key]).map(key => [key, item[key]])), notes: item.notes }) })),
+      ...list(table, 'commitments').filter(item => item.status === 'open' && touches(item.parties)).map((item, index, rows) => ({ kind: 'commitments', score: 2 + score(wordsOf(item.text), item.parties, index, rows.length),
+        value: strip({ text: item.text, kind: item.kind, between: item.parties.map(name), due: item.due }) })),
+      ...list(table, 'permissions').filter(item => item.status !== 'revoked' && touches([item.grantor, item.grantee])).map((item, index, rows) => ({ kind: 'permissions', score: score(wordsOf(item.right + ' ' + (item.scope ?? '')), [item.grantor, item.grantee], index, rows.length),
+        value: strip({ grantor: name(item.grantor), grantee: name(item.grantee), right: item.right, scope: item.scope, status: item.status === 'granted' ? undefined : item.status }) })),
+      ...list(table, 'custody').filter(item => touches([item.holder, ...(item.owner ? [item.owner] : [])]) || [...wordsOf(item.item)].some(word => query.has(word))).map((item, index, rows) => ({ kind: 'custody', score: score(wordsOf(item.item + ' ' + (item.notes ?? '')), [item.holder, ...(item.owner ? [item.owner] : [])], index, rows.length),
+        value: strip({ item: item.item, holder: name(item.holder), owner: item.owner ? name(item.owner) : undefined, location: item.location }) }))
+    ];
+    const rest = pick(ties, budget - own.used - theirs.used);
+    omitted += rest.dropped;
+    for (const row of rest.chosen) (result[row.kind] ??= []).push(row.value);
+    if (omitted) result.omitted = omitted;
+    return Object.keys(result).length ? result : null;
+  }
+
   return Object.freeze({ limits, truths, stances, routes, dimensions, commitmentKinds, commitmentStatuses, permissionStatuses, kinds,
-    ref, list, byId, save, remove, holderView, relationshipsOf, openCommitments, validate, counts });
+    ref, list, byId, save, remove, holderView, relationshipsOf, openCommitments, validate, counts, contextFor });
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ChronicleLore;

@@ -1829,6 +1829,17 @@ async function deleteChronicle(table) {
   status(`${table.title} was deleted.`);
 }
 
+// World knowledge for one AI turn: the acting character, the NPCs named in the scene and the recent journal decide what fits.
+function loreForTurn(table, actorId, actionText) {
+  if (!table?.lore) return null;
+  const names = { party: World.groupName(table) };
+  for (const sheet of table.sheets ?? []) names['sheet:' + sheet.id] = sheet.name || 'Unnamed character';
+  for (const npc of ChronicleNpcs.sorted(table)) names['npc:' + npc.id] = npc.name;
+  const present = (Array.isArray(table.sceneNpcs) ? table.sceneNpcs : []).map(name => ChronicleNpcs.find(table, name)).filter(Boolean).map(npc => 'npc:' + npc.id);
+  const recent = (table.entries ?? []).slice(-6).map(entry => entry.text ?? '').join(' ');
+  return ChronicleLore.contextFor(table, { actor: actorId ? 'sheet:' + actorId : null, present, text: actionText + ' ' + recent, names });
+}
+
 function resumeChronicle(table) {
   if (!table) return;
   // A chronicle that was hosting co-op recently reopens as co-op, so connected players can find it again.
@@ -5289,7 +5300,7 @@ async function runStoryteller(_event, researchApproval) {
       if (!results.length) { $('storyteller-status').textContent = 'No matching sources. The turn is still open.'; return; }
       reviewedResearch = {source:researchApproval.source,results};
     }
-    const propose = () => ChronicleStoryteller.requestProposal({ narration:ChronicleStoryteller.normalizeNarration(config.narration), allowResearch:ChronicleStoryteller.canResearch() && researchedTurn !== turn.id, reviewedResearch, endpoint:config.endpoint, provider:config.provider, model:config.model, action: action.text, character, canon, checkpoint, archiveScene:ArchiveScene.context(table), sceneState:SceneLog.state(table), sceneNotes:ChronicleTurns.sceneNotes(table), world:ChronicleWorld.storytellerView(table, turn.actorId), portraits:ChroniclePortraits.storytellerView(table.portraits), npcs:ChronicleNpcs.storytellerView(table, Array.isArray(table.sceneNpcs) ? table.sceneNpcs : []), graded:true,
+    const propose = () => ChronicleStoryteller.requestProposal({ narration:ChronicleStoryteller.normalizeNarration(config.narration), allowResearch:ChronicleStoryteller.canResearch() && researchedTurn !== turn.id, reviewedResearch, endpoint:config.endpoint, provider:config.provider, model:config.model, action: action.text, character, canon, checkpoint, archiveScene:ArchiveScene.context(table), sceneState:SceneLog.state(table), sceneNotes:ChronicleTurns.sceneNotes(table), world:ChronicleWorld.storytellerView(table, turn.actorId), portraits:ChroniclePortraits.storytellerView(table.portraits), npcs:ChronicleNpcs.storytellerView(table, Array.isArray(table.sceneNpcs) ? table.sceneNpcs : []), lore:loreForTurn(table, turn.actorId, action.text), graded:true,
       profile:config.profiles?.[modelProfileKey(config.endpoint ?? defaultStorytellerEndpoint(config.provider),config.model,config.provider)], systemPrompt:config.prompts?.[table.id], scenarioGuide:guide, scenarioId:scenario?.scenarioId, responseLanguage:scenario?.language,
       ...(guide ? { historyLimit: 36 } : {}),
       compaction:contextSettings(config),
