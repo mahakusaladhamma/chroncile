@@ -1837,7 +1837,8 @@ function loreForTurn(table, actorId, actionText) {
   for (const npc of ChronicleNpcs.sorted(table)) names['npc:' + npc.id] = npc.name;
   const present = (Array.isArray(table.sceneNpcs) ? table.sceneNpcs : []).map(name => ChronicleNpcs.find(table, name)).filter(Boolean).map(npc => 'npc:' + npc.id);
   const recent = (table.entries ?? []).slice(-6).map(entry => entry.text ?? '').join(' ');
-  return ChronicleLore.contextFor(table, { actor: actorId ? 'sheet:' + actorId : null, present, text: actionText + ' ' + recent, names });
+  const key = ChronicleNpcs.list(table).filter(npc => npc.central).map(npc => 'npc:' + npc.id);
+  return ChronicleLore.contextFor(table, { actor: actorId ? 'sheet:' + actorId : null, present, text: actionText + ' ' + recent, names, key });
 }
 
 function resumeChronicle(table) {
@@ -6881,6 +6882,10 @@ function fillNpcForm(npc, show = true) {
   $('npc-attitude').value = npc?.attitude ?? '';
   $('npc-status').value = npc?.status ?? 'active';
   $('npc-note').value = npc?.note ?? '';
+  $('npc-key').checked = npc?.central === true;
+  $('npc-motive').value = npc?.motive ?? '';
+  $('npc-voice').value = npc?.voice ?? '';
+  renderNpcMemory(npc);
   $('npc-delete').hidden = !editingNpc;
   $('npc-face').hidden = !npc?.name;
   $('npc-face').textContent = npc?.name && ChroniclePortraits.figure(host?.portraits, npc.name) ? 'Picture and moods' : 'Add picture';
@@ -6888,6 +6893,22 @@ function fillNpcForm(npc, show = true) {
   $('npc-places').replaceChildren(...(host ? ChronicleMap.places(host) : []).map(place => new Option(place.name)));
   $('npc-form').hidden = !show;
   $('npc-new').hidden = show;
+}
+// An NPC's long-term memory is their part of World knowledge: what they know or believe, their ties and open promises.
+function renderNpcMemory(npc) {
+  const ref = npc?.id ? 'npc:' + npc.id : null;
+  const memory = ref && host ? ChronicleLore.memoryOf(host, ref) : null;
+  $('npc-memory').hidden = !memory;
+  if (!memory) return;
+  const name = ref => ref === 'party' ? World.groupName(host) : ref.startsWith('sheet:') ? tableSheets().find(sheet => 'sheet:' + sheet.id === ref)?.name ?? 'Someone removed'
+    : ref.startsWith('npc:') ? ChronicleNpcs.byId(host, ref.slice(4))?.name ?? 'Someone removed' : ref.replace(/^name:/u, '');
+  $('npc-memory-text').textContent = memory.knows + (memory.knows === 1 ? ' thing they know' : ' things they know') + ', ' + memory.about + ' about them, ' +
+    memory.ties.length + (memory.ties.length === 1 ? ' relationship' : ' relationships') + ', ' + memory.promises.length + ' open ' + (memory.promises.length === 1 ? 'promise' : 'promises') + '.';
+  $('npc-memory-list').replaceChildren(
+    ...memory.ties.map(tie => element('li', (tie.from === ref ? 'Towards ' + name(tie.to) : 'From ' + name(tie.from)) + ': ' + ChronicleLore.dimensions.filter(key => tie[key]).map(key => key + ' ' + tie[key]).join(' · '))),
+    ...memory.promises.slice(0, 5).map(item => element('li', 'Open: ' + item.text)),
+    ...memory.recent.map(item => element('li', 'Knows: ' + item.text)));
+  $('npc-memory-open').onclick = () => { $('npcs-dialog').close(); $('lore-kind').value = 'facts'; openLore(); $('lore-holder').value = ref; renderLore(); };
 }
 function closeNpcForm() {
   editingNpc = null;
@@ -6905,7 +6926,7 @@ function renderNpcs() {
   const filter = $('npc-filter').value;
   const all = ChronicleNpcs.sorted(host);
   const shown = all.filter(npc => ChronicleNpcs.matches(npc, query) && (filter === 'all' || (filter === 'active' ? npc.status === 'active'
-    : filter === 'scene' ? inScene(npc.name) : npc.status !== 'active')));
+    : filter === 'scene' ? inScene(npc.name) : filter === 'key' ? npc.central === true : npc.status !== 'active')));
   $('npc-empty').hidden = shown.length > 0;
   $('npc-empty').textContent = all.length ? 'No NPC matches.' : 'No NPCs yet. Add the first one, or let the AI write them with Import.';
   const unsaved = npcsUnsaved();
@@ -6925,6 +6946,7 @@ function renderNpcs() {
     title.append(element('strong', npc.name));
     if (npc.attitude) title.append(npcBadge(ChronicleNpcs.attitudes[npc.attitude], 'attitude', npc.attitude));
     if (npc.status !== 'active') title.append(npcBadge(ChronicleNpcs.statuses[npc.status], 'status', npc.status));
+    if (npc.central) title.append(npcBadge('Key', 'key', 'key'));
     text.append(title);
     const line = ChronicleNpcs.summary(npc);
     if (line) text.append(element('small', line));
@@ -6980,7 +7002,8 @@ function takeNpcNote(table, name) {
 function saveNpc() {
   const before = editingNpc ? ChronicleNpcs.byId(host, editingNpc) : null;
   const draft = { id: editingNpc ?? undefined, name: $('npc-name').value, role: $('npc-role').value, faction: $('npc-faction').value, place: $('npc-place').value,
-    attitude: $('npc-attitude').value, status: $('npc-status').value, note: $('npc-note').value };
+    attitude: $('npc-attitude').value, status: $('npc-status').value, note: $('npc-note').value,
+    central: $('npc-key').checked, motive: $('npc-motive').value, voice: $('npc-voice').value };
   let saved = null;
   const ok = changeDesk(table => {
     let next = ChronicleNpcs.save(table, draft, id());

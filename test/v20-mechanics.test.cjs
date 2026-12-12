@@ -14,11 +14,11 @@ const resolved = (dice, difficulty = 6) => require('../src/v20-dice.js').resolve
 
 test('an opposed roll compares successes; the margin decides', () => {
   const own = resolved([8, 9, 7, 2]);
-  const { receipt, text } = Mechanics.contest({ requestId: id(), againstId: id(), ownName: 'Hailey', own, opponent: { name: 'Leigh', pool: 3, difficulty: 6 } }, rngOf([6, 3, 2]));
+  const { receipt, text } = Mechanics.contest({ requestId: id(), againstId: id(), ownName: 'Ana', own, opponent: { name: 'Mick', pool: 3, difficulty: 6 } }, rngOf([6, 3, 2]));
   assert.equal(receipt.result.successes, 1);
   assert.equal(receipt.margin, 2);
   assert.equal(receipt.winner, 'own');
-  assert.match(text, /^Opposed by Leigh \(3 dice\)\n\[6, 3, 2\] · Difficulty 6\n1 success against 3\. Hailey wins by 2\.$/u);
+  assert.match(text, /^Opposed by Mick \(3 dice\)\n\[6, 3, 2\] · Difficulty 6\n1 success against 3\. Ana wins by 2\.$/u);
   assert.throws(() => Mechanics.contest({ own, opponent: { name: '', pool: 3, difficulty: 6 } }), /opponent/);
 });
 
@@ -41,7 +41,7 @@ test('an extended task adds successes until the target; a botch ruins it', () =>
 });
 
 test('healing with Blood takes one Blood per bashing or lethal level, mildest first', () => {
-  const sheet = { name: 'Hailey', damage: { bashing: 1, lethal: 2, aggravated: 1 } };
+  const sheet = { name: 'Ana', damage: { bashing: 1, lethal: 2, aggravated: 1 } };
   const plan = Mechanics.heal(sheet, 2, 5);
   assert.deepEqual(plan.damage, { bashing: 0, lethal: 1, aggravated: 1 });
   assert.equal(plan.blood, 2);
@@ -50,7 +50,7 @@ test('healing with Blood takes one Blood per bashing or lethal level, mildest fi
 });
 
 test('a Blood boost raises a Physical Attribute up to the generation maximum and adds to rolls', () => {
-  const sheet = { name: 'Hailey', generation: 13, attributes: { Strength: 2, Dexterity: 3, Wits: 3 }, abilities: { Athletics: 2 } };
+  const sheet = { name: 'Ana', generation: 13, attributes: { Strength: 2, Dexterity: 3, Wits: 3 }, abilities: { Athletics: 2 } };
   const plan = Mechanics.boost(sheet, 'Dexterity', 2, 10);
   assert.deepEqual(plan.boost, { Dexterity: 2 });
   assert.match(plan.overTurn, /only 1 Blood can be spent per turn/);
@@ -67,9 +67,9 @@ test('a Blood boost raises a Physical Attribute up to the generation maximum and
 test('opposed and extended receipts survive a backup and are checked', () => {
   const own = resolved([8, 9, 2]);
   const rollId = id();
-  const contest = Mechanics.contest({ requestId: id(), againstId: rollId, ownName: 'Hailey', own, opponent: { name: 'Leigh', pool: 2, difficulty: 7 } }, rngOf([7, 1]));
+  const contest = Mechanics.contest({ requestId: id(), againstId: rollId, ownName: 'Ana', own, opponent: { name: 'Mick', pool: 2, difficulty: 7 } }, rngOf([7, 1]));
   const extended = Mechanics.extend([], { requestId: id(), rollId, result: own, project: { id: id(), name: 'Ledger', target: 6 } });
-  const table = { id: id(), title: 'Glasgow', rules: 'v20@1', seats: [], sheets: [], entries: [
+  const table = { id: id(), title: 'Chicago', rules: 'v20@1', seats: [], sheets: [], entries: [
     { id: contest.receipt.requestId, kind: 'roll', author: 'Storyteller', text: contest.text, audience: '', at: 1, receipt: contest.receipt },
     { id: extended.receipt.requestId, kind: 'system', author: 'Storyteller', text: extended.text, audience: '', at: 2, receipt: extended.receipt }] };
   const copy = restore(serialize(table), id());

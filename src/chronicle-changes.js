@@ -8,7 +8,7 @@ const ChronicleChanges = (() => {
   const lore = () => typeof ChronicleLore !== 'undefined' ? ChronicleLore : require('./chronicle-lore.js');
   const turns = () => typeof ChronicleTurns !== 'undefined' ? ChronicleTurns : require('./chronicle-turns.js');
   const world = () => typeof ChronicleWorld !== 'undefined' ? ChronicleWorld : require('./chronicle-world.js');
-  const types = Object.freeze(['blood', 'willpower', 'damage', 'time', 'item', 'money', 'fact', 'promise']);
+  const types = Object.freeze(['blood', 'willpower', 'damage', 'time', 'item', 'money', 'fact', 'promise', 'feeling']);
   const damageKinds = Object.freeze(['bashing', 'lethal', 'aggravated']);
   const limits = Object.freeze({ changes: 6, kept: 12 });
   const obj = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -54,6 +54,13 @@ const ChronicleChanges = (() => {
         const stance = raw.stance === undefined ? 'knows' : ['knows', 'believes', 'suspects'].includes(raw.stance) ? raw.stance : null;
         return fact && knownBy && stance ? out({ text: fact, knownBy, stance }) : null;
       }
+      case 'feeling': {
+        // How an NPC now stands towards the character: one dimension of their relationship, in words.
+        const who = text(raw.who, 60);
+        const dimension = lore().dimensions.includes(raw.dimension) ? raw.dimension : null;
+        const value = text(raw.value, 120);
+        return who && dimension && value ? out({ who, dimension, value }) : null;
+      }
       case 'promise': {
         const promise = text(raw.text, 400);
         const party = text(raw.with, 60);
@@ -81,6 +88,7 @@ const ChronicleChanges = (() => {
       case 'money': return actor + (change.amount < 0 ? ' pays ' : ' receives ') + (currency ? currency + ' ' : '') + Math.abs(change.amount) + why;
       case 'fact': return (change.knownBy === 'character' ? actor : change.knownBy === 'party' ? 'The group' : change.knownBy) + ' ' + change.stance + ': ' + change.text;
       case 'promise': return lore().commitmentKinds[change.kind] + ' with ' + change.with + ': ' + change.text;
+      case 'feeling': return change.who + ' towards ' + actor + ', ' + change.dimension + ': ' + change.value;
     }
     return '';
   }
@@ -119,6 +127,12 @@ const ChronicleChanges = (() => {
         const Lore = lore();
         const saved = Lore.save(table, 'facts', { text: change.text, source: 'AI narration' }, newId());
         return Lore.save(saved.table, 'knowledge', { holder: holderRef(table, change.knownBy, actorId, findNpc), fact: saved.record.id, stance: change.stance, route: 'witness' }, newId()).table;
+      }
+      case 'feeling': {
+        const Lore = lore();
+        const from = holderRef(table, change.who, actorId, findNpc), to = 'sheet:' + actorId;
+        const existing = Lore.list(table, 'relationships').find(item => item.from === from && item.to === to);
+        return Lore.save(table, 'relationships', { ...(existing ? { id: existing.id } : { from, to }), [change.dimension]: change.value }, newId()).table;
       }
       case 'promise':
         return lore().save(table, 'commitments', { text: change.text, kind: change.kind, parties: ['sheet:' + actorId, holderRef(table, change.with, actorId, findNpc)] }, newId()).table;

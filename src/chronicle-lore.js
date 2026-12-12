@@ -1,6 +1,6 @@
 // World knowledge for long chronicles: what is true in the fiction, who knows or believes what, how characters
-// stand towards each other, what they owe and allow each other, and who holds which object. Taken from the
-// Glasgow V2 harness: an objective fact is separate from each character's knowledge of it, so an NPC only acts on
+// stand towards each other, what they owe and allow each other, and who holds which object. The core
+// idea: an objective fact is separate from each character's knowledge of it, so an NPC only acts on
 // what they could know. The Storyteller's private record; pure functions, the caller persists the returned table.
 //
 // A reference names who something is about: "sheet:<id>" (a character sheet), "npc:<id>" (the NPC directory),
@@ -159,6 +159,13 @@ const ChronicleLore = (() => {
     return Object.keys(result).length ? result : undefined;
   }
   const counts = table => Object.fromEntries(kinds.map(kind => [kind, list(table, kind).length]));
+  // One person's long-term memory in short: how much they know, what is recorded about them, their ties, open promises
+  // and the newest things they learned.
+  function memoryOf(table, who) {
+    const view = holderView(table, who);
+    return { knows: view.length, about: list(table, 'facts').filter(fact => fact.about?.includes(who)).length,
+      ties: relationshipsOf(table, who), promises: openCommitments(table, who), recent: view.slice(-5).reverse() };
+  }
 
   // What the AI Storyteller gets for one turn: not the whole record, but what fits the moment within a size budget.
   // A long chronicle holds thousands of entries; a local model reads a few thousand tokens of them.
@@ -166,14 +173,14 @@ const ChronicleLore = (() => {
   const stopwords = new Set('the and that this with from have they them their what when where which while will would could should there here into about been were your than then also only just more most some such very does did not but for are was you his her him she its our who how why can may had has one two out off over under again after before because these those other each every being those ever never über eine einer einem einen einem nicht noch auch aber oder wenn dann dass sich sind wird wurde haben hatte sein ihre ihren ihrem seine seinen seinem mit von für auf aus bei nach über unter zum zur vom das die der den dem des ein'.split(' '));
   const wordsOf = text => new Set(String(text ?? '').toLowerCase().normalize('NFKC').match(/[\p{L}\p{N}']{3,}/gu)?.filter(word => !stopwords.has(word)) ?? []);
   const size = value => JSON.stringify(value).length;
-  function contextFor(table, { actor = null, present = [], text = '', names = {}, budget = 16000 } = {}) {
+  function contextFor(table, { actor = null, present = [], text = '', names = {}, key = [], budget = 16000 } = {}) {
     const all = lore(table);
     if (!kinds.some(kind => Array.isArray(all[kind]) && all[kind].length)) return null;
     const name = item => names[item] ?? (String(item).startsWith('name:') ? String(item).slice(5) : item === 'party' ? 'the party' : 'someone unnamed');
     const query = wordsOf(text);
     const scene = new Set(present);
     const people = new Set([...(actor ? [actor] : []), 'party', ...present]);
-    // Names in the scene or the action count as words too, so "Leigh" finds every fact about Leigh.
+    // Names in the scene or the action count as words too, so "Mick" finds every fact about Mick.
     const mentioned = new Set(Object.entries(names).filter(([, label]) => [...wordsOf(label)].some(word => query.has(word))).map(([key]) => key));
     const score = (words, refs, position, count) => {
       let value = 0;
@@ -202,14 +209,18 @@ const ChronicleLore = (() => {
     let omitted = 0;
     const result = {};
     // 1. What the player character (and the whole group) knows or believes: a bit over half of the budget.
-    const own = actor ? pick(knownBy(new Set([actor, 'party'])).map(factRow), budget * 0.55) : { chosen: [], used: 0, dropped: 0 };
+    // A key NPC who is present or named brings a bigger share of their own memory.
+    const keys = new Set(key);
+    const involved = [...new Set([...scene, ...mentioned])].filter(item => item.startsWith('npc:'));
+    const keyHere = involved.some(item => keys.has(item));
+    const own = actor ? pick(knownBy(new Set([actor, 'party'])).map(factRow), budget * (keyHere ? 0.45 : 0.55)) : { chosen: [], used: 0, dropped: 0 };
     if (own.chosen.length) result.character = own.chosen.sort((a, b) => facts.get(a.id).index - facts.get(b.id).index).map(row => row.value);
     omitted += own.dropped;
     const ownFacts = new Set(own.chosen.map(row => row.id));
     // 2. What NPCs in the scene, or named in the action, know beyond that: a sixth, shared between them.
-    const npcs = [...new Set([...scene, ...mentioned])].filter(item => item.startsWith('npc:'));
-    const npcRows = npcs.flatMap(holder => knownBy(new Set([holder])).filter(({ entry }) => !ownFacts.has(entry.fact.id)).map(row => ({ ...factRow(row), holder })));
-    const theirs = pick(npcRows, budget * 0.17);
+    const npcRows = involved.flatMap(holder => knownBy(new Set([holder])).filter(({ entry }) => !ownFacts.has(entry.fact.id))
+      .map(row => { const base = factRow(row); return { ...base, score: base.score + (keys.has(holder) ? 3 : 0), holder }; }));
+    const theirs = pick(npcRows, budget * (keyHere ? 0.27 : 0.17));
     omitted += theirs.dropped;
     const byHolder = new Map();
     for (const row of theirs.chosen) byHolder.set(row.holder, [...(byHolder.get(row.holder) ?? []), row.value]);
@@ -235,6 +246,6 @@ const ChronicleLore = (() => {
   }
 
   return Object.freeze({ limits, truths, stances, routes, dimensions, commitmentKinds, commitmentStatuses, permissionStatuses, kinds,
-    ref, list, byId, save, remove, holderView, relationshipsOf, openCommitments, validate, counts, contextFor });
+    ref, list, byId, save, remove, holderView, relationshipsOf, openCommitments, validate, counts, contextFor, memoryOf });
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ChronicleLore;

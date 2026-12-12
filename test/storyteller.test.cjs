@@ -559,7 +559,7 @@ test('a difficulty sent as a quoted number is read as that number', async () => 
 
 test('the Storyteller sees the whole V20 sheet: identity, advantages, pools and wounds', async () => {
   let sent;
-  const character = { name: 'Hailey', clan: 'Toreador', generation: 12, sect: 'Camarilla', nature: 'Visionary', demeanor: 'Bon Vivant',
+  const character = { name: 'Ana', clan: 'Toreador', generation: 12, sect: 'Camarilla', nature: 'Visionary', demeanor: 'Bon Vivant',
     disciplines: 'Auspex 2, Presence 1', backgrounds: 'Herd 2, Resources 1', virtues: 'Conscience 3, Self-Control 2, Courage 3',
     humanity: 6, flaws: 'Prey Exclusion (children)', weakness: 'Entranced by beauty.', notes: 'Private player notes',
     damage: { bashing: 2, lethal: 1 }, resources: { blood: 4, bloodMax: 11, willpower: 3, willpowerMax: 5 },

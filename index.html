@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ChronicleDesk">
-<link rel="stylesheet" href="./src/desk.css?v=0.1.11">
+<link rel="stylesheet" href="./src/desk.css?v=0.1.13">
 </head>
 <body>
 <header class="masthead">
@@ -480,7 +480,7 @@
         <label for="roll-contest-kind">Kind of roll</label>
         <select id="roll-contest-kind"><option value="">Simple roll</option><option value="opposed">Opposed: someone rolls against it</option><option value="extended">Extended: successes add up over several rolls</option></select>
         <div id="roll-opposed-fields" class="roll-contest-fields" hidden>
-          <label>Opponent <input id="roll-opp-name" maxlength="48" placeholder="e.g. Leigh"></label>
+          <label>Opponent <input id="roll-opp-name" maxlength="48" placeholder="e.g. Mick"></label>
           <label>Their dice <input id="roll-opp-pool" type="number" min="1" max="20" value="4"></label>
           <label>Their difficulty <input id="roll-opp-difficulty" type="number" min="2" max="10" value="6"></label>
         </div>
@@ -915,6 +915,7 @@
         <option value="all">Everyone</option>
         <option value="active">Active</option>
         <option value="scene">In the scene</option>
+        <option value="key">Key NPCs</option>
         <option value="inactive">Missing, dead or gone</option>
       </select>
       <button type="button" id="npc-new" class="primary small">New NPC</button>
@@ -928,6 +929,15 @@
       <label>Attitude<select id="npc-attitude"></select></label>
       <label>Status<select id="npc-status"></select></label>
       <label class="npc-wide">Notes<textarea id="npc-note" rows="4" maxlength="1000" placeholder="Goals, secrets, debts, what they know"></textarea></label>
+      <label class="npc-wide check"><input id="npc-key" type="checkbox"> Key NPC: carries the story; the AI Storyteller gets more of what they know</label>
+      <label class="npc-wide">Motive<textarea id="npc-motive" rows="2" maxlength="400" placeholder="What they want, now and in the long run"></textarea></label>
+      <label class="npc-wide">Voice<input id="npc-voice" maxlength="200" placeholder="How they talk: dry, warm, clipped, a pet name for someone"></label>
+      <div id="npc-memory" class="npc-wide npc-memory" hidden>
+        <strong>Memory</strong>
+        <p id="npc-memory-text" class="hint"></p>
+        <ul id="npc-memory-list"></ul>
+        <button type="button" id="npc-memory-open" class="ghost small">Open in World knowledge</button>
+      </div>
       <div class="button-row npc-wide">
         <button type="button" id="npc-face" class="ghost small">Picture and moods</button>
         <button type="button" id="npc-delete" class="ghost small">Delete</button>
@@ -1429,16 +1439,16 @@
 <script src="./src/chronicle-songs.js?v=0.1.8" defer></script>
 <script src="./src/chronicle-audio.js?v=0.1.8" defer></script>
 <script src="./src/chronicle-tools.js?v=0.1.8" defer></script>
-<script src="./src/chronicle-npcs.js?v=0.1.8" defer></script>
-<script src="./src/chronicle-lore.js?v=0.1.10" defer></script>
-<script src="./src/chronicle-changes.js?v=0.1.11" defer></script>
-<script src="./src/chronicle-import.js?v=0.1.8" defer></script>
+<script src="./src/chronicle-npcs.js?v=0.1.13" defer></script>
+<script src="./src/chronicle-lore.js?v=0.1.13" defer></script>
+<script src="./src/chronicle-changes.js?v=0.1.13" defer></script>
+<script src="./src/chronicle-import.js?v=0.1.13" defer></script>
 <script src="./src/chronicle-canon.js?v=0.1.8" defer></script>
 <script src="./src/chronicle-portraits.js?v=0.1.8" defer></script>
 <script src="./src/chronicle-storage.js?v=0.1.9" defer></script>
 <script src="./src/chronicle-backup.js?v=0.1.12" defer></script>
 <script src="./src/chronicle-wheel.js?v=0.1.8" defer></script>
-<script src="./src/storyteller-provider.js?v=0.1.11" defer></script>
+<script src="./src/storyteller-provider.js?v=0.1.13" defer></script>
 <script src="./src/v20-reference.js?v=0.1.8" defer></script>
 <script src="./src/v20-system.js?v=0.1.12" defer></script>
 <script src="./src/v20-mechanics.js?v=0.1.11" defer></script>
@@ -1448,7 +1458,7 @@
 <script src="./src/addon-phone.js?v=0.1.8" defer></script>
 <script src="./src/v20-creation.js?v=0.1.8" defer></script>
 <script src="./src/dnd5e-ui.js?v=0.1.8" defer></script>
-<script src="./src/desk.js?v=0.1.12" defer></script>
+<script src="./src/desk.js?v=0.1.13" defer></script>
 <script src="./src/llm-lab.js?v=0.1.8" defer></script>
 </body>
 </html>

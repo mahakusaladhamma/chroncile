@@ -60,6 +60,8 @@ The **NPCs** button in the Storyteller bar opens your cast for the whole chronic
 - Renaming an NPC keeps their picture and their place on the scene list. Deleting one leaves the picture and the journal untouched.
 - The AI Storyteller gets the scene's NPCs and the other active ones from the directory, with the instruction not to reveal notes the character has not learned in play.
 - The directory is in the chronicle backup, and Import can add or update NPCs (`npcs` section).
+- **Key NPC** marks someone who carries the story. Give them a **Motive** (what they want) and a **Voice** (how they talk). The AI Storyteller gets both, a longer note when they are in the scene, and a bigger share of what they know whenever they are in the scene or named in the action. The filter **Key NPCs** lists them.
+- **Memory** in an NPC's form is their part of World knowledge: how much they know, what is recorded about them, their relationships, open promises and the newest things they learned. **Open in World knowledge** shows everything as they see it. The AI Storyteller can propose new memories as bookkeeping: a fact an NPC learned, or a change in how they feel about the character (a **feeling**).
 
 ### World knowledge
 
