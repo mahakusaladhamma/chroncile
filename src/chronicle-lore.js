@@ -201,15 +201,15 @@ const ChronicleLore = (() => {
       value: strip({ text: entry.fact.text, stance: item.stance === 'knows' ? undefined : item.stance, view: item.perspective, truth: entry.fact.truth === 'established' ? undefined : entry.fact.truth, at: entry.fact.at }), id: entry.fact.id });
     let omitted = 0;
     const result = {};
-    // 1. What the player character (and the whole group) knows or believes: half of the budget.
-    const own = actor ? pick(knownBy(new Set([actor, 'party'])).map(factRow), budget * 0.5) : { chosen: [], used: 0, dropped: 0 };
+    // 1. What the player character (and the whole group) knows or believes: a bit over half of the budget.
+    const own = actor ? pick(knownBy(new Set([actor, 'party'])).map(factRow), budget * 0.55) : { chosen: [], used: 0, dropped: 0 };
     if (own.chosen.length) result.character = own.chosen.sort((a, b) => facts.get(a.id).index - facts.get(b.id).index).map(row => row.value);
     omitted += own.dropped;
     const ownFacts = new Set(own.chosen.map(row => row.id));
-    // 2. What NPCs in the scene know beyond that: a quarter, shared between them.
-    const npcs = [...scene].filter(item => item.startsWith('npc:'));
+    // 2. What NPCs in the scene, or named in the action, know beyond that: a sixth, shared between them.
+    const npcs = [...new Set([...scene, ...mentioned])].filter(item => item.startsWith('npc:'));
     const npcRows = npcs.flatMap(holder => knownBy(new Set([holder])).filter(({ entry }) => !ownFacts.has(entry.fact.id)).map(row => ({ ...factRow(row), holder })));
-    const theirs = pick(npcRows, budget * 0.25);
+    const theirs = pick(npcRows, budget * 0.17);
     omitted += theirs.dropped;
     const byHolder = new Map();
     for (const row of theirs.chosen) byHolder.set(row.holder, [...(byHolder.get(row.holder) ?? []), row.value]);
@@ -226,7 +226,8 @@ const ChronicleLore = (() => {
       ...list(table, 'custody').filter(item => touches([item.holder, ...(item.owner ? [item.owner] : [])]) || [...wordsOf(item.item)].some(word => query.has(word))).map((item, index, rows) => ({ kind: 'custody', score: score(wordsOf(item.item + ' ' + (item.notes ?? '')), [item.holder, ...(item.owner ? [item.owner] : [])], index, rows.length),
         value: strip({ item: item.item, holder: name(item.holder), owner: item.owner ? name(item.owner) : undefined, location: item.location }) }))
     ];
-    const rest = pick(ties, budget - own.used - theirs.used);
+    // At most 30 %, so a long list of open plans cannot crowd out what the character knows.
+    const rest = pick(ties, Math.min(budget * 0.3, budget - own.used - theirs.used));
     omitted += rest.dropped;
     for (const row of rest.chosen) (result[row.kind] ??= []).push(row.value);
     if (omitted) result.omitted = omitted;
