@@ -76,5 +76,5 @@ test('the sheet offers experience, and co-op players spend through the Storytell
   const desk = fs.readFileSync(__dirname + '/../src/desk.js', 'utf8');
   assert.match(html, /id="sheet-xp"/);
   assert.match(desk, /packet\?\.type === 'xp-spend'/);
-  assert.match(desk, /You can only spend experience on your own character/);
+  assert.match(fs.readFileSync(__dirname + '/../src/v20-creation.js', 'utf8'), /You can only spend experience on your own character/);
 });

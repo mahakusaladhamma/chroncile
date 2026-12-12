@@ -10,6 +10,7 @@ of a game. A **game system** brings the rules; an **add-on** brings an optional 
 | `src/systems.js` | The registry. The core asks it what the table's system supports. |
 | `src/v20-system.js` | Vampire: The Masquerade V20: dice roller fields, blood and Willpower pools, Virtue checks, the AI Storyteller's setting. |
 | `src/v20-dice.js`, `src/v20-sheets.js`, `src/v20-reference.js` | The V20 rules themselves: d10 pools, sheets, creation, experience, rules cards. |
+| `src/v20-creation.js` | V20 character screens: step-by-step creation, spending freebie points, awarding and spending experience. |
 | `src/freeform-system.js` | Freeform: any die, no sheets. |
 | `src/dnd5e-rules.js`, `src/dnd5e-system.js`, `src/dnd5e-ui.js` | Fantasy 5e from the SRD 5.1: d20 checks with advantage, saves, attacks, damage, hit points, rests, levels; its own sheet, character creation and roll dialog. |
 | `src/addon-phone.js` | The phone: contacts, texts and calls for modern-day settings. V20 turns it on. |
