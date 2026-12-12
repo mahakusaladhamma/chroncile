@@ -933,12 +933,15 @@ dialog .notice:empty { margin: 0; padding: 0; border: 0; }
 .text-bubble { max-width: 80%; padding: .45rem .7rem; border-radius: 1.1rem; background: color-mix(in srgb, var(--muted) 22%, var(--surface)); line-height: 1.35; overflow-wrap: anywhere; }
 .text-bubble[data-dir="in"] { border-bottom-left-radius: .3rem; }
 .text-bubble[data-dir="out"] { border-bottom-right-radius: .3rem; background: #2f6fd6; color: #fff; }
+.text-bubble[data-dir="out"] .text-head { color: rgb(255 255 255 / .8); }
 .text-bubble p { margin: 0; white-space: pre-wrap; }
 .text-head { display: block; font-size: .7rem; opacity: .75; margin-bottom: .1rem; }
 .text-time { display: block; font-size: .66rem; opacity: .65; text-align: end; margin-top: .1rem; }
 .entry-texts { display: flex; flex-direction: column; gap: .4rem; }
 .entry-texts > .text-bubble { align-self: flex-start; }
 .entry-texts > .text-bubble[data-dir="out"] { align-self: flex-end; }
+/* Incoming bubbles in the journal take their tint from the journal text, so they read on light and dark paper. */
+.entry-texts > .text-bubble:not([data-dir="out"]) { background: color-mix(in srgb, currentColor 11%, transparent); }
 
 /* Phone calls */
 .call-note { display: flex; align-items: center; justify-content: center; gap: .4rem; margin: .1rem auto; padding: .2rem .75rem; width: fit-content; border: 1px solid var(--line); border-radius: 1rem; font-size: .8rem; color: var(--muted); }
@@ -1128,6 +1131,12 @@ dialog .notice:empty { margin: 0; padding: 0; border: 0; }
 .phone-group label { display: grid; gap: .2rem; color: #8e8e93; font-size: .76rem; }
 .phone-group :is(input, select) { min-height: 2.2rem; border: 0; border-radius: .55rem; background: #2c2c2e; color: #f2f2f7; font: inherit; font-size: .88rem; }
 .phone-group .phone-pill { justify-self: start; background: #0a84ff; color: #fff; }
+.phone-ticks { display: flex; flex-wrap: wrap; gap: .3rem; margin: 0; padding: 0; border: 0; }
+.phone-ticks legend { padding: 0 0 .25rem; color: #8e8e93; font-size: .76rem; }
+.phone-group .phone-tick { display: inline-flex; align-items: center; gap: .3rem; padding: .2rem .6rem; border-radius: 1rem; background: #2c2c2e; color: #f2f2f7; font-size: .8rem; }
+.phone-tick input { margin: 0; accent-color: #0a84ff; }
+.phone-avatar-group { background: linear-gradient(180deg, #5e5ce6, #3a3a9e); }
+.text-bubble[data-group] .text-head::before { content: "\1F465\00A0"; }
 .phone-thread:not([hidden]) { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; min-height: 0; }
 .phone-thread-head { position: relative; display: grid; grid-template-columns: 2.5rem minmax(0, 1fr) auto; align-items: center; padding: 0 0 .5rem; margin: 0 -.9rem; padding-inline: .5rem 3.4rem; border-bottom: 1px solid #2c2c2e; background: rgb(22 22 24 / .9); }
 .phone-back { min-height: 0; padding: 0 .3rem; border: 0; background: transparent; color: #0a84ff; font-size: 2.1rem; line-height: 1; }
@@ -1550,6 +1559,8 @@ button.world-line[aria-pressed="true"] { border-color: var(--brass); background:
 
 /* Phone chat: contact in the header, call and "who writes" as chips, one input with one send button. */
 .phone-thread:not([hidden]) { grid-template-rows: auto auto minmax(0, 1fr) auto auto auto; }
+/* The bubbles keep the stretching row even when the call row is hidden (group chats, players without calls). */
+.phone-thread > .phone-bubbles { grid-row: 3; }
 .phone-thread-head { grid-template-columns: 2.5rem minmax(0, 1fr) 2.5rem; padding-inline: .5rem; }
 .phone-call-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .35rem; padding: .45rem 0; border-bottom: 1px solid #2c2c2e; margin: 0 -.9rem; padding-inline: .9rem; }
 .phone-call-row[hidden], .phone-chips[hidden] { display: none; }

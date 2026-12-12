@@ -1596,7 +1596,7 @@ function phoneLines(text) {
   const parts = [];
   let prose = [];
   for (const line of String(text).split(/\r?\n/)) {
-    const message = ChronicleWorld.parseText(line) ?? ChronicleWorld.parseCall(line);
+    const message = ChronicleWorld.parseText(line) ?? ChronicleWorld.parseGroup(line) ?? ChronicleWorld.parseCall(line);
     if (!message || (!message.call && !message.message)) { prose.push(line); continue; }
     if (prose.join('').trim()) parts.push({ prose: prose.join('\n').trim() });
     prose = [];
@@ -1627,8 +1627,10 @@ function entryForPlayer(entry) {
 function textBubble(message, sender, at) {
   const bubble = element('div', '', 'text-bubble');
   bubble.dataset.dir = message.dir;
-  const number = phoneNumberOf(message.name);
-  const head = message.dir === 'out' ? (sender ? sender + ' → ' : 'To ') + message.name : message.name;
+  const number = message.group ? '' : phoneNumberOf(message.name);
+  const head = message.group ? (message.sender || sender || 'Someone') + ' in ' + message.name
+    : message.dir === 'out' ? (sender ? sender + ' → ' : 'To ') + message.name : message.name;
+  if (message.group) bubble.dataset.group = '';
   bubble.append(element('small', head + (number ? ' · ' + number : ''), 'text-head'), element('p', message.message));
   if (Number.isFinite(at)) bubble.append(element('small', new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), 'text-time'));
   return bubble;
@@ -6634,7 +6636,10 @@ function readGuestWorld(input) {
     phone: {
       own: World.fictional(input.phone?.own) ? input.phone.own : null,
       contacts: (Array.isArray(input.phone?.contacts) ? input.phone.contacts : []).slice(0, World.limits.contacts)
-        .filter(item => text(item?.name, 48) && World.fictional(item?.number)).map(item => ({ id: text(item.id, 80), name: text(item.name, 48), number: item.number }))
+        .filter(item => text(item?.name, 48) && World.fictional(item?.number)).map(item => ({ id: text(item.id, 80), name: text(item.name, 48), number: item.number })),
+      groups: (Array.isArray(input.phone?.groups) ? input.phone.groups : []).slice(0, World.limits.groups)
+        .filter(item => text(item?.name, 48) && !String(item.name).includes('·')).map(item => ({ id: text(item.id, 80), name: text(item.name, 48),
+          people: (Array.isArray(item.people) ? item.people : []).slice(0, World.limits.groupMembers).map(name => text(name, 48)).filter(Boolean) }))
     }
   };
 }

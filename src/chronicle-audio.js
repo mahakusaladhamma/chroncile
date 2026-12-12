@@ -59,7 +59,7 @@ const ChronicleAudio = (() => {
     if (!item || typeof item.text !== 'string') return null;
     if (item.kind === 'roll') return 'dice';
     if (item.kind === 'narration' && item.author === 'Health' && /\btakes \d+ (bashing|lethal|aggravated) damage\b/u.test(item.text)) return 'hit';
-    if (/^\[Text from [^\]]+\]/mu.test(item.text)) return 'message';
+    if (/^\[Text from [^\]]+\]/mu.test(item.text) || /^\[Group [^\]·]+ · [^\]]+\]/mu.test(item.text)) return 'message';
     return null;
   }
 

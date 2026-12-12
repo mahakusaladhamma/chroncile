@@ -1,8 +1,8 @@
 // The table's in-world clock, calendar, resources and phone. Pure functions: the caller persists the returned table.
-// table.world = { clock: { now, log }, calendar: [...], currency, accounts: [...], money: [...], phone: { region, contacts, numbers } }
+// table.world = { clock: { now, log }, calendar: [...], currency, accounts: [...], money: [...], phone: { region, contacts, numbers, groups } }
 // A time is "YYYY-MM-DDTHH:MM" in the story's own calendar (Gregorian, no time zones).
 const ChronicleWorld = (() => {
-  const limits = Object.freeze({ clockLog: 500, events: 200, money: 2000, note: 160, title: 80, maxMinutes: 10 * 366 * 24 * 60, maxCents: 100_000_000_00, accounts: 100, accountsPerOwner: 12, contacts: 120, items: 400, itemsPerOwner: 60, maxQuantity: 99999 });
+  const limits = Object.freeze({ clockLog: 500, events: 200, money: 2000, note: 160, title: 80, maxMinutes: 10 * 366 * 24 * 60, maxCents: 100_000_000_00, accounts: 100, accountsPerOwner: 12, contacts: 120, groups: 30, groupMembers: 16, items: 400, itemsPerOwner: 60, maxQuantity: 99999 });
   const pattern = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/u;
   const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -374,7 +374,39 @@ const ChronicleWorld = (() => {
     const number = newNumber(table, phoneRegion(table), random);
     return withPhone(table, { contacts: contacts(table).map(item => item.id === id ? { ...item, number } : item) });
   }
-  const removeContact = (table, id) => withPhone(table, { contacts: contacts(table).filter(item => item.id !== id) });
+  // Removing a contact also takes them out of every group chat.
+  const removeContact = (table, id) => withPhone(table, { contacts: contacts(table).filter(item => item.id !== id),
+    ...(groups(table).length ? { groups: groups(table).map(item => ({ ...item, contacts: item.contacts.filter(other => other !== id) })) } : {}) });
+  // Group chats: a name, the characters in it (members, sheet ids) and the contacts in it (people the Storyteller
+  // writes as). Their messages are journal lines like texts: "[Group Coterie] On my way." from a character and
+  // "[Group Coterie · Iona] Hurry." when a contact writes in the group.
+  const groups = table => Array.isArray(phone(table).groups) ? phone(table).groups : [];
+  function addGroup(table, input, id) {
+    const name = text(input?.name, 48, 'Group name');
+    if (name.includes('·')) fail('A group name cannot contain "·".');
+    if (groups(table).some(item => item.name.toLowerCase() === name.toLowerCase())) fail('There is already a group called ' + name + '.');
+    if (groups(table).length >= limits.groups) fail('The phone has too many group chats.');
+    const members = [...new Set(Array.isArray(input?.members) ? input.members : [])];
+    const people = [...new Set(Array.isArray(input?.contacts) ? input.contacts : [])];
+    if (!members.length) fail('Choose at least one character for the group.');
+    if (members.some(owner => ownerName(table, owner) == null || owner === 'party')) fail('Choose characters from this chronicle.');
+    if (people.some(other => !contacts(table).some(item => item.id === other))) fail('Choose contacts from the phone book.');
+    if (members.length + people.length > limits.groupMembers) fail('A group chat holds at most ' + limits.groupMembers + ' people.');
+    return withPhone(table, { groups: [...groups(table), { id, name, members, contacts: people }] });
+  }
+  const removeGroup = (table, id) => withPhone(table, { groups: groups(table).filter(item => item.id !== id) });
+  // The groups a character is in; the names of everyone in a group, characters first.
+  const visibleGroups = (table, sheetId) => groups(table).filter(item => item.members.includes(sheetId));
+  const groupPeople = (table, group) => [...group.members.map(owner => ownerName(table, owner)).filter(Boolean),
+    ...group.contacts.map(other => contacts(table).find(item => item.id === other)?.name).filter(Boolean)];
+  const groupLine = /^\[Group ([^\]\n·]{1,48}?)(?: · ([^\]\n]{1,48}))?\]\s*(.*)$/u;
+  function parseGroup(line) {
+    const match = groupLine.exec(String(line).trim());
+    if (!match) return null;
+    const sender = match[2]?.trim() ?? '';
+    return { group: true, dir: sender ? 'in' : 'out', name: match[1].trim(), ...(sender ? { sender } : {}), message: match[3].trim() };
+  }
+  const groupText = (name, message, sender = '') => '[Group ' + text(name, 48, 'Group') + (sender ? ' · ' + text(sender, 48, 'Sender') : '') + '] ' + text(message, 1900, 'Message');
   // A character's own number, made on first use.
   function ensureOwnNumber(table, sheetId, random) {
     if (ownerName(table, sheetId) == null) fail('Choose a character.');
@@ -418,7 +450,8 @@ const ChronicleWorld = (() => {
         balance: balance(table, item.id) ?? 0, recent: history(table, item.id, 5).map(({ amount, note, at }) => ({ amount, note, at })) }));
     const items = owners.flatMap(owner => itemsOf(table, owner).map(({ id, name, qty, note }) => ({ id, owner: owner === 'party' ? 'party' : 'own', ownerName: ownerName(table, owner), name, qty, note })));
     return { now: clock, currency: currency(table), items, calendar: agenda(table).map(({ id, at, title, note, done }) => ({ id, at, title, note, done })), accounts,
-      phone: { own: actorId ? ownNumbers(table)[actorId] ?? null : null, contacts: visibleContacts(table, actorId).map(({ id, name, number }) => ({ id, name, number })) },
+      phone: { own: actorId ? ownNumbers(table)[actorId] ?? null : null, contacts: visibleContacts(table, actorId).map(({ id, name, number }) => ({ id, name, number })),
+        groups: actorId ? visibleGroups(table, actorId).map(group => ({ id: group.id, name: group.name, people: groupPeople(table, group) })) : [] },
       ...(mapAPI().hasMap(table) ? { map: mapAPI().publicView(table, actorId ?? null) } : {}) };
   }
   // The Storyteller's view for the model: plain strings, public calendar only, the acting character's resources and phone book.
@@ -429,11 +462,13 @@ const ChronicleWorld = (() => {
     const resources = actorId != null ? resourceLines(table, actorId) : [];
     const carried = actorId != null ? [...itemLines(table, actorId), ...itemLines(table, 'party').map(line => line + ' — ' + groupName(table).toLowerCase())] : [];
     const phoneBook = actorId != null ? visibleContacts(table, actorId).map(item => item.name + ' ' + item.number) : [];
+    const chats = actorId != null ? visibleGroups(table, actorId).map(group => group.name + ': ' + groupPeople(table, group).join(', ')) : [];
     const own = actorId != null ? ownNumbers(table)[actorId] : null;
     const place = mapAPI().storytellerView(table, actorId);
-    if (!clock && !upcoming.length && !resources.length && !carried.length && !phoneBook.length && !place) return null;
+    if (!clock && !upcoming.length && !resources.length && !carried.length && !phoneBook.length && !chats.length && !place) return null;
     return { ...(place ? { map: place } : {}), ...(clock ? { now: longWhen(clock), daylight: phase(clock) } : {}), ...(upcoming.length ? { calendar: upcoming } : {}),
-      ...(resources.length ? { characterResources: resources } : {}), ...(carried.length ? { characterItems: carried } : {}), ...(phoneBook.length ? { phoneContacts: phoneBook, ...(own ? { phoneNumber: own } : {}) } : {}) };
+      ...(resources.length ? { characterResources: resources } : {}), ...(carried.length ? { characterItems: carried } : {}), ...(phoneBook.length ? { phoneContacts: phoneBook, ...(own ? { phoneNumber: own } : {}) } : {}),
+      ...(chats.length ? { phoneGroups: chats } : {}) };
   }
   // Checks a world object from a backup against the sheets it may refer to.
   function validate(value, sheetIds = new Set()) {
@@ -491,16 +526,19 @@ const ChronicleWorld = (() => {
     }
     if (value.phone !== undefined) {
       const p = value.phone;
-      ok(p && typeof p === 'object' && Object.keys(p).every(key => ['region', 'contacts', 'numbers'].includes(key)) && (p.region === undefined || Object.hasOwn(regions, p.region)), 'Invalid phone data.');
+      ok(p && typeof p === 'object' && Object.keys(p).every(key => ['region', 'contacts', 'numbers', 'groups'].includes(key)) && (p.region === undefined || Object.hasOwn(regions, p.region)), 'Invalid phone data.');
       ok(p.contacts === undefined || (Array.isArray(p.contacts) && p.contacts.length <= limits.contacts && p.contacts.every(item => item && typeof item.id === 'string' &&
         typeof item.name === 'string' && item.name.trim() && item.name.length <= 48 && fictional(item.number) && (item.owner === 'all' || sheetIds.has(item.owner)))), 'Invalid phone contact.');
+      ok(p.groups === undefined || (Array.isArray(p.groups) && p.groups.length <= limits.groups && p.groups.every(item => item && typeof item.id === 'string' &&
+        typeof item.name === 'string' && item.name.trim() && item.name.length <= 48 && !item.name.includes('·') &&
+        [item.members, item.contacts].every(list => Array.isArray(list) && list.length <= limits.groupMembers && list.every(entry => typeof entry === 'string' && entry.length <= 80)))), 'Invalid group chat.');
       ok(p.numbers === undefined || (p.numbers && typeof p.numbers === 'object' && Object.entries(p.numbers).every(([id, number]) => sheetIds.has(id) && fictional(number))), 'Invalid phone number.');
     }
   }
   return Object.freeze({ groupName, inventory, itemsOf, addItem, updateItem, setQuantity, removeItem, itemLines, renameAccount, netWorth, setBalance, limits, toMinutes, fromMinutes, normalizeWhen, longWhen, shortWhen, timeAt, duration, phase, now, clockLog, setClock, advanceClock, untilTimeOfDay, undoClock,
     calendar, addEvent, updateEvent, removeEvent, agenda, reached, currency, setCurrency, parseAmount, formatMoney, formatAmount, account, accountsOf, allAccounts, accountName, ownerName,
     addAccount, removeAccount, balance, book, transferMoney, undoMoney, history, resourceLines,
-    regions, fictional, phoneRegion, contacts, visibleContacts, ownNumbers, newNumber, setPhoneRegion, addContact, renumberContact, removeContact, ensureOwnNumber, parseText, textTo, textFrom, parseCall, callText, callClock,
+    regions, fictional, phoneRegion, contacts, visibleContacts, ownNumbers, newNumber, setPhoneRegion, addContact, renumberContact, removeContact, groups, addGroup, removeGroup, visibleGroups, groupPeople, parseGroup, groupText, ensureOwnNumber, parseText, textTo, textFrom, parseCall, callText, callClock,
     publicView, storytellerView, validate });
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ChronicleWorld;

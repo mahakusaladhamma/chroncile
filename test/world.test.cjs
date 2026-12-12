@@ -334,3 +334,27 @@ test('inventory: items per character and group stack, change hands, vanish at ze
   World.validate(t.world, new Set(t.sheets.map(sheet => sheet.id)));
   assert.throws(() => World.validate({ ...t.world, inventory: [{ id: 'x', owner: ANA, name: 'X', qty: 0, note: '' }] }, new Set(t.sheets.map(sheet => sheet.id))), /Invalid inventory item/);
 });
+
+test('group chats: members and contacts, who sees them, journal lines and backups', () => {
+  let t = World.addContact(table(), { name: 'Iona' }, 'p1');
+  t = World.addGroup(t, { name: 'Coterie', members: [ANA, BEN], contacts: ['p1'] }, 'g1');
+  t = World.addGroup(t, { name: 'Night shift', members: [ANA] }, 'g2');
+  assert.throws(() => World.addGroup(t, { name: 'coterie', members: [ANA] }, 'g3'), /already a group/);
+  assert.throws(() => World.addGroup(t, { name: 'Empty', members: [] }, 'g3'), /at least one character/);
+  assert.throws(() => World.addGroup(t, { name: 'A · B', members: [ANA] }, 'g3'), /cannot contain/);
+  assert.throws(() => World.addGroup(t, { name: 'Ghosts', members: [ANA], contacts: ['nobody'] }, 'g3'), /phone book/);
+  assert.deepEqual(World.visibleGroups(t, BEN).map(group => group.name), ['Coterie']);
+  assert.deepEqual(World.publicView(t, BEN).phone.groups, [{ id: 'g1', name: 'Coterie', people: ['Ana', 'Ben', 'Iona'] }]);
+  assert.deepEqual(World.storytellerView(t, ANA).phoneGroups, ['Coterie: Ana, Ben, Iona', 'Night shift: Ana']);
+  assert.equal(World.groupText('Coterie', 'On my way.'), '[Group Coterie] On my way.');
+  assert.deepEqual(World.parseGroup('[Group Coterie · Iona] Hurry.'), { group: true, dir: 'in', name: 'Coterie', sender: 'Iona', message: 'Hurry.' });
+  assert.deepEqual(World.parseGroup('[Group Coterie] On my way.'), { group: true, dir: 'out', name: 'Coterie', message: 'On my way.' });
+  assert.equal(World.parseGroup('[Text to Iona] hi'), null);
+  // Removing a contact takes them out of the group; the group itself stays.
+  const without = World.removeContact(t, 'p1');
+  assert.deepEqual(World.groups(without)[0].contacts, []);
+  assert.doesNotThrow(() => World.validate(t.world, new Set([ANA, BEN])));
+  assert.throws(() => World.validate({ phone: { groups: [{ id: 'x', name: 'Bad', members: 'Ana', contacts: [] }] } }), /Invalid group chat/);
+  t = World.removeGroup(t, 'g2');
+  assert.deepEqual(World.groups(t).map(group => group.id), ['g1']);
+});

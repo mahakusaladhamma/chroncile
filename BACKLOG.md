@@ -21,6 +21,7 @@ Verified with the Node regression suite, a three-browser WebRTC smoke run, and t
 - [x] Portraits and mood faces for NPCs and characters: VTM dialogue box for written lines, face beside spoken lines, `Name (mood): line`, phone and call avatars, co-op transfer, player uploads, backups, AI Storyteller hint.
 - [x] Quick wheel: hold the middle mouse button (or press Q) at the table, swipe to the current character's sheet, dice, sound and music, the NPC directory or the map, and let go; the outer ring holds quick actions (other sheets, recent pools, music tracks, scene and active NPCs). A short click keeps it open for clicks and arrow keys.
 - [x] Music: seven composed moods (five songs each, shuffled with crossfades) with real instruments via BeepBox; synthesized tracks without the high whine, with more variation.
+- [x] Phone group chats: named groups of characters and contacts, each character writes as themselves, the Storyteller as the contacts; journal lines `[Group NAME] …` and `[Group NAME · SENDER] …`.
 - [ ] Co-op ideas: typing indicator (low priority: groups often talk on voice chat).
 
 ## City map

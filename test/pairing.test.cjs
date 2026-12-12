@@ -1641,3 +1641,15 @@ test('a fantasy 5e player keeps their sheet in its own format and opens its roll
   assert.equal(visitor.run("document.body.children.some(node => node.id === 'dnd-roll-dialog' && node.open)"), true);
   assert.equal(visitor.run("$('player-roll-dialog').open"), undefined);
 });
+
+test('group chats: a player\'s phone opens for messages from others in their group, not for their own', () => {
+  const { run } = browser();
+  run("guest = { admitted: true, peer: { closed: false }, sheet: { id: 's1', name: 'Ana' }, world: readGuestWorld({ phone: { contacts: [], groups: [{ id: 'g1', name: 'Coterie', people: ['Ana', 'Ben', 'Iona'] }, { id: 'g2', name: 'Bad · name', people: [] }] } }) };");
+  assert.equal(run("guest.world.phone.groups.map(group => group.name).join(',')"), 'Coterie');
+  run("appendEntry({ id: id(), kind: 'action', author: 'Ana', at: Date.now(), text: '[Group Coterie] On my way.' })");
+  assert.equal(run("Boolean($('phone-dialog').open)"), false);
+  run("appendEntry({ id: id(), kind: 'narration', author: 'Storyteller', at: Date.now(), text: '[Group Coterie · Iona] Hurry.' })");
+  assert.equal(run("$('phone-dialog').open + '|' + phoneContact"), 'true|g1');
+  run("guestEntries.set('e1', { id: 'e1', kind: 'action', author: 'Ana', at: 1, text: '[Group Coterie] On my way.' }); guestEntries.set('e2', { id: 'e2', kind: 'narration', author: 'Storyteller', at: 2, text: '[Group Coterie · Iona] Hurry.' });");
+  assert.equal(run("groupMessages('Coterie').map(message => message.from + ': ' + message.message).join(' / ')"), 'Ana: On my way. / Iona: Hurry.');
+});

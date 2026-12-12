@@ -92,6 +92,10 @@ Choose **New chronicle > Create & play locally** or **Quick V20 playtest** to tr
 
 The **V20 rules** toolbar opens a short offline reference with PDF page numbers. On a manually adjudicated solo check, the Storyteller can opt into an applicable 4+ specialty and explicitly spend one current Willpower before rolling. The receipt includes the automatic success and abort/undo restores the point. The AI cannot choose these options for the player.
 
+## Group chats on the phone
+
+In the Storyteller phone, **New group chat** takes a name and the people in it: characters and contacts from the phone book. Group chats sit at the top of the Messages list. Every character in a group sees it on their own phone and writes in it as themselves. The Storyteller writes as one of the group's contacts (in solo play the chips under the messages switch between your character and those contacts). Messages are ordinary journal lines, `[Group Coterie] On my way.` from a character and `[Group Coterie · Iona] Hurry.` from a contact, so they reach backups and the AI Storyteller like texts. A message from a contact goes to everyone at the table, except in a group with a single character, where it stays private to that player. A player's phone opens on its own when someone else writes in one of their groups. Removing a contact takes them out of every group.
+
 ## City map
 
 Press **M** at the table, or tap **Maps** at the bottom of the phone. The map is a graph: places are points, and routes join two places with a distance in kilometres. Travel always takes the shortest route the character knows. Times are door to door: on foot at 4.8 km/h, subway or bus at 22 km/h plus 8 minutes of waiting, car or taxi at 24 km/h plus 5 minutes for parking.

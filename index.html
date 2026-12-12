@@ -1029,6 +1029,12 @@
               <label>Known by<select id="phone-add-owner"></select></label>
               <button class="phone-pill">Add contact</button>
             </form>
+            <form id="phone-group-add" class="phone-group" data-host-only>
+              <h3>New group chat</h3>
+              <label>Group name<input id="phone-group-name" maxlength="48" required placeholder="e.g. Coterie, Night shift"></label>
+              <fieldset id="phone-group-people" class="phone-ticks"><legend>Who is in it</legend></fieldset>
+              <button class="phone-pill">Create group</button>
+            </form>
             <div class="phone-group" data-host-only>
               <label class="phone-region">Numbers from<select id="phone-region"><option value="us">United States (555-01xx)</option><option value="uk">United Kingdom (07700 900xxx)</option><option value="de">Germany (drama numbers)</option></select></label>
               <p class="phone-note">Every number comes from a range reserved for films and fiction, so no real person can be reached. Changing the country gives everyone new numbers.</p>
