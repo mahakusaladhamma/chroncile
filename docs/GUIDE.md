@@ -72,6 +72,13 @@ The **NPCs** button in the Storyteller bar opens your cast for the whole chronic
 - Deleting a fact also deletes everyone's knowledge of it. The record is part of the chronicle backup.
 - The AI Storyteller does not get the whole record each turn, only what fits: what the acting character and the group know, what NPCs in the scene know beyond that, and the ties, open promises, permissions and possessions of the people present. Words shared with the action and the last journal entries, names, and recency decide the choice, within about 16,000 characters (some 4,000 tokens). Matching is by words, so a German action finds English facts only through shared names.
 
+### Opposed rolls, extended tasks, healing and boosts (V20)
+
+- **Opposed or extended** in the dice dialog (outside an open turn): for an opposed roll, name the opponent, their dice and difficulty. After your roll the app rolls theirs; more successes wins by the difference, a tie is a standoff. For an extended task, start a new task with the successes it needs, or pick a running one. Each roll adds its successes; a botch ruins the attempt. The journal keeps the progress, so deleting a roll takes its successes out again.
+- **Heal with Blood** in the health dialog: one Blood per level of bashing or lethal damage, mildest first, booked like any Blood spend. Aggravated damage stays a Storyteller ruling.
+- **Blood boost** in a vampire's resources dialog: one Blood adds one dot to Strength, Dexterity or Stamina for the scene, up to the generation's maximum (5 dots below the 7th generation). The dialog says how much Blood the generation may spend per turn. Rolls add the boost and show it, like "Dexterity 3 (+2 Blood)". **Scene over: clear boosts** ends it.
+- The resources dialog also offers **Spend Blood** and **Spend Willpower** outside a roll.
+
 ### Bookkeeping the AI proposes
 
 With a V20 chronicle, the AI Storyteller may attach bookkeeping to its narration: Blood or Willpower spent or gained, damage, time passing, items gained or lost, money, a fact someone learned, or a promise or debt. A box **The Storyteller proposes** appears under the journal with each change ticked. Untick what did not happen and choose **Apply ticked**, or **Dismiss all**. Nothing changes before that.

@@ -102,6 +102,22 @@ const ChronicleBackup = (() => {
         (voidedAt === undefined || (timestamp(voidedAt) && timestamp(entry.at) && voidedAt >= entry.at)), 'Invalid resource booking.');
       return;
     }
+    if (receipt.type === 'contest-v20@1') {
+      const { opponent, own, result, margin, winner } = receipt;
+      check(entry.kind === 'roll' && receipt.requestId === entry.id && isId(receipt.against) && obj(opponent) && string(opponent.name, 48) &&
+        number(opponent.pool, 1, 20) && number(opponent.difficulty, 2, 10) && obj(own) && number(own.successes, 0, 40) && obj(result) &&
+        Array.isArray(result.dice) && result.dice.length === opponent.pool && result.difficulty === opponent.difficulty && result.specialty === false && result.willpower_success === 0 &&
+        margin === own.successes - result.successes && winner === (margin > 0 ? 'own' : margin < 0 ? 'opponent' : 'tie'), 'Invalid opposed roll.');
+      verifyDice(result);
+      return;
+    }
+    if (receipt.type === 'extended-v20@1') {
+      const { project, gained, progress, status } = receipt;
+      check(receipt.requestId === entry.id && isId(receipt.roll) && obj(project) && isId(project.id) && string(project.name, 80) && number(project.target, 1, 100) &&
+        number(gained, 0, 40) && number(progress, 0, 1000) && ['active', 'complete', 'botched'].includes(status) &&
+        (status !== 'complete' || progress >= project.target) && (status !== 'active' || progress < project.target), 'Invalid extended task.');
+      return;
+    }
     if (!['manual-v20@1','sheet-v20@1','turn-roll@1'].includes(receipt.type)) return;
     if (receipt.type === 'turn-roll@1') check(isId(receipt.actorId) && number(receipt.revision,1,Number.MAX_SAFE_INTEGER), 'Invalid turn roll character.');
     if (receipt.type === 'sheet-v20@1' && obj(receipt.request) && receipt.request.willpower !== undefined)
@@ -117,6 +133,12 @@ const ChronicleBackup = (() => {
       check(receipt.type === 'turn-roll@1', 'Only solo turn checks can have graded outcomes.');
       (typeof ChronicleTurns !== 'undefined' ? ChronicleTurns : require('./chronicle-turns.js')).checkPlan(receipt.request.outcomes);
     }
+    verifyDice(result);
+  }
+  // The counted successes and outcome of a saved V20 roll must follow from its dice.
+  function verifyDice(result) {
+    check(Array.isArray(result.dice) && result.dice.length >= 1 && result.dice.length <= 20 && result.dice.every(die => number(die, 1, 10)) &&
+      number(result.difficulty, 2, 10) && typeof result.specialty === 'boolean' && number(result.willpower_success, 0, 1), 'Invalid V20 roll receipt.');
     const hits = result.dice.filter(die => die >= result.difficulty).length;
     const ones = result.dice.filter(die => die === 1).length;
     const gross = hits + (result.specialty ? result.dice.filter(die => die === 10).length : 0);

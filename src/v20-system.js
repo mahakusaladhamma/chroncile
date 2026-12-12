@@ -20,8 +20,8 @@
       { name: 'difficulty', label: 'Difficulty', min: 2, max: 10, initial: 6 },
       { name: 'specialty', label: 'Specialty' }
     ]),
-    pool: ({ ability, attributeDots, abilityDots, wound }) => attributeDots + (ability ? abilityDots : 0) + (Number.isInteger(wound) && wound < 0 ? wound : 0),
-    title: ({ attribute, ability, attributeDots, abilityDots, wound, woundLabel }) => (ability ? `${attribute} ${attributeDots} + ${ability} ${abilityDots}` : `${attribute} ${attributeDots}`) +
+    pool: ({ ability, attributeDots, abilityDots, wound, boost }) => attributeDots + (Number.isInteger(boost) ? boost : 0) + (ability ? abilityDots : 0) + (Number.isInteger(wound) && wound < 0 ? wound : 0),
+    title: ({ attribute, ability, attributeDots, abilityDots, wound, woundLabel, boost }) => (ability ? `${attribute} ${attributeDots}${boost ? ` (+${boost} Blood)` : ''} + ${ability} ${abilityDots}` : `${attribute} ${attributeDots}${boost ? ` (+${boost} Blood)` : ''}`) +
       (wound ? ` \u2212 ${-wound} ${woundLabel || 'wounds'}` : ''),
     hint: ({ ability, abilityDots }) => {
       if (!ability || abilityDots !== 0) return '';

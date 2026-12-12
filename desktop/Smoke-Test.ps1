@@ -19,7 +19,7 @@ try {
   if ($identity -ne 'ChronicleDesk/2') { throw 'The packaged app did not start its HTTP server.' }
   $html = $http.GetStringAsync("$base/").GetAwaiter().GetResult()
   if ($html -notmatch 'Quick V20 playtest' -or $html -notmatch 'storyteller-provider.js') { throw 'Incorrect embedded entry page.' }
-  foreach ($route in @('desk.css','desk.js','narration-audit.js','archive-scene.js','scene-log.js','chronicle-turns.js','chronicle-canon.js','chronicle-storage.js','chronicle-lore.js','chronicle-changes.js','chronicle-backup.js','chronicle-wheel.js','storyteller-provider.js','llm-lab.js','v20-dice.js','v20-sheets.js','v20-reference.js','systems.js','v20-system.js','freeform-system.js','addon-phone.js','v20-creation.js','dnd5e-rules.js','dnd5e-system.js','dnd5e-ui.js')) {
+  foreach ($route in @('desk.css','desk.js','narration-audit.js','archive-scene.js','scene-log.js','chronicle-turns.js','chronicle-canon.js','chronicle-storage.js','chronicle-lore.js','chronicle-changes.js','chronicle-backup.js','chronicle-wheel.js','storyteller-provider.js','llm-lab.js','v20-dice.js','v20-sheets.js','v20-reference.js','systems.js','v20-system.js','v20-mechanics.js','freeform-system.js','addon-phone.js','v20-creation.js','dnd5e-rules.js','dnd5e-system.js','dnd5e-ui.js')) {
     if (!$http.GetStringAsync("$base/src/$route").GetAwaiter().GetResult().Trim()) { throw "Missing embedded $route." }
   }
   $oneshots = $http.GetAsync("$base/scenarios/oneshots.json").GetAwaiter().GetResult()

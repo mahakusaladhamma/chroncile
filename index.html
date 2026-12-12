@@ -476,6 +476,20 @@
         <input id="stakes" maxlength="80" placeholder="e.g. Slip past the doorman">
       </details>
       <div id="roll-willpower-row" hidden><label class="check"><input id="roll-willpower" type="checkbox"> Spend 1 Willpower for one automatic success</label><p class="hint" id="roll-willpower-hint"></p></div>
+      <details id="roll-contest" class="roll-contest" hidden><summary>Opposed or extended (optional)</summary>
+        <label for="roll-contest-kind">Kind of roll</label>
+        <select id="roll-contest-kind"><option value="">Simple roll</option><option value="opposed">Opposed: someone rolls against it</option><option value="extended">Extended: successes add up over several rolls</option></select>
+        <div id="roll-opposed-fields" class="roll-contest-fields" hidden>
+          <label>Opponent <input id="roll-opp-name" maxlength="48" placeholder="e.g. Leigh"></label>
+          <label>Their dice <input id="roll-opp-pool" type="number" min="1" max="20" value="4"></label>
+          <label>Their difficulty <input id="roll-opp-difficulty" type="number" min="2" max="10" value="6"></label>
+        </div>
+        <div id="roll-extended-fields" class="roll-contest-fields" hidden>
+          <label>Task <select id="roll-project"></select></label>
+          <label id="roll-project-name-field">New task <input id="roll-project-name" maxlength="80" placeholder="e.g. Restore the ledger"></label>
+          <label id="roll-project-target-field">Successes needed <input id="roll-project-target" type="number" min="1" max="100" value="10"></label>
+        </div>
+      </details>
       <div id="roll-feedback">
         <p id="roll-hint" class="hint" aria-live="polite"></p>
         <button id="use-manual-pool" type="button" class="ghost" hidden>Use manual pool</button>
@@ -712,11 +726,21 @@
       <select id="resource-kind"><option value="awaken">Awakening: spend 1 Blood</option><option value="feed">Feeding: gain Blood</option><option value="recover">Approved Willpower recovery</option><option value="story-end">End of story: restore Willpower to maximum</option><option value="blood-spend">Spend Blood</option><option value="willpower-spend">Spend Willpower</option></select>
       <label id="resource-night-field" for="resource-night">In-fiction night<input id="resource-night" maxlength="64" placeholder="e.g. 3 December 2026"></label>
       <label id="resource-note-field" for="resource-note" hidden>Reason for the change<input id="resource-note" maxlength="160" placeholder="e.g. Fed with the Storyteller confirming 2 Blood"></label>
-      <label id="resource-amount-field" for="resource-amount" hidden>Points gained<input id="resource-amount" type="number" min="1" max="100" step="1" value="1"></label>
+      <label id="resource-amount-field" for="resource-amount" hidden>Points<input id="resource-amount" type="number" min="1" max="100" step="1" value="1"></label>
       <p id="resource-preview" class="hint" role="status"></p>
       <button id="resource-apply" class="primary">Confirm booking</button>
     </form>
     <p id="resource-feedback" class="hint" role="status"></p>
+    <section id="resource-boost" class="resource-boost" hidden>
+      <h3>Blood boost for this scene</h3>
+      <div class="resource-boost-row">
+        <select id="boost-attribute" aria-label="Attribute"><option>Strength</option><option>Dexterity</option><option>Stamina</option></select>
+        <input id="boost-amount" type="number" min="1" max="5" value="1" aria-label="Dots">
+        <button id="boost-apply" type="button" class="ghost small">Spend Blood</button>
+      </div>
+      <p id="boost-active" class="hint"></p>
+      <button id="boost-clear" type="button" class="ghost small" hidden>Scene over: clear boosts</button>
+    </section>
     <h3>Recent bookings (Storyteller only)</h3>
     <ol id="resource-history"></ol>
   </dialog>
@@ -1394,11 +1418,11 @@
 </main>
 <script src="./src/systems.js?v=0.1.8" defer></script>
 <script src="./src/v20-dice.js?v=0.1.8" defer></script>
-<script src="./src/v20-sheets.js?v=0.1.8" defer></script>
+<script src="./src/v20-sheets.js?v=0.1.12" defer></script>
 <script src="./src/narration-audit.js?v=0.1.8" defer></script>
 <script src="./src/archive-scene.js?v=0.1.8" defer></script>
 <script src="./src/scene-log.js?v=0.1.8" defer></script>
-<script src="./src/chronicle-turns.js?v=0.1.11" defer></script>
+<script src="./src/chronicle-turns.js?v=0.1.12" defer></script>
 <script src="./src/chronicle-map.js?v=0.1.8" defer></script>
 <script src="./src/chronicle-world.js?v=0.1.8" defer></script>
 <script src="./src/beepbox-synth.js?v=4.2.0" defer></script>
@@ -1412,18 +1436,19 @@
 <script src="./src/chronicle-canon.js?v=0.1.8" defer></script>
 <script src="./src/chronicle-portraits.js?v=0.1.8" defer></script>
 <script src="./src/chronicle-storage.js?v=0.1.9" defer></script>
-<script src="./src/chronicle-backup.js?v=0.1.11" defer></script>
+<script src="./src/chronicle-backup.js?v=0.1.12" defer></script>
 <script src="./src/chronicle-wheel.js?v=0.1.8" defer></script>
 <script src="./src/storyteller-provider.js?v=0.1.11" defer></script>
 <script src="./src/v20-reference.js?v=0.1.8" defer></script>
-<script src="./src/v20-system.js?v=0.1.11" defer></script>
+<script src="./src/v20-system.js?v=0.1.12" defer></script>
+<script src="./src/v20-mechanics.js?v=0.1.11" defer></script>
 <script src="./src/freeform-system.js?v=0.1.8" defer></script>
 <script src="./src/dnd5e-rules.js?v=0.1.8" defer></script>
 <script src="./src/dnd5e-system.js?v=0.1.8" defer></script>
 <script src="./src/addon-phone.js?v=0.1.8" defer></script>
 <script src="./src/v20-creation.js?v=0.1.8" defer></script>
 <script src="./src/dnd5e-ui.js?v=0.1.8" defer></script>
-<script src="./src/desk.js?v=0.1.11" defer></script>
+<script src="./src/desk.js?v=0.1.12" defer></script>
 <script src="./src/llm-lab.js?v=0.1.8" defer></script>
 </body>
 </html>

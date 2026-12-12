@@ -70,7 +70,11 @@ const abilities = {
     integerField('resources.blood', 'Blood', 'Resources', 0, 100),
     integerField('resources.bloodMax', 'Blood capacity', 'Resources', 0, 100),
     integerField('resources.willpower', 'Willpower', 'Resources', 0, 10),
-    integerField('resources.willpowerMax', 'Willpower capacity', 'Resources', 0, 10)
+    integerField('resources.willpowerMax', 'Willpower capacity', 'Resources', 0, 10),
+    // Blood spent to raise a Physical Attribute for the scene (V20 p. 268); cleared when the scene ends.
+    integerField('boost.Strength', 'Strength boost (Blood, this scene)', 'Resources', 0, 5),
+    integerField('boost.Dexterity', 'Dexterity boost (Blood, this scene)', 'Resources', 0, 5),
+    integerField('boost.Stamina', 'Stamina boost (Blood, this scene)', 'Resources', 0, 5)
   ].map(Object.freeze));
   function normalizeMetadata(input) {
     const metadata = {};
@@ -159,7 +163,7 @@ const abilities = {
   // A ghoul is a living mortal fed on vitae (V20 pp. 497-501): mortal in every rule here, but it keeps its
   // Disciplines and, in the clan field, its domitor's clan (which sets its cheaper Disciplines).
   const kinds = Object.freeze(['vampire', 'mortal', 'ghoul']);
-  const vampireOnly = Object.freeze(['clan', 'generation', 'sire', 'sect', 'disciplines', 'weakness', 'resources.blood', 'resources.bloodMax']);
+  const vampireOnly = Object.freeze(['clan', 'generation', 'sire', 'sect', 'disciplines', 'weakness', 'resources.blood', 'resources.bloodMax', 'boost.Strength', 'boost.Dexterity', 'boost.Stamina']);
   const ghoulKeeps = Object.freeze(['clan', 'disciplines']);
   const isMortal = sheet => sheet?.kind === 'mortal' || sheet?.kind === 'ghoul';
   const isGhoul = sheet => sheet?.kind === 'ghoul';
@@ -192,6 +196,7 @@ const abilities = {
     if (!Number.isInteger(difficulty) || difficulty < 2 || difficulty > 10) throw Error('Enter a difficulty from 2 to 10.');
     const attributeDots = traitDots(sheet, attribute);
     const abilityDots = ability ? traitDots(sheet, ability) : 0;
+    const boost = attributes.Physical.includes(attribute) && Number.isInteger(sheet?.boost?.[attribute]) ? sheet.boost[attribute] : 0;
     if (!rating(attributeDots) && rollTraits.Virtues.includes(attribute)) throw Error((sheet?.name || 'This character') + ' has no ' + attribute + ' rating on the sheet' +
       (attribute === 'Conviction' || attribute === 'Instinct' ? ' (it may use ' + (attribute === 'Conviction' ? 'Conscience' : 'Self-Control') + ' instead).' : '.'));
     if (!rating(attributeDots) || !rating(abilityDots)) throw Error('Add the missing trait rating on this sheet. Blank does not mean zero.');
@@ -205,7 +210,7 @@ const abilities = {
     if (hurt && hurt.penalty === null) throw Error(who + ' is ' + hurt.label + ' and cannot act.');
     const wound = hurt?.penalty ?? 0;
     if (attributeDots + abilityDots + wound < 1) throw Error(who + ' is ' + hurt.label + ' (' + wound + ' dice). No dice are left for this action.');
-    return Object.freeze({ attribute, attributeDots, ability, abilityDots, difficulty: difficulty + adjustment, adjustment,
+    return Object.freeze({ attribute, attributeDots, ability, abilityDots, difficulty: difficulty + adjustment, adjustment, ...(boost ? { boost } : {}),
       ...(wound ? { wound, woundLabel: hurt.label } : {}) });
   }
   // The wound level that sets a roll's penalty: tracked boxes first, else the level named at the start of the health text.

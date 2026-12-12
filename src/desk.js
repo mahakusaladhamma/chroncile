@@ -2368,6 +2368,7 @@ function renderResourcePreview() {
 function renderResourceBook() {
   const sheet = tableSheets().find(item => item.id === resourceActor);
   if (!sheet) return;
+  renderBoost(sheet);
   $('resource-balances').textContent = ['blood', 'willpower'].map(pool => {
     const max = ChronicleTurns.resourceCapacity(sheet, pool);
     return pool + ': ' + (ChronicleTurns.balance(host, sheet.id, pool) ?? 'unknown') + (max === null ? '' : ' / ' + max);
@@ -2392,6 +2393,52 @@ function renderResourceBook() {
   }
   if (!history.children.length) history.append(element('li', 'No bookings yet.', 'hint'));
   renderResourcePreview();
+}
+// Blood boost (src/v20-mechanics.js): the Blood is a normal booking, the dots sit on the sheet until the scene ends.
+function renderBoost(sheet) {
+  const show = Boolean(sheet) && !isMortal(sheet) && supports(host, 'resources');
+  $('resource-boost').hidden = !show;
+  if (!show) return;
+  const active = V20Mechanics.boosts(sheet);
+  $('boost-active').textContent = active.length ? 'Active: ' + active.map(([trait, dots]) => trait + ' +' + dots).join(', ') + '. Rolls add these dots.' : 'No boost active. Max ' + V20Mechanics.traitMax(sheet) + ' dots per Attribute, ' + V20Mechanics.bloodPerTurn(sheet) + ' Blood per turn at this generation.';
+  $('boost-clear').hidden = !active.length;
+}
+$('boost-apply').onclick = () => {
+  try {
+    const sheet = tableSheets().find(item => item.id === resourceActor);
+    if (!sheet) return;
+    const plan = V20Mechanics.boost(sheet, $('boost-attribute').value, $('boost-amount').valueAsNumber, ChronicleTurns.balance(host, sheet.id, 'blood'));
+    setHost(ChronicleTurns.postResource(host, sheet.id, { kind: 'blood-spend', amount: plan.blood, note: plan.note }, id(), Date.now()).table);
+    saveHostSheet(sheet.id, { ...tableSheets().find(item => item.id === sheet.id), boost: plan.boost });
+    refreshAfterResource();
+    $('resource-feedback').textContent = 'Boosted. ' + plan.overTurn;
+  } catch (error) { $('resource-feedback').textContent = error.message; }
+};
+$('boost-clear').onclick = () => {
+  try {
+    const sheet = tableSheets().find(item => item.id === resourceActor);
+    if (!sheet) return;
+    const { boost, ...rest } = sheet;
+    saveHostSheet(sheet.id, rest);
+    refreshAfterResource();
+    $('resource-feedback').textContent = 'Boosts cleared.';
+  } catch (error) { $('resource-feedback').textContent = error.message; }
+};
+// Healing with Blood from the health dialog: one Blood per bashing or lethal level, booked like any spend.
+function healWithBlood(sheetId) {
+  try {
+    const sheet = tableSheets().find(item => item.id === sheetId);
+    if (!sheet) throw Error('That character no longer exists.');
+    const plan = V20Mechanics.heal(sheet, healthAmount(), ChronicleTurns.balance(host, sheet.id, 'blood'));
+    const before = ChronicleSheets.damageOf(sheet);
+    setHost(ChronicleTurns.postResource(host, sheet.id, { kind: 'blood-spend', amount: plan.blood, note: plan.note }, id(), Date.now()).table);
+    saveHostSheet(sheet.id, { ...tableSheets().find(item => item.id === sheetId), damage: plan.damage });
+    healthFocus = sheetId;
+    $('health-feedback').textContent = healthJournalLine(sheet, before, plan.damage, 'heal');
+    refreshLocalJournal();
+    if (sessionMode === 'coop') { syncGuestCharacters(); renderSeats(); }
+    renderHealth();
+  } catch (error) { $('health-feedback').textContent = error.message; }
 }
 function refreshAfterResource() {
   refreshLocalJournal();
@@ -2875,6 +2922,7 @@ function updateRoll() {
   }
   updateRollAudience();
   const active = sessionMode === 'local' ? ChronicleTurns.active(host) : null;
+  renderRollContest(v20 && !active);
   if (active?.actorId) $('roll-sheet').value = active.actorId;
   const sheet = supports(host, 'trait-rolls') ? selectedSheet() : null;
   if (v20) annotateTraitChips(sheet);
@@ -6453,6 +6501,11 @@ function renderHealth() {
     const clear = playerButton('Clear', () => changeHealth(sheet.id, () => ({ bashing: 0, lethal: 0, aggravated: 0 }), 'clear'), 'ghost small');
     clear.setAttribute('aria-label', 'Clear all damage of ' + sheet.name);
     tools.append(add('bashing', '/ Bashing'), add('lethal', '× Lethal'), add('aggravated', '✱ Aggravated'), heal, clear);
+    if (!isMortal(sheet) && supports(host, 'resources')) {
+      const blood = playerButton('Heal with Blood', () => healWithBlood(sheet.id), 'ghost small');
+      blood.setAttribute('aria-label', 'Heal ' + sheet.name + ' by ' + healthAmount() + ' with Blood');
+      tools.append(blood);
+    }
     row.append(who, track, tools);
     list.append(row);
   }
@@ -7825,6 +7878,55 @@ function storeV20Roll(type, requestId, request, normalized, character) {
   return receipt;
 }
 
+// Opposed and extended rolls (src/v20-mechanics.js): the own roll goes first, then the opponent's or the task's record.
+function renderRollContest(available) {
+  $('roll-contest').hidden = !available;
+  if (!available) return;
+  const kind = $('roll-contest-kind').value;
+  $('roll-opposed-fields').hidden = kind !== 'opposed';
+  $('roll-extended-fields').hidden = kind !== 'extended';
+  if (kind !== 'extended') return;
+  const picker = $('roll-project');
+  const chosen = picker.value;
+  const open = V20Mechanics.activeProjects(host.entries);
+  picker.replaceChildren(new Option('New task…', ''), ...open.map(project => new Option(project.name + ' (' + project.progress + ' of ' + project.target + ')', project.id)));
+  picker.value = open.some(project => project.id === chosen) ? chosen : '';
+  $('roll-project-name-field').hidden = $('roll-project-target-field').hidden = Boolean(picker.value);
+}
+function readRollContest() {
+  if ($('roll-contest').hidden) return null;
+  const kind = $('roll-contest-kind').value;
+  if (kind === 'opposed') {
+    const opponent = { name: clean($('roll-opp-name').value, 48), pool: $('roll-opp-pool').valueAsNumber, difficulty: $('roll-opp-difficulty').valueAsNumber };
+    if (!opponent.name) throw Error('Name the opponent.');
+    if (!Number.isInteger(opponent.pool) || opponent.pool < 1 || opponent.pool > 20) throw Error('Give the opponent 1 to 20 dice.');
+    if (!Number.isInteger(opponent.difficulty) || opponent.difficulty < 2 || opponent.difficulty > 10) throw Error('The opponent needs a difficulty from 2 to 10.');
+    return { kind, opponent };
+  }
+  if (kind === 'extended') {
+    const known = $('roll-project').value;
+    if (known) return { kind, project: { id: known } };
+    const project = { id: id(), name: clean($('roll-project-name').value, 80), target: $('roll-project-target').valueAsNumber };
+    if (!project.name) throw Error('Name the extended task.');
+    if (!Number.isInteger(project.target) || project.target < 1 || project.target > 100) throw Error('Set how many successes the task needs (1 to 100).');
+    return { kind, project };
+  }
+  return null;
+}
+function settleRollContest(contest, rollId, receipt, ownName, audience) {
+  if (contest.kind === 'opposed') {
+    const { receipt: opposed, text } = V20Mechanics.contest({ requestId: id(), againstId: rollId, ownName, own: receipt.result, opponent: contest.opponent });
+    commit({ id: opposed.requestId, kind: 'roll', author: 'Storyteller', text, audience, receipt: opposed });
+  } else {
+    const { receipt: step, text } = V20Mechanics.extend(host.entries, { requestId: id(), rollId, result: receipt.result, project: contest.project });
+    commit({ id: step.requestId, kind: 'system', author: 'Storyteller', text, audience, receipt: step });
+    if (step.status !== 'active') $('roll-project').value = '';
+    $('roll-project-name').value = '';
+  }
+}
+$('roll-contest-kind').addEventListener('change', () => renderRollContest(true));
+$('roll-project').addEventListener('change', () => renderRollContest(true));
+
 $('roll').addEventListener('submit', event => {
   event.preventDefault();
   if (!host || !$('mechanics').open) return;
@@ -7840,8 +7942,13 @@ $('roll').addEventListener('submit', event => {
       if (sessionMode === 'local' && ChronicleTurns.active(host)) localTurnRoll({...values, stakes:args[1],
         specialty: !$('roll').elements.namedItem('specialty').disabled && values.specialty === true,
         willpower: !$('roll-willpower').disabled && $('roll-willpower').checked === true });
-      else if (sheet) { executeSheetV20Roll(id(), sheet.id, ...args, { willpower: !$('roll-willpower').disabled && $('roll-willpower').checked === true }); afterWillpowerChange(); }
-      else executeManualV20Roll(id(), ...args);
+      else {
+        const contest = readRollContest();
+        const rollId = id();
+        const receipt = sheet ? executeSheetV20Roll(rollId, sheet.id, ...args, { willpower: !$('roll-willpower').disabled && $('roll-willpower').checked === true }) : executeManualV20Roll(rollId, ...args);
+        if (sheet) afterWillpowerChange();
+        if (contest) settleRollContest(contest, rollId, receipt, sheet?.name || 'The roller', args[2]);
+      }
     } else {
       const outcome = rules.roll(values);
       const heading = clean($('stakes').value, 80) || 'Dice roll';
