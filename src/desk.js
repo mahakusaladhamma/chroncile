@@ -6967,6 +6967,8 @@ function renderNpcs() {
     if (npc.attitude) title.append(npcBadge(ChronicleNpcs.attitudes[npc.attitude], 'attitude', npc.attitude));
     if (npc.status !== 'active') title.append(npcBadge(ChronicleNpcs.statuses[npc.status], 'status', npc.status));
     if (npc.central) title.append(npcBadge('Key', 'key', 'key'));
+    const contact = npcContact(npc.name);
+    if (contact) title.append(npcBadge('☎ ' + npcPhoneLabel(contact.owner), 'phone', 'yes'));
     text.append(title);
     const line = ChronicleNpcs.summary(npc);
     if (line) text.append(element('small', line));
@@ -6976,13 +6978,65 @@ function renderNpcs() {
     const scene = playerButton(here ? 'In scene ✓' : 'Into scene', () => toggleNpcScene(npc.name), here ? 'small npc-in-scene' : 'ghost small');
     scene.setAttribute('aria-pressed', String(here));
     scene.setAttribute('aria-label', (here ? 'Take ' + npc.name + ' out of the scene' : 'Put ' + npc.name + ' into the scene'));
-    const edit = playerButton('Edit', () => { fillNpcForm(npc); $('npc-name').focus(); $('npc-form').scrollIntoView?.({ block: 'nearest' }); }, 'ghost small');
-    edit.setAttribute('aria-label', 'Edit ' + npc.name);
-    tools.append(scene, edit);
+    const more = playerButton('⋯', () => showNpcMenu(npc, more), 'ghost small npc-more');
+    Object.assign(more, { title: 'More for ' + npc.name });
+    more.setAttribute('aria-label', 'More for ' + npc.name);
+    more.setAttribute('aria-haspopup', 'menu');
+    tools.append(scene, more);
+    // The name and text open the editor, so the row needs no separate Edit button.
+    text.classList.add('npc-row-open');
+    text.title = 'Edit ' + npc.name;
+    text.onclick = () => editNpc(npc);
     row.append(face, text, tools);
     return row;
   }));
   updateNpcTool();
+}
+function editNpc(npc) {
+  fillNpcForm(npc);
+  $('npc-name').focus();
+  $('npc-form').scrollIntoView?.({ block: 'nearest' });
+}
+// Phone contacts are unique by name; their owner is one character's phone or everyone's.
+const npcContact = name => hasAddon(host, 'phone') ? World.contacts(host).find(item => npcKey(item.name) === npcKey(name)) ?? null : null;
+const npcPhoneLabel = owner => owner === 'all' ? 'All phones' : tableSheets().find(sheet => sheet.id === owner)?.name ?? 'Phone';
+function addNpcToPhone(npc, owner) {
+  try {
+    ensurePhoneNumbers();
+    setHost(World.addContact(host, { name: npc.name, owner }, id()));
+    refreshWorld();
+    broadcastWorld();
+    $('npc-feedback').textContent = npc.name + ' is now in ' + (owner === 'all' ? 'every phone.' : npcPhoneLabel(owner) + '\'s phone.');
+  } catch (error) { $('npc-feedback').textContent = error.message; }
+  renderNpcs();
+}
+// The ⋯ menu of a row: edit, picture, and which phone the NPC goes into.
+function showNpcMenu(npc, anchor) {
+  const panel = $('npc-menu');
+  if (panel.matches?.(':popover-open')) panel.hidePopover();
+  const close = action => () => { panel.hidePopover(); action(); };
+  const items = [playerButton('Edit', close(() => editNpc(npc)), 'ghost'),
+    playerButton(ChroniclePortraits.figure(host.portraits, npc.name) ? 'Picture and moods' : 'Add picture', close(() => openPortraits(npc.name)), 'ghost')];
+  if (hasAddon(host, 'phone')) {
+    const contact = npcContact(npc.name);
+    if (contact) items.push(element('p', 'In ' + (contact.owner === 'all' ? 'every phone' : npcPhoneLabel(contact.owner) + '\'s phone') + ' · ' + contact.number, 'npc-menu-note'),
+      playerButton('Open in phone', close(() => { $('npcs-dialog').close(); openPhone(contact.id); }), 'ghost'));
+    else {
+      items.push(element('p', 'Add to phone', 'npc-menu-head'));
+      for (const [owner, label] of [['all', 'All phones'], ...tableSheets().map(sheet => [sheet.id, sheet.name])]) {
+        const choice = playerButton(label, close(() => addNpcToPhone(npc, owner)), 'ghost npc-menu-phone');
+        choice.setAttribute('aria-label', 'Add ' + npc.name + ' to ' + (owner === 'all' ? 'all phones' : label + '\'s phone'));
+        items.push(choice);
+      }
+    }
+  }
+  panel.replaceChildren(...items);
+  positionMenu(panel, anchor, 200);
+  panel.showPopover({ source: anchor });
+  // Taller than the shared menus: open upwards when it would run off the bottom.
+  const box = anchor.getBoundingClientRect();
+  if (box.bottom + 5 + panel.offsetHeight > document.documentElement.clientHeight) panel.style.top = Math.max(8, box.top - panel.offsetHeight - 5) + 'px';
+  panel.querySelector('button')?.focus();
 }
 function toggleNpcScene(name) {
   try {

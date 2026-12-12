@@ -2058,3 +2058,15 @@ span.dnd-condition { padding: .15rem .5rem; border: 1px solid; border-radius: 99
 /* An NPC's memory in the directory form */
 .npc-memory { border-top: 1px solid var(--line); padding-top: .4rem; }
 .npc-memory ul { margin: .2rem 0 .4rem; padding-left: 1.1rem; font-size: .85rem; display: grid; gap: .15rem; }
+
+/* NPC rows: Into scene plus a ⋯ menu; the text opens the editor. */
+.npc-row-open { cursor: pointer; border-radius: .3rem; }
+.npc-row-open:hover strong { text-decoration: underline; text-decoration-color: var(--brass); }
+.npcs-dialog .npc-row-tools button.npc-more { min-width: 2.4rem; padding-inline: .6rem; font-size: 1.1rem; line-height: 1; }
+.npc-badge[data-phone] { white-space: nowrap; border-color: var(--line); }
+.npc-menu { position: fixed; inset: auto; margin: 0; width: 200px; max-height: 70vh; overflow: auto; padding: .35rem; border: 1px solid var(--line); border-radius: .45rem;
+  color: var(--text); background: var(--surface); box-shadow: 0 .6rem 1.6rem #0008; }
+.npc-menu button { display: block; width: 100%; text-align: start; font-size: .86rem; padding: .45rem .6rem; }
+.npc-menu .npc-menu-head, .npc-menu .npc-menu-note { margin: .4rem .3rem .15rem; padding-top: .35rem; border-top: 1px solid var(--line); font-size: .72rem; color: var(--muted); }
+.npc-menu .npc-menu-head { text-transform: uppercase; letter-spacing: .06em; }
+.npc-menu button.npc-menu-phone { padding-inline-start: 1rem; }

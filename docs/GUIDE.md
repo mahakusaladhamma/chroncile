@@ -56,6 +56,7 @@ The **NPCs** button in the Storyteller bar opens your cast for the whole chronic
 
 - Search looks through every field; the filter shows everyone, active NPCs, the current scene, or those who are missing, dead or gone.
 - **Into scene** puts an NPC on the scene list in one click. Active NPCs from the directory also complete with **Tab** while you write, after the scene NPCs.
+- Click a name to edit the NPC. The **⋯** button holds Edit, the picture and **Add to phone**: pick all phones or one character's phone, and the NPC becomes a contact there with a fictional number. A ☎ badge shows whose phone they are in; **Open in phone** jumps to the conversation.
 - **People met** cards have **Save as NPC** or **Edit NPC**. The directory offers to add everyone you met who is not in it yet, with the notes you wrote on their cards.
 - Renaming an NPC keeps their picture and their place on the scene list. Deleting one leaves the picture and the journal untouched.
 - The AI Storyteller gets the scene's NPCs and the other active ones from the directory, with the instruction not to reveal notes the character has not learned in play.
