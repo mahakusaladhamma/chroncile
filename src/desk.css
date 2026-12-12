@@ -2070,3 +2070,26 @@ span.dnd-condition { padding: .15rem .5rem; border: 1px solid; border-radius: 99
 .npc-menu .npc-menu-head, .npc-menu .npc-menu-note { margin: .4rem .3rem .15rem; padding-top: .35rem; border-top: 1px solid var(--line); font-size: .72rem; color: var(--muted); }
 .npc-menu .npc-menu-head { text-transform: uppercase; letter-spacing: .06em; }
 .npc-menu button.npc-menu-phone { padding-inline-start: 1rem; }
+
+/* Stage: the scene's NPCs above the composer; the one in focus is large, the others step back. */
+.npc-stage { display: flex; align-items: flex-end; gap: .7rem; overflow-x: auto; padding: .6rem .8rem; border-top: 1px solid var(--line);
+  background: linear-gradient(to top, color-mix(in srgb, var(--brass) 6%, transparent), transparent); }
+.stage-npc { position: relative; display: grid; justify-items: center; gap: .25rem; flex: 0 0 auto; padding: .25rem; border: 0; border-radius: .5rem;
+  background: transparent; color: var(--muted); font: inherit; transition: opacity .2s, filter .2s, transform .2s; }
+button.stage-npc { cursor: pointer; }
+button.stage-npc:hover { background: var(--raised); color: var(--text); }
+.stage-face { display: grid; place-items: center; width: 3rem; height: 3rem; overflow: hidden; border: 1px solid var(--line); border-radius: .4rem;
+  background: var(--field); color: var(--brass); font: 700 1.2rem var(--serif); transition: width .2s, height .2s; }
+.stage-face[data-face] { background: #000; }
+.stage-name { max-width: 7rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .75rem; }
+.npc-stage[data-focus] .stage-npc:not([data-focused]) { opacity: .45; filter: grayscale(.7); }
+.stage-npc[data-focused] { color: var(--text); }
+.stage-npc[data-focused] .stage-face { width: 6.5rem; height: 6.5rem; border: 2px solid var(--brass); box-shadow: 0 0 1.2rem color-mix(in srgb, var(--brass) 35%, transparent); }
+.stage-npc[data-focused] .stage-name { max-width: 9rem; color: var(--brass); font: 700 .78rem var(--serif); letter-spacing: .08em; text-transform: uppercase; }
+.stage-moods { display: flex; gap: .25rem; }
+.stage-mood { width: 1.7rem; height: 1.7rem; overflow: hidden; border: 1px solid var(--line); border-radius: .3rem; cursor: pointer; opacity: .7; }
+.stage-mood:hover, .stage-mood[data-active] { opacity: 1; border-color: var(--brass); }
+.stage-mood img { width: 100%; height: 100%; object-fit: cover; }
+.speak-as { padding: .2rem .6rem; border: 1px solid var(--brass); border-radius: 1rem; background: color-mix(in srgb, var(--brass) 18%, transparent); color: var(--text); font-size: .78rem; }
+.speak-as[aria-pressed="false"] { background: transparent; border-color: var(--line); color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .stage-npc, .stage-face { transition: none; } }

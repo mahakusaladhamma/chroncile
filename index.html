@@ -273,6 +273,7 @@
         <p id="ai-changes-feedback" class="hint" role="status"></p>
       </section>
       <button type="button" id="vitals" class="vitals" hidden></button>
+      <div id="npc-stage" class="npc-stage" role="group" aria-label="NPCs in the scene" hidden></div>
       <form id="composer" hidden>
         <div class="toolbar" role="group" aria-label="Message type">
           <button type="button" id="solo-action" class="tool solo-action" data-mode="action" aria-pressed="false" aria-label="Write as player" title="Write as player" hidden>Player</button>
@@ -290,6 +291,7 @@
           <span id="writing-role" class="writing-role" role="status">Player</span>
           <label id="actor-field" hidden><span>Playing as</span><select id="active-character" aria-label="Active solo character"></select></label>
           <button type="button" class="ghost small" id="actor-resources" hidden></button>
+          <button type="button" id="speak-as" class="speak-as" aria-pressed="true" hidden></button>
           <span id="composer-audience" aria-live="polite"></span>
         </div>
         <div id="mood-chips" class="mood-chips" role="group" aria-label="Mood of this line" hidden></div>

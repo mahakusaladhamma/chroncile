@@ -865,6 +865,37 @@ test('Storyteller sends one mixed scene; the guest and backup keep the same dial
   assert.equal(visitor.run("$('journal').children[1].children[1].children[0].textContent"), 'Vanessa: legacy text');
 });
 
+test('the stage puts a scene NPC in focus for every player, and a plain post is spoken by them', async () => {
+  const author = browser();
+  const visitor = browser();
+  const packets = [];
+  author.set('capture', packets);
+  author.run("host={id:id(),title:'Stage focus',rules:'freeform@1',seats:[{id:id(),token:id(),name:'Guest',character:'Nyx'}],entries:[]}; peers.add({ seat:host.seats[0].id, stage:true, relay:{active:true,outbox:capture}, relayId:'guest' }); setMode('narration'); addSceneNpc('Corey'); addSceneNpc('Victoria Ash')");
+  assert.equal(author.run("$('npc-stage').hidden"), false);
+  assert.equal(author.run("$('npc-stage').children.length"), 2);
+  author.run("setStageFocus('Corey', 'angry')");
+  assert.equal(author.run("$('speak-as').hidden"), false);
+  assert.match(author.run("$('speak-as').textContent"), /Speaking as Corey/);
+  const stage = packets.map(item => item.packet).filter(packet => packet.type === 'stage').at(-1);
+  assert.equal(JSON.stringify({ cast: stage.cast, focus: stage.focus, mood: stage.mood }), JSON.stringify({ cast: ['Corey', 'Victoria Ash'], focus: 'Corey', mood: 'angry' }));
+  visitor.set('incoming', stage);
+  visitor.run("guest={admitted:true}; receiveGuest(null,incoming)");
+  assert.equal(visitor.run("$('npc-stage').hidden"), false);
+  assert.equal(visitor.run("guestStage.focus"), 'Corey');
+  author.run("$('entry').value='Get lost.\\nNow.'; $('composer').submit({preventDefault(){}})");
+  await setImmediate();
+  assert.equal(author.run('host.entries.at(-1).text'), 'Corey (angry): Get lost. Now.');
+  author.run("$('entry').value='Victoria Ash: Let her be.'; $('composer').submit({preventDefault(){}})");
+  await setImmediate();
+  assert.equal(author.run('host.entries.at(-1).text'), 'Victoria Ash: Let her be.');
+  author.run("$('speak-as').onclick(); $('entry').value='The bar falls silent.'; $('composer').submit({preventDefault(){}})");
+  await setImmediate();
+  assert.equal(author.run('host.entries.at(-1).text'), 'The bar falls silent.');
+  author.run("setSceneNpcs(['Victoria Ash'])");
+  assert.equal(author.run('stageFocus'), null);
+  assert.equal(packets.map(item => item.packet).filter(packet => packet.type === 'stage').at(-1).focus, null);
+});
+
 test('scene NPC command is private, scoped to the chronicle, and suggests only at a new line', async () => {
   const author = browser();
   const { run } = author;

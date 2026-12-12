@@ -1055,7 +1055,7 @@ async function startMeteredGuest(name, resume = null) {
         if (resume) peer.timer = setTimeout(() => {
           if (peer === guest?.peer && !guest.admitted) drop(peer, 'The Storyteller did not confirm your seat.');
         }, 12000);
-        send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true, presence: true, portraits: true, xp: true });
+        send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true, presence: true, portraits: true, xp: true, stage: true });
       });
     };
     watchPairing(peer);
@@ -3004,6 +3004,7 @@ function setMode(next) {
   document.body.dataset.writingRole = isStoryteller ? 'storyteller' : 'player';
   if ($('pool-hints')) renderPoolHints();
   renderMoodChips();
+  renderStage();
   $('writing-role').textContent = isStoryteller ? 'Writing as Storyteller' : 'Writing as Player';
   const [hostLabel, hostText, guestLabel, guestText] = modes[mode];
   $('entry').placeholder = asHost ? hostText : guestText;
@@ -3555,6 +3556,7 @@ function admit(peer, seat, assignedNow = false) {
   if (peer.metered?.link) { peer.metered.link.seatToken = seat.token; saveHostSession(); }
   send(peer, { type: 'welcome', title: host.title, rules: rulesets[host.rules].label, character: seat.character, ...(peer.features ? { seatId: seat.id, editMessages: peer.editMessages === true, declineRoll: true, freeRoll: true, callOut: true, ...(peer.xp && supports(host, 'experience') ? { xp: true } : {}) } : {}), ...(peer.portraits ? { portraits: true } : {}) });
   sendPortraits(peer);
+  sendStage(peer);
   // shortcut: replay visible history on reconnect, switch to cursors when journals grow large.
   for (const entry of ChronicleTurns.visible(host)) {
     if (ChronicleTurns.shared(entry) && (!entry.audience || entry.audience === seat.id)) send(peer, { type: 'entry', entry: entryForPlayer(entry) });
@@ -3707,6 +3709,7 @@ function receiveHost(peer, packet) {
     peer.editMessages = peer.features && packet.editMessages === true;
     peer.presence = packet.presence === true;
     peer.portraits = packet.portraits === true;
+    peer.stage = packet.stage === true;
     peer.xp = peer.features && packet.xp === true;
     if (seat) return admit(peer, seat);
     if ([...peers].some(item => pendingJoin(item) && item.request.token === packet.token)) {
@@ -3967,6 +3970,7 @@ function receiveGuest(peer, packet) {
     if (cue) playCue(cue);
     return;
   }
+  if (guest.admitted && packet?.type === 'stage') { readGuestStage(packet); return; }
   if (guest.admitted && packet?.type === 'world') {
     guest.world = readGuestWorld(packet.world);
     refreshWorld();
@@ -4236,7 +4240,7 @@ submit($('join-relay'), async () => {
     markAudience();
     guestEntries.clear();
     startRelay(session, false, peer);
-    send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true, presence: true, portraits: true, xp: true });
+    send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true, presence: true, portraits: true, xp: true, stage: true });
     $('guest-connection').textContent = 'Join request sent. Waiting for the Storyteller.';
     status('');
   } finally { button.disabled = false; }
@@ -4321,7 +4325,7 @@ submit($('join'), async () => {
   peer.pc.ondatachannel = event => {
     if (event.channel.label !== 'chronicle' || peer.channel) return event.channel.close();
     wire(peer, event.channel, receiveGuest, () => {
-      send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true, presence: true, portraits: true, xp: true });
+      send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true, presence: true, portraits: true, xp: true, stage: true });
       $('guest-connection').textContent = 'Connected. Waiting for the Storyteller to approve your seat.';
       status('');
     });
@@ -4384,7 +4388,7 @@ submit($('composer'), () => {
     commit({ id: id(), kind: 'action', author: activeCharacter()?.name || 'Player', text, audience: '' });
   } else if (host) {
     if (sessionMode === 'local' && ChronicleTurns.active(host)) throw Error('Use Resolve turn to attach narration to the open action.');
-    commit({ id: id(), kind: 'narration', style: 'script', author: 'Storyteller', text, audience: $('audience').value });
+    commit({ id: id(), kind: 'narration', style: 'script', author: 'Storyteller', text: clean(spokenByFocus(text), limits.entry), audience: $('audience').value });
   }
   else {
     if (guest.pending || guest.peer.closed || !guest.admitted) return;
@@ -4485,6 +4489,7 @@ function refreshPortraitViews() {
   queuePhone();
   renderSheetFace();
   renderMoodChips();
+  renderStage();
   if ($('portrait-dialog').open) renderPortraitDialog();
 }
 function sendPortraits(peer) {
@@ -6876,6 +6881,115 @@ $('preset-current').onclick = () => {
 };
 $('preset-new').onclick = () => fillPresetForm(null);
 
+// The stage: portraits of the scene NPCs above the composer. The Storyteller taps one to put them in focus
+// (speaking now, with an optional mood); every player sees the same focus. In focus, a Storyteller post without
+// its own "Name:" line is spoken by that NPC. Over voice chat the stage alone shows who is talking.
+var stageFocus = null;
+var stageMood = null;
+var speakAsFocus = true;
+var guestStage = null;
+function stageCast() { return host ? npcNames() : guestStage?.cast ?? []; }
+function stageView() { return { cast: npcNames().slice(0, 36), focus: stageFocus, mood: stageMood }; }
+function sendStage(peer) {
+  if (host && peer.stage && peer.seat && !peer.closed && !peer.closing) send(peer, { type: 'stage', ...stageView() });
+}
+function broadcastStage() { for (const peer of peers) sendStage(peer); }
+function readGuestStage(packet) {
+  const cast = Array.isArray(packet.cast) ? packet.cast.filter(name => typeof name === 'string' && name.trim() && name.length <= 48).slice(0, 36) : [];
+  const focus = typeof packet.focus === 'string' && cast.some(name => npcKey(name) === npcKey(packet.focus)) ? packet.focus : null;
+  guestStage = { cast, focus, mood: focus && ChroniclePortraits.moods.includes(packet.mood) ? packet.mood : null };
+  renderStage();
+}
+function setStageFocus(name, mood = null) {
+  if (!host) return;
+  stageFocus = name && npcNames().some(item => npcKey(item) === npcKey(name)) ? name : null;
+  stageMood = stageFocus ? mood : null;
+  speakAsFocus = true;
+  renderStage();
+  broadcastStage();
+}
+// The scene list changed: drop a focus on someone who left.
+function syncStage() {
+  if (host && stageFocus && !npcNames().some(item => npcKey(item) === npcKey(stageFocus))) { stageFocus = null; stageMood = null; }
+  renderStage();
+  broadcastStage();
+}
+function stageFace(name, mood, className) {
+  const face = element('span', '', className);
+  const imageId = ChroniclePortraits.pick(portraitMap(), name, mood);
+  if (imageId) face.append(portraitImage(imageId, 'avatar-image', ''));
+  else face.textContent = String(name).trim().slice(0, 1).toUpperCase();
+  face.toggleAttribute('data-face', Boolean(imageId));
+  return face;
+}
+function renderStage() {
+  const box = $('npc-stage');
+  const cast = stageCast();
+  const focus = host ? stageFocus : guestStage?.focus ?? null;
+  const mood = host ? stageMood : guestStage?.mood ?? null;
+  box.hidden = !cast.length || (!host && !guest);
+  box.toggleAttribute('data-focus', Boolean(focus));
+  box.replaceChildren(...cast.map((name, index) => {
+    const focused = focus && npcKey(name) === npcKey(focus);
+    const item = element(host ? 'button' : 'div', '', 'stage-npc');
+    if (host) {
+      item.type = 'button';
+      item.title = focused ? 'Take ' + name + ' out of focus' : 'Put ' + name + ' in focus' + (index < 9 ? ' (Alt+' + (index + 1) + ')' : '');
+      item.setAttribute('aria-pressed', String(Boolean(focused)));
+      item.onclick = () => setStageFocus(focused ? null : name);
+    }
+    if (focused) item.dataset.focused = '';
+    item.append(stageFace(name, focused ? mood : 'neutral', 'stage-face'), element('span', name, 'stage-name'));
+    if (focused && host) {
+      const figure = ChroniclePortraits.figure(portraitMap(), name);
+      const moods = figure ? ChroniclePortraits.moods.filter(entry => entry !== 'neutral' && figure.moods[entry]) : [];
+      if (moods.length) {
+        const row = element('span', '', 'stage-moods');
+        for (const entry of moods) {
+          const chip = element('span', '', 'stage-mood');
+          chip.setAttribute('role', 'button');
+          chip.tabIndex = 0;
+          chip.title = ChroniclePortraits.labels[entry];
+          chip.setAttribute('aria-label', name + ' ' + ChroniclePortraits.labels[entry].toLowerCase());
+          chip.toggleAttribute('data-active', entry === mood);
+          chip.append(portraitImage(figure.moods[entry], 'mood-chip-image', ''));
+          const pick = event => { event.stopPropagation(); setStageFocus(name, entry === mood ? null : entry); };
+          chip.onclick = pick;
+          chip.onkeydown = event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); pick(event); } };
+          row.append(chip);
+        }
+        item.append(row);
+      }
+    }
+    return item;
+  }));
+  renderSpeakAs();
+}
+// The composer says who a Storyteller post will be spoken by, and lets the narrator take it back.
+function renderSpeakAs() {
+  const chip = $('speak-as');
+  const show = Boolean(host && stageFocus && mode === 'narration');
+  chip.hidden = !show;
+  if (!show) return;
+  chip.setAttribute('aria-pressed', String(speakAsFocus));
+  chip.textContent = speakAsFocus ? 'Speaking as ' + stageFocus + (stageMood ? ' (' + ChroniclePortraits.labels[stageMood].toLowerCase() + ')' : '') : 'Narrating · ' + stageFocus + ' in focus';
+  chip.title = speakAsFocus ? 'Click to write as narrator instead' : 'Click to speak as ' + stageFocus;
+}
+// A Storyteller post while an NPC is in focus: plain text becomes that NPC's line.
+function spokenByFocus(text) {
+  if (!host || !stageFocus || !speakAsFocus || mode !== 'narration') return text;
+  if (text.split(/\r?\n/u).some(line => ChroniclePortraits.parseLine(line, scriptCue))) return text;
+  return stageFocus + (stageMood ? ' (' + stageMood + ')' : '') + ': ' + text.replace(/\s*\r?\n\s*/gu, ' ');
+}
+$('speak-as').onclick = () => { speakAsFocus = !speakAsFocus; renderSpeakAs(); };
+document.addEventListener?.('keydown', event => {
+  if (!host || !event.altKey || event.ctrlKey || event.metaKey || !/^Digit[1-9]$/u.test(event.code) || !$('npc-stage') || $('npc-stage').hidden) return;
+  const name = npcNames()[Number(event.code.slice(5)) - 1];
+  if (!name) return;
+  event.preventDefault();
+  setStageFocus(stageFocus && npcKey(stageFocus) === npcKey(name) ? null : name);
+});
+
 // NPC directory (src/chronicle-npcs.js): the Storyteller's cast for the whole chronicle, beside the scene list.
 let editingNpc = null;
 const inScene = name => npcNames().some(item => npcKey(item) === npcKey(name));
@@ -8526,6 +8640,7 @@ function setSceneNpcs(names) {
   if (!host) throw Error('Open a chronicle as Storyteller first.');
   setHost({ ...host, sceneNpcs: names });
   updateNpcTool();
+  syncStage();
 }
 function addSceneNpc(value) {
   const parts = value.trim().split(/\s+/).map((part, i) =>
@@ -8689,6 +8804,8 @@ function leaveTable() {
   $('table-more').hidePopover?.();
   if ($('scene-npcs-dialog').open) $('scene-npcs-dialog').close();
   if ($('npcs-dialog').open) $('npcs-dialog').close();
+  stageFocus = null; stageMood = null; guestStage = null;
+  renderStage();
   hideNpcSuggestions($('entry'));
   hideNpcSuggestions($('turn-consequence'));
   if ($('mechanics').open) $('mechanics').close();

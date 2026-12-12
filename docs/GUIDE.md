@@ -48,7 +48,13 @@ She waits for an answer.
 
 This saves as one journal entry with the speaker marked inline. To leave a line like `Vanessa: ...` as plain narration, prefix it with a backslash. The same format works when resolving a solo turn. Players still have their normal action and speech controls.
 
-Use **Scene NPCs** or enter `/npc Vanessa` by itself to add a name without posting to the journal. Type `Van` at the start of a new line and press **Tab**, or select a visible match. It inserts `Vanessa: `. The Storyteller can remove individual names or clear the list for a new scene. The list is saved per chronicle; it is not broadcast to guests.
+Use **Scene NPCs** or enter `/npc Vanessa` by itself to add a name without posting to the journal. Type `Van` at the start of a new line and press **Tab**, or select a visible match. It inserts `Vanessa: `. The Storyteller can remove individual names or clear the list for a new scene. The list is saved per chronicle. Players see it as the stage (below).
+
+### Stage: NPCs in focus
+
+When the scene has NPCs, their portraits stand in a row above the message box, for the Storyteller and every player. Tap a portrait (or press **Alt+1** to **Alt+9**) to put that NPC in focus: their picture grows and gets a nameplate, the others step back. Tap it again to clear the focus. Over voice chat this shows who is talking without a change of voice. With mood faces, the focused NPC shows small mood buttons; the players see the chosen face.
+
+While an NPC is in focus, a Storyteller post without its own `Name:` line is spoken by them (`Corey (angry): ...`). The **Speaking as** chip beside the message box switches back to plain narration. Players now see the scene NPCs on the stage.
 
 ### NPC directory
 
