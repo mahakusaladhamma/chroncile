@@ -82,6 +82,20 @@ if (lanGuestPage) {
 }
 $('lan-guest-notice').hidden = !lanGuestPage;
 if (lanGuestPage || globalThis.location?.hostname === '127.0.0.1' || globalThis.location?.hostname === 'localhost') $('download-windows').hidden = true;
+// Show which Windows version the download button gets: the newest desktop release on GitHub.
+if (!$('download-windows').hidden && typeof fetch === 'function' && globalThis.location?.protocol === 'https:') {
+  fetch('https://api.github.com/repos/mahakusaladhamma/chroncile/releases/latest', {headers:{Accept:'application/vnd.github+json'}, cache:'no-cache'})
+    .then(response => response.ok ? response.json() : null)
+    .then(release => {
+      const version = /^desktop-v(\d+\.\d+\.\d+)$/.exec(release?.tag_name || '')?.[1];
+      if (!version) return;
+      const link = $('download-windows');
+      link.textContent = 'Download for Windows · v' + version;
+      const published = Date.parse(release.published_at);
+      link.title = 'ChronicleDesk ' + version + (Number.isFinite(published) ? ', released ' + new Date(published).toLocaleDateString() : '');
+    })
+    .catch(() => { /* Offline or rate-limited: the button keeps its plain label. */ });
+}
 const limits = { code: 32000, packet: 12000, entry: 2000, seats: 7 };
 const connectionTimeout = 65000;
 const discoveryServer = { urls: 'stun:stun.cloudflare.com:3478' };
