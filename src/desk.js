@@ -6889,7 +6889,19 @@ var stageMood = null;
 var speakAsFocus = true;
 var guestStage = null;
 function stageCast() { return host ? npcNames() : guestStage?.cast ?? []; }
-function stageView() { return { cast: npcNames().slice(0, 36), focus: stageFocus, mood: stageMood }; }
+// Players see the NPC in focus and those the Storyteller made visible; the rest of the scene list stays private.
+function stageShown() { return Array.isArray(host?.stageShown) ? host.stageShown : []; }
+function stageVisible(name) { return stageShown().some(item => npcKey(item) === npcKey(name)) || Boolean(stageFocus && npcKey(stageFocus) === npcKey(name)); }
+function stageView() { return { cast: npcNames().filter(stageVisible).slice(0, 36), focus: stageFocus, mood: stageMood }; }
+function toggleStageShown(name) {
+  if (!host) return;
+  const shown = stageShown().some(item => npcKey(item) === npcKey(name));
+  const next = shown ? stageShown().filter(item => npcKey(item) !== npcKey(name)) : [...stageShown(), name];
+  const { stageShown: _old, ...rest } = host;
+  setHost(next.length ? { ...rest, stageShown: next } : rest);
+  renderStage();
+  broadcastStage();
+}
 function sendStage(peer) {
   if (host && peer.stage && peer.seat && !peer.closed && !peer.closing) send(peer, { type: 'stage', ...stageView() });
 }
@@ -6910,6 +6922,11 @@ function setStageFocus(name, mood = null) {
 }
 // The scene list changed: drop a focus on someone who left.
 function syncStage() {
+  if (host && stageShown().some(item => !npcNames().some(name => npcKey(name) === npcKey(item)))) {
+    const next = stageShown().filter(item => npcNames().some(name => npcKey(name) === npcKey(item)));
+    const { stageShown: _old, ...rest } = host;
+    setHost(next.length ? { ...rest, stageShown: next } : rest);
+  }
   if (host && stageFocus && !npcNames().some(item => npcKey(item) === npcKey(stageFocus))) { stageFocus = null; stageMood = null; }
   renderStage();
   broadcastStage();
@@ -6934,12 +6951,19 @@ function renderStage() {
     const item = element(host ? 'button' : 'div', '', 'stage-npc');
     if (host) {
       item.type = 'button';
-      item.title = focused ? 'Take ' + name + ' out of focus' : 'Put ' + name + ' in focus' + (index < 9 ? ' (Alt+' + (index + 1) + ')' : '');
+      const shown = stageShown().some(entry => npcKey(entry) === npcKey(name));
+      item.title = (focused ? 'Click: take ' + name + ' out of focus' : 'Click: put ' + name + ' in focus' + (index < 9 ? ' (Alt+' + (index + 1) + ')' : '')) +
+        '\nRight-click or Shift+click: ' + (shown ? 'hide from players' : 'show to players') + (index < 9 ? ' (Alt+Shift+' + (index + 1) + ')' : '');
       item.setAttribute('aria-pressed', String(Boolean(focused)));
-      item.onclick = () => setStageFocus(focused ? null : name);
+      item.setAttribute('aria-label', name + (focused ? ', in focus' : '') + (shown || focused ? ', players see them' : ', hidden from players'));
+      if (!shown && !focused) item.dataset.hidden = '';
+      item.onclick = event => event.shiftKey ? toggleStageShown(name) : setStageFocus(focused ? null : name);
+      item.oncontextmenu = event => { event.preventDefault(); toggleStageShown(name); };
     }
     if (focused) item.dataset.focused = '';
     item.append(stageFace(name, focused ? mood : 'neutral', 'stage-face'), element('span', name, 'stage-name'));
+    if (host && item.dataset.hidden !== undefined) item.append(element('span', 'Hidden', 'stage-hidden'));
+    else if (host && !focused) item.append(element('span', 'Visible', 'stage-shown'));
     if (focused && host) {
       const figure = ChroniclePortraits.figure(portraitMap(), name);
       const moods = figure ? ChroniclePortraits.moods.filter(entry => entry !== 'neutral' && figure.moods[entry]) : [];
@@ -6987,6 +7011,7 @@ document.addEventListener?.('keydown', event => {
   const name = npcNames()[Number(event.code.slice(5)) - 1];
   if (!name) return;
   event.preventDefault();
+  if (event.shiftKey) return toggleStageShown(name);
   setStageFocus(stageFocus && npcKey(stageFocus) === npcKey(name) ? null : name);
 });
 

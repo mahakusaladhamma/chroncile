@@ -877,7 +877,12 @@ test('the stage puts a scene NPC in focus for every player, and a plain post is 
   assert.equal(author.run("$('speak-as').hidden"), false);
   assert.match(author.run("$('speak-as').textContent"), /Speaking as Corey/);
   const stage = packets.map(item => item.packet).filter(packet => packet.type === 'stage').at(-1);
-  assert.equal(JSON.stringify({ cast: stage.cast, focus: stage.focus, mood: stage.mood }), JSON.stringify({ cast: ['Corey', 'Victoria Ash'], focus: 'Corey', mood: 'angry' }));
+  // Only the NPC in focus reaches the players until the Storyteller shows another one.
+  assert.equal(JSON.stringify({ cast: stage.cast, focus: stage.focus, mood: stage.mood }), JSON.stringify({ cast: ['Corey'], focus: 'Corey', mood: 'angry' }));
+  author.run("toggleStageShown('Victoria Ash')");
+  assert.equal(JSON.stringify(packets.map(item => item.packet).filter(packet => packet.type === 'stage').at(-1).cast), JSON.stringify(['Corey', 'Victoria Ash']));
+  author.run("toggleStageShown('Victoria Ash')");
+  assert.equal(JSON.stringify(packets.map(item => item.packet).filter(packet => packet.type === 'stage').at(-1).cast), JSON.stringify(['Corey']));
   visitor.set('incoming', stage);
   visitor.run("guest={admitted:true}; receiveGuest(null,incoming)");
   assert.equal(visitor.run("$('npc-stage').hidden"), false);
