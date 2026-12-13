@@ -51,7 +51,7 @@ internal sealed partial class StorytellerBridge
             request.Headers["X-ChronicleDesk-Bridge"] != "1" ||
             (origin.Count > 0 && origin != exactOrigin))
         {
-            await Fail(response, 403, "Use the ChronicleDesk Windows app to access this bridge.");
+            await Fail(response, 403, "Use the ChronicleDesk desktop app to access this bridge.");
             return;
         }
 
@@ -102,7 +102,7 @@ internal sealed partial class StorytellerBridge
             }
             var key = credentials.Get(provider);
             if (string.IsNullOrEmpty(key))
-            { await Fail(response, 401, "Set the provider key in the Windows tray menu first."); return; }
+            { await Fail(response, 401, "Set the provider key in the ChronicleDesk desktop app first (Windows tray, or k in the macOS/Linux terminal window)."); return; }
 
             using var upstream = new HttpRequestMessage(models ? HttpMethod.Get : HttpMethod.Post,
                 new Uri(Roots[provider] + (models ? "models" : provider == "openai" ? "chat/completions" : "messages")));

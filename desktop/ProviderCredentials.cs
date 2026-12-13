@@ -2,12 +2,6 @@ using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Text;
 
-internal interface IProviderCredentials
-{
-    string? Get(string provider);
-    bool Has(string provider) => Get(provider) is not null;
-}
-
 internal sealed class ProviderCredentials : IProviderCredentials
 {
     private const uint Generic = 1, LocalMachine = 2;

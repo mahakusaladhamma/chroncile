@@ -4,7 +4,7 @@
 
 ChronicleDesk keeps the journal, the character sheets, the dice and the city around your character in one place. Play alone with an AI Storyteller that runs on your own computer, run a game for friends over the internet, or just use it as a dice roller and sheet keeper at a real table. It runs in the browser, needs no account, and your chronicles stay on your device.
 
-[Play in the browser](https://mahakusaladhamma.github.io/chroncile/) · [Windows app](https://github.com/mahakusaladhamma/chroncile/releases/latest) · [Full guide](docs/GUIDE.md)
+[Play in the browser](https://mahakusaladhamma.github.io/chroncile/) · [Desktop app (Windows, macOS, Linux)](https://github.com/mahakusaladhamma/chroncile/releases/latest) · [Full guide](docs/GUIDE.md)
 
 ---
 
@@ -42,6 +42,8 @@ ChronicleDesk keeps the journal, the character sheets, the dice and the city aro
 |---|---|
 | **In the browser** | Open the [web version](https://mahakusaladhamma.github.io/chroncile/). For AI, also run a local model server (see below). |
 | **Windows app** | Download the portable `.exe` from [Releases](https://github.com/mahakusaladhamma/chroncile/releases/latest) and double-click it. You don't need an installer or admin rights. |
+| **macOS app** | Download the `.zip` for Apple Silicon or Intel from [Releases](https://github.com/mahakusaladhamma/chroncile/releases/latest), unzip it and double-click **Start ChronicleDesk.command**. It is not signed by Apple: the first time, allow it under **System Settings → Privacy & Security → Open Anyway** (details in the included README). |
+| **Linux app** | Download the `.tar.gz` (x64 or arm64) from [Releases](https://github.com/mahakusaladhamma/chroncile/releases/latest), extract it and run `./ChronicleDesk`. `./install-desktop-entry.sh` adds it to your app menu. |
 | **From source** | Node.js, then run `node local.mjs` and open http://127.0.0.1:4173/ |
 
 Then choose **New chronicle**, or start one of the **V20 Oneshots** from the library.
@@ -58,7 +60,7 @@ The [guide](docs/GUIDE.md#local-model-setup) covers context size, the llama.cpp 
 
 - Chronicles, sheets and notes live in your browser on your device. The app has no server, no account and no tracking.
 - Co-op connects browsers directly. Only what the table shares is sent to players.
-- A cloud model only sees what you send it, after you confirm a warning. API keys stay in Windows Credential Manager.
+- A cloud model only sees what you send it, after you confirm a warning. API keys stay in Windows Credential Manager (on macOS and Linux in a file in your user folder that only you can read).
 
 ## For developers
 
@@ -68,7 +70,7 @@ src/                plain JavaScript and CSS, no build step
 scenarios/          oneshot catalog (oneshots.json) and source modules in de/ and en/
 test/               Node test suite
 benchmark/          model playtests and comparisons
-desktop/            Windows tray app (.NET)
+desktop/            Windows tray app (.NET); desktop/unix/ is the macOS and Linux launcher
 research/           optional local rules-research tools
 docs/GUIDE.md       full feature guide
 ```
@@ -77,6 +79,7 @@ docs/GUIDE.md       full feature guide
 - Serve with live reload with `node local.mjs --port 4175 --live`.
 - Build a single standalone HTML file with `node build.mjs`.
 - Build the Windows app with `dotnet publish desktop/ChronicleDesk.csproj -c Release -o artifacts/desktop`.
+- Build the macOS or Linux app with `dotnet publish desktop/unix/ChronicleDesk.Unix.csproj -c Release -r linux-x64 -o artifacts/linux` (or `osx-arm64`, `osx-x64`, `linux-arm64`) and test it with `desktop/unix/smoke-test.sh artifacts/linux/ChronicleDesk`.
 
 The [backlog](BACKLOG.md) lists what is done and what is planned.
 

@@ -1,0 +1,118 @@
+name: Desktop release
+on:
+  push:
+    tags: ['desktop-v*']
+  pull_request:
+    paths: ['desktop/**', '.github/workflows/desktop-release.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Test Web app
+        shell: pwsh
+        run: node --test test/dice.test.cjs test/pairing.test.cjs test/sheets.test.cjs test/backup.test.cjs test/storyteller.test.cjs test/canon.test.cjs test/archive-scene.test.cjs
+      - name: Build portable Windows app
+        shell: pwsh
+        run: dotnet publish desktop/ChronicleDesk.csproj -c Release -o artifacts/desktop
+      - name: Test packaged executable
+        shell: pwsh
+        run: ./desktop/Smoke-Test.ps1 -Executable ./artifacts/desktop/ChronicleDesk.exe
+      - name: Stage release file
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force artifacts/release | Out-Null
+          Copy-Item artifacts/desktop/ChronicleDesk.exe artifacts/release/ChronicleDesk-Windows-x64.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: artifacts/release/*
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build Linux x64 and arm64
+        run: |
+          for rid in linux-x64 linux-arm64; do
+            dotnet publish desktop/unix/ChronicleDesk.Unix.csproj -c Release -r $rid -o artifacts/$rid/ChronicleDesk
+          done
+      - name: Test packaged executable (x64)
+        run: desktop/unix/smoke-test.sh artifacts/linux-x64/ChronicleDesk/ChronicleDesk
+      - name: Package
+        run: |
+          mkdir -p artifacts/release
+          for rid in linux-x64 linux-arm64; do
+            dir=artifacts/$rid/ChronicleDesk
+            cp desktop/unix/package/README-Linux.txt $dir/README.txt
+            cp desktop/unix/package/install-desktop-entry.sh $dir/
+            chmod +x $dir/ChronicleDesk $dir/install-desktop-entry.sh
+            arch=${rid#linux-}
+            tar -C artifacts/$rid -czf artifacts/release/ChronicleDesk-Linux-$arch.tar.gz ChronicleDesk
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: artifacts/release/*
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build macOS Apple Silicon and Intel
+        run: |
+          for rid in osx-arm64 osx-x64; do
+            dotnet publish desktop/unix/ChronicleDesk.Unix.csproj -c Release -r $rid -o artifacts/$rid/ChronicleDesk
+            # Ad-hoc signature only (no Apple account): Apple Silicon refuses to run unsigned code at all.
+            codesign --force --sign - artifacts/$rid/ChronicleDesk/ChronicleDesk
+          done
+      - name: Test packaged executable (Apple Silicon)
+        run: desktop/unix/smoke-test.sh artifacts/osx-arm64/ChronicleDesk/ChronicleDesk
+      - name: Package
+        run: |
+          mkdir -p artifacts/release
+          for rid in osx-arm64 osx-x64; do
+            dir=artifacts/$rid/ChronicleDesk
+            cp desktop/unix/package/README-macOS.txt $dir/README.txt
+            cp "desktop/unix/package/Start ChronicleDesk.command" $dir/
+            chmod +x $dir/ChronicleDesk "$dir/Start ChronicleDesk.command"
+            name=$([ $rid = osx-arm64 ] && echo AppleSilicon || echo Intel)
+            ditto -c -k --keepParent $dir artifacts/release/ChronicleDesk-macOS-$name.zip
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: artifacts/release/*
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/desktop-v')
+    needs: [windows, linux, macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la release
+          gh release create "$GITHUB_REF_NAME" release/* --repo "$GITHUB_REPOSITORY" --verify-tag --latest \
+            --title "ChronicleDesk $GITHUB_REF_NAME" \
+            --notes 'Portable desktop launchers. Windows: download the .exe and double-click it. macOS: unzip and double-click "Start ChronicleDesk.command" (Apple Silicon or Intel; not signed by Apple, see README.txt for the one-time "Open Anyway" step). Linux: extract the .tar.gz and run ./ChronicleDesk. Lemonade is separate and only required for local AI.'
