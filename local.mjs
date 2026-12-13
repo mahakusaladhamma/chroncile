@@ -18,6 +18,7 @@ const assets = new Map([
   ...['downloads','features','faq'].map(page => [`/${page}.html`, [`${page}.html`, 'text/html']]),
   ['/site/site.css', ['site/site.css','text/css']],
   ['/site/site.js', ['site/site.js','text/javascript']],
+  ['/site/theme.js', ['site/theme.js','text/javascript']],
   ['/icons/icon.svg', ['icons/icon.svg','image/svg+xml']],
   ...[180, 192, 512].map(size => [`/icons/icon-${size}.png`, [`icons/icon-${size}.png`, 'image/png']]),
   // Every script and stylesheet in src/, so new modules need no list here.

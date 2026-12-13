@@ -8,11 +8,28 @@
   --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'TeX Gyre Pagella', 'Book Antiqua', Georgia, serif;
   background: var(--desk); color: var(--text);
 }
+/* The app's appearance palettes (src/desk.css), chosen by site/theme.js from the app's saved setting. */
+:root[data-theme="dark"] {
+  --desk: #101815; --surface: #17231e; --raised: #20312a; --line: #364940;
+  --text: #e9eee8; --muted: #b6c4bb; --brass: #e3bc76;
+}
+:root[data-palette="sepia"] {
+  --desk: #2a2119; --surface: #33281f; --raised: #3f3228; --line: #5b4737;
+  --text: #f3eadc; --muted: #cbb9a3; --brass: #dcaa5e; --oxblood: #6e2a1c;
+}
+:root[data-palette="midnight"] {
+  --desk: #0c111d; --surface: #131a2a; --raised: #1c2539; --line: #2d3a55;
+  --text: #e5eaf4; --muted: #a9b5cc; --brass: #8fb3ef; --oxblood: #2c3f6e;
+}
+:root[data-palette="neon"] {
+  --desk: #0b0910; --surface: #14101b; --raised: #1f1829; --line: #3a2c48;
+  --text: #f2eaf7; --muted: #c0adcf; --brass: #ff6fae; --oxblood: #5b1d4a;
+}
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; }
 a { color: var(--brass); }
-a:hover { color: #f0d29a; }
+a:hover { color: var(--text); }
 :focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
 code, kbd { font: .9em ui-monospace, 'Cascadia Mono', Consolas, monospace; background: var(--raised); border-radius: .25rem; padding: .05rem .35rem; }
 
@@ -66,7 +83,7 @@ p { margin: .6rem 0 1rem; }
 /* Features */
 .feature-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 1rem; margin-top: 1.2rem; }
 .feature-card { padding: 1.2rem 1.35rem; background: var(--surface); border: 1px solid var(--line); border-left: .35rem solid var(--brass); border-radius: .4rem; }
-.feature-card.blood { border-left-color: #9c3a4d; }
+.feature-card.blood { border-left-color: var(--oxblood); }
 .feature-card ul { margin: .6rem 0 0; padding-left: 1.15rem; color: var(--muted); }
 .feature-card li { margin-bottom: .35rem; }
 .feature-card li strong { color: var(--text); font-weight: 600; }
