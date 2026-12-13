@@ -291,9 +291,9 @@
 #storyteller-profile input,#storyteller-profile select { width: 100%; }
 #storyteller-dialog .ai-auto { display: flex; align-items: center; gap: .45rem; }
 
-#download-windows { display:inline-flex; align-items:center; padding:.5rem .75rem; color:var(--text); text-decoration:none; font-size:.85rem; }
-#download-windows:hover, #download-windows:focus-visible { text-decoration:underline; }
-#download-windows[hidden] { display:none; }
+#download-windows, #nav-help { display:inline-flex; align-items:center; padding:.5rem .75rem; color:var(--text); text-decoration:none; font-size:.85rem; }
+#download-windows:hover, #download-windows:focus-visible, #nav-help:hover, #nav-help:focus-visible { text-decoration:underline; }
+#download-windows[hidden], #nav-help[hidden] { display:none; }
 
 /* Play surface: the transcript never shares height with a floating tool. */
 .table-grid { grid-template-columns: minmax(0, 1fr); align-items: start; gap: .85rem; }

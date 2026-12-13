@@ -81,8 +81,9 @@ if (lanGuestPage) {
   $('subtitle').textContent = 'Guest access on your local network';
 }
 $('lan-guest-notice').hidden = !lanGuestPage;
-if (lanGuestPage || globalThis.location?.hostname === '127.0.0.1' || globalThis.location?.hostname === 'localhost') $('download-windows').hidden = true;
-// Show which Windows version the download button gets: the newest desktop release on GitHub.
+// The website pages (downloads, FAQ) live only on the web version, not in the desktop app or on a LAN guest page.
+if (lanGuestPage || globalThis.location?.hostname === '127.0.0.1' || globalThis.location?.hostname === 'localhost') $('download-windows').hidden = $('nav-help').hidden = true;
+// Show the newest desktop release on GitHub next to the download link.
 if (!$('download-windows').hidden && typeof fetch === 'function' && globalThis.location?.protocol === 'https:') {
   fetch('https://api.github.com/repos/mahakusaladhamma/chroncile/releases/latest', {headers:{Accept:'application/vnd.github+json'}, cache:'no-cache'})
     .then(response => response.ok ? response.json() : null)
@@ -90,7 +91,7 @@ if (!$('download-windows').hidden && typeof fetch === 'function' && globalThis.l
       const version = /^desktop-v(\d+\.\d+\.\d+)$/.exec(release?.tag_name || '')?.[1];
       if (!version) return;
       const link = $('download-windows');
-      link.textContent = 'Download for Windows · v' + version;
+      link.textContent = 'Download app · v' + version;
       const published = Date.parse(release.published_at);
       link.title = 'ChronicleDesk ' + version + (Number.isFinite(published) ? ', released ' + new Date(published).toLocaleDateString() : '');
     })

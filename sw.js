@@ -35,7 +35,8 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
   const scope = new URL(self.registration.scope);
   if (!url.pathname.startsWith(scope.pathname)) return;
-  const navigation = request.mode === 'navigate';
+  // Only the app itself is stored as the shell; the website pages (downloads.html, faq.html …) keep their own entry.
+  const navigation = request.mode === 'navigate' && (url.pathname === scope.pathname || url.pathname === scope.pathname + 'index.html');
   event.respondWith((async () => {
     try {
       const response = await fetch(request);
@@ -45,7 +46,7 @@ self.addEventListener('fetch', event => {
       }
       return response;
     } catch (error) {
-      const cached = await caches.match(navigation ? './' : request, navigation ? { ignoreSearch: true } : undefined);
+      const cached = await caches.match(navigation ? './' : request, { ignoreSearch: navigation || request.mode === 'navigate' });
       if (cached) return cached;
       throw error;
     }

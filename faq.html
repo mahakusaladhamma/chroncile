@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FAQ · ChronicleDesk</title>
+<meta name="description" content="Answers about ChronicleDesk: downloads and first start on Windows, macOS and Linux, co-op invites, the AI Storyteller and where your chronicles are saved.">
+<meta name="theme-color" content="#13211e">
+<link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./site/site.css?v=1">
+</head>
+<body>
+<header class="masthead">
+  <div class="masthead-inner">
+    <a class="brand" href="./"><span class="brand-mark" aria-hidden="true"></span>ChronicleDesk</a>
+    <nav class="site-nav" aria-label="Website">
+      <a href="./features.html">Features</a>
+      <a href="./downloads.html">Download</a>
+      <a href="./faq.html" aria-current="page">FAQ</a>
+      <a class="play" href="./">Play in the browser</a>
+    </nav>
+  </div>
+</header>
+<main>
+  <h1>Frequently asked questions</h1>
+  <p class="lead">Short answers. The <a href="https://github.com/mahakusaladhamma/chroncile/blob/main/docs/GUIDE.md">full guide</a> has every detail.</p>
+
+  <section class="faq-group" id="general">
+    <h2>General</h2>
+    <details>
+      <summary>What is ChronicleDesk?</summary>
+      <div><p>A virtual table for tabletop roleplaying, built around Vampire: The Masquerade 20th Anniversary (V20). It keeps the journal, character sheets, dice, phone, city map, NPCs and music in one place. You can play solo with an AI Storyteller, run a co-op game for friends, or use it beside a real table.</p></div>
+    </details>
+    <details>
+      <summary>Does it cost anything? Do I need an account?</summary>
+      <div><p>No and no. ChronicleDesk is free and has no accounts, no server of its own and no tracking. Optional cloud AI models are paid by you directly to the provider, with your own key.</p></div>
+    </details>
+    <details>
+      <summary>Do I need the desktop app, or is the browser enough?</summary>
+      <div>
+        <p>The browser is enough to play, solo or in co-op. The desktop app adds a few things a web page can't do on its own:</p>
+        <ul>
+          <li>It connects to your local AI without any extra server settings.</li>
+          <li>It keeps OpenAI or Anthropic keys safely outside the browser, if you want cloud models.</li>
+          <li>It can share a guest page on your local network.</li>
+          <li>On Windows, it can give your phone access to the AI on your PC over Wi-Fi.</li>
+        </ul>
+      </div>
+    </details>
+    <details>
+      <summary>Which game systems does it support?</summary>
+      <div><p><strong>Vampire V20</strong> has full support. <strong>Fantasy 5e (SRD)</strong>, based on the SRD 5.1, has its own sheets, character creation and d20 rolls. <strong>Freeform</strong> has any die and no sheets. The AI Storyteller is built for V20.</p></div>
+    </details>
+    <details>
+      <summary>Do I need the V20 rulebook?</summary>
+      <div><p>The dice, sheets, character creation and experience costs follow V20 for you, and the built-in rules reference gives short summaries with page numbers. For the full rules, setting and clans, the rulebook is still worth having. ChronicleDesk is a fan-made tool and is not affiliated with or endorsed by the publishers of Vampire: The Masquerade.</p></div>
+    </details>
+  </section>
+
+  <section class="faq-group" id="install">
+    <h2>Download and first start</h2>
+    <details>
+      <summary>Windows says “Windows protected your PC”.</summary>
+      <div><p>The app is not code-signed, so SmartScreen warns about it. Choose <strong>More info</strong>, then <strong>Run anyway</strong>. You only need to do this once per version.</p></div>
+    </details>
+    <details>
+      <summary>macOS says the app “cannot be opened” or is from an unidentified developer.</summary>
+      <div>
+        <p>The Mac build is not signed by Apple. Allow it once:</p>
+        <ol>
+          <li>Open <strong>System Settings → Privacy &amp; Security</strong>.</li>
+          <li>Scroll down and click <strong>Open Anyway</strong> next to the ChronicleDesk message.</li>
+          <li>Double-click <strong>Start ChronicleDesk.command</strong> again.</li>
+        </ol>
+        <p>Or run <code>xattr -dr com.apple.quarantine ~/Downloads/ChronicleDesk</code> in Terminal (adjust the folder if you moved it).</p>
+      </div>
+    </details>
+    <details>
+      <summary>Which Mac download do I need?</summary>
+      <div><p>Open the <strong>Apple menu → About This Mac</strong>. If it says <strong>Chip Apple M1</strong> (or M2, M3 and so on), take <strong>Apple Silicon</strong>. If it says <strong>Processor … Intel</strong>, take <strong>Intel</strong>.</p></div>
+    </details>
+    <details>
+      <summary>How do I start it on Linux?</summary>
+      <div><p>Extract the archive, open a terminal in that folder and run <code>./ChronicleDesk</code>. Run <code>./install-desktop-entry.sh</code> once to add it to your app menu. Take <strong>x64</strong> for ordinary PCs and <strong>ARM64</strong> for a Raspberry Pi 4 or 5 with a 64-bit system.</p></div>
+    </details>
+    <details>
+      <summary>Why does a terminal window stay open on macOS and Linux?</summary>
+      <div><p>It is the app's control panel, like the tray icon on Windows. Keep it open while you play. Type <kbd>o</kbd> to open the browser again, <kbd>l</kbd> to share on your local network, <kbd>k</kbd> to set an API key and <kbd>q</kbd> to quit.</p></div>
+    </details>
+    <details>
+      <summary>How do I update or uninstall?</summary>
+      <div><p>There is nothing to install. To update, download the new version and start it instead of the old one. Your chronicles stay, because they are saved in your browser, not in the app file. To uninstall, delete the file or folder.</p></div>
+    </details>
+    <details>
+      <summary>Can I use it on a phone or tablet?</summary>
+      <div><p>Yes, in the browser. Open ChronicleDesk and add it to the home screen: on Android from the browser menu, on iPhone and iPad with <strong>Share → Add to Home Screen</strong>. It then opens like an app and also starts offline.</p></div>
+    </details>
+  </section>
+
+  <section class="faq-group" id="coop">
+    <h2>Co-op</h2>
+    <details>
+      <summary>How do I invite my players?</summary>
+      <div>
+        <p>Open a chronicle, choose <strong>Invite</strong> and send each player their link. On a phone, <strong>Share</strong> sends it straight to a messenger. The players open the link in any browser; they don't need to install anything.</p>
+        <p>Invite links need a publishable key from <a href="https://www.metered.ca/">Metered</a>, which the Storyteller enters once in <strong>Settings</strong>. Enable <strong>Send</strong>, <strong>Publish</strong> and <strong>Subscribe</strong> with the channel pattern <code>chronicledesk-*</code>. Only the Storyteller needs it. Without a key, <strong>manual pairing codes</strong> in Settings work as a fallback.</p>
+      </div>
+    </details>
+    <details>
+      <summary>Is there voice chat?</summary>
+      <div><p>No. Most groups talk on Discord or another voice app and use ChronicleDesk for the dice, sheets and shared journal.</p></div>
+    </details>
+    <details>
+      <summary>What happens if someone loses the connection or reloads?</summary>
+      <div><p>A short drop reconnects on its own and players keep their seat. If the Storyteller reloads the page, the table reopens and players find it again for about five minutes without a new link. That needs the Publish and Subscribe permissions on the Metered key. Hosting stops while the Storyteller's tab is closed.</p></div>
+    </details>
+    <details>
+      <summary>Do all players need the same version?</summary>
+      <div><p>Yes, for the best result. Everyone on the web version always gets the newest one. If the Storyteller uses an older desktop app, update it.</p></div>
+    </details>
+    <details>
+      <summary>We play in the same room. Do we need the internet?</summary>
+      <div><p>Not for the table itself. In the desktop app, turn on <strong>Share on local network</strong> (Windows tray) or press <kbd>l</kbd> (macOS, Linux). Players open the shown address on the same Wi-Fi and join with a pairing code. Use it only on a network you trust.</p></div>
+    </details>
+    <details>
+      <summary>What do players see of my notes?</summary>
+      <div><p>Only what you share with the table or with them. Storyteller notes, secret places, private messages to other players and the Notes field on sheets stay with you.</p></div>
+    </details>
+  </section>
+
+  <section class="faq-group" id="ai">
+    <h2>AI Storyteller</h2>
+    <details>
+      <summary>Do I need an AI to play?</summary>
+      <div><p>No. Co-op with a human Storyteller and play at a real table work without any AI. The AI Storyteller is for solo play.</p></div>
+    </details>
+    <details>
+      <summary>How do I set up a local AI?</summary>
+      <div>
+        <ol>
+          <li>Install <a href="https://github.com/lemonade-sdk/lemonade">Lemonade</a> or the <a href="https://github.com/ggml-org/llama.cpp/tree/master/tools/server">llama.cpp server</a> and load an instruct model.</li>
+          <li>In a game, open <strong>More → AI settings</strong>, pick the provider, load the models and choose one.</li>
+          <li>Send your first action. You don't need to paste a prompt.</li>
+        </ol>
+        <p>With the desktop app this works right away. To use the AI from the web version, add <code>https://mahakusaladhamma.github.io</code> to Lemonade's <code>allowed_origins</code> and allow local network access if the browser asks.</p>
+      </div>
+    </details>
+    <details>
+      <summary>Does my story go to the cloud?</summary>
+      <div><p>Not with a local model: everything stays on your computer. OpenAI and Claude are optional, only in the desktop app, only with your own key, and only after you confirm a warning. They then receive your action, the character, the recent public journal and the Storyteller instructions, not your whole save.</p></div>
+    </details>
+    <details>
+      <summary>Can the AI cheat with my Blood or Willpower?</summary>
+      <div><p>No. The AI can ask for a roll and propose bookkeeping, but the dice are rolled by the app and no AI reply changes resources on its own. You can stop a reply, undo a turn and review the text before it is saved.</p></div>
+    </details>
+    <details>
+      <summary>Can I use the AI on my phone?</summary>
+      <div><p>On Windows, yes: the tray's <strong>Full access on Wi-Fi</strong> lets a paired phone use the models on your PC over your home Wi-Fi. The guide explains the one-time certificate step.</p></div>
+    </details>
+  </section>
+
+  <section class="faq-group" id="data">
+    <h2>Your data</h2>
+    <details>
+      <summary>Where are my chronicles saved?</summary>
+      <div><p>In your browser, on your device. Each browser and each address keeps its own saves, so the web version and the desktop app (which uses <code>http://127.0.0.1:4173/</code>) don't see each other's chronicles.</p></div>
+    </details>
+    <details>
+      <summary>How do I move a chronicle to another browser, device or the desktop app?</summary>
+      <div><p>Use <strong>⋯ → Export backup</strong> on the chronicle, then <strong>Import chronicle</strong> in the other place. The backup holds the journal, sheets, turns and private entries, so keep it private.</p></div>
+    </details>
+    <details>
+      <summary>Can I lose my chronicles?</summary>
+      <div><p>Clearing your browser's site data deletes them. Export a backup now and then. ChronicleDesk asks the browser to keep its data when the disk runs low and warns you when storage is 70 % and 90 % full.</p></div>
+    </details>
+    <details>
+      <summary>How do I share the story with someone?</summary>
+      <div><p><strong>Public transcript</strong> downloads a plain-text copy of the public messages, without whispers, sheets or settings.</p></div>
+    </details>
+  </section>
+
+  <div class="button-row" style="margin-top:3rem">
+    <a class="button primary" href="./downloads.html">Download</a>
+    <a class="button" href="https://github.com/mahakusaladhamma/chroncile/issues">Ask a question on GitHub</a>
+  </div>
+</main>
+<footer class="site-footer">
+  <div class="site-footer-inner">
+    <span>ChronicleDesk · free, no account, your chronicles stay on your device</span>
+    <span><a href="https://github.com/mahakusaladhamma/chroncile">Source on GitHub</a> · <a href="https://github.com/mahakusaladhamma/chroncile/blob/main/docs/GUIDE.md">Full guide</a></span>
+  </div>
+</footer>
+</body>
+</html>

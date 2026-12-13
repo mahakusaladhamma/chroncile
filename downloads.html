@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Download ChronicleDesk for Windows, macOS and Linux</title>
+<meta name="description" content="Download the portable ChronicleDesk desktop app for Windows, macOS and Linux, or play in the browser.">
+<meta name="theme-color" content="#13211e">
+<link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./site/site.css?v=1">
+</head>
+<body>
+<header class="masthead">
+  <div class="masthead-inner">
+    <a class="brand" href="./"><span class="brand-mark" aria-hidden="true"></span>ChronicleDesk</a>
+    <nav class="site-nav" aria-label="Website">
+      <a href="./features.html">Features</a>
+      <a href="./downloads.html" aria-current="page">Download</a>
+      <a href="./faq.html">FAQ</a>
+      <a class="play" href="./">Play in the browser</a>
+    </nav>
+  </div>
+</header>
+<main>
+  <h1>Download ChronicleDesk</h1>
+  <p class="lead">The desktop app is portable: download, start, play. There is no installer, no admin rights and nothing else to install. It opens ChronicleDesk in your browser and adds what a web page can't do on its own, like the local AI bridge, cloud keys and sharing on your local network.</p>
+  <p id="mobile-note" class="notice" hidden>On a phone or tablet you don't need a download. <a href="./">Open ChronicleDesk in the browser</a> and add it to your home screen.</p>
+
+  <div class="platforms">
+    <section class="platform" data-os="windows" aria-labelledby="win-title">
+      <div class="platform-head"><h2 id="win-title" style="margin:0">Windows</h2><span class="yours" hidden>Your system</span></div>
+      <p class="muted small">Windows 10 or 11, 64-bit</p>
+      <div class="files">
+        <a class="button primary" data-file="ChronicleDesk-Windows-x64.exe" href="https://github.com/mahakusaladhamma/chroncile/releases/latest/download/ChronicleDesk-Windows-x64.exe">Download .exe <span class="size"></span></a>
+      </div>
+      <p class="pending" hidden>The newest release has no Windows build. <a href="https://github.com/mahakusaladhamma/chroncile/releases">See all releases</a>.</p>
+      <ol>
+        <li>Double-click <code>ChronicleDesk-Windows-x64.exe</code>.</li>
+        <li>If SmartScreen warns, choose <strong>More info → Run anyway</strong>. The app is not code-signed.</li>
+        <li>ChronicleDesk opens in your browser. The tray icon reopens it or quits.</li>
+      </ol>
+    </section>
+
+    <section class="platform" data-os="mac" aria-labelledby="mac-title">
+      <div class="platform-head"><h2 id="mac-title" style="margin:0">macOS</h2><span class="yours" hidden>Your system</span></div>
+      <p class="muted small">Apple Silicon (M1 and newer) or Intel</p>
+      <div class="files">
+        <a class="button" data-file="ChronicleDesk-macOS-AppleSilicon.zip" href="https://github.com/mahakusaladhamma/chroncile/releases/latest/download/ChronicleDesk-macOS-AppleSilicon.zip">Apple Silicon .zip <span class="size"></span></a>
+        <a class="button" data-file="ChronicleDesk-macOS-Intel.zip" href="https://github.com/mahakusaladhamma/chroncile/releases/latest/download/ChronicleDesk-macOS-Intel.zip">Intel .zip <span class="size"></span></a>
+      </div>
+      <p class="pending" hidden>The Mac build arrives with the next release. Until then, <a href="./">play in the browser</a>.</p>
+      <ol>
+        <li>Not sure which one? <strong>Apple menu → About This Mac</strong> shows “Chip Apple M…” or “Processor Intel”.</li>
+        <li>Unzip and double-click <strong>Start ChronicleDesk.command</strong>.</li>
+        <li>The first start is blocked because Apple did not sign it. Open <strong>System Settings → Privacy &amp; Security</strong>, click <strong>Open Anyway</strong> and start it again.</li>
+        <li>Keep the Terminal window open while you play.</li>
+      </ol>
+    </section>
+
+    <section class="platform" data-os="linux" aria-labelledby="linux-title">
+      <div class="platform-head"><h2 id="linux-title" style="margin:0">Linux</h2><span class="yours" hidden>Your system</span></div>
+      <p class="muted small">64-bit, x64 or ARM64 (for example a Raspberry Pi 4 or 5)</p>
+      <div class="files">
+        <a class="button" data-file="ChronicleDesk-Linux-x64.tar.gz" href="https://github.com/mahakusaladhamma/chroncile/releases/latest/download/ChronicleDesk-Linux-x64.tar.gz">x64 .tar.gz <span class="size"></span></a>
+        <a class="button" data-file="ChronicleDesk-Linux-arm64.tar.gz" href="https://github.com/mahakusaladhamma/chroncile/releases/latest/download/ChronicleDesk-Linux-arm64.tar.gz">ARM64 .tar.gz <span class="size"></span></a>
+      </div>
+      <p class="pending" hidden>The Linux build arrives with the next release. Until then, <a href="./">play in the browser</a>.</p>
+      <ol>
+        <li>Extract the archive.</li>
+        <li>Run <code>./ChronicleDesk</code> in a terminal in that folder.</li>
+        <li>Optional: <code>./install-desktop-entry.sh</code> adds ChronicleDesk to your app menu.</li>
+      </ol>
+    </section>
+  </div>
+  <p id="release-line" class="release-line"><a href="https://github.com/mahakusaladhamma/chroncile/releases/latest">Release notes and all files</a></p>
+
+  <h2>No download needed</h2>
+  <div class="alt">
+    <div>
+      <h3>Play in the browser</h3>
+      <p class="muted">Everything at the table works in Chrome, Edge, Firefox and Safari: journal, sheets, dice, co-op, map and music. Chrome and Edge offer <strong>Install app</strong>, so it opens in its own window and starts offline.</p>
+      <a class="button primary" href="./">Open ChronicleDesk</a>
+    </div>
+    <div>
+      <h3>Players in co-op</h3>
+      <p class="muted">Only the Storyteller needs ChronicleDesk set up. Players open the invite link on any phone, tablet or computer and play in their browser.</p>
+      <a class="button" href="./faq.html#coop">How co-op works</a>
+    </div>
+    <div>
+      <h3>AI Storyteller</h3>
+      <p class="muted">The AI runs on a local model server such as <a href="https://github.com/lemonade-sdk/lemonade">Lemonade</a> or <a href="https://github.com/ggml-org/llama.cpp/tree/master/tools/server">llama.cpp</a>, which you install separately. It is only needed for solo play with an AI.</p>
+      <a class="button" href="./faq.html#ai">Set up the AI</a>
+    </div>
+  </div>
+</main>
+<footer class="site-footer">
+  <div class="site-footer-inner">
+    <span>ChronicleDesk · free, no account, your chronicles stay on your device</span>
+    <span><a href="https://github.com/mahakusaladhamma/chroncile">Source on GitHub</a> · <a href="https://github.com/mahakusaladhamma/chroncile/blob/main/docs/GUIDE.md">Full guide</a></span>
+  </div>
+</footer>
+<script src="./site/site.js?v=1"></script>
+</body>
+</html>
