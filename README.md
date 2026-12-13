@@ -4,7 +4,7 @@
 
 ChronicleDesk keeps the journal, the character sheets, the dice and the city around your character in one place. Play alone with an AI Storyteller that runs on your own computer, run a game for friends over the internet, or just use it as a dice roller and sheet keeper at a real table. It runs in the browser, needs no account, and your chronicles stay on your device.
 
-[Play in the browser](https://mahakusaladhamma.github.io/chroncile/) · [Desktop app (Windows, macOS, Linux)](https://github.com/mahakusaladhamma/chroncile/releases/latest) · [Full guide](docs/GUIDE.md)
+[Play in the browser](https://mahakusaladhamma.github.io/chroncile/) · [Download for Windows, macOS, Linux](https://mahakusaladhamma.github.io/chroncile/downloads.html) · [Features](https://mahakusaladhamma.github.io/chroncile/features.html) · [FAQ](https://mahakusaladhamma.github.io/chroncile/faq.html) · [Full guide](docs/GUIDE.md)
 
 ---
 
@@ -66,6 +66,7 @@ The [guide](docs/GUIDE.md#local-model-setup) covers context size, the llama.cpp 
 
 ```text
 index.html          the app shell
+downloads.html      website pages, with features.html and faq.html (styles and script in site/)
 src/                plain JavaScript and CSS, no build step
 scenarios/          oneshot catalog (oneshots.json) and source modules in de/ and en/
 test/               Node test suite
