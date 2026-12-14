@@ -12,7 +12,7 @@ Nutzerdoku: `README.md` (Überblick), `docs/GUIDE.md` (jede Funktion), `docs/SYS
 ## Schnellstart
 
 ```sh
-node --test test/                      # gesamte Testsuite (Node, kein npm install nötig)
+node --test test/*.test.cjs           # gesamte Testsuite (Node, kein npm install nötig)
 node --test test/npcs.test.cjs         # einzelne Datei
 node local.mjs --port 4175 --live      # App lokal mit Live-Reload, http://127.0.0.1:4175/
 node build.mjs                         # ChronicleDesk-Standalone.html (eine Datei); --check prüft nur
@@ -87,7 +87,7 @@ Logik-Module sind möglichst rein (Tabelle rein, neue Tabelle raus); `desk.js` s
 - Fantasy 5e heißt „Fantasy 5e (SRD)“, Markenname bewusst vermieden; CC-BY-Hinweis beibehalten.
   Keine urheberrechtlich geschützten V20-Buchtexte ins Repo (Regelkorpus bleibt lokal).
 - Website-Farbpaletten in `site/site.css` spiegeln `src/desk.css`; ändert sich eine, die andere mitziehen.
-- Vor jedem Commit `node --test test/` laufen lassen.
+- Vor jedem Commit `node --test test/*.test.cjs` laufen lassen (309 Tests, alle grün).
 
 ## Desktop und Release
 
