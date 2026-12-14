@@ -2244,7 +2244,6 @@ button.stage-npc:hover { background: var(--raised); color: var(--text); }
 @media (max-height:650px){#plan-inline{height:16dvh}}
 
 #voice-layout,#voice-stage,#voice-info {display:contents}
-#voice-write {margin-inline-start:auto}
 #table[data-voice]:not([data-writing]) #composer,
 #voice-info:has(#voice-reference:not([hidden])) :is(#empty,#journal) {display:none}
 #table[data-voice] #voice-layout {display:grid;flex:1 1 0;min-height:9rem;grid-template-rows:minmax(0,1fr);overflow:hidden}
@@ -2266,69 +2265,109 @@ button.stage-npc:hover { background: var(--raised); color: var(--text); }
 #table[data-voice] #plan-chat[hidden] + #npc-stage .stage-face {width:clamp(4rem,14vw,12rem)}
 #table[data-voice] #journal > li {padding:.65rem .85rem}
 #table[data-voice] #journal [data-style=scene] .entry-body p {font:1.16rem/1.6 var(--reading-font)}
-@media(min-width:900px){
-  #table[data-voice] #voice-layout:has(#plan-chat:not([hidden]),#npc-stage:not([hidden])) {
-    grid-template-columns:minmax(0,1fr) minmax(20rem,36%);grid-template-rows:minmax(0,1fr)
+
+
+/* Co-op keeps session controls above the workspace and gameplay actions below it. */
+#voice-audience, #voice-character-tools, #voice-actions { display: contents; }
+#table:not([data-voice]) #voice-scene-name { display: none; }
+#table[data-voice] .table-journal-heading > h2 { display: none; }
+#table[data-voice] .table-journal-heading > .table-tools {
+  min-width: 0;
+  flex-wrap: wrap;
+  row-gap: .3rem;
+}
+#table[data-voice] #reading-mode,
+#table[data-voice] #world-inventory-block,
+#table[data-voice-host] #tool-private,
+#table[data-voice] #mobile-tabs,
+#table[data-player-view] #voice-actions :is(#st-sound, #st-npcs, #st-presets),
+#table[data-voice] #voice-info[data-reference] :is(#recap-card, #journal-find) { display: none; }
+#voice-audience .audience-field { align-items: center; gap: .35rem; }
+#voice-audience select { max-width: 15rem; min-width: 7rem; width: auto; }
+#voice-mode[aria-pressed=true],
+#voice-bar [aria-pressed=true],
+#voice-write[aria-expanded=true] {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--brass) 20%, var(--paper));
+  border-color: var(--brass);
+}
+#voice-bar, #voice-journal-heading {
+  display: flex;
+  align-items: center;
+  gap: .35rem;
+  padding: .5rem .65rem;
+  background: var(--paper);
+  color: var(--ink);
+}
+#voice-bar {
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+  padding-block-end: max(.5rem, env(safe-area-inset-bottom));
+}
+#voice-bar :is(.table-tool, .st-tool), #voice-journal-heading .table-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  min-height: 2rem;
+  padding: .26rem .55rem;
+  border: 1px solid transparent;
+  border-radius: .35rem;
+  background: transparent;
+  color: inherit;
+  font: 600 .79rem/1.2 system-ui, sans-serif;
+  white-space: nowrap;
+}
+#voice-bar :is(.table-tool, .st-tool):hover, #voice-journal-heading .table-tool:hover { border-color: var(--line); }
+#voice-bar [aria-pressed=true], #voice-journal-heading [aria-expanded=true] {
+  background: color-mix(in srgb, var(--brass) 20%, var(--paper));
+  border-color: var(--brass);
+}
+#voice-bar .st-tool svg {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#voice-bar #table-more-toggle { margin-inline-start: auto; }
+#table-more { max-height: min(65dvh, 30rem); overflow: auto; }
+body:has(#table[data-voice]:not([hidden]) #voice-items:not([hidden])) #tool-inventory { display: none; }
+#voice-journal-heading {
+  flex: none;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--line);
+}
+#voice-panel-title { flex: 1; margin: 0; font: 600 1.18rem/1.2 var(--serif); }
+#voice-journal-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; min-width: 0; }
+#voice-journal-tools select { width: auto; max-width: 9rem; }
+#voice-journal-tools select:focus-visible { outline-offset: 1px; }
+#table[data-voice] #voice-info > .recap-card { flex: none; max-height: 40%; overflow: auto; }
+#table[data-voice] #voice-info > #journal-find { flex: none; }
+#table[data-voice] #voice-scene-name {
+  margin: 0;
+  padding: .85rem 1rem;
+  color: #f8e6d3;
+  font: 600 clamp(1.15rem, 2vw, 1.55rem)/1.2 var(--serif);
+  overflow-wrap: anywhere;
+}
+#table[data-voice] #npc-stage { margin-block: auto 0; }
+#table[data-voice] #plan-chat { background: transparent; }
+#table[data-voice] #voice-info { border-inline-start: 1px solid var(--line); }
+#table[data-voice] .journal-panel { container-type: inline-size; }
+#table[data-voice] #voice-layout:has(#plan-chat:not([hidden]), #npc-stage:not([hidden])) {
+  grid-template: minmax(0, 5fr) minmax(0, 6fr) / minmax(0, 1fr);
+}
+@container (min-width: 710px) {
+  #table[data-voice] #voice-layout:has(#plan-chat:not([hidden]), #npc-stage:not([hidden])) {
+    grid-template: minmax(0, 1fr) / minmax(0, 5fr) minmax(17rem, 3fr);
   }
 }
 
-/* Co-op uses one action row, one status strip and one shared workspace. */
-#workspace-controls, #workspace-journal-menu:not([popover]) {display:contents}
-#table[data-voice] .table-journal-heading > h2,
-#table[data-voice] :is(#reading-mode,#world-inventory-block,#world-quick,#phone-open),
-#table[data-voice]:not([data-gm-tools]) #st-bar,
-#table[data-player-view] #workspace-gm {display:none}
-#table[data-voice] .table-journal-heading > .table-tools {
-  margin:0;flex:1;flex-wrap:wrap;gap:.3rem;justify-content:flex-start
-}
-#table[data-voice] .table-journal-heading > .st-bar {
-  order:2;flex-basis:100%;border:0;border-top:1px solid var(--line);padding:.35rem 0 0;
-  flex-wrap:wrap
-}
-#table[data-voice] .st-bar .st-label {display:inline}
-#table[data-voice] :is(.table-tool,.st-tool,#workspace-view) {
-  font:600 .78rem/1.2 system-ui;min-height:2rem;padding:.3rem .55rem;white-space:nowrap
-}
-#table[data-voice] :is(.table-tool,.st-tool) span {display:inline}
-#table[data-voice] .table-tool[aria-pressed=true],
-#table[data-voice] .table-tool[aria-expanded=true] {border-color:var(--brass);background:var(--raised)}
-.workspace-label {display:inline-flex;align-items:center;gap:.35rem;color:var(--muted);font:600 .76rem system-ui}
-#workspace-view {width:auto}
-#workspace-journal-menu:popover-open {
-  position:fixed;inset:auto;margin:0;
-  display:flex;gap:.45rem;padding:.55rem;border:1px solid var(--line);border-radius:.5rem;
-  background:var(--paper);color:var(--ink);max-width:calc(100vw - 1rem)
-}
-body:has(#table[data-voice]:not([hidden]) #world-card:not([hidden])) #tool-world,
-body:has(#table[data-voice]:not([hidden]) #world-card:not([hidden]) #world-calendar-block:not([hidden])) #tool-calendar,
-body:has(#table[data-voice]:not([hidden]) #world-card:not([hidden]) #world-money-block:not([hidden])) #tool-money,
-body:has(#table[data-voice]:not([hidden]) #voice-items:not([hidden])) #tool-inventory {display:none}
-#table[data-voice] #workspace-scene {
-  font:500 1.5rem/1.2 var(--serif);color:#f8e6d3;margin:0;padding:.85rem 1rem
-}
-#table[data-voice][data-workspace=journal] #voice-stage {display:none}
-#table[data-voice][data-workspace=journal] #voice-layout {grid-template: minmax(0,1fr) / minmax(0,1fr)}
-#table[data-voice] #voice-info {border-inline-start:1px solid var(--line)}
-#table[data-voice] .recap-card {flex:0 0 auto;max-height:45%;overflow:auto}
-#table[data-voice] #voice-info[data-reference] .recap-card {display:none}
-#table[data-voice] #npc-stage .stage-shown,
-#table[data-voice] #npc-stage [data-hidden] {display:none}
-#table[data-voice][data-gm-tools] #npc-stage [data-hidden] {display:grid}
-#table[data-voice] #journal:not(:has([data-find-hit])) > li[data-group-collapsed]:not(:has(.journal-event-group)) {display:none}
-#table[data-voice] #journal:not(:has([data-find-hit])) > li[data-group-collapsed] > :is(.entry-margin,.entry-body) {display:none}
-.journal-event-group {
-  display:block;margin-inline:auto;border:0;background:transparent;color:var(--muted);
-  font:600 .78rem/1.4 system-ui;padding:.3rem .65rem
-}
-.journal-event-group::before {content:'▸ ';color:var(--brass)}
-.journal-event-group[aria-expanded=true]::before {content:'▾ '}
-@media(max-width:899px){
-  #table[data-voice][data-workspace=stage] #voice-layout:has(#plan-chat:not([hidden]),#npc-stage:not([hidden])) {
-    grid-template-rows:minmax(0,3fr) minmax(0,2fr)
-  }
-}
-@media(min-width:900px){
-  #table[data-voice][data-workspace=split] #voice-layout:has(#plan-chat:not([hidden]),#npc-stage:not([hidden])) {
-    grid-template-columns:minmax(0,3fr) minmax(20rem,2fr)
-  }
+@media (max-width: 760px) {
+  #table[data-voice] .table-tools #sidebar-toggle { display: inline-flex; }
+  #table[data-voice] #table-sidebar:not([hidden]) { bottom: calc(3rem + env(safe-area-inset-bottom)); }
+  #voice-bar :is(.table-tool, .st-tool), #voice-journal-heading .table-tool { min-height: 2.25rem; }
 }

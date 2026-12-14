@@ -45,14 +45,11 @@ function browser({ page, WebSocket, saved, tabStorage = new Map() } = {}) {
     append(...children) { this.children.push(...children); },
     contains() { return false; },
     before() {},
-    after() {},
-    remove() {},
     get childNodes() { return this.children; },
     replaceWith() {},
     add(option) { this.options.push(option); },
     addEventListener(event, listener) { this[event] = listener; },
     setAttribute(name, value) { this[name] = value; },
-    getAttribute(name) { return this[name] ?? null; },
     toggleAttribute(name, on = !this.hasAttribute(name)) { (this.flags ??= new Set())[on ? 'add' : 'delete'](name); return on; },
     removeAttribute(name) { this.flags?.delete(name); },
     hasAttribute(name) { return Boolean(this.flags?.has(name)); },
@@ -1921,33 +1918,24 @@ test('voice play preserves drafts and uses the current seat for traits, rolls an
   run("guest.freeRoll=true; refreshVoiceReference()");
   assert.equal(run("typeof $('voice-reference').children[2].onclick"),'function');
   run("$('voice-items').onclick()");
+  assert.equal(run("$('voice-panel-title').textContent"), 'Inventory');
   assert.equal(run("$('voice-reference').children[1].textContent"),'Key × 1');
-  run("setWorkspaceView('journal')");
-  assert.equal(run("$('table').dataset.workspace"),'journal');
-  assert.equal(run("$('table').hasAttribute('data-voice')"),true);
+  run("$('voice-log').onclick()");
+  assert.equal(run("$('voice-reference').hidden"), true);
+  assert.equal(run("$('voice-panel-title').textContent"), 'Journal');
+  run("$('voice-mode').onclick()");
+  assert.equal(run("$('table').hasAttribute('data-voice')"),false);
   assert.equal(run("$('entry').value"),'Unsent');
   run("setupVoice(false)");
-  assert.equal(run("$('workspace-controls').hidden"),true);
+  assert.equal(run("$('voice-bar').hidden"),true);
 });
 
-test('Co-op groups adjacent bookkeeping rows without crossing audience or story boundaries', () => {
+test('Co-op Storyteller can see the room scope with the composer collapsed', () => {
   const { run } = browser();
-  run(`
-    setupVoice(true);
-    function newRow(audience) {
-      const row = document.createElement('li');
-      row.hidden = false;
-      if (audience !== undefined) row.dataset.mechanical = audience;
-      return row;
-    }
-    const rows = [newRow(''), newRow(''), newRow('seat'), newRow(), newRow('')];
-    $('journal').replaceChildren(...rows);
-    groupJournalEvents();
-  `);
-  assert.equal(run("rows[0].eventGroupButton.textContent"), '2 world and character updates');
-  assert.equal(run("rows[1].hasAttribute('data-group-collapsed')"), true);
-  assert.equal(run("rows[2].hasAttribute('data-group-collapsed')"), false);
-  assert.equal(run("rows[4].hasAttribute('data-group-collapsed')"), false);
-  run('rows[0].eventGroupButton.onclick()');
-  assert.equal(run("rows[1].hasAttribute('data-group-collapsed')"), false);
+  run(`host={rules:'v20@1',seats:[],entries:[],world:{rooms:[{id:'room',name:'Upstairs',seats:[]}]}};
+    sessionMode='coop'; $('audience').value='room'; setupVoice(true); markAudience()`);
+  assert.equal(run("$('table').hasAttribute('data-writing')"), false);
+  assert.equal(run("$('audience-field').hidden"), false);
+  assert.equal(run("$('voice-scene-name').textContent"), 'Upstairs');
+  assert.equal(run("$('voice-actions').children.includes($('st-sound'))"), true);
 });
