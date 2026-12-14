@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ChronicleDesk">
-<link rel="stylesheet" href="./src/desk.css?v=0.1.16">
+<link rel="stylesheet" href="./src/desk.css?v=0.1.18">
 </head>
 <body>
 <header class="masthead">
@@ -233,8 +233,26 @@
         </div>
        </div>
       </section>
+      <div id="voice-bar" hidden>
+        <button type="button" id="voice-mode" class="ghost small" aria-pressed="false" title="Focus on the scene while using voice chat">Voice</button>
+        <button type="button" id="voice-log" class="ghost small">Journal</button>
+        <button type="button" id="voice-stats" class="ghost small">Traits</button>
+        <button type="button" id="voice-items" class="ghost small">Inventory</button>
+        <button type="button" id="voice-write" class="ghost small" aria-expanded="false" aria-controls="composer">Write</button>
+      </div>
+      <div id="voice-layout">
+      <div id="voice-stage">
+      <details id="plan-chat" open hidden>
+        <summary>Live scene · <span id="plan-caption"></span></summary>
+        <svg id="plan-inline" role="img" aria-label="Live room layout"></svg>
+        <p id="plan-unseen" hidden>No objects in view.</p>
+      </details>
+      </div>
+      <div id="voice-info">
+      <div id="voice-reference" hidden></div>
       <p id="empty" class="muted">The journal is empty. Write the first entry below.</p>
       <ol id="journal" aria-label="Journal entries" aria-live="polite" tabindex="0"></ol>
+      </div></div>
       <div class="storyteller-meta">
         <p id="storyteller-cloud-active" class="hint" hidden></p>
         <p id="storyteller-context-meter" class="hint" hidden></p>
@@ -775,7 +793,7 @@
         <select id="plan-scope" aria-label="Room"></select>
         <strong id="plan-state"></strong>
         <button id="plan-preview" data-edit>Preview</button>
-        <button id="plan-live" data-edit>Share live</button>
+        <button id="plan-live" data-edit>Share in chat</button>
         <button id="plan-close" class="dialog-close" type="button" aria-label="Close layout" title="Close layout">&times;</button>
       </header>
       <div class="plan-tools" id="plan-tools" role="toolbar" aria-label="Drawing tools"></div>
@@ -1544,8 +1562,8 @@
 <script src="./src/scene-layout.js?v=1" defer></script>
 <script src="./src/scene-assets.js?v=1" defer></script>
 <script src="./src/scene-sync.js?v=1" defer></script>
-<script src="./src/scene-editor.js?v=1" defer></script>
-<script src="./src/desk.js?v=0.1.17" defer></script>
+<script src="./src/scene-editor.js?v=2" defer></script>
+<script src="./src/desk.js?v=0.1.19" defer></script>
 <script src="./src/llm-lab.js?v=0.1.8" defer></script>
 </body>
 </html>

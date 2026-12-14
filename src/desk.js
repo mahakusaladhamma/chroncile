@@ -1239,6 +1239,71 @@ function showCode(type, peer) {
   showNetwork(peer);
 }
 
+// Voice play keeps the same room, permissions, journal and draft.
+let voicePage = 'log';
+function refreshVoiceReference() {
+  const panel = $('voice-reference');
+  if (!panel || !$('table').hasAttribute('data-voice')) return;
+  const sheet = host ? null : guest?.sheet;
+  const view = worldView();
+  $('voice-stats').hidden = !sheet || !!sheetSystem(sheet);
+  $('voice-items').hidden = !view || !!host && !supports(host,'world');
+  if ($('voice-' + voicePage).hidden) voicePage = 'log';
+  for (const page of ['log','stats','items']) $('voice-'+page).setAttribute('aria-pressed',String(page===voicePage));
+  panel.replaceChildren();
+  panel.hidden = voicePage === 'log';
+  if (panel.hidden) return;
+  if (voicePage === 'stats') {
+    panel.append(element('strong',sheet.name));
+    for (const [label,traits] of [['Attributes',sheet.attributes],['Abilities',sheet.abilities]]) {
+      panel.append(element('h4',label));
+      for (const [name,value] of Object.entries(traits ?? {})) {
+        const text = name + ' · ' + value;
+        const roll = () => label==='Attributes' ? openPlayerRoll(name,'') : openPlayerRoll('',name);
+        panel.append(guest.admitted && guest.freeRoll ? playerButton(text,roll,'ghost small') : element('span',text,'voice-trait'));
+      }
+    }
+  } else {
+    for (const owner of inventoryOwners(view)) {
+      const lines = inventoryLines(view,owner.id);
+      if (!lines.length) continue;
+      panel.append(element('h4',owner.name));
+      for (const item of lines) {
+        const row = element('div',item.name+' × '+item.qty,'voice-item');
+        if (item.note) row.append(element('small',item.note));
+        panel.append(row);
+      }
+    }
+    if (!panel.children.length) panel.append(element('p','No items carried.'));
+  }
+}
+function setupVoice(available, enabled = available) {
+  const table = $('table');
+  $('voice-bar').hidden = !available;
+  table.toggleAttribute('data-voice',enabled);
+  table.removeAttribute('data-writing');
+  $('voice-mode').setAttribute('aria-pressed',String(enabled));
+  $('voice-mode').onclick = () => setupVoice(true,!enabled);
+  $('voice-write').setAttribute('aria-expanded','false');
+  $('voice-reference').replaceChildren();
+  $('voice-reference').hidden = true;
+  voicePage='log';
+  if (enabled) $('voice-stage').append($('npc-stage'));
+  else $('composer').before($('npc-stage'));
+  for (const page of ['log','stats','items']) $('voice-'+page).onclick = () => {
+    voicePage=page;
+    refreshVoiceReference();
+  };
+  $('voice-write').onclick = () => {
+    const writing=table.toggleAttribute('data-writing');
+    $('voice-write').setAttribute('aria-expanded',String(writing));
+    if (writing) {
+      $('voice-log').click();
+      $('entry').focus();
+    }
+  };
+  refreshVoiceReference();
+}
 function showTable(title, caption, asHost) {
   $('scene-open').hidden = !asHost;
   SceneSync.reset();
@@ -1257,6 +1322,7 @@ function showTable(title, caption, asHost) {
   $('heading').focus();
   $('subtitle').textContent = caption;
   const local = asHost && sessionMode === 'local';
+  setupVoice(!local);
   $('side-heading').textContent = asHost ? 'Players' : 'Connection';
   $('side-heading').hidden = local;
   $('host-controls').hidden = !asHost || local;
@@ -1606,6 +1672,15 @@ function makeEntry(entry) {
   if (texts) item.dataset.texts = '';
   body.append(texts ? textsView(entry, texts) : item.dataset.style === 'script' ? scriptView(entry.text) : entry.style === 'speech' && !entry.deleted ? speechView(entry) :
     (entry.kind === 'roll' && rollView(entry.text, Number.isFinite(entry.at) && Date.now() - entry.at < 8000)) || proseParagraph(entry.text));
+  if (entry.kind === 'roll' && $('table').hasAttribute('data-voice')) {
+    const outcome=body.querySelector('.outcome');
+    if (outcome) {
+      const receipt=element('details','','voice-receipt');
+      const label=body.firstElementChild?.textContent;
+      receipt.append(element('summary',[label,outcome.textContent,body.querySelector('.roll-meta').textContent].filter(Boolean).join(' · ')),...body.childNodes);
+      body.append(receipt);
+    }
+  }
   if (mark?.changes.length) {
     const changes = element('ul', '', 'scene-changes');
     changes.setAttribute('aria-label', 'What changed');
@@ -2435,6 +2510,7 @@ $('enable-coop').onclick = () => {
   if (ChronicleTurns.active(host)) return status('Resolve or abort this local turn before opening co-op.');
   saveComposerDraft();
   sessionMode = 'coop';
+  setupVoice(true);
   $('local-controls').hidden = true;
   $('connection-details').hidden = false;
   refreshTurnUI();
@@ -3333,6 +3409,7 @@ function switchStage() {
   if (next === stageScope) return;
   roomStages.set(stageScope, { ...roomStages.get(stageScope), focus: stageFocus, mood: stageMood });
   stageScope = next;
+  SceneEditor.refresh();
   stageFocus = roomStages.get(next)?.focus ?? null;
   stageMood = roomStages.get(next)?.mood ?? null;
   speakAsFocus = true;
@@ -5829,6 +5906,7 @@ function runJournalFind(step = 0) {
   $('journal-find-count').textContent = !query.trim() ? '' : findHits.length ? (findIndex + 1) + ' of ' + findHits.length : 'No matches';
 }
 function openJournalFind() {
+  if (voicePage !== 'log') $('voice-log').click();
   $('table-more').hidePopover?.();
   $('journal-find').hidden = false;
   $('journal-find-input').focus();
@@ -6040,6 +6118,7 @@ function relative(minutes) {
   return minutes === 0 ? 'now' : minutes > 0 ? 'in ' + World.duration(minutes) : World.duration(-minutes) + ' ago';
 }
 function refreshWorld() {
+  refreshVoiceReference();
   const view = worldView();
   financePreference();
   const v20 = supports(host, 'world') || Boolean(guest?.world);
@@ -8121,6 +8200,7 @@ function vitalsSheet() {
   return guest?.sheet ?? null;
 }
 function renderVitals() {
+  refreshVoiceReference();
   const box = $('vitals');
   const sheet = vitalsSheet();
   box.hidden = !sheet;
@@ -8943,6 +9023,7 @@ $("tool-dice").onclick = () => host ? showDice(true) : openPlayerRoll();
 
 // Free rolls: a player picks a pool from their own sheet; the Storyteller's table rolls it into the journal.
 function refreshPlayerRoll() {
+  refreshVoiceReference();
   if (host) return;
   $('tool-dice').hidden = !(guest?.admitted && guest.freeRoll && guest.sheet);
   refreshMobileTabs();

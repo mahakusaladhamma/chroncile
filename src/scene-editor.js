@@ -91,7 +91,7 @@ const SceneEditor = (() => {
     camera={x:anchor.x+(camera.x-anchor.x)*q,y:anchor.y+(camera.y-anchor.y)*q,z};draw();
   }
   const rank={room:0,polygon:0,light:1,wall:2,window:3,door:3,furniture:4,path:5,label:6,token:7,fog:8};
-  function shape(o) {
+  function shape(o,inline=false) {
     const w=o.w,h=o.h,x=-w/2,y=-h/2;
     const rect=(css,extra='')=>'<rect class="'+css+'" x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" '+extra+'/>';
     const path=d=>'<path d="'+d+'" fill="none"/>';
@@ -122,7 +122,7 @@ const SceneEditor = (() => {
             label(o.name.slice(0,2).toUpperCase()))+label(o.name,r+16);break;
       }
     }
-    const box=selected.has(o.id)?rect('selection'):'';
+    const box=!inline && selected.has(o.id)?rect('selection'):'';
     return '<g data-object="'+o.id+'" transform="translate('+o.x+' '+o.y+') rotate('+o.angle+')" opacity="'+(o.hidden ? .45 : 1)+'">'+
       rect('hit')+body+box+'</g>';
   }
@@ -138,7 +138,7 @@ const SceneEditor = (() => {
       '<pattern id="plan-hatch" width="12" height="12" patternUnits="userSpaceOnUse"><path d="M0 12L12 0" class="hatch"/></pattern>'+
       '<radialGradient id="plan-light"><stop stop-color="#f8c56d" stop-opacity=".48"/><stop offset="1" stop-color="#f8c56d" stop-opacity="0"/></radialGradient></defs>'+
       '<rect x="'+(x-w/2)+'" y="'+(y-h/2)+'" width="'+w+'" height="'+h+'" fill="url(#plan-grid)"/>';
-    html+=[...list].sort((a,b)=>rank[a.kind]-rank[b.kind]).map(shape).join('');
+    html+=[...list].sort((a,b)=>rank[a.kind]-rank[b.kind]).map(o=>shape(o)).join('');
     if(polygon.length)html+='<polyline class="ink" points="'+polygon.map(p=>[p.x,p.y].join(',')).join(' ')+'"/>';
     if(drag?.type==='measure') {
       const {start:a,end:b}=drag;
@@ -187,7 +187,32 @@ const SceneEditor = (() => {
     key=next;preview=false;selected.clear();drag=null;polygon=[];tool='select';
     refresh(true);choose('select');
   }
+  function renderChat() {
+    const panel=el('chat');
+    if(!panel)return;
+    const room=host ? selectedRoom() : null;
+    const frame=host ? SceneSync.plan(room?.id ?? 'main') : SceneSync.view();
+    const svg=el('inline');
+    panel.hidden=!frame.live;
+    if(panel.hidden){
+      svg.replaceChildren();
+      el('caption').textContent='';
+      panel.open=true;
+      return;
+    }
+    el('caption').textContent=host ? room?.name ?? 'Main table' : frame.title;
+    // Guests already receive only their own field of view.
+    const list=host ? L.visible(frame,'') : frame.items;
+    svg.style.display=list.length?'block':'none';
+    el('unseen').hidden=!!list.length;
+    if(!list.length){svg.replaceChildren();return;}
+    const [left,top,right,bottom]=extent(list);
+    svg.setAttribute('viewBox',[left-36,top-36,right-left+72,bottom-top+72].join(' '));
+    svg.innerHTML='<defs><radialGradient id="chat-light"><stop stop-color="#f8c56d" stop-opacity=".48"/><stop offset="1" stop-opacity="0"/></radialGradient></defs>'+
+      [...list].sort((a,b)=>rank[a.kind]-rank[b.kind]).map(o=>shape(o,true)).join('');
+  }
   function refresh(refit=false) {
+    renderChat();
     if(!ready || !dialog().open)return;
     if(host && key!=='main' && !sceneRooms().some(r=>r.id===key))return chooseScope('main');
     const remote=SceneSync.view();
@@ -200,7 +225,7 @@ const SceneEditor = (() => {
       const n=[...new Set([...npcNames(),...ChronicleNpcs.list(host).map(n=>n.name)])];
       const current=el('actor').value;
       options(el('actor'),[['','Place token...'],['custom','Custom token'],...actors.map(s=>['pc:'+s.id,s.name]),...n.map(name=>['npc:'+name,name])],current);
-      el('live').textContent=state().live?'Stop sharing':'Share live';
+      el('live').textContent=state().live?'Stop sharing':'Share in chat';
       el('preview').textContent=preview?'Edit':'Preview';
       el('sight').checked=state().sight;
       el('undo').disabled=!stack().past.length;el('redo').disabled=!stack().future.length;
@@ -410,6 +435,7 @@ const SceneEditor = (() => {
     if(!host)help(items().length?'Pan the plan, inspect nearby objects or move your unlocked token.':'No objects visible yet. Ask the Storyteller to place your token.');
   }
   function reset(){
+    if(el('chat')){el('chat').hidden=true;el('inline').replaceChildren();el('chat').open=true;}
     if(ready&&dialog().open)dialog().close();
     history.clear();selected.clear();key='main';preview=false;previewSheet='';drag=null;polygon=[];
   }

@@ -44,11 +44,13 @@ function browser({ page, WebSocket, saved, tabStorage = new Map() } = {}) {
     replaceChildren(...children) { this.children = children; this.options = []; },
     append(...children) { this.children.push(...children); },
     contains() { return false; },
+    before() {},
+    get childNodes() { return this.children; },
     replaceWith() {},
     add(option) { this.options.push(option); },
     addEventListener(event, listener) { this[event] = listener; },
     setAttribute(name, value) { this[name] = value; },
-    toggleAttribute(name, on) { (this.flags ??= new Set())[on ? 'add' : 'delete'](name); },
+    toggleAttribute(name, on = !this.hasAttribute(name)) { (this.flags ??= new Set())[on ? 'add' : 'delete'](name); return on; },
     removeAttribute(name) { this.flags?.delete(name); },
     hasAttribute(name) { return Boolean(this.flags?.has(name)); },
     querySelector() { return element(); },
@@ -1904,4 +1906,22 @@ test('changing kind keeps the seat, restores booked Blood after backup and never
   assert.equal(run("guestSheet(assigned).disciplines"), 'Potence 1');
   assert.equal(run("host.sheets[1].revision"), run("original.revision + 3"));
   assert.equal(run("changeKind('ghoul').clan"), 'Ventrue');
+});
+
+test('voice play preserves drafts and uses the current seat for traits, rolls and inventory',()=>{
+  const {run}=browser();
+  run(`guest={admitted:true,freeRoll:false,sheet:{name:'Ana',attributes:{Strength:2},abilities:{}},
+    world:{accounts:[],items:[{name:'Key',qty:1,owner:'own'}]}};
+    $('entry').value='Unsent'; setupVoice(true); $('voice-stats').onclick()`);
+  assert.equal(run("$('voice-reference').children[2].textContent"),'Strength · 2');
+  assert.equal(run("typeof $('voice-reference').children[2].onclick"),'undefined');
+  run("guest.freeRoll=true; refreshVoiceReference()");
+  assert.equal(run("typeof $('voice-reference').children[2].onclick"),'function');
+  run("$('voice-items').onclick()");
+  assert.equal(run("$('voice-reference').children[1].textContent"),'Key × 1');
+  run("$('voice-mode').onclick()");
+  assert.equal(run("$('table').hasAttribute('data-voice')"),false);
+  assert.equal(run("$('entry').value"),'Unsent');
+  run("setupVoice(false)");
+  assert.equal(run("$('voice-bar').hidden"),true);
 });

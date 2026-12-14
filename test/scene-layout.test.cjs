@@ -78,3 +78,22 @@ test('room edges block sight and movement, windows allow sight and open doors al
   opening.kind='door';opening.open=true;
   assert.ok(L.move(p,'ana',a.id,160,0));
 });
+
+test('guest sees a live room without opening the editor and sharing stops cleanly',()=>{
+  const nodes={};
+  const document={getElementById:key=>nodes[key]??={
+    style:{},setAttribute(k,v){this[k]=v},replaceChildren(){this.innerHTML=''}
+  }};
+  const frame={...plan(A.make('room',0,0,200,100,id,{name:'Kitchen'})),title:'Home'};
+  const source=require('node:fs').readFileSync(require.resolve('../src/scene-editor.js'),'utf8');
+  const editor=require('node:vm').runInNewContext(source+'\nSceneEditor',{
+    document,host:null,SceneLayout:L,SceneAssets:A,SceneSync:{view:()=>frame}
+  });
+  editor.refresh();
+  assert.equal(nodes['plan-chat'].hidden,false);
+  assert.match(nodes['plan-inline'].innerHTML,/Kitchen/);
+  frame.live=false;
+  editor.refresh();
+  assert.equal(nodes['plan-chat'].hidden,true);
+  assert.equal(nodes['plan-inline'].innerHTML,'');
+});
