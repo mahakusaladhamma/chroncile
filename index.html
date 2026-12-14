@@ -161,6 +161,7 @@
             <span class="world-block-head"><span class="scene-kicker">Finances</span></span>
             <span id="world-money" class="world-money"></span>
           </button>
+          <select id="world-money-focus" class="world-money-focus" aria-label="Whose funds to show" hidden></select>
         </div>
         <div id="world-inventory-block" class="world-block">
           <button type="button" id="world-inventory-open" class="world-block-open" aria-haspopup="dialog" aria-controls="world-dialog">
@@ -281,6 +282,7 @@
           <button type="button" class="tool" data-mode="narration" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h6a3 3 0 0 1 3 3v12a3 3 0 0 0-3-2H3zM21 5h-6a3 3 0 0 0-3 3v12a3 3 0 0 1 3-2h6z"/></svg><span class="solo-role-label">Storyteller</span></button>
           <button type="button" class="tool" data-mode="speech" aria-pressed="false" aria-label="Spoken line" title="Spoken line"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-5 4v-4H4zM8 9h8M8 12h5"/></svg></button>
           <button type="button" id="tool-private" class="tool" aria-pressed="false" aria-label="Private message" title="Private message"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></button>
+          <button type="button" class="tool" data-mode="ooc" id="mode-ooc" title="Out of character" aria-pressed="false" hidden>OOC</button>
           <div id="audience-field" class="audience-field" hidden>
             <label for="audience">To</label>
             <select id="audience"></select>
@@ -316,6 +318,12 @@
           <ul id="join-requests" class="player-list"></ul>
         </section>
         <p id="waiting-summary" class="waiting-summary" role="status" hidden></p>
+        <details id="rooms-panel" class="room-controls" hidden>
+          <summary>Scene rooms</summary>
+          <form id="room-create" class="world-row"><input id="room-name" maxlength="40" placeholder="Room name" aria-label="Room name" required><button>Add</button></form>
+          <p class="hint">Players post to their room. Choose a room in To before narrating. Everyone reaches the entire table. Select a room to direct its stage and sound.</p>
+          <div id="room-list"></div>
+        </details>
         <p id="players-empty" class="hint">No player seats yet.</p>
         <ul id="seats" class="player-list" aria-label="Player seats"></ul>
         <button id="table-transcript" type="button" class="ghost small">Public transcript</button>
@@ -796,6 +804,11 @@
       </form>
     </section>
     <section id="world-pane-money" class="world-pane fin" hidden>
+      <div class="table-options">
+        <label><input id="finance-strip" type="checkbox"> Show finances in my status bar</label>
+        <label data-host-only><input id="finance-enabled" type="checkbox"> Enable finances for this table</label>
+      </div>
+      <div id="finance-details">
       <div id="fin-owners" class="fin-owners" role="group" aria-label="Whose finances"></div>
       <div class="fin-card">
         <div class="fin-card-top"><span id="fin-owner-name" class="fin-owner-name"></span><span class="fin-card-label">Net worth</span></div>
@@ -808,6 +821,7 @@
           <h3 id="world-book-heading">Book</h3>
           <span class="fin-line-tools">
             <button type="button" id="fin-rename" class="ghost small">Rename</button>
+            <button type="button" id="finance-archive" class="ghost small">Archive</button>
             <button type="button" id="world-remove-line" class="ghost small" hidden>Remove</button>
           </span>
         </div>
@@ -844,8 +858,10 @@
         <label>Currency<input id="world-currency-symbol" maxlength="6" required></label>
         <button class="ghost small">Save currency</button>
       </form>
+      </div>
     </section>
     <section id="world-pane-inventory" class="world-pane fin inv" hidden>
+      <label data-host-only id="require-device" class="table-options"><input id="require-phone" type="checkbox"> Require a phone in each character's inventory</label>
       <div id="inv-owners" class="fin-owners" role="group" aria-label="Whose inventory"></div>
       <div id="inv-list" class="fin-accounts inv-list"></div>
       <p id="inv-empty" class="hint"></p>

@@ -358,3 +358,16 @@ test('group chats: members and contacts, who sees them, journal lines and backup
   t = World.removeGroup(t, 'g2');
   assert.deepEqual(World.groups(t).map(group => group.id), ['g1']);
 });
+
+test('linking and transferring a phone assigns a number without opening the phone first', () => {
+  let t = { sheets: [{ id: ANA, name: 'Ana' }, { id: BEN, name: 'Ben' }], world: { requirePhone: true } };
+  t = World.addItem(t, { owner: ANA, name: 'Handset', qty: 1 }, 'device');
+  assert.equal(World.publicView(t, ANA).phone, null);
+  t = World.updateItem(t, 'device', { phone: true });
+  const first = World.publicView(t, ANA).phone.own;
+  assert.ok(World.fictional(first));
+  t = World.updateItem(t, 'device', { owner: BEN });
+  assert.equal(World.publicView(t, ANA).phone, null);
+  assert.ok(World.fictional(World.publicView(t, BEN).phone.own));
+  assert.notEqual(World.publicView(t, BEN).phone.own, first);
+});

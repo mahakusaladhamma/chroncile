@@ -158,6 +158,7 @@ const ChronicleBackup = (() => {
         string(entry.author, 48) && string(entry.text, 2_000) &&
         ['action', 'narration', 'roll', 'consequence', 'resource', 'system'].includes(entry.kind) &&
         (!Object.hasOwn(entry, 'audience') || entry.audience === '' || isId(entry.audience)) &&
+        (entry.recipients === undefined || (isId(entry.audience) && Array.isArray(entry.recipients) && entry.recipients.every(isId) && string(entry.channel, 48))) &&
         (!Object.hasOwn(entry, 'request') || isId(entry.request)) &&
         (!Object.hasOwn(entry, 'turnId') || isId(entry.turnId)) &&
         (!Object.hasOwn(entry, 'deleted') || (entry.deleted === true && entry.text === '[Deleted]' && !entry.turnId && !entry.receipt)) &&

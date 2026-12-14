@@ -1119,7 +1119,7 @@ async function relayRequest(body, token, keepalive = false) {
   const message = data?.error ?? (response.ok
     ? 'The relay returned a web page instead of ChronicleDesk data. Check the tunnel URL.'
     : `The relay returned HTTP ${response.status}. Check the Node and Cloudflare terminal output.`);
-  throw Object.assign(Error(message), { retry: response.status >= 500 || response.status === 429 });
+  throw Object.assign(Error(message), { retry: response.ok || response.status >= 500 || response.status === 429 });
 }
 
 function stopRelay(connection) {
@@ -1239,6 +1239,7 @@ function showCode(type, peer) {
 }
 
 function showTable(title, caption, asHost) {
+  moneyFocus = 'total';
   for (const selector of ['create-setup', 'join-setup']) {
     if ($(selector).open) $(selector).close();
   }
@@ -1284,6 +1285,7 @@ function showTable(title, caption, asHost) {
   $('storyteller-settings').hidden = !local || !supports(host, 'storyteller');
   $('canon-tool').hidden = $('storyteller-settings').hidden;
   document.querySelector('[data-mode="speech"]').hidden = asHost;
+  $('mode-ooc').hidden = asHost;
   $('audience-field').hidden = true;
   $('composer').hidden = !asHost;
   showDice(false);
@@ -1311,7 +1313,7 @@ function showTable(title, caption, asHost) {
   if (!asHost) guestEntries.clear();
   $('empty').hidden = false;
   $('empty').textContent = asHost ? 'The journal is empty. Write the first entry below.' : 'No journal entries to show yet.';
-  setMode(local ? 'action' : 'narration');
+  setMode(local ? 'action' : asHost ? 'narration' : 'speech');
   $('network').textContent = local ? '' : 'Waiting for pairing.';
 }
 
@@ -1398,8 +1400,32 @@ function dialogueBox(cue) {
   }
   return speech;
 }
-// A spoken line (the speech button): no box, only the speaker's face beside the words.
+// Quoted passages are speech. Without quotes, the whole spoken post is dialogue.
+function playerSpeech(entry) {
+  const block = element('div', '', 'player-lines');
+  const words = String(entry.text);
+  const quotes = [...words.matchAll(/"([^"\n]+)"|\u201e([^\u201c\n]+)\u201c|\u201c([^\u201d\n]+)\u201d|\u00ab([^\u00bb\n]+)\u00bb/gu)];
+  const say = text => {
+    const line = ChroniclePortraits.parseSpeech(text);
+    const box = dialogueBox({ ...line, name: entry.author });
+    box.dataset.player = '';
+    block.append(box);
+  };
+  if (!quotes.length) say(words);
+  else {
+    let pos = 0;
+    for (const match of quotes) {
+      const action = words.slice(pos, match.index).trim();
+      if (action) block.append(proseParagraph(action));
+      say(match.slice(1).find(Boolean));
+      pos = match.index + match[0].length;
+    }
+    if (words.slice(pos).trim()) block.append(proseParagraph(words.slice(pos).trim()));
+  }
+  return block;
+}
 function speechView(entry) {
+  if (entry.kind === 'action') return playerSpeech(entry);
   const line = ChroniclePortraits.parseSpeech(entry.text);
   const imageId = ChroniclePortraits.pick(portraitMap(), entry.author, line.mood);
   const words = proseParagraph(line.text);
@@ -1548,7 +1574,7 @@ function makeEntry(entry) {
   const mark = host ? sceneTimeline(host).get(entry.id) : null;
   const divider = mark?.divider || (entry.style === 'scene' && !(host && sceneTimeline(host).size) ? 'Scene' : '');
   if (divider) item.dataset.sceneMark = divider;
-  if (entry.style === 'scene' || entry.style === 'speech' || (entry.kind === 'narration' && ['script', 'time'].includes(entry.style))) item.dataset.style = entry.style;
+  if (entry.style === 'scene' || entry.style === 'speech' || entry.style === 'ooc' || (entry.kind === 'narration' && ['script', 'time'].includes(entry.style))) item.dataset.style = entry.style;
   const margin = element('div', '', 'entry-margin');
   const author = element('strong', entryAuthor(entry));
   const authorSheet = ['action', 'roll'].includes(entry.kind) ? (host?.sheets ?? []).find(sheet => sheet.name === author.textContent) : null;
@@ -1557,11 +1583,11 @@ function makeEntry(entry) {
   margin.append(author);
   if (entry.kind === 'roll') margin.append(element('small', 'Dice roll'));
   if (!ChronicleTurns.shared(entry)) margin.append(element('small', 'Storyteller only', 'private-mark'));
-  if (item.dataset.style) margin.append(element('small', entry.style === 'speech' ? 'Says' : 'Scene'));
+  if (item.dataset.style) margin.append(element('small', entry.style === 'ooc' ? 'OOC' : entry.style === 'speech' ? 'Says' : 'Scene'));
   if (entry.audience) {
     item.dataset.private = '';
     const seat = host?.seats.find(candidate => candidate.id === entry.audience) ?? host?.archivedSeats?.find(candidate => candidate.id === entry.audience);
-    margin.append(element('small', seat && entry.kind !== 'action' ? `Private: ${seat.character}` : 'Private', 'private-mark'));
+    margin.append(element('small', entry.channel || (seat && entry.kind !== 'action' ? `Private: ${seat.character}` : 'Private'), 'private-mark'));
   }
   if (Number.isFinite(entry.at) && !Number.isNaN(new Date(entry.at).getTime())) {
     // The in-world time when the clock is set; the real time stays on hover.
@@ -1647,7 +1673,14 @@ function entryWorldTime(entry) {
 const realShort = at => new Date(at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const realStamp = at => 'Real time: ' + new Date(at).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 // What goes to a player: the entry plus its in-game time.
+function visibleToSeat(entry, seat) {
+  return ChronicleTurns.shared(entry) && (entry.recipients ? entry.recipients.includes(seat) : !entry.audience || entry.audience === seat);
+}
 function entryForPlayer(entry) {
+  if (entry.recipients) {
+    const { recipients, ...safe } = entry;
+    entry = safe;
+  }
   const worldAt = host ? World.timeAt(host, entry?.at) : null;
   return worldAt ? { ...entry, worldAt } : entry;
 }
@@ -2965,12 +2998,12 @@ function updateRoll() {
     $('request-roll').textContent = request ? 'Cancel request' : 'Request roll';
     const privateSeat = request ? request.audience : $('audience').value;
     const context = (request ? 'Waiting for ' : 'Request from ') + target.character;
-    $('roll-audience').textContent = 'Only ' + target.character + ' gets the request. ' + (privateSeat === target.id ? 'The result stays private.' : 'The result goes in the table journal.');
+    $('roll-audience').textContent = 'Only ' + target.character + ' gets the request. ' + (privateSeat && roomOf(target.id)?.id === privateSeat ? 'Result in ' + roomOf(target.id).name : privateSeat === target.id ? 'The result stays private.' : 'The result goes in the table journal.');
     if (request) {
       $('roll-hint').textContent = checkLabel(request) + ' is waiting for the player.';
       renderRollSummary(context, checkLabel(request), request.pool + 'd10', request.effectiveDifficulty);
     } else try {
-      if (privateSeat && privateSeat !== target.id) throw Error('Clear the private audience or select the same player.');
+      if (privateSeat && privateSeat !== target.id && roomOf(target.id)?.id !== privateSeat) throw Error('Clear the private audience or select the same player.');
       const pool = derivePool(seatSheet(target), values.attribute, values.ability, values.difficulty);
       $('roll-hint').textContent = (pool.wound ? rules.title(pool) + ' · ' : '') + rules.pool(pool) + 'd10 / Difficulty ' + pool.difficulty;
       renderRollSummary(context, traits, rules.pool(pool) + 'd10', pool.difficulty);
@@ -3032,6 +3065,7 @@ function updateRoll() {
 }
 
 const modes = {
+  ooc: ['Out of character', 'Table talk', 'Out of character', 'Speak as yourself, outside the scene.'],
   action: ['Player action', 'What does your character do?'],
   narration: ['Storyteller scene', 'Describe the scene and write dialogue in the same post.', 'Your action', 'What do you do?'],
   speech: ['Spoken line', 'What is said…', 'Spoken line', 'What do you say?']
@@ -3111,7 +3145,7 @@ $('close-sidebar').onclick = () => toggleTableSidebar(false);
 function updateRollAudience() {
   const seat = host.seats.find(item => item.id === $('audience').value);
   $('roll-audience').textContent = sessionMode === 'local' ? 'Saved to your local journal.' :
-    seat ? 'Visible only to the Storyteller and ' + seat.character + '.' : 'Visible to everyone at the table.';
+    selectedRoom() ? 'Room: ' + selectedRoom().name : seat ? 'Visible only to the Storyteller and ' + seat.character + '.' : 'Visible to everyone at the table.';
 }
 function showDice(open, target = '', explicitSheet = '') {
   const dialog = $('mechanics');
@@ -3200,11 +3234,11 @@ function presenceList() {
 function broadcastPresence(force = null) {
   if (!host || sessionMode !== 'coop') return;
   const players = presenceList();
-  const text = JSON.stringify(players);
+  const text = JSON.stringify([players, sceneRooms()]);
   if (text === lastPresence && !force) return;
   lastPresence = text;
   for (const peer of peers) {
-    if ((force ? peer === force : true) && peer.presence && peer.seat && !peer.closed && !peer.closing) send(peer, { type: 'presence', players });
+    if ((force ? peer === force : true) && peer.presence && peer.seat && !peer.closed && !peer.closing) send(peer, { type: 'presence', players, room: roomOf(peer.seat)?.name ?? '', roomId: roomOf(peer.seat)?.id ?? '' });
   }
 }
 function connectedSeat(seatId) {
@@ -3237,11 +3271,76 @@ function playerRow(name, detail, state) {
   return row;
 }
 
+function sceneRooms() { return host?.world?.rooms ?? []; }
+function roomOf(seat) { return sceneRooms().find(room => room.seats.includes(seat)); }
+const roomStages = new Map(), roomMusic = new Map();
+let stageScope = '';
+function selectedRoom() { return sceneRooms().find(r => r.id === $('audience').value); }
+function switchStage() {
+  const next = selectedRoom()?.id ?? '';
+  if (next === stageScope) return;
+  roomStages.set(stageScope, { ...roomStages.get(stageScope), focus: stageFocus, mood: stageMood });
+  stageScope = next;
+  stageFocus = roomStages.get(next)?.focus ?? null;
+  stageMood = roomStages.get(next)?.mood ?? null;
+  speakAsFocus = true;
+  renderStage();
+}
+function saveRooms(rooms) {
+  const before = new Map(host.seats.map(s => [s.id, roomOf(s.id)?.id]));
+  setHost({ ...host, world: { ...host.world, rooms } });
+  renderSeats();
+  for (const peer of peers) if (peer.seat && !peer.closed && !peer.closing && before.get(peer.seat) !== roomOf(peer.seat)?.id) {
+    sendStage(peer);
+    sendPortraits(peer);
+    send(peer, { type: 'audio', cue: { kind: 'music', id: musicFor(peer.seat) } });
+  }
+}
+submit($('room-create'), () => {
+  const name = clean($('room-name').value, 40);
+  if (!name || sceneRooms().some(room => room.name.toLowerCase() === name.toLowerCase())) throw Error('Choose a unique room name.');
+  if (sceneRooms().length >= 20) throw Error('Close a room first.');
+  saveRooms([...sceneRooms(), { id: id(), name, seats: [] }]);
+  $('room-name').value = '';
+});
+function moveToRoom(seat, destination) {
+  saveRooms(sceneRooms().map(room => ({ ...room, seats: [
+    ...room.seats.filter(s => s !== seat), ...(room.id === destination ? [seat] : [])
+  ] })));
+}
+function renderRooms() {
+  $('rooms-panel').hidden = sessionMode !== 'coop' || !host;
+  const list = $('room-list');
+  list.replaceChildren();
+  for (const room of sceneRooms()) {
+    option($('audience'), room.id, 'Room: ' + room.name);
+    const row = element('div', '', 'world-row');
+    row.append(playerButton(room.name, () => {
+      $('audience').value = room.id;
+      markAudience();
+      saveComposerDraft();
+      $('entry').focus();
+    }, 'ghost small'), playerButton('Close room', () => saveRooms(sceneRooms().filter(r => r.id !== room.id)), 'ghost small'));
+    list.append(row);
+  }
+  if (!sceneRooms().length) return;
+  for (const seat of host.seats.filter(s => !s.banned)) {
+    const label = element('label', seat.character || seat.name);
+    const picker = document.createElement('select');
+    option(picker, '', 'Everyone');
+    for (const room of sceneRooms()) option(picker, room.id, room.name);
+    picker.value = roomOf(seat.id)?.id ?? '';
+    picker.onchange = () => moveToRoom(seat.id, picker.value);
+    label.append(picker);
+    list.append(label);
+  }
+}
 function renderSeats() {
   const audience = $('audience').value;
   const focused = document.activeElement?.dataset?.focusKey;
   $('audience').replaceChildren();
   option($('audience'), '', 'Everyone');
+  renderRooms();
   $('seats').replaceChildren();
   $('players-empty').hidden = host.seats.length > 0;
   broadcastPresence();
@@ -3314,7 +3413,7 @@ function renderSeats() {
     row.append(line);
     $('seats').append(row);
   }
-  if (audience && !host.seats.some(seat => seat.id === audience)) option($('audience'), audience, 'Removed seat: choose an audience');
+  if (audience && !sceneRooms().some(room => room.id === audience) && !host.seats.some(seat => seat.id === audience)) option($('audience'), audience, 'Removed seat: choose an audience');
   if (audience) $('audience').value = audience;
   markAudience();
   const requests = [...peers].filter(pendingJoin);
@@ -3335,6 +3434,7 @@ function renderSeats() {
 }
 
 function markAudience() {
+  if (host && sessionMode === 'coop') switchStage();
   const value = $('audience').value;
   if (value) $('audience-field').hidden = false;
   $('composer-audience').textContent = audienceLabel(value);
@@ -3344,7 +3444,9 @@ function markAudience() {
 
 function audienceLabel(value) {
   if (sessionMode === 'local') return 'Local journal';
-  if (!value) return 'To: Everyone';
+  if (!value) return !host && guest?.room ? 'To: ' + guest.room : 'To: Everyone';
+  const room = sceneRooms().find(r => r.id === value);
+  if (room) return 'Room: ' + room.name;
   if (!host) return 'To: Storyteller only';
   const seat = host.seats.find(item => item.id === value && !item.banned);
   return seat ? 'To: ' + seat.character + ' only' : 'Private recipient unavailable';
@@ -3358,7 +3460,7 @@ function saveComposerDraft(pendingId) {
   if (!scope) return;
   try {
     if (!$('entry').value) localStorage.removeItem(key + scope);
-    else write(scope, { text: $('entry').value, mode, audience: $('audience').value, ...(pendingId ? { pendingId } : {}) });
+    else write(scope, { text: $('entry').value, mode, ...(!host && guest?.roomId ? { roomId: guest.roomId } : {}), audience: $('audience').value, ...(pendingId ? { pendingId } : {}) });
   } catch { $('send-state').textContent = 'This browser could not save the draft. Keep this page open or copy the text.'; }
 }
 function restoreComposerDraft() {
@@ -3369,10 +3471,11 @@ function restoreComposerDraft() {
   if (!draft || typeof draft.text !== 'string' || draft.text.length > limits.entry) return;
   if (!host && guest.pending && (draft.pendingId === guest.pending.id ||
       (draft.text.trim() === guest.pending.text && Boolean(draft.audience) === guest.pending.private &&
-      (draft.mode === 'speech' ? 'speech' : '') === guest.pending.style))) return;
+      (['speech','ooc'].includes(draft.mode) ? draft.mode : '') === guest.pending.style))) return;
   $('entry').value = draft.text;
   if (sessionMode === 'local') setMode(draft.mode === 'narration' ? 'narration' : 'action');
-  else if (!host) setMode(draft.mode === 'speech' ? 'speech' : 'narration');
+  else if (!host) setMode(['speech','ooc'].includes(draft.mode) ? draft.mode : 'narration');
+  if (!host && draft.roomId && draft.roomId !== guest.roomId) draft.audience = 'private';
   if (typeof draft.audience === 'string' && draft.audience && sessionMode !== 'local') {
     const value = host ? draft.audience : 'private';
     if (host && ![...$('audience').options].some(item => item.value === value)) option($('audience'), value, 'Recipient unavailable');
@@ -3599,7 +3702,7 @@ function admit(peer, seat, assignedNow = false) {
   sendStage(peer);
   // shortcut: replay visible history on reconnect, switch to cursors when journals grow large.
   for (const entry of ChronicleTurns.visible(host)) {
-    if (ChronicleTurns.shared(entry) && (!entry.audience || entry.audience === seat.id)) send(peer, { type: 'entry', entry: entryForPlayer(entry) });
+    if (visibleToSeat(entry, seat.id)) send(peer, { type: 'entry', entry: entryForPlayer(entry) });
   }
   renderSeats();
   broadcastPresence(peer);
@@ -3608,7 +3711,7 @@ function admit(peer, seat, assignedNow = false) {
     syncGuestCharacters(assignedNow ? seat.id : '');
     sendCheck(peer);
   }
-  if (tableMusic) send(peer, { type: 'audio', cue: { kind: 'music', id: tableMusic } });
+  if (musicFor(seat.id)) send(peer, { type: 'audio', cue: { kind: 'music', id: musicFor(seat.id) } });
   if (ChronicleTools.combat(host)) send(peer, { type: 'combat', combat: ChronicleTools.combatView(ChronicleTools.combat(host)) });
 }
 
@@ -3666,12 +3769,19 @@ function editEntry(entryId, text, owner = "") {
   if (!entry || !canDeleteEntry(entry) || (owner ? !entry.id.startsWith(owner + ":") : !canEditEntry(entry))) throw Error("This message cannot be edited.");
   const next = clean(text, limits.entry);
   if (!next) throw Error("Enter a message.");
+  if (owner && (phoneLines(next) || phoneLines(entry.text))) {
+    const original = phoneLines(entry.text), edited = phoneLines(next);
+    if (!World.hasPhone(host, host.seats.find(s => s.id === owner)?.sheetId) ||
+      original?.length !== 1 || edited?.length !== 1 || original[0].name !== edited[0].name ||
+      original[0].group !== edited[0].group || edited[0].dir !== 'out' || edited[0].call)
+      throw Error('Phone edits must keep the original recipient.');
+  }
   const update = next === entry.text ? entry : { ...entry, text: next, editedAt: Date.now() };
   if (update !== entry) {
     setHost({ ...host, entries: host.entries.map(row => row === entry ? update : row) });
     replaceJournalEntry(update);
   }
-  for (const peer of peers) if (peer.editMessages && peer.seat && !peer.closed && !peer.closing && (!entry.audience || entry.audience === peer.seat)) {
+  for (const peer of peers) if (peer.editMessages && peer.seat && !peer.closed && !peer.closing && visibleToSeat(entry, peer.seat)) {
     send(peer, { type: "entry-edited", entry: entryForPlayer(update) });
   }
 }
@@ -3705,19 +3815,26 @@ function deleteEntry(entryId, owner = "") {
   setHost({ ...host, entries: host.entries.map(row => { if (row !== entry) return row; const { receipt, ...rest } = row; return { ...rest, text: "[Deleted]", deleted: true }; }) });
   if (spent) afterWillpowerChange();
   removeEntryFromJournal(entryId);
-  for (const peer of peers) if (peer.features && peer.seat && !peer.closed && !peer.closing && (!entry.audience || entry.audience === peer.seat)) {
+  for (const peer of peers) if (peer.features && peer.seat && !peer.closed && !peer.closing && visibleToSeat(entry, peer.seat)) {
     send(peer, { type: "entry-removed", id: entry.id, ...(entry.request ? { request: entry.request } : {}) });
   }
 }
 
 function checkAudience(audience) {
+  if (sceneRooms().some(room => room.id === audience && host.seats.some(s => !s.banned && room.seats.includes(s.id)))) return;
   if (audience && !host.seats.some(seat => seat.id === audience && !seat.banned)) {
     throw Error('This private audience is unavailable. Choose a different audience.');
   }
 }
 
 function commit(entry) {
-  checkAudience(entry.audience);
+  const room = sceneRooms().find(item => item.id === entry.audience);
+  if (room) {
+    const recipients = host.seats.filter(seat => !seat.banned && room.seats.includes(seat.id)).map(seat => seat.id);
+    if (!recipients.length) throw Error('Move a player into this room before writing.');
+    entry = { ...entry, recipients, channel: room.name };
+  } else if (!entry.recipients) checkAudience(entry.audience);
+  if (entry.recipients && (!entry.audience || !entry.recipients.length)) throw Error('There are no recipients available.');
   entry = { ...entry, at: Date.now() };
   setHost({ ...host, entries: [...host.entries, entry] });
   appendEntry(entry);
@@ -3725,7 +3842,7 @@ function commit(entry) {
   // A new speaker shows up under People met right away, in co-op too.
   if (entry.kind === 'narration' && !entry.audience) renderNpcCards();
   for (const peer of peers) {
-    if (peer.seat && !peer.closed && !peer.closing && (!entry.audience || entry.audience === peer.seat)) {
+    if (peer.seat && !peer.closed && !peer.closing && visibleToSeat(entry, peer.seat)) {
       send(peer, { type: 'entry', entry: entryForPlayer(entry) });
     }
   }
@@ -3773,7 +3890,7 @@ function receiveHost(peer, packet) {
       const sheet = seatSheet(seat);
       if (!seat || !sheet || !sheetSystem(sheet)) throw Error('Choose a character before you roll.');
       if (!validId(packet.id) || !packet.request || typeof packet.request !== 'object') throw Error('Invalid roll.');
-      const entry = executeSystemRoll(packet.id, sheet.id, packet.request, clean(packet.stakes ?? '', 80), packet.private === true ? seat.id : '');
+      const entry = executeSystemRoll(packet.id, sheet.id, packet.request, clean(packet.stakes ?? '', 80), packet.private === true ? seat.id : roomOf(seat.id)?.id ?? '');
       notify(seat.character + ': ' + entry.text.split('\n').slice(1).join(' · ') + '.');
     } catch (error) { send(peer, { type: 'table-feedback', text: error.message }); }
     return;
@@ -3835,9 +3952,31 @@ function receiveHost(peer, packet) {
   const prior = host.entries.find(entry => entry.id === entryId);
   if (prior) return send(peer, prior.deleted && peer.features ? { type: 'entry-removed', id: prior.id, request: prior.request } : { type: 'entry', entry: entryForPlayer(prior) });
   const seat = host.seats.find(item => item.id === peer.seat);
-  try { commit({ id: entryId, request: packet.id, kind: 'action', style: packet.style === 'speech' ? 'speech' : '', author: seat.character, text, audience: packet.private ? seat.id : '' });
+  try {
+    let target = { audience: packet.private ? seat.id : roomOf(seat.id)?.id ?? '' };
+    const lines = phoneLines(text);
+    if (lines) {
+      if (!World.hasPhone(host, seat.sheetId)) throw Error('A phone is required.');
+      const part = lines[0];
+      if (lines.length !== 1 || part.dir !== 'out' || part.call) throw Error('Send one phone message at a time.');
+      if (part.group) {
+        const group = World.visibleGroups(host, seat.sheetId).find(item => item.name === part.name);
+        if (!group) throw Error('This group is not in your phone.');
+        target = groupAudience(group);
+      } else {
+        if (!World.visibleContacts(host, seat.sheetId).some(item => item.name === part.name)) throw Error('That contact is not in your phone.');
+        target = { audience: seat.id };
+      }
+    } else if (!packet.private && packet.roomId !== undefined && packet.roomId !== target.audience) {
+      throw Error('Your room changed. Review the recipient and resend.');
+    }
+    if (packet.private) target = { audience: seat.id };
+    commit({ id: entryId, request: packet.id, kind: 'action', style: ['speech','ooc'].includes(packet.style) ? packet.style : '', author: packet.style === 'ooc' ? seat.name : seat.character, text, ...target });
     if (packet.private) { notify(seat.character + ' whispered to you.'); ChronicleAudio.play('message'); } }
-  catch (error) { status(`${seat.character}'s action was not saved. ${error.message}`); }
+  catch (error) {
+    status(seat.character + ': ' + error.message);
+    send(peer, { type: 'table-feedback', rejected: packet.id, text: error.message });
+  }
 }
 
 function renderPresence(players) {
@@ -3988,12 +4127,33 @@ function receiveGuest(peer, packet) {
     return;
   }
   if (guest.admitted && packet?.type === 'presence') {
+    const previousRoom = guest.roomId;
+    guest.room = clean(packet.room || '', 40);
+    guest.roomId = validId(packet.roomId) ? packet.roomId : '';
+    if (previousRoom !== undefined && previousRoom !== guest.roomId && $('entry').value.trim() && !$('audience').value) {
+      $('audience').value = 'private';
+      $('send-state').textContent = 'Room changed. Your draft is now addressed to the Storyteller only.';
+      saveComposerDraft();
+    }
+    if ($('audience').options?.[0]) $('audience').options[0].textContent = guest.room || 'Everyone';
+    markAudience();
     if (!Array.isArray(packet.players) || packet.players.length > limits.seats * 2) throw Error('Invalid table presence.');
     renderPresence(packet.players.map(item => ({ seat: clean(item?.seat, 80), character: clean(item?.character, 48), name: clean(item?.name, 48),
       state: ['here', 'away', 'reconnecting'].includes(item?.state) ? item.state : 'away' })).filter(item => item.character));
     return;
   }
-  if (guest.admitted && packet?.type === 'table-feedback') { guest.awaitRoll = null; return notify(clean(packet.text, 500)); }
+  if (guest.admitted && packet?.type === 'table-feedback') {
+    if (guest.pending && packet.rejected === guest.pending.id) {
+      const pending = guest.pending;
+      acknowledgeAction(packet.rejected);
+      if (!$('entry').value && !phoneLines(pending.text)) {
+        $('entry').value = pending.text;
+        saveComposerDraft();
+      }
+    }
+    guest.awaitRoll = null;
+    return notify(clean(packet.text, 500));
+  }
   if (guest.admitted && packet?.type === 'call') { readCallPacket(packet); return; }
   if (guest.admitted && packet?.type === 'nudge') {
     if (packet.reason === 'clear') clearTurnSignal();
@@ -4188,7 +4348,7 @@ submit($('create'), event => {
   const title = clean($('title').value, 80);
   if (!title) throw Error('Enter a chronicle name.');
   const playMode = event.submitter?.value === 'coop' ? 'coop' : 'local';
-  return openHost({ id: id(), title, rules: $('rules').value, seats: [], entries: [] }, true, playMode)
+  return openHost({ id: id(), title, rules: $('rules').value, ...($('rules').value === 'v20@1' ? { world: { requirePhone: true } } : {}), seats: [], entries: [] }, true, playMode)
     .then(() => {
       $('create').reset();
       if (supports(host, 'creation') && sessionMode === 'local' && !tableSheets().length) openMortalCreation();
@@ -4410,7 +4570,7 @@ $('start-connection').onclick = async () => {
 submit($('composer'), () => {
   const text = clean($('entry').value, limits.entry);
   if (!text) throw Error('Enter an action or narration.');
-  const style = mode === 'speech' ? 'speech' : '';
+  const style = ['speech','ooc'].includes(mode) ? mode : '';
   if (handleNpcCommand($('entry'))) return;
   if (supports(host, 'turns') && sessionMode === 'local' && mode === 'action') {
     const scope = ChronicleTurns.actionScope(text);
@@ -4432,7 +4592,7 @@ submit($('composer'), () => {
   }
   else {
     if (guest.pending || guest.peer.closed || !guest.admitted) return;
-    const packet = { type: 'action', id: id(), text, style, private: Boolean($('audience').value) };
+    const packet = { type: 'action', id: id(), text, style, private: Boolean($('audience').value), roomId: guest.roomId || '' };
     write('pending:' + guest.table, packet);
     guest.pending = packet;
     saveComposerDraft(packet.id);
@@ -4532,9 +4692,14 @@ function refreshPortraitViews() {
   renderStage();
   if ($('portrait-dialog').open) renderPortraitDialog();
 }
+function portraitsFor(peer) {
+  const names = new Set([...stageView(peer.seat).cast, ...host.seats.filter(s => !s.banned).map(s => s.character)]
+    .filter(Boolean).map(name => ChroniclePortraits.key(name)));
+  return Object.fromEntries(Object.entries(host.portraits ?? {}).filter(([key]) => names.has(key)));
+}
 function sendPortraits(peer) {
   if (!host || !peer.portraits) return;
-  const figures = Object.entries(host.portraits ?? {});
+  const figures = Object.entries(portraitsFor(peer));
   // Packets stay well under the channel limit: a few dozen faces per packet.
   const chunks = [[]];
   for (const pair of figures) {
@@ -4566,7 +4731,7 @@ function receivePortraitPacket(peer, packet) {
   if (packet.type === 'image-get') {
     // Only faces this table shows, and each once per connection.
     peer.servedImages ??= new Set();
-    if (!ChroniclePortraits.ids(host.portraits).includes(packet.id) || peer.servedImages.has(packet.id)) return;
+    if (!ChroniclePortraits.ids(portraitsFor(peer)).includes(packet.id) || peer.servedImages.has(packet.id)) return;
     peer.servedImages.add(packet.id);
     servePicture(peer, packet.id);
     return;
@@ -5802,6 +5967,7 @@ function relative(minutes) {
 }
 function refreshWorld() {
   const view = worldView();
+  financePreference();
   const v20 = supports(host, 'world') || Boolean(guest?.world);
   const card = $('world-card');
   const hasPhone = Boolean(view?.phone?.own || view?.phone?.contacts?.length || view?.map);
@@ -5810,7 +5976,7 @@ function refreshWorld() {
   card.hidden = !v20 || (!view?.host && !hasAnything);
   $('tool-world').hidden = !v20 || (!host && !guest?.world);
   $('tool-calendar').hidden = $('tool-world').hidden;
-  $('tool-money').hidden = $('tool-world').hidden;
+  $('tool-money').hidden = $('tool-world').hidden || (!host && view?.financeOff);
   $('tool-inventory').hidden = $('tool-world').hidden;
   // The Storyteller bar has Phone and Health for the host; the menu keeps them only for players.
   // Players get the phone next to Characters: guests once they have one, and in solo play always,
@@ -5822,7 +5988,10 @@ function refreshWorld() {
   renderCombatBar();
   $('phone-open').hidden = Boolean(view?.host) || !hasPhone || !phoneEnabled();
   if ($('phone-dialog').open) renderPhone();
-  if (card.hidden || !view) return;
+  if (card.hidden || !view) {
+    if (!host && $('world-dialog').open) $('world-dialog').close();
+    return;
+  }
   $('world-now').textContent = view.now ? World.shortWhen(view.now, true) : view.host ? 'Not set yet' : 'Not set';
   $('world-phase').textContent = view.now ? (World.phase(view.now) === 'night' ? 'Night' : 'Day') : '';
   $('world-phase').dataset.phase = view.now ? World.phase(view.now) : '';
@@ -5836,16 +6005,32 @@ function refreshWorld() {
   $('world-next').toggleAttribute('data-late', late.length > 0);
   $('world-quick').hidden = !view.host || !view.now;
   const money = $('world-money');
-  // One net worth per owner who has anything booked; the details are one click away.
-  const parts = financeOwners(view).map(owner => ({ owner, lines: financeLines(view, owner.id) }))
-    .filter(({ lines }) => lines.some(item => item.balance != null)).map(({ owner, lines }) => {
-      const net = financeTotals(lines).net;
-      const row = element('span', '', 'world-money-row' + (net < 0 ? ' world-owed' : ''));
-      row.append(element('span', owner.name), element('strong', worldMoney(view, net)));
-      return row;
-    });
-  money.replaceChildren(...(parts.length ? parts : [element('span', 'Nothing booked yet', 'world-next')]));
-  $('world-money-block').hidden = !view.host && !view.accounts.length;
+  // Keep the selected owner across updates within this table.
+  const owners = financeOwners(view);
+  const accounts = owners.flatMap(owner => financeLines(view, owner.id)
+    .filter(item => !host || World.accountVisible(host, item.id))
+    .map(item => ({ ...item, label: owner.name + ' / ' + item.name })));
+  const focus = $('world-money-focus');
+  focus.replaceChildren(new Option('Total', 'total'), ...owners.map(owner => new Option(owner.name, owner.id)),
+    ...accounts.map(item => new Option(item.label, 'account:' + item.id)));
+  const single = accounts.find(item => 'account:' + item.id === moneyFocus);
+  const focused = owners.find(owner => owner.id === moneyFocus);
+  focus.value = single || focused ? moneyFocus : 'total';
+  focus.hidden = owners.length < 2 && !accounts.length;
+  if (moneyFocus.startsWith('account:') && !single) {
+    focus.append(new Option('Account unavailable', moneyFocus));
+    focus.value = moneyFocus;
+    focus.hidden = false;
+  }
+  const shown = single ? [single] : moneyFocus.startsWith('account:') ? [] : accounts.filter(item => (!focused || item.owner === focused.id) && item.kind !== 'count');
+  if (!shown.some(item => item.balance != null)) money.replaceChildren(element('span', !single && moneyFocus.startsWith('account:') ? 'Select an account' : 'Nothing booked yet', 'world-next'));
+  else {
+    const net = single ? single.balance : financeTotals(shown).net;
+    const row = element('span', '', 'world-money-row' + (net < 0 ? ' world-owed' : ''));
+    row.append(element('span', single?.name || focused?.name || 'Total'), element('strong', worldAmount(view, single, net)));
+    money.replaceChildren(row);
+  }
+  $('world-money-block').hidden = hideStrip || Boolean(view.financeOff) || (!view.host && !view.accounts.length);
   // Inventory: how many things each owner carries.
   const carried = inventoryOwners(view).map(owner => [owner.name, inventoryLines(view, owner.id).length]).filter(([, count]) => count);
   $('world-inventory').textContent = carried.length ? carried.map(([name, count]) => name + ' ' + count).join(' · ') : 'Nothing carried';
@@ -5896,6 +6081,12 @@ function renderInventory(view) {
     give.onchange = () => { if (give.value) changeWorld(table => World.updateItem(table, item.id, { owner: give.value })); };
     const drop = playerButton('×', () => changeWorld(table => World.removeItem(table, item.id)), 'ghost small inv-step');
     drop.setAttribute('aria-label', 'Remove ' + item.name);
+    if (hasAddon(host, 'phone')) {
+      const device = playerButton(item.phone ? 'Phone linked' : 'Link phone', () =>
+        changeWorld(table => World.updateItem(table, item.id, { phone: !item.phone })), 'ghost small');
+      device.setAttribute('aria-pressed', String(Boolean(item.phone)));
+      tools.append(device);
+    }
     tools.append(less, element('strong', String(item.qty), 'inv-qty'), more, give, drop);
     row.append(tools);
     return row;
@@ -5904,6 +6095,32 @@ function renderInventory(view) {
   $('inv-add-heading').textContent = 'Add an item for ' + ownerName;
 }
 let finOwner = null;
+// Whose funds the status strip shows: 'total' by default, or one owner id.
+let moneyFocus = 'total', moneyScope = '', hideStrip = false;
+function financePreference() {
+  const scope = 'finance-strip:' + (host?.id || guest?.table) + ':' +
+    (host ? sessionMode === 'local' ? activeCharacter()?.id : 'host' : guest?.sheet?.id || guest?.seatId);
+  if (scope === moneyScope) return;
+  moneyScope = scope;
+  let saved;
+  try { saved = read(scope); } catch { /* Optional display preference. */ }
+  moneyFocus = saved?.focus || 'total';
+  hideStrip = saved?.hidden === true;
+}
+function saveFinancePreference() {
+  try { write(moneyScope, { focus: moneyFocus, hidden: hideStrip }); } catch { /* Session only. */ }
+  refreshWorld();
+}
+function tableOption(name, value) {
+  changeWorld(table => ({ ...table, world: { ...table.world, [name]: value } }));
+}
+$('finance-strip').onchange = () => { hideStrip = !$('finance-strip').checked; saveFinancePreference(); };
+$('finance-enabled').onchange = () => tableOption('financeOff', !$('finance-enabled').checked);
+$('require-phone').onchange = () => tableOption('requirePhone', $('require-phone').checked);
+$('finance-archive').onclick = () => {
+  const ids = host.world?.hiddenAccounts ?? [];
+  if (worldPick) tableOption('hiddenAccounts', ids.includes(worldPick) ? ids.filter(i => i !== worldPick) : [...ids, worldPick]);
+};
 // Whose finances can be shown: the Storyteller sees the group and every character, a player their own and the group's.
 function financeOwners(view) {
   if (view.host) return [{ id: 'party', name: World.groupName(host) }, ...tableSheets().map(sheet => ({ id: sheet.id, name: sheet.name || 'Unnamed character' }))];
@@ -5935,7 +6152,16 @@ function worldAccounts() {
 function renderWorldDialog() {
   const view = worldView();
   if (!view) return;
+  $('finance-enabled').checked = !view.financeOff;
+  $('finance-details').hidden = Boolean(view.financeOff);
+  $('finance-strip').disabled = Boolean(view.financeOff);
+  $('finance-strip').checked = !hideStrip;
+  $('require-phone').checked = Boolean(host?.world?.requirePhone);
   $('world-title').textContent = worldTitles[worldTab];
+  if (!view.host && view.financeOff && worldTab === 'money') {
+    $('world-dialog').close();
+    return;
+  }
   for (const tab of ['clock', 'calendar', 'money', 'inventory']) $('world-pane-' + tab).hidden = tab !== worldTab;
   renderInventory(view);
   for (const node of $('world-dialog').querySelectorAll?.('[data-host-only]') ?? []) node.hidden = !view.host;
@@ -5994,7 +6220,7 @@ function renderWorldDialog() {
   $('fin-owners').hidden = owners.length < 2;
   const shown = financeLines(view, finOwner);
   if (view.host && !shown.some(item => item.id === worldPick)) worldPick = shown[0]?.id ?? null;
-  const totals = financeTotals(shown);
+  const totals = financeTotals(shown.filter(item => !host || World.accountVisible(host, item.id)));
   $('fin-owner-name').textContent = owners.find(owner => owner.id === finOwner)?.name ?? '';
   $('fin-net').textContent = worldMoney(view, totals.net);
   $('fin-net').toggleAttribute('data-owed', totals.net < 0);
@@ -6009,6 +6235,7 @@ function renderWorldDialog() {
       row.onclick = () => { worldPick = item.id; $('world-feedback').textContent = ''; $('fin-rename-row').hidden = true; renderWorldDialog(); $('world-book-amount').focus?.(); };
     }
     const name = element('span', item.name, 'world-line-name');
+    if (view.host && !World.accountVisible(host, item.id)) name.append(element('small', 'Archived', 'world-kind'));
     if (item.kind !== 'money') name.append(element('small', item.kind === 'debt' ? 'Debt' : item.unit, 'world-kind'));
     row.append(name, element('strong', amount));
     return row;
@@ -6024,6 +6251,8 @@ function renderWorldDialog() {
     $('fin-mode-change').textContent = debt ? 'Borrow or repay' : 'Add or spend';
     $('world-book-label').textContent = setting ? (debt ? 'Owed now' : 'New balance') : 'Change';
     $('world-book-amount').placeholder = setting ? (debt ? 'e.g. 24000' : 'e.g. 180') : (debt ? '-500 borrows, +200 repays' : '+100 or -12.50');
+    $('finance-archive').hidden = !picked;
+    $('finance-archive').textContent = picked && !World.accountVisible(host, picked.id) ? 'Restore' : 'Archive';
     $('world-remove-line').hidden = !(picked && picked.id !== picked.owner && World.balance(host, picked.id) == null);
     $('world-account-heading').textContent = 'Add a resource for ' + ($('fin-owner-name').textContent || 'the ' + World.groupName(host).toLowerCase());
   }
@@ -6062,6 +6291,7 @@ function changeWorld(change, journalText = '', { journal = false } = {}) {
     $('world-feedback').textContent = '';
     refreshWorld();
     refreshActiveCharacter();
+    if (call?.sheetId && !World.hasPhone(host, call.sheetId)) endCall('ended');
     broadcastWorld();
     return true;
   } catch (error) {
@@ -6096,6 +6326,7 @@ document.addEventListener?.('click', event => {
 $('world-time-open').onclick = () => openWorld('clock');
 $('world-calendar-open').onclick = () => openWorld('calendar');
 $('world-money-open').onclick = () => openWorld('money');
+$('world-money-focus').onchange = () => { moneyFocus = $('world-money-focus').value; saveFinancePreference(); };
 $('tool-world').onclick = () => openWorld('clock');
 $('tool-calendar').onclick = () => openWorld('calendar');
 $('tool-money').onclick = () => openWorld('money');
@@ -6157,6 +6388,7 @@ function readGuestWorld(input) {
   const cents = value => Number.isInteger(value) && Math.abs(value) <= World.limits.maxCents ? value : null;
   if (!input || typeof input !== 'object') return null;
   return {
+    financeOff: input.financeOff === true,
     now: when(input.now),
     currency: text(input.currency, 6) || '$',
     calendar: (Array.isArray(input.calendar) ? input.calendar : []).slice(0, 40).filter(event => when(event?.at) && text(event?.title, 80))
@@ -6167,7 +6399,7 @@ function readGuestWorld(input) {
         recent: (Array.isArray(item.recent) ? item.recent : []).slice(0, 8).filter(row => cents(row?.amount) && Number.isFinite(row?.at)).map(row => ({ amount: row.amount, note: text(row.note, 160), at: row.at })) })),
     items: (Array.isArray(input.items) ? input.items : []).slice(0, 120).filter(item => text(item?.name, 60) && Number.isInteger(item?.qty) && item.qty >= 1 && item.qty <= World.limits.maxQuantity)
       .map(item => ({ id: text(item.id, 80), owner: item.owner === 'party' ? 'party' : 'own', ownerName: text(item.ownerName, 60) || null, name: text(item.name, 60), qty: item.qty, note: text(item.note, 120) })),
-    phone: {
+    phone: input.phone == null ? null : {
       own: World.fictional(input.phone?.own) ? input.phone.own : null,
       contacts: (Array.isArray(input.phone?.contacts) ? input.phone.contacts : []).slice(0, World.limits.contacts)
         .filter(item => text(item?.name, 48) && World.fictional(item?.number)).map(item => ({ id: text(item.id, 80), name: text(item.name, 48), number: item.number })),
@@ -6679,13 +6911,20 @@ $('sound-ask-later').onclick = () => {
   try { sessionStorage.setItem(key + 'sound-declined', '1'); } catch { /* This page only. */ }
   status('Sound stays off. Turn it on any time under More, Sound & music.');
 };
-// The Storyteller plays music or an effect for the whole table.
+function musicFor(seat) {
+  const room = roomOf(seat);
+  return room ? roomMusic.get(room.id) ?? null : tableMusic;
+}
 function tableCue(cue) {
   if (!host || !ChronicleAudio.readCue(cue)) return;
-  if (cue.kind === 'music') tableMusic = cue.id;
+  const room = selectedRoom();
+  if (cue.kind === 'music') {
+    if (room) roomMusic.set(room.id, cue.id);
+    else { tableMusic = cue.id; for (const r of sceneRooms()) roomMusic.set(r.id, cue.id); }
+  }
   playCue(cue);
   for (const peer of peers) {
-    if (peer.seat && !peer.closed && !peer.closing) send(peer, { type: 'audio', cue });
+    if (peer.seat && !peer.closed && !peer.closing && (!room || room.seats.includes(peer.seat))) send(peer, { type: 'audio', cue });
   }
 }
 // New journal entries play their effect: dice for rolls, a chime for texts, a blow for wounds. History
@@ -6947,22 +7186,31 @@ var speakAsFocus = true;
 var guestStage = null;
 function stageCast() { return host ? npcNames() : guestStage?.cast ?? []; }
 // Players see the NPC in focus and those the Storyteller made visible; the rest of the scene list stays private.
-function stageShown() { return Array.isArray(host?.stageShown) ? host.stageShown : []; }
-function stageVisible(name) { return stageShown().some(item => npcKey(item) === npcKey(name)) || Boolean(stageFocus && npcKey(stageFocus) === npcKey(name)); }
-function stageView() { return { cast: npcNames().filter(stageVisible).slice(0, 36), focus: stageFocus, mood: stageMood }; }
+function stageShown(scope = stageScope) { return scope ? roomStages.get(scope)?.shown ?? [] : host?.stageShown ?? []; }
+function saveStageShown(next) {
+  if (stageScope) roomStages.set(stageScope, { ...roomStages.get(stageScope), shown: next });
+  else setHost({ ...host, stageShown: next });
+}
+function stageView(seat) {
+  const scope = seat ? roomOf(seat)?.id ?? '' : stageScope;
+  const state = scope === stageScope ? { focus: stageFocus, mood: stageMood } : roomStages.get(scope);
+  const focus = state?.focus ?? null;
+  const visible = new Set([...stageShown(scope), ...(focus ? [focus] : [])].map(npcKey));
+  const cast = npcNames().filter(name => visible.has(npcKey(name))).slice(0, 36);
+  return { cast, focus: cast.includes(focus) ? focus : null, mood: state?.mood ?? null };
+}
 function toggleStageShown(name) {
   if (!host) return;
   const shown = stageShown().some(item => npcKey(item) === npcKey(name));
   const next = shown ? stageShown().filter(item => npcKey(item) !== npcKey(name)) : [...stageShown(), name];
-  const { stageShown: _old, ...rest } = host;
-  setHost(next.length ? { ...rest, stageShown: next } : rest);
+  saveStageShown(next);
   renderStage();
   broadcastStage();
 }
 function sendStage(peer) {
-  if (host && peer.stage && peer.seat && !peer.closed && !peer.closing) send(peer, { type: 'stage', ...stageView() });
+  if (host && peer.stage && peer.seat && !peer.closed && !peer.closing) send(peer, { type: 'stage', ...stageView(peer.seat) });
 }
-function broadcastStage() { for (const peer of peers) sendStage(peer); }
+function broadcastStage() { for (const peer of peers) sendStage(peer); if (host) broadcastPortraits(); }
 function readGuestStage(packet) {
   const cast = Array.isArray(packet.cast) ? packet.cast.filter(name => typeof name === 'string' && name.trim() && name.length <= 48).slice(0, 36) : [];
   const focus = typeof packet.focus === 'string' && cast.some(name => npcKey(name) === npcKey(packet.focus)) ? packet.focus : null;
@@ -6981,8 +7229,7 @@ function setStageFocus(name, mood = null) {
 function syncStage() {
   if (host && stageShown().some(item => !npcNames().some(name => npcKey(name) === npcKey(item)))) {
     const next = stageShown().filter(item => npcNames().some(name => npcKey(name) === npcKey(item)));
-    const { stageShown: _old, ...rest } = host;
-    setHost(next.length ? { ...rest, stageShown: next } : rest);
+    saveStageShown(next);
   }
   if (host && stageFocus && !npcNames().some(item => npcKey(item) === npcKey(stageFocus))) { stageFocus = null; stageMood = null; }
   renderStage();
@@ -7988,6 +8235,7 @@ function startMockPlayers() {
   renderMockPanel();
 }
 function stopMockPlayers() {
+  mockPhoneSeat = null;
   for (const peer of mockPlayers) { peer.closed = true; peers.delete(peer); }
   mockPlayers.clear();
   $('mock-panel').hidden = true;
@@ -8025,9 +8273,10 @@ function renderMockPanel() {
     head.append(element('strong', seat.character), element('small', seat.name + (sheet ? ' · ' + healthLabel(healthState(sheet)) : '')));
     row.append(head);
     const tools = element('div', '', 'mock-tools');
-    if (peer.call?.state === 'ringing') tools.append(playerButton('Answer ' + peer.call.name, () => mockAct(peer, { type: 'call-answer', id: peer.call.id, accept: true }), 'small'),
+    tools.append(playerButton('Phone', () => openMockPhone(peer), 'ghost small'));
+    if (peer.call?.state === 'ringing' && !peer.call.outgoing) tools.append(playerButton('Answer ' + peer.call.name, () => mockAct(peer, { type: 'call-answer', id: peer.call.id, accept: true }), 'small'),
       playerButton('Decline', () => mockAct(peer, { type: 'call-answer', id: peer.call.id, accept: false }), 'ghost small'));
-    if (peer.call?.state === 'active') tools.append(playerButton('Hang up', () => mockAct(peer, { type: 'call-end', id: peer.call.id }), 'ghost small'));
+    if (peer.call?.state === 'active' || peer.call?.outgoing) tools.append(playerButton('Hang up', () => mockAct(peer, { type: 'call-end', id: peer.call.id }), 'ghost small'));
     if (peer.check) tools.append(playerButton('Roll: ' + peer.check.label.slice(0, 40), () => { const check = peer.check; peer.check = null; mockAct(peer, { type: 'answer-roll', id: check.id, decline: false, willpower: false }); }, 'small'),
       playerButton('Decline roll', () => { const check = peer.check; peer.check = null; mockAct(peer, { type: 'answer-roll', id: check.id, decline: true }); }, 'ghost small'));
     const form = element('form', '', 'mock-say');
@@ -8366,7 +8615,7 @@ function requestRoll() {
     } else {
       const {attribute, ability, difficulty} = rollValues();
       const audience = $("audience").value;
-      if (audience && audience !== seat.id) throw Error("A private roll must use this player as its audience.");
+      if (audience && audience !== seat.id && roomOf(seat.id)?.id !== audience) throw Error("A private roll must use this player as its audience.");
       const pool = derivePool(sheet, attribute, ability, difficulty);
       rollRequests.set(seat.id, { id: id(), sheetId: sheet.id, revision: sheet.revision, attribute, ability, difficulty, audience,
         stakes: clean($("stakes").value, 80), pool: ChronicleSheets.poolDice(pool), effectiveDifficulty: pool.difficulty });
@@ -8395,6 +8644,10 @@ function answerCheck(peer, requestId, decline = false, willpower = false) {
     rollRequests.delete(peer.seat);
     groupAnswer(check, 'Sheet changed, ask again');
     throw Error("The character sheet changed. Ask the Storyteller for a new roll request.");
+  }
+  if (check.audience && check.audience !== seat.id && roomOf(seat.id)?.id !== check.audience) {
+    rollRequests.delete(seat.id);
+    throw Error('Room changed. Request the roll again.');
   }
   executeSheetV20Roll(check.id, sheet.id, check, check.stakes, check.audience, { willpower });
   rollRequests.delete(peer.seat);
@@ -8619,7 +8872,7 @@ function freeRoll(peer, packet) {
   const sheet = seatSheet(seat);
   if (!seat || !sheet) throw Error('Choose a character before you roll.');
   const values = { attribute: packet.attribute, ability: packet.ability, difficulty: packet.difficulty };
-  executeSheetV20Roll(packet.id, sheet.id, values, clean(packet.stakes ?? '', 80), '', { willpower: packet.willpower === true });
+  executeSheetV20Roll(packet.id, sheet.id, values, clean(packet.stakes ?? '', 80), roomOf(seat.id)?.id ?? '', { willpower: packet.willpower === true });
   if (packet.willpower === true) afterWillpowerChange();
   const result = host.entries.find(entry => entry.id === packet.id)?.text.split('\n').at(-1) ?? 'Rolled';
   notify(seat.character + ' rolled ' + checkLabel(values) + ': ' + result + '.');
@@ -8959,6 +9212,7 @@ function leaveTable() {
   if ($('scene-npcs-dialog').open) $('scene-npcs-dialog').close();
   if ($('npcs-dialog').open) $('npcs-dialog').close();
   stageFocus = null; stageMood = null; guestStage = null;
+  stageScope = ''; roomStages.clear(); roomMusic.clear();
   renderStage();
   hideNpcSuggestions($('entry'));
   hideNpcSuggestions($('turn-consequence'));

@@ -102,7 +102,7 @@ With a V20 chronicle, the AI Storyteller may attach bookkeeping to its narration
 Each line of NPC dialogue shows in a dialogue box with the speaker's nameplate. Give a person a face under **People met** (**Add picture**), or click the picture spot beside a character sheet's name. Besides the portrait you can add faces for five moods: happy, angry, sad, afraid and hungry.
 
 - In a Storyteller post, `Vanessa (angry): Get out.` shows Vanessa's angry face. German words work too (`wütend`, `freundlich`, `traurig`, `ängstlich`, `hungrig`). Any other word, such as `(flüsternd)`, appears as a stage direction on the nameplate.
-- A spoken line (the speech button) shows no box, only the speaker's face. Start it with `(angry)`, or tap one of your mood faces above the text box.
+- Guests start in **Spoken line** mode. Their dialogue appears on the right in blue. Quoted passages in a mixed post become separate dialogue boxes, with actions between them. Choose **Action** for plain prose or **OOC** for table talk. Start it with `(angry)`, or tap one of your mood faces above the text box.
 - The AI Storyteller learns who has a face and may write their lines in this format.
 - In co-op, the Storyteller's browser sends the pictures to the players once. Players set their own character's picture from their sheet; everyone sees it.
 
@@ -128,9 +128,21 @@ Choose **New chronicle > Create & play locally** or **Quick V20 playtest** to tr
 
 The **V20 rules** toolbar opens a short offline reference with PDF page numbers. On a manually adjudicated solo check, the Storyteller can opt into an applicable 4+ specialty and explicitly spend one current Willpower before rolling. The receipt includes the automatic success and abort/undo restores the point. The AI cannot choose these options for the player.
 
+## Scene rooms
+
+In co-op, open **Players > Scene rooms**, add a room and assign seats. Select its name to direct narration, stage focus, NPC visibility and sound to that room. **Everyone** sends a table-wide post, even to players in other rooms. Players assigned to a room post there by default and can whisper to the Storyteller. Players outside rooms address everyone. Close a room to return its members to the common table.
+
+Each post keeps its original recipients through edits and reconnects. A player joining a room later sees new posts only. Room membership follows seats. Backups restore the journal and room names, and a new table needs new seat assignments. Room music and stage focus last for the hosting session. The clock, combat tracker and table-wide group rolls remain shared.
+
+## Inventory and finances
+
+New blank V20 tables require an inventory phone. Existing tables can opt in under **Inventory**. Add any item to the character, then choose **Link phone**. Giving away or removing the last linked item takes away access. Numbers and message history belong to the character. The map remains available separately.
+
+Select a character, the total or one account in the status bar. The browser remembers the choice and bar visibility per chronicle and player character. Use **Finances** to bring the bar back. The Storyteller can disable finances for the table or archive individual accounts. Archived accounts retain their history and disappear from player balances and totals. Choose **Restore** to show them again. **Remove** is available for unused custom accounts.
+
 ## Group chats on the phone
 
-In the Storyteller phone, **New group chat** takes a name and the people in it: characters and contacts from the phone book. Group chats sit at the top of the Messages list. Every character in a group sees it on their own phone and writes in it as themselves. The Storyteller writes as one of the group's contacts (in solo play the chips under the messages switch between your character and those contacts). Messages are ordinary journal lines, `[Group Coterie] On my way.` from a character and `[Group Coterie · Iona] Hurry.` from a contact, so they reach backups and the AI Storyteller like texts. A message from a contact goes to everyone at the table, except in a group with a single character, where it stays private to that player. A player's phone opens on its own when someone else writes in one of their groups. Removing a contact takes them out of every group.
+In the Storyteller phone, **New group chat** takes a name and the people in it: characters and contacts from the phone book. Group chats sit at the top of the Messages list. Every character in a group sees it on their own phone and writes in it as themselves. The Storyteller writes as one of the group's contacts (in solo play the chips under the messages switch between your character and those contacts). Messages are ordinary journal lines, `[Group Coterie] On my way.` from a character and `[Group Coterie · Iona] Hurry.` from a contact, so they reach backups and the AI Storyteller like texts. In co-op, new group messages reach only the participating seats with phone access and the Storyteller. Existing journal entries keep their original audience. A player's phone opens on its own when someone else writes in one of their groups. Removing a contact takes them out of every group.
 
 ## City map
 

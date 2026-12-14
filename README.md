@@ -77,6 +77,8 @@ docs/GUIDE.md       full feature guide
 ```
 
 - Run the tests with `node --test test/`.
+- For co-op debugging on trusted Wi-Fi, run `node local.mjs --lan`. Open the printed Storyteller URL on this PC and keep it private. With Metered disabled, open a co-op table and generate one link per guest. The relay uses HTTP and keeps sessions in memory until the process exits. Unused links expire after 30 minutes. Creating a 17th outstanding link retires the oldest.
+- If the printed address points to a VPN or virtual adapter, specify this PC's Wi-Fi IPv4 address, for example `node local.mjs --lan --lan-address 192.168.1.10`. This changes the advertised address only. The server still listens on all IPv4 interfaces.
 - Serve with live reload with `node local.mjs --port 4175 --live`.
 - Build a single standalone HTML file with `node build.mjs`.
 - Build the Windows app with `dotnet publish desktop/ChronicleDesk.csproj -c Release -o artifacts/desktop`.

@@ -307,13 +307,15 @@ const ChronicleWorld = (() => {
     const next = { ...item };
     if (patch.name !== undefined) next.name = text(patch.name, 60, 'Name');
     if (patch.note !== undefined) next.note = text(patch.note, 120, 'Note', false);
+    if (patch.phone !== undefined) next.phone = patch.phone === true;
     if (patch.qty !== undefined) next.qty = quantity(patch.qty);
     if (patch.owner !== undefined) {
       if (patch.owner !== 'party' && ownerName(table, patch.owner) == null) fail('Choose who gets it.');
       if (patch.owner !== item.owner && itemsOf(table, patch.owner).length >= limits.itemsPerOwner) fail('They cannot carry more items.');
       next.owner = patch.owner;
     }
-    return withWorld(table, { inventory: inventory(table).map(entry => entry.id === id ? next : entry) });
+    const updated = withWorld(table, { inventory: inventory(table).map(entry => entry.id === id ? next : entry) });
+    return next.phone && next.owner !== 'party' ? ensureOwnNumber(updated, next.owner) : updated;
   }
   // Setting a quantity to zero or less removes the item: used up, lost or given away.
   function setQuantity(table, id, qty) {
@@ -442,15 +444,19 @@ const ChronicleWorld = (() => {
   }
 
   // What a player may see: the clock, public calendar entries, their own resources and the party's, their contacts.
+  const hasPhone = (table, actorId) => !world(table).requirePhone ||
+    Boolean(actorId && itemsOf(table, actorId).some(item => item.phone === true));
+  const accountVisible = (table, id) => !world(table).hiddenAccounts?.includes(id);
   function publicView(table, actorId) {
     const clock = now(table);
     const owners = ['party', ...(actorId ? [actorId] : [])];
-    const accounts = owners.flatMap(owner => accountsOf(table, owner)).filter(item => balance(table, item.id) != null || item.id !== item.owner)
+    const accounts = world(table).financeOff ? [] : owners.flatMap(owner => accountsOf(table, owner)).filter(item => accountVisible(table, item.id)).filter(item => balance(table, item.id) != null || item.id !== item.owner)
       .map(item => ({ id: item.id, owner: item.owner === 'party' ? 'party' : 'own', ownerName: ownerName(table, item.owner), name: item.name, kind: item.kind, unit: item.unit,
         balance: balance(table, item.id) ?? 0, recent: history(table, item.id, 5).map(({ amount, note, at }) => ({ amount, note, at })) }));
     const items = owners.flatMap(owner => itemsOf(table, owner).map(({ id, name, qty, note }) => ({ id, owner: owner === 'party' ? 'party' : 'own', ownerName: ownerName(table, owner), name, qty, note })));
     return { now: clock, currency: currency(table), items, calendar: agenda(table).map(({ id, at, title, note, done }) => ({ id, at, title, note, done })), accounts,
-      phone: { own: actorId ? ownNumbers(table)[actorId] ?? null : null, contacts: visibleContacts(table, actorId).map(({ id, name, number }) => ({ id, name, number })),
+      ...(world(table).financeOff ? { financeOff: true } : {}),
+      phone: !hasPhone(table, actorId) ? null : { own: actorId ? ownNumbers(table)[actorId] ?? null : null, contacts: visibleContacts(table, actorId).map(({ id, name, number }) => ({ id, name, number })),
         groups: actorId ? visibleGroups(table, actorId).map(group => ({ id: group.id, name: group.name, people: groupPeople(table, group) })) : [] },
       ...(mapAPI().hasMap(table) ? { map: mapAPI().publicView(table, actorId ?? null) } : {}) };
   }
@@ -474,7 +480,20 @@ const ChronicleWorld = (() => {
   function validate(value, sheetIds = new Set()) {
     if (value === undefined) return;
     const ok = (condition, message) => { if (!condition) fail(message); };
-    ok(value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).every(key => ['clock', 'calendar', 'currency', 'money', 'accounts', 'names', 'inventory', 'phone', 'map'].includes(key)), 'Invalid world data.');
+    ok(value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).every(key => ['clock', 'calendar', 'currency', 'money', 'accounts', 'names', 'inventory', 'phone', 'map', 'requirePhone', 'financeOff', 'hiddenAccounts', 'rooms'].includes(key)), 'Invalid world data.');
+    for (const flag of ['requirePhone', 'financeOff']) ok(value[flag] === undefined || typeof value[flag] === 'boolean', 'Invalid table option.');
+    if (value.hiddenAccounts !== undefined) ok(Array.isArray(value.hiddenAccounts) && value.hiddenAccounts.every(id => typeof id === 'string'), 'Invalid hidden accounts.');
+    if (value.rooms !== undefined) {
+      ok(Array.isArray(value.rooms) && value.rooms.length <= 20, 'Invalid rooms.');
+      const assigned = new Set();
+      for (const room of value.rooms) {
+        ok(room && typeof room.id === 'string' && typeof room.name === 'string' && room.name.trim() && room.name.length <= 40 && Array.isArray(room.seats), 'Invalid room.');
+        for (const seat of room.seats) {
+          ok(typeof seat === 'string' && !assigned.has(seat), 'Invalid room seat.');
+          assigned.add(seat);
+        }
+      }
+    }
     if (value.map !== undefined) mapAPI().validate(value.map, sheetIds);
     if (value.clock !== undefined) {
       ok(value.clock && typeof value.clock === 'object' && Array.isArray(value.clock.log) && value.clock.log.length <= limits.clockLog, 'Invalid in-world clock.');
@@ -504,7 +523,7 @@ const ChronicleWorld = (() => {
       const seen = new Set();
       for (const item of value.inventory) {
         ok(item && typeof item.id === 'string' && !seen.has(item.id) && owner(item.owner) && typeof item.name === 'string' && item.name.trim() && item.name.length <= 60 &&
-          Number.isInteger(item.qty) && item.qty >= 1 && item.qty <= limits.maxQuantity && typeof item.note === 'string' && item.note.length <= 120, 'Invalid inventory item.');
+          (item.phone === undefined || typeof item.phone === 'boolean') && Number.isInteger(item.qty) && item.qty >= 1 && item.qty <= limits.maxQuantity && typeof item.note === 'string' && item.note.length <= 120, 'Invalid inventory item.');
         seen.add(item.id);
       }
     }
@@ -539,6 +558,6 @@ const ChronicleWorld = (() => {
     calendar, addEvent, updateEvent, removeEvent, agenda, reached, currency, setCurrency, parseAmount, formatMoney, formatAmount, account, accountsOf, allAccounts, accountName, ownerName,
     addAccount, removeAccount, balance, book, transferMoney, undoMoney, history, resourceLines,
     regions, fictional, phoneRegion, contacts, visibleContacts, ownNumbers, newNumber, setPhoneRegion, addContact, renumberContact, removeContact, groups, addGroup, removeGroup, visibleGroups, groupPeople, parseGroup, groupText, ensureOwnNumber, parseText, textTo, textFrom, parseCall, callText, callClock,
-    publicView, storytellerView, validate });
+    hasPhone, accountVisible, publicView, storytellerView, validate });
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ChronicleWorld;

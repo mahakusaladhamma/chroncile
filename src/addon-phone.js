@@ -7,7 +7,8 @@
 // desk is set up. The Maps app shows in the phone's frame but belongs to the core map (desk.js, chronicle-map.js).
 ChronicleSystems.registerAddon({ name: 'phone', label: 'Phone' });
 // Whether this screen shows a phone: the Storyteller's table has the add-on, or the Storyteller sent the guest one.
-const phoneEnabled = () => host ? hasAddon(host, 'phone') : Boolean(guest?.world?.phone);
+const phoneEnabled = () => host ? hasAddon(host, 'phone') &&
+  (!phoneAsPlayer && sessionMode !== 'local' || World.hasPhone(host, phoneOwner()?.id)) : Boolean(guest?.world?.phone);
 
 // Phone: contacts with fictional numbers and text conversations. A text is an ordinary journal line
 // ("[Text to Iona] …" from a character, "[Text from Iona] …" from the Storyteller), so it reaches co-op
@@ -22,16 +23,18 @@ function queuePhone() {
 }
 // Whose phone this screen shows: the solo player's active character, the guest's own, or (co-op Storyteller) everyone's.
 function phoneOwner() {
-  if (host) return sessionMode === 'local' ? activeCharacter() ?? null : null;
+  if (host) return sessionMode === 'local' ? activeCharacter() ?? null : phoneAsPlayer ? mockPhoneSheet() : null;
   return guest?.sheet ?? null;
 }
 function phoneContacts() {
+  if (host && phoneAsPlayer && !phoneEnabled()) return [];
   if (!host) return guest?.world?.phone?.contacts ?? [];
   const owner = phoneOwner();
   return owner ? World.visibleContacts(host, owner.id) : phoneAsPlayer ? [] : World.contacts(host);
 }
 // Group chats this screen shows: the character's own, or every group for the Storyteller.
 function phoneGroups() {
+  if (host && phoneAsPlayer && !phoneEnabled()) return [];
   if (!host) return guest?.world?.phone?.groups ?? [];
   const owner = phoneOwner();
   return owner ? World.visibleGroups(host, owner.id) : phoneAsPlayer ? [] : World.groups(host);
@@ -51,6 +54,10 @@ function groupMessages(name) {
   return messages;
 }
 function phoneEntries() {
+  if (host && phoneAsPlayer && sessionMode === 'coop') {
+    const peer = mockPhonePeer();
+    return peer ? host.entries.filter(entry => !entry.deleted && visibleToSeat(entry, peer.seat)) : [];
+  }
   if (host) return (sessionMode === 'local' ? ChronicleTurns.visible(host) : host.entries ?? []).filter(entry => !entry.deleted);
   return [...guestEntries.values()];
 }
@@ -73,6 +80,14 @@ function ensurePhoneNumbers() {
 // The phone opens as the Storyteller (every contact, writing for them too) or as a player, who sees only
 // their character's contacts and only ever texts or calls as that character.
 let phoneAsPlayer = false;
+// Co-op mock: the character the Storyteller acts as inside the phone, chosen from the Mock players panel.
+let mockPhoneSeat = null;
+const mockPhonePeer = () => [...mockPlayers].find(peer => peer.seat === mockPhoneSeat && !peer.closed) ?? null;
+const mockPhoneSheet = () => seatSheet(host?.seats.find(seat => seat.id === mockPhonePeer()?.seat && !seat.banned));
+function openMockPhone(peer) {
+  mockPhoneSeat = peer.seat;
+  openPhone(null, { asPlayer: true, app: 'messages' });
+}
 function openPhone(contactId = null, { asPlayer = false, app = contactId ? 'messages' : phoneApp } = {}) {
   phoneAsPlayer = asPlayer || !host;
   // Without the add-on the frame only shows the map.
@@ -296,17 +311,20 @@ function renderGroupForm() {
   for (const sheet of tableSheets()) tick('sheet:' + sheet.id, sheet.name);
   for (const contact of World.contacts(host)) tick('contact:' + contact.id, contact.name);
 }
+function groupAudience(group) {
+  const members = host.seats.filter(seat => !seat.banned && group.members.includes(seat.sheetId) && World.hasPhone(host, seat.sheetId));
+  return { audience: group.id, channel: group.name, recipients: members.map(seat => seat.id) };
+}
 function sendGroupText(group, message) {
   if (!phoneGroupAs) { sendPhoneText(World.groupText(group.name, message)); return; }
   if (!host) return;
   if (sessionMode === 'local' && ChronicleTurns.active(host)) throw Error('Resolve the open turn first, then add the reply.');
-  // A group with a single character stays private to that player in co-op.
-  const seats = group.members.map(member => host.seats.find(item => item.sheetId === member && !item.banned)).filter(Boolean);
   commit({ id: id(), kind: 'narration', author: 'Storyteller', text: World.groupText(group.name, message, phoneGroupAs),
-    audience: sessionMode !== 'local' && group.members.length === 1 && seats.length === 1 ? seats[0].id : '' });
+    ...(sessionMode === 'local' ? { audience: '' } : groupAudience(group)) });
 }
 // A text from a character is an action: a turn for the AI Storyteller in solo play, a packet to the co-op Storyteller.
 function sendPhoneText(text) {
+  if (!phoneEnabled()) throw Error('A phone is required.');
   if (supports(host, 'turns') && sessionMode === 'local') {
     const actor = activeCharacter();
     if (!actor && tableSheets().length > 1) throw Error('Choose who you are playing as next to the composer.');
@@ -314,6 +332,13 @@ function sendPhoneText(text) {
     showDice(false);
     refreshLocalJournal();
     if (currentAI()?.automatic !== false && (currentAI()?.model || ArchiveScene.beat(host, text))) void runStoryteller();
+    return;
+  }
+  if (host && mockPlayers.size) {
+    // Co-op mock: the text travels like a real player's, as an action packet from that seat.
+    const peer = mockPhonePeer();
+    if (!peer) throw Error('Open the phone from the Mock players panel first.');
+    mockAct(peer, { type: 'action', id: id(), text, style: '', private: false });
     return;
   }
   if (host) throw Error('In co-op, players text from their own phone. Use Receive to write a message from this contact.');
@@ -341,8 +366,8 @@ const callPeer = seatId => [...peers].find(peer => peer.seat === seatId && peer.
 // whose character knows the contact.
 function callTargets(contact) {
   if (!host) return [];
-  if (sessionMode === 'local') { const actor = activeCharacter(); return actor ? [{ sheetId: actor.id, name: actor.name, seatId: '' }] : []; }
-  return host.seats.filter(seat => !seat.banned && seatSheet(seat) && callPeer(seat.id) && (contact.owner === 'all' || seat.sheetId === contact.owner))
+  if (sessionMode === 'local') { const actor = activeCharacter(); return actor && World.hasPhone(host, actor.id) ? [{ sheetId: actor.id, name: actor.name, seatId: '' }] : []; }
+  return host.seats.filter(seat => !seat.banned && World.hasPhone(host, seat.sheetId) && seatSheet(seat) && callPeer(seat.id) && (contact.owner === 'all' || seat.sheetId === contact.owner))
     .map(seat => ({ sheetId: seat.sheetId, name: seatSheet(seat).name, seatId: seat.id }));
 }
 function renderCallTargets(contact) {
@@ -390,6 +415,7 @@ function receiveCallOut(peer, packet) {
   const seat = host.seats.find(item => item.id === peer.seat && !item.banned);
   const sheet = seatSheet(seat);
   if (!sheet) throw Error('Choose a character before you call.');
+  if (!World.hasPhone(host, sheet.id)) throw Error('A phone is required.');
   const contact = World.visibleContacts(host, sheet.id).find(item => item.id === packet.contactId);
   if (!contact) throw Error('That contact is not in your phone.');
   call = { id: packet.id, name: contact.name, number: contact.number, sheetId: sheet.id, target: sheet.name, seatId: seat.id, peer, state: 'ringing', startedAt: Date.now(), incoming: true };
@@ -660,7 +686,10 @@ function wirePhone() {
       if (sessionMode === 'local' && ChronicleTurns.active(host)) throw Error('Resolve the open turn first, then add the reply.');
       const text = World.textFrom(contact.name, $('phone-text').value);
       const seat = contact.owner === 'all' ? null : host.seats.find(item => item.sheetId === contact.owner);
-      commit({ id: id(), kind: 'narration', author: 'Storyteller', text, audience: sessionMode === 'local' ? '' : seat?.id ?? '' });
+      if (sessionMode !== 'local' && contact.owner !== 'all' && (!seat || seat.banned || !World.hasPhone(host, seat.sheetId))) throw Error('No reachable character for this contact.');
+      const target = sessionMode === 'local' ? { audience: '' } : seat ? { audience: seat.id } :
+        { audience: contact.id, channel: contact.name, recipients: host.seats.filter(s => !s.banned && s.sheetId && World.hasPhone(host, s.sheetId)).map(s => s.id) };
+      commit({ id: id(), kind: 'narration', author: 'Storyteller', text, ...target });
       $('phone-text').value = '';
       $('phone-feedback').textContent = '';
     } catch (error) { $('phone-feedback').textContent = error.message; }
@@ -668,7 +697,16 @@ function wirePhone() {
   $('phone-back').onclick = () => { phoneContact = null; renderPhone(); };
   $('phone-app-messages').onclick = () => { phoneApp = 'messages'; $('phone-feedback').textContent = ''; renderPhone(); };
   $('phone-app-maps').onclick = () => { phoneApp = 'maps'; $('phone-feedback').textContent = ''; renderPhone(); };
-  $('phone-call').onclick = () => !host ? startPlayerCall() : phoneAsPlayer ? startSoloCallOut() : startCall();
+  $('phone-call').onclick = () => {
+    if (!host) return startPlayerCall();
+    if (!phoneAsPlayer) return startCall();
+    if (sessionMode === 'local') return startSoloCallOut();
+    const peer = mockPhonePeer();
+    if (peer && !call && phoneContacts().some(contact => contact.id === phoneContact)) {
+      mockAct(peer, { type: 'call-out', id: id(), contactId: phoneContact });
+      $('phone-dialog').close();
+    }
+  };
   $('player-phone').onclick = () => openPhone(null, { asPlayer: true });
   $('phone-call-to').onchange = () => { const contact = phoneContacts().find(item => item.id === phoneContact); if (contact) renderCallTargets(contact); };
   $('call-accept').onclick = () => playerCall ? playerCallAction('accept') : answerIncoming(true);

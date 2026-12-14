@@ -201,8 +201,8 @@ const ChronicleTools = (() => {
       if (!seat || seat.banned || !seat.character) continue;
       let since = null;
       for (const entry of list) {
-        if (entry.kind === 'action' && entry.author === seat.character) since ??= Number.isFinite(entry.at) ? entry.at : 0;
-        else if (entry.kind === 'narration' && !mechanical.has(entry.author) && entry.style !== 'time' && (!entry.audience || entry.audience === seat.id)) since = null;
+        if (entry.kind === 'action' && entry.style !== 'ooc' && entry.author === seat.character) since ??= Number.isFinite(entry.at) ? entry.at : 0;
+        else if (entry.kind === 'narration' && !mechanical.has(entry.author) && entry.style !== 'time' && (!entry.audience || entry.audience === seat.id || entry.recipients?.includes(seat.id))) since = null;
       }
       if (since !== null) found.push({ seatId: seat.id, character: seat.character, since });
     }

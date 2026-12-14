@@ -1710,3 +1710,99 @@ test('group chats: a player\'s phone opens for messages from others in their gro
   run("guestEntries.set('e1', { id: 'e1', kind: 'action', author: 'Ana', at: 1, text: '[Group Coterie] On my way.' }); guestEntries.set('e2', { id: 'e2', kind: 'narration', author: 'Storyteller', at: 2, text: '[Group Coterie · Iona] Hurry.' });");
   assert.equal(run("groupMessages('Coterie').map(message => message.from + ': ' + message.message).join(' / ')"), 'Ana: On my way. / Iona: Hurry.');
 });
+
+test('mock phones isolate private replies, send as their seat and can call a contact', async () => {
+  const { run } = browser();
+  await run('openMockTable()');
+  run("var [anaPeer, benPeer] = [...mockPlayers]; var sharedContact = World.contacts(host).find(c => c.name === 'Iona');");
+  run("commit({ id: id(), kind: 'narration', author: 'Storyteller', text: World.textFrom('Iona', 'Private'), audience: anaPeer.seat });");
+  run("openMockPhone(benPeer)");
+  assert.equal(run("phoneMessages('Iona').length"), 0);
+  run("$('phone-dialog').close(); openMockPhone(anaPeer)");
+  assert.equal(run("phoneMessages('Iona').length"), 1);
+  run("sendPhoneText(World.textTo('Iona', 'Hello'))");
+  assert.equal(run('host.entries.at(-1).author'), run('host.sheets[0].name'));
+  run("phoneContact = sharedContact.id; $('phone-call').onclick()");
+  assert.equal(run('call.incoming && call.seatId === anaPeer.seat'), true);
+  run("answerCall(call.id, true); mockAct(anaPeer, { type: 'call-end', id: call.id })");
+  assert.equal(run('call'), null);
+});
+
+test('the finance strip keeps its selection until the next table opens', async () => {
+  const { run } = browser();
+  await run('openMockTable()');
+  run("$('world-money-focus').value = 'party'; $('world-money-focus').onchange(); refreshWorld()");
+  assert.equal(run("$('world-money-focus').value"), 'party');
+  run("showTable('Another table', '', true); refreshWorld()");
+  assert.equal(run("$('world-money-focus').value"), 'total');
+});
+
+test('guest dialogue defaults to speech and separates action beats from German and English quotes', () => {
+  const { run } = browser();
+  run("guest = {table: id()}; showTable('Table', '', false)");
+  assert.equal(run("mode"), 'speech');
+  assert.equal(run("playerSpeech({author:'Ana', text:'Hello'}).children.length"), 1);
+  assert.equal(run(`playerSpeech({author:'Ana', text:'She turns. \\u201eHallo\\u201c She nods. "Bye."'}).children.map(n => n.dataset.player === '').join()`),'false,true,false,true');
+  run("setMode('narration')");
+  assert.equal(run('mode'), 'narration');
+});
+
+test('room entries retain their original audience during replay, edits, moves and backup', async () => {
+  const {run} = browser();
+  await run('openMockTable()');
+  run("var [a,b,c] = [...mockPlayers]; var lounge = id(); saveRooms([{id:lounge,name:'Lounge',seats:[a.seat,b.seat]}])");
+  run("mockAct(a,{type:'action',id:id(),style:'speech',text:'Remember me.',private:false,roomId:lounge}); var line = host.entries.at(-1)");
+  assert.equal(run("line.channel"), 'Lounge');
+  assert.equal(run("visibleToSeat(line,b.seat) && !visibleToSeat(line,c.seat)"), true);
+  assert.equal(run("'recipients' in entryForPlayer(line)"), false);
+  run("moveToRoom(b.seat,''); moveToRoom(c.seat,lounge); editEntry(line.id,'Remember this.',a.seat)");
+  assert.equal(run("visibleToSeat(host.entries.at(-1),b.seat) && !visibleToSeat(host.entries.at(-1),c.seat)"), true);
+  run("var before = host.entries.length; mockAct(b,{type:'action',id:id(),text:'stale',private:false,roomId:lounge})");
+  assert.equal(run("host.entries.length === before"),true);
+  run("commit({id:id(),kind:'narration',author:'Storyteller',audience:lounge,text:'Here.'})");
+  assert.equal(run("visibleToSeat(host.entries.at(-1),c.seat) && !visibleToSeat(host.entries.at(-1),b.seat)"), true);
+  assert.equal(run("ChronicleBackup.restore(ChronicleBackup.serialize(host),id()).entries.at(-1).recipients.length"),2);
+  run("saveRooms([])");
+  assert.throws(() => run("commit({audience:lounge,text:'closed'})"), /unavailable/);
+});
+
+test('room stage and portrait packets are scoped to the recipient', async () => {
+  const {run} = browser();
+  await run('openMockTable()');
+  run("var [a,b] = [...mockPlayers]; var room = id(); saveRooms([{id:room,name:'Cellar',seats:[a.seat]}]); host.sceneNpcs = ['Iona']; host.portraits = {iona:{name:'Iona', moods:{neutral:id()}}}; $('audience').value = room; markAudience(); setStageFocus('Iona')");
+  assert.equal(run("stageView(a.seat).focus"),'Iona');
+  assert.equal(run("stageView(b.seat).focus"),null);
+  assert.equal(run("!!portraitsFor(a).iona && !portraitsFor(b).iona"),true);
+  run("$('audience').value = ''; markAudience()");
+  assert.equal(run("stageView(a.seat).focus"),'Iona');
+  assert.equal(run("stageFocus"),null);
+});
+
+test('linked inventory controls phone access, calls and group delivery on transfer', async () => {
+  const {run} = browser();
+  await run('openMockTable()');
+  run("var [a,b,c] = [...mockPlayers], [ana,ben,cleo] = host.sheets, device = id(); host = World.addItem(host,{owner:ana.id,name:'Handset',qty:1},device); host.world.requirePhone = true; host = World.updateItem(host,device,{phone:true})");
+  assert.equal(run("!!worldFor(a.seat).phone && !readGuestWorld(worldFor(b.seat)).phone"),true);
+  assert.throws(() => run("receiveCallOut(b,{id:id(),contactId:World.contacts(host)[0].id})"),/phone is required/);
+  run("host = World.addGroup(host,{name:'Friends',members:[ana.id,ben.id]},id()); var group = World.groups(host)[0]; mockAct(a,{type:'action',id:id(),private:false,text:World.groupText(group.name,'Hello')})");
+  assert.equal(run("host.entries.at(-1).recipients.join() === a.seat"),true);
+  run("host = World.updateItem(host,device,{owner:ben.id})");
+  assert.equal(run("!worldFor(a.seat).phone && !!worldFor(b.seat).phone"),true);
+  run("var count = host.entries.length; mockAct(a,{type:'action',id:id(),private:false,text:World.textTo('Iona','No phone')})");
+  assert.equal(run("count === host.entries.length"),true);
+  run("host.world.requirePhone=false; mockAct(b,{type:'action',id:id(),private:false,text:World.groupText(group.name,'Hi')})");
+  assert.equal(run("visibleToSeat(host.entries.at(-1),a.seat) && !visibleToSeat(host.entries.at(-1),c.seat)"),true);
+});
+
+test('account focus is saved locally, archiving hides balances without losing bookings', async () => {
+  const {run} = browser();
+  await run('openMockTable()');
+  run("var accountId = host.sheets[0].id; $('world-money-focus').value = 'account:' + accountId; $('world-money-focus').onchange(); moneyScope=''; refreshWorld()");
+  assert.equal(run("moneyFocus === 'account:' + accountId"),true);
+  run("$('world-clock-log').previousElementSibling = {}; openWorld('money'); tableOption('hiddenAccounts',[accountId])");
+  assert.equal(run("worldFor(host.seats[0].id).accounts.some(a => a.id === accountId)"),false);
+  assert.equal(run("World.balance(host,accountId)"),18000);
+  run("tableOption('financeOff',true)");
+  assert.equal(run("worldFor(host.seats[0].id).accounts.length"),0);
+  assert.equal(run("$('world-money-block').hidden"),true);
+});
