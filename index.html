@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ChronicleDesk">
-<link rel="stylesheet" href="./src/desk.css?v=0.1.18">
+<link rel="stylesheet" href="./src/desk.css?v=0.1.20">
 </head>
 <body>
 <header class="masthead">
@@ -119,11 +119,23 @@
           <button type="button" id="st-summary" class="ghost small st-tool" aria-label="End session" title="End session"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z"/></svg><span class="st-label">End session</span></button>
         </div>
         <div class="table-tools" role="group" aria-label="Table tools">
+          <div id="workspace-controls" hidden>
+            <label class="workspace-label">View <select id="workspace-view" aria-label="Workspace layout">
+              <option value="stage">Stage</option><option value="journal">Journal</option><option value="split">Split</option>
+            </select></label>
+            <button type="button" id="voice-log" class="table-tool">Journal</button>
+            <button type="button" id="voice-stats" class="table-tool">Traits</button>
+            <button type="button" id="voice-items" class="table-tool">Inventory</button>
+            <button type="button" id="voice-write" class="table-tool" aria-expanded="false" aria-controls="composer">Write</button>
+            <button type="button" id="workspace-gm" class="table-tool" aria-expanded="false" aria-controls="st-bar">Storyteller</button>
+            <button type="button" id="workspace-journal" class="table-tool" popovertarget="workspace-journal-menu" aria-haspopup="dialog">Journal tools</button>
+          </div>
           <button type="button" id="tool-dice" class="table-tool" aria-haspopup="dialog" aria-controls="mechanics" aria-label="Roll dice" title="Roll dice"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 8.5h.01M15.5 15.5h.01M12 12h.01M15.5 8.5h.01M8.5 15.5h.01"/></svg><span>Roll dice</span></button>
           <button id="character-shortcut" type="button" class="table-tool" aria-haspopup="dialog" aria-controls="character-panel guest-character-dialog sheet-dialog" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 19v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m1-14a3 3 0 0 1 0 6m5 8v-2a4 4 0 0 0-3-4"/></svg><span>Characters</span></button>
           <button id="scene-open" type="button" class="table-tool" aria-haspopup="dialog" aria-controls="scene-builder" title="Scene layout" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 3H22V21H2ZM11 3V11M11 16V21M11 10H16M20 10H22"/></svg><span>Layout</span></button>
           <button id="player-phone" type="button" class="table-tool" aria-haspopup="dialog" aria-controls="phone-dialog" title="Your character's phone: text or call your contacts" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></svg><span>Phone</span></button>
           <button id="invite-toggle" type="button" class="table-tool" popovertarget="invite-popover" aria-haspopup="dialog" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 19v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m4-12v8m-4-4h8"/></svg><span>Invite</span></button>
+          <div id="workspace-journal-menu" role="group" aria-label="Journal tools">
           <select id="scene-jump" class="table-tool scene-jump" aria-label="Jump to a place in the journal" hidden></select>
           <select id="journal-filter" class="table-tool journal-filter" aria-label="Show in the journal">
             <option value="all">Show all</option>
@@ -133,6 +145,7 @@
             <option value="rolls">Rolls</option>
             <option value="private">Private</option>
           </select>
+          </div>
           <button id="reading-mode" type="button" class="table-tool" aria-pressed="false" title="Reading mode: hide tools and widen the journal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h6a3 3 0 0 1 3 3v12a3 3 0 0 0-3-2H3zM21 5h-6a3 3 0 0 0-3 3v12a3 3 0 0 1 3-2h6z"/></svg><span>Read</span></button>
           <button id="table-more-toggle" type="button" class="table-tool" popovertarget="table-more" aria-haspopup="dialog" hidden>More</button>
           <button id="sidebar-toggle" type="button" class="table-tool" aria-label="Toggle table sidebar" aria-controls="table-sidebar" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M15 5v14"/></svg><span id="sidebar-label">Table</span></button>
@@ -185,15 +198,6 @@
         <span id="turn-signal-text"></span>
         <span class="button-row"><button type="button" id="turn-signal-write" class="primary small">Write</button><button type="button" id="turn-signal-dismiss" class="ghost small" aria-label="Dismiss">&times;</button></span>
       </section>
-      <section id="recap-card" class="recap-card" aria-labelledby="recap-card-title" hidden>
-        <details id="recap-card-details" class="recap-card-details">
-          <summary><strong id="recap-card-title">Last time</strong> <span id="recap-card-where" class="recap-card-where"></span> <span id="recap-card-teaser" class="recap-card-teaser"></span></summary>
-          <ul id="recap-card-story" class="recap-card-story"></ul>
-          <p id="recap-card-who" class="hint"></p>
-          <p class="recap-card-foot"><small id="recap-card-when" class="hint"></small><button type="button" id="recap-card-full" class="ghost small" hidden>Full recap</button></p>
-        </details>
-        <button type="button" id="recap-card-close" class="ghost small recap-card-close" aria-label="Close last time">&times;</button>
-      </section>
       <section id="group-roll-panel" class="group-roll-panel" aria-labelledby="group-roll-title" hidden>
         <div class="group-roll-head"><strong id="group-roll-title"></strong><button type="button" id="group-roll-close" class="ghost small" aria-label="Close group roll">&times;</button></div>
         <p id="group-roll-count" class="hint" role="status"></p>
@@ -233,22 +237,25 @@
         </div>
        </div>
       </section>
-      <div id="voice-bar" hidden>
-        <button type="button" id="voice-mode" class="ghost small" aria-pressed="false" title="Focus on the scene while using voice chat">Voice</button>
-        <button type="button" id="voice-log" class="ghost small">Journal</button>
-        <button type="button" id="voice-stats" class="ghost small">Traits</button>
-        <button type="button" id="voice-items" class="ghost small">Inventory</button>
-        <button type="button" id="voice-write" class="ghost small" aria-expanded="false" aria-controls="composer">Write</button>
-      </div>
       <div id="voice-layout">
-      <div id="voice-stage">
+      <section id="voice-stage" aria-label="Stage">
+      <h2 id="workspace-scene" hidden>Current scene</h2>
       <details id="plan-chat" open hidden>
         <summary>Live scene · <span id="plan-caption"></span></summary>
         <svg id="plan-inline" role="img" aria-label="Live room layout"></svg>
         <p id="plan-unseen" hidden>No objects in view.</p>
       </details>
-      </div>
+      </section>
       <div id="voice-info">
+      <section id="recap-card" class="recap-card" aria-labelledby="recap-card-title" hidden>
+        <details id="recap-card-details" class="recap-card-details">
+          <summary><strong id="recap-card-title">Last time</strong> <span id="recap-card-where" class="recap-card-where"></span> <span id="recap-card-teaser" class="recap-card-teaser"></span></summary>
+          <ul id="recap-card-story" class="recap-card-story"></ul>
+          <p id="recap-card-who" class="hint"></p>
+          <p class="recap-card-foot"><small id="recap-card-when" class="hint"></small><button type="button" id="recap-card-full" class="ghost small" hidden>Full recap</button></p>
+        </details>
+        <button type="button" id="recap-card-close" class="ghost small recap-card-close" aria-label="Close last time">&times;</button>
+      </section>
       <div id="voice-reference" hidden></div>
       <p id="empty" class="muted">The journal is empty. Write the first entry below.</p>
       <ol id="journal" aria-label="Journal entries" aria-live="polite" tabindex="0"></ol>
@@ -1563,7 +1570,7 @@
 <script src="./src/scene-assets.js?v=1" defer></script>
 <script src="./src/scene-sync.js?v=1" defer></script>
 <script src="./src/scene-editor.js?v=2" defer></script>
-<script src="./src/desk.js?v=0.1.19" defer></script>
+<script src="./src/desk.js?v=0.1.20" defer></script>
 <script src="./src/llm-lab.js?v=0.1.8" defer></script>
 </body>
 </html>

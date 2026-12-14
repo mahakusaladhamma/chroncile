@@ -2244,11 +2244,7 @@ button.stage-npc:hover { background: var(--raised); color: var(--text); }
 @media (max-height:650px){#plan-inline{height:16dvh}}
 
 #voice-layout,#voice-stage,#voice-info {display:contents}
-#voice-bar {display:flex;align-items:center;gap:.35rem;padding:.3rem .65rem;overflow:auto;border-bottom:1px solid var(--line)}
-#voice-bar button {white-space:nowrap;min-height:1.9rem}
-#voice-bar :is([aria-pressed=true],[aria-expanded=true]) {background:#40313a;color:#ffe4b2;border-color:#bb9964}
 #voice-write {margin-inline-start:auto}
-#table:not([data-voice]) #voice-bar button:not(#voice-mode),
 #table[data-voice]:not([data-writing]) #composer,
 #voice-info:has(#voice-reference:not([hidden])) :is(#empty,#journal) {display:none}
 #table[data-voice] #voice-layout {display:grid;flex:1 1 0;min-height:9rem;grid-template-rows:minmax(0,1fr);overflow:hidden}
@@ -2273,5 +2269,66 @@ button.stage-npc:hover { background: var(--raised); color: var(--text); }
 @media(min-width:900px){
   #table[data-voice] #voice-layout:has(#plan-chat:not([hidden]),#npc-stage:not([hidden])) {
     grid-template-columns:minmax(0,1fr) minmax(20rem,36%);grid-template-rows:minmax(0,1fr)
+  }
+}
+
+/* Co-op uses one action row, one status strip and one shared workspace. */
+#workspace-controls, #workspace-journal-menu:not([popover]) {display:contents}
+#table[data-voice] .table-journal-heading > h2,
+#table[data-voice] :is(#reading-mode,#world-inventory-block,#world-quick,#phone-open),
+#table[data-voice]:not([data-gm-tools]) #st-bar,
+#table[data-player-view] #workspace-gm {display:none}
+#table[data-voice] .table-journal-heading > .table-tools {
+  margin:0;flex:1;flex-wrap:wrap;gap:.3rem;justify-content:flex-start
+}
+#table[data-voice] .table-journal-heading > .st-bar {
+  order:2;flex-basis:100%;border:0;border-top:1px solid var(--line);padding:.35rem 0 0;
+  flex-wrap:wrap
+}
+#table[data-voice] .st-bar .st-label {display:inline}
+#table[data-voice] :is(.table-tool,.st-tool,#workspace-view) {
+  font:600 .78rem/1.2 system-ui;min-height:2rem;padding:.3rem .55rem;white-space:nowrap
+}
+#table[data-voice] :is(.table-tool,.st-tool) span {display:inline}
+#table[data-voice] .table-tool[aria-pressed=true],
+#table[data-voice] .table-tool[aria-expanded=true] {border-color:var(--brass);background:var(--raised)}
+.workspace-label {display:inline-flex;align-items:center;gap:.35rem;color:var(--muted);font:600 .76rem system-ui}
+#workspace-view {width:auto}
+#workspace-journal-menu:popover-open {
+  position:fixed;inset:auto;margin:0;
+  display:flex;gap:.45rem;padding:.55rem;border:1px solid var(--line);border-radius:.5rem;
+  background:var(--paper);color:var(--ink);max-width:calc(100vw - 1rem)
+}
+body:has(#table[data-voice]:not([hidden]) #world-card:not([hidden])) #tool-world,
+body:has(#table[data-voice]:not([hidden]) #world-card:not([hidden]) #world-calendar-block:not([hidden])) #tool-calendar,
+body:has(#table[data-voice]:not([hidden]) #world-card:not([hidden]) #world-money-block:not([hidden])) #tool-money,
+body:has(#table[data-voice]:not([hidden]) #voice-items:not([hidden])) #tool-inventory {display:none}
+#table[data-voice] #workspace-scene {
+  font:500 1.5rem/1.2 var(--serif);color:#f8e6d3;margin:0;padding:.85rem 1rem
+}
+#table[data-voice][data-workspace=journal] #voice-stage {display:none}
+#table[data-voice][data-workspace=journal] #voice-layout {grid-template: minmax(0,1fr) / minmax(0,1fr)}
+#table[data-voice] #voice-info {border-inline-start:1px solid var(--line)}
+#table[data-voice] .recap-card {flex:0 0 auto;max-height:45%;overflow:auto}
+#table[data-voice] #voice-info[data-reference] .recap-card {display:none}
+#table[data-voice] #npc-stage .stage-shown,
+#table[data-voice] #npc-stage [data-hidden] {display:none}
+#table[data-voice][data-gm-tools] #npc-stage [data-hidden] {display:grid}
+#table[data-voice] #journal:not(:has([data-find-hit])) > li[data-group-collapsed]:not(:has(.journal-event-group)) {display:none}
+#table[data-voice] #journal:not(:has([data-find-hit])) > li[data-group-collapsed] > :is(.entry-margin,.entry-body) {display:none}
+.journal-event-group {
+  display:block;margin-inline:auto;border:0;background:transparent;color:var(--muted);
+  font:600 .78rem/1.4 system-ui;padding:.3rem .65rem
+}
+.journal-event-group::before {content:'▸ ';color:var(--brass)}
+.journal-event-group[aria-expanded=true]::before {content:'▾ '}
+@media(max-width:899px){
+  #table[data-voice][data-workspace=stage] #voice-layout:has(#plan-chat:not([hidden]),#npc-stage:not([hidden])) {
+    grid-template-rows:minmax(0,3fr) minmax(0,2fr)
+  }
+}
+@media(min-width:900px){
+  #table[data-voice][data-workspace=split] #voice-layout:has(#plan-chat:not([hidden]),#npc-stage:not([hidden])) {
+    grid-template-columns:minmax(0,3fr) minmax(20rem,2fr)
   }
 }

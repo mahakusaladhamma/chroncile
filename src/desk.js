@@ -1240,6 +1240,7 @@ function showCode(type, peer) {
 }
 
 // Voice play keeps the same room, permissions, journal and draft.
+let workspaceView = 'stage';
 let voicePage = 'log';
 function refreshVoiceReference() {
   const panel = $('voice-reference');
@@ -1251,6 +1252,7 @@ function refreshVoiceReference() {
   if ($('voice-' + voicePage).hidden) voicePage = 'log';
   for (const page of ['log','stats','items']) $('voice-'+page).setAttribute('aria-pressed',String(page===voicePage));
   panel.replaceChildren();
+  $('voice-info').toggleAttribute('data-reference', voicePage !== 'log');
   panel.hidden = voicePage === 'log';
   if (panel.hidden) return;
   if (voicePage === 'stats') {
@@ -1277,33 +1279,69 @@ function refreshVoiceReference() {
     if (!panel.children.length) panel.append(element('p','No items carried.'));
   }
 }
-function setupVoice(available, enabled = available) {
+function setWorkspaceView(view) {
+  workspaceView = ['stage', 'journal', 'split'].includes(view) ? view : 'stage';
+  $('workspace-view').value = workspaceView;
+  $('table').dataset.workspace = workspaceView;
+}
+
+function setupVoice(available) {
   const table = $('table');
-  $('voice-bar').hidden = !available;
-  table.toggleAttribute('data-voice',enabled);
+  $('workspace-controls').hidden = !available;
+  table.toggleAttribute('data-voice', available);
   table.removeAttribute('data-writing');
-  $('voice-mode').setAttribute('aria-pressed',String(enabled));
-  $('voice-mode').onclick = () => setupVoice(true,!enabled);
+  table.removeAttribute('data-gm-tools');
+  $('workspace-gm').hidden = !host;
+  $('workspace-gm').setAttribute('aria-expanded', 'false');
+  $('workspace-gm').onclick = () => {
+    const open = table.toggleAttribute('data-gm-tools');
+    $('workspace-gm').setAttribute('aria-expanded', String(open));
+  };
+  $('workspace-journal-menu').toggleAttribute('popover', available);
+  $('workspace-journal').onclick = () => positionMenu($('workspace-journal-menu'), $('workspace-journal'), 248);
+  setWorkspaceView('stage');
+  $('workspace-view').onchange = () => setWorkspaceView($('workspace-view').value);
   $('voice-write').setAttribute('aria-expanded','false');
   $('voice-reference').replaceChildren();
   $('voice-reference').hidden = true;
   voicePage='log';
-  if (enabled) $('voice-stage').append($('npc-stage'));
-  else $('composer').before($('npc-stage'));
+  $('voice-info').removeAttribute('data-reference');
+  if (available) {
+    $('voice-stage').append($('npc-stage'));
+    if (host) $('st-presets').after($('scene-open'));
+    else $('player-phone').before($('scene-open'));
+  } else {
+    $('composer').before($('npc-stage'));
+    $('player-phone').before($('scene-open'));
+  }
   for (const page of ['log','stats','items']) $('voice-'+page).onclick = () => {
     voicePage=page;
+    if (page === 'log' && workspaceView === 'stage') setWorkspaceView('split');
     refreshVoiceReference();
   };
   $('voice-write').onclick = () => {
     const writing=table.toggleAttribute('data-writing');
     $('voice-write').setAttribute('aria-expanded',String(writing));
     if (writing) {
-      $('voice-log').click();
-      $('entry').focus();
+      selectJournalForWriting();
     }
   };
   refreshVoiceReference();
+  groupJournalEvents();
 }
+function focusComposer() {
+  if ($('table').hasAttribute('data-voice')) {
+    $('table').setAttribute('data-writing', '');
+    $('voice-write').setAttribute('aria-expanded', 'true');
+    selectJournalForWriting();
+  } else $('entry').focus();
+}
+
+function selectJournalForWriting() {
+  if (voicePage !== 'log') $('voice-log').click();
+  $('entry').focus();
+}
+
 function showTable(title, caption, asHost) {
   $('scene-open').hidden = !asHost;
   SceneSync.reset();
@@ -1342,7 +1380,7 @@ function showTable(title, caption, asHost) {
   setTableSidebar(!phone && (typeof sidebarSaved === 'boolean' ? sidebarSaved : asHost && !local));
   let reading = false;
   try { reading = read('reading-mode') === true; } catch { /* Optional preference. */ }
-  setReadingMode(reading, false);
+  setReadingMode(local && reading, false);
   $('rejoin-metered').hidden = true;
   $('guest-connection').textContent = 'Pairing in progress.';
   updateInviteControls();
@@ -1351,7 +1389,7 @@ function showTable(title, caption, asHost) {
   $('tool-sound').hidden = asHost;
   refreshMobileTabs();
   $('tool-rules').hidden = !asHost || !supports(host, 'reference');
-  $('table-more-toggle').hidden = !asHost || !supports(host, 'world');
+  $('table-more-toggle').hidden = local && (!asHost || !supports(host, 'world'));
   $('storyteller-settings').hidden = !local || !supports(host, 'storyteller');
   $('canon-tool').hidden = $('storyteller-settings').hidden;
   document.querySelector('[data-mode="speech"]').hidden = asHost;
@@ -1642,6 +1680,9 @@ function makeEntry(entry) {
   const item = document.createElement('li');
   item.dataset.kind = entry.kind;
   item.dataset.entryId = entry.id;
+  if (!entry.deleted && entry.style === 'time' && ['Clock', 'Health', 'Bookkeeping'].includes(entry.author)) {
+    item.dataset.mechanical = entry.audience ?? '';
+  }
   const mark = host ? sceneTimeline(host).get(entry.id) : null;
   const divider = mark?.divider || (entry.style === 'scene' && !(host && sceneTimeline(host).size) ? 'Scene' : '');
   if (divider) item.dataset.sceneMark = divider;
@@ -1790,6 +1831,43 @@ function textsView(entry, parts) {
   for (const part of parts) block.append(part.call ? callNote(part) : part.dir ? textBubble(part, entry.kind === 'action' ? entry.author : '', null) : entry.style === 'script' ? scriptView(part.prose) : proseParagraph(part.prose));
   return block;
 }
+// Group adjacent bookkeeping rows without changing entry IDs or the stored transcript.
+function groupJournalEvents() {
+  if (!$('table').hasAttribute('data-voice')) return;
+  let group = [];
+  const expandedGroups = new Set();
+  function flush() {
+    if (group.length > 1) {
+      const rows = group;
+      const label = rows.length + ' world and character updates';
+      const button = playerButton(label, () => {
+        const expanded = button.getAttribute('aria-expanded') !== 'true';
+        button.setAttribute('aria-expanded', String(expanded));
+        for (const row of rows) row.toggleAttribute('data-group-collapsed', !expanded);
+      }, 'journal-event-group');
+      const expanded = expandedGroups.has(rows[0]);
+      button.setAttribute('aria-expanded', String(expanded));
+      rows[0].eventGroupButton = button;
+      rows[0].append(button);
+      for (const row of rows) row.toggleAttribute('data-group-collapsed', !expanded);
+    }
+    group = [];
+  }
+  for (const row of $('journal').children) {
+    if (row.eventGroupButton?.getAttribute('aria-expanded') === 'true') expandedGroups.add(row);
+    row.eventGroupButton?.remove();
+    row.eventGroupButton = null;
+    row.removeAttribute('data-group-collapsed');
+    if (row.hidden || row.dataset.mechanical === undefined || row.dataset.sceneMark) {
+      flush();
+      continue;
+    }
+    if (group.length && group[0].dataset.mechanical !== row.dataset.mechanical) flush();
+    group.push(row);
+  }
+  flush();
+}
+
 function appendEntry(entry) {
   queuePhone();
   const item = makeEntry(entry);
@@ -1797,11 +1875,11 @@ function appendEntry(entry) {
   const journal = $('journal');
   const follow = journal.scrollHeight - journal.scrollTop - journal.clientHeight < 60;
   journal.append(item);
-  if (follow) journal.scrollTop = journal.scrollHeight;
   if (item.dataset.sceneMark) refreshSceneJump();
   if (journalFilter !== 'all') item.hidden = !ChronicleTools.shows(entry, journalFilter, myNames());
-  // "Last time" steps aside once play goes on.
-  $('recap-card').hidden = true;
+  groupJournalEvents();
+  if (follow) journal.scrollTop = journal.scrollHeight;
+  if (!$('table').hasAttribute('data-voice')) $('recap-card').hidden = true;
   entrySound(entry);
   notePhoneEntry(entry);
   renderPoolHints();
@@ -1822,8 +1900,9 @@ function appendEntries(entries) {
   }
   $('empty').hidden = true;
   $('journal').append(fragment);
+  groupJournalEvents();
   if (marks) refreshSceneJump();
-  $('recap-card').hidden = true;
+  if (!$('table').hasAttribute('data-voice')) $('recap-card').hidden = true;
   renderPoolHints();
 }
 function refreshSceneJump() {
@@ -1845,7 +1924,9 @@ function replaceJournalEntry(entry) {
   if (!row) return;
   const focused = row.contains(document.activeElement);
   const updated = makeEntry(entry);
+  updated.hidden = row.hidden;
   row.replaceWith(updated);
+  groupJournalEvents();
   if (focused) (updated.querySelector('.gm-flag,.entry-tools-toggle') ?? $('journal')).focus();
 }
 
@@ -2511,6 +2592,7 @@ $('enable-coop').onclick = () => {
   saveComposerDraft();
   sessionMode = 'coop';
   setupVoice(true);
+  setReadingMode(false, false);
   $('local-controls').hidden = true;
   $('connection-details').hidden = false;
   refreshTurnUI();
@@ -3453,7 +3535,7 @@ function renderRooms() {
       $('audience').value = room.id;
       markAudience();
       saveComposerDraft();
-      $('entry').focus();
+      focusComposer();
     }, 'ghost small'), playerButton('Close room', () => {
       if (host.world?.layouts?.[room.id]?.items.length && !confirm('Close this room and remove its layout? Export the layout first to reuse it.')) return;
       saveRooms(sceneRooms().filter(r => r.id !== room.id));
@@ -3932,6 +4014,7 @@ function removeEntryFromJournal(entryId) {
   const node = [...journal.children].find(child => child.dataset.entryId === entryId);
   const restoreFocus = node?.contains(document.activeElement);
   node?.remove();
+  groupJournalEvents();
   queuePhone();
   $("empty").hidden = Boolean(journal.children.length);
   if (restoreFocus) journal.focus();
@@ -4181,7 +4264,7 @@ function receiveGuest(peer, packet) {
     guest.character = packet.character;
     guest.rulesLabel = packet.rules;
     $('tool-rules').hidden = !supports(ChronicleSystems.byLabel(packet.rules)?.id, 'reference');
-    $('table-more-toggle').hidden = $('tool-rules').hidden;
+    $('table-more-toggle').hidden = false;
     $('heading').textContent = packet.title;
     $('subtitle').textContent = `${packet.character} · ${packet.rules}`;
     $('outgoing').hidden = true;
@@ -4278,6 +4361,7 @@ function receiveGuest(peer, packet) {
   if (guest.admitted && packet?.type === 'presence') {
     const previousRoom = guest.roomId;
     guest.room = clean(packet.room || '', 40);
+    $('workspace-scene').textContent = guest.room || 'Main table';
     guest.roomId = validId(packet.roomId) ? packet.roomId : '';
     if (previousRoom !== undefined && previousRoom !== guest.roomId && $('entry').value.trim() && !$('audience').value) {
       $('audience').value = 'private';
@@ -5906,7 +5990,11 @@ function runJournalFind(step = 0) {
   $('journal-find-count').textContent = !query.trim() ? '' : findHits.length ? (findIndex + 1) + ' of ' + findHits.length : 'No matches';
 }
 function openJournalFind() {
-  if (voicePage !== 'log') $('voice-log').click();
+  if ($('table').hasAttribute('data-voice')) {
+    if (workspaceView === 'stage') setWorkspaceView('split');
+    if (voicePage !== 'log') $('voice-log').click();
+    $('workspace-journal-menu').hidePopover?.();
+  }
   $('table-more').hidePopover?.();
   $('journal-find').hidden = false;
   $('journal-find-input').focus();
@@ -5918,7 +6006,7 @@ function closeJournalFind(focus = true) {
   $('journal-find-input').value = '';
   markFind('');
   $('journal-find-count').textContent = '';
-  if (focus) $('entry').focus?.();
+  if (focus) $('journal').focus();
 }
 $('journal-find-input').addEventListener('input', () => runJournalFind());
 $('journal-find-input').addEventListener('keydown', event => {
@@ -5947,7 +6035,7 @@ function tableShortcut(event) {
   if (!atTable) return;
   if (letter === 'r' && !$('tool-dice').hidden) { event.preventDefault(); $('tool-dice').onclick(); }
   else if (letter === 's') { event.preventDefault(); toggleTableSidebar($('table-sidebar').hidden); }
-  else if (letter === 'w' && !$('composer').hidden) { event.preventDefault(); $('entry').focus(); }
+  else if (letter === 'w' && !$('composer').hidden) { event.preventDefault(); focusComposer(); }
   else if (letter === 'm' && (supports(host, 'world') || guest?.world)) { event.preventDefault(); openMaps(); }
   else if (letter === 'q' && quickWheel) { event.preventDefault(); quickWheel.open(); }
 }
@@ -6840,7 +6928,7 @@ function headTo(place, mode, minutes) {
   const line = 'I head to ' + place.name + ' ' + (mode === 'walk' ? 'on foot' : mode === 'transit' ? 'by subway' : 'by car') + (minutes ? ' (about ' + minutesText(minutes) + ')' : '') + '.';
   $('phone-dialog').close();
   $('entry').value = $('entry').value.trim() ? $('entry').value.trim() + ' ' + line : line;
-  $('entry').focus();
+  focusComposer();
 }
 function renderMapCard(data, byId, path = null) {
   const card = $('map-card');
@@ -7441,6 +7529,9 @@ function stageFace(name, mood, className) {
 function renderStage() {
   const box = $('npc-stage');
   const cast = stageCast();
+  const scene = $('workspace-scene');
+  scene.textContent = (host ? selectedRoom()?.name : guest?.room) || 'Main table';
+  scene.hidden = !$('table').hasAttribute('data-voice');
   const focus = host ? stageFocus : guestStage?.focus ?? null;
   const mood = host ? stageMood : guestStage?.mood ?? null;
   box.hidden = !cast.length || (!host && !guest);
@@ -8192,7 +8283,7 @@ function nudge(seatId, reason = 'turn') {
   if (reason === 'turn') status(seat.character + ' was told it is their turn.');
 }
 $('turn-signal-dismiss').onclick = clearTurnSignal;
-$('turn-signal-write').onclick = () => { clearTurnSignal(); $('entry').focus(); };
+$('turn-signal-write').onclick = () => { clearTurnSignal(); focusComposer(); };
 
 // Vitals: blood, willpower and health of your own character, always above the message box.
 function vitalsSheet() {
@@ -8305,6 +8396,7 @@ $('journal-filter').onchange = () => {
   // Players' view also hides the Storyteller tools, so the table looks as it does from a player's seat.
   $('table').toggleAttribute('data-player-view', journalFilter === 'player');
   applyJournalFilter();
+  groupJournalEvents();
 };
 
 // End of session: what happened, experience per character, and a summary in the journal.
@@ -8865,7 +8957,7 @@ $('roll').addEventListener('submit', event => {
     }
     $('stakes').value = '';
     showDice(false);
-    $('entry').focus();
+    focusComposer();
   } catch (error) { $('roll-error').textContent = error.message; }
 });
 $('roll').addEventListener('input', event => { if (event.target === $('roll-check')) return; $('roll-error').textContent = ''; updateRoll(); });
