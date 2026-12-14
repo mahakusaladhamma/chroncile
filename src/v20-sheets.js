@@ -174,6 +174,32 @@ const abilities = {
     if (!kinds.includes(kind)) throw Error('A character is a vampire, a mortal or a ghoul.');
     return kind;
   }
+  // Host-only inactive fields. A domitor's clan and a vampire's own clan are independent.
+  function transitionSheet(sheet, kind) {
+    const next = { ...sheet, kind, resources: { ...sheet.resources }, inactive: { ...sheet.inactive } };
+    const source = normalizeKind(sheet);
+    const target = normalizeKind(next);
+    if (source !== target) delete next.boost;
+    for (const key of vampireOnly) {
+      if (key.startsWith('boost.')) continue;
+      const [group, nested] = key.split('.');
+      const slot = form => key === 'clan' && form === 'ghoul' ? 'domitorClan' : key;
+      if (!hiddenFields(source).includes(key)) {
+        const value = nested ? sheet[group]?.[nested] : sheet[group];
+        if (value != null) next.inactive[slot(source)] = value;
+        else delete next.inactive[slot(source)];
+      }
+      if (!hiddenFields(target).includes(key)) {
+        const value = next.inactive[slot(target)];
+        if (nested) next[group][nested] = value;
+        else next[group] = value;
+        delete next.inactive[slot(target)];
+      }
+    }
+    const result = normalizeSheet(next);
+    if (Object.keys(next.inactive).length) result.inactive = next.inactive;
+    return result;
+  }
   function normalizeSheet(sheet) {
     if (typeof sheet?.name !== 'string' || !sheet.name.trim() || sheet.name.length > 48) throw Error('Enter a character name of 1 to 48 characters.');
     const kind = normalizeKind(sheet);
@@ -337,6 +363,7 @@ const abilities = {
     return normalizeSheet({
       kind: rules.kind, name: draft.name, pronouns: draft.pronouns, concept: draft.concept, nature: draft.nature, demeanor: draft.demeanor,
       player: draft.player, chronicle: draft.chronicle,
+      ...(rules.kind === 'ghoul' ? { clan: draft.domitorClan, disciplines: draft.ghoulDisciplines } : {}),
       ...(vampire ? { clan: draft.clan, sect: draft.sect, sire: draft.sire, generation, weakness: clanOf(draft.clan).weakness,
         disciplines: ratedList(clanDisciplines(draft.clan).map(name => [name, dots(draft.disciplines, name, 0)])) || undefined } : {}),
       attributes: ratings(attributes, draft.attributes, name => name === 'Appearance' && ugly(rules, draft.clan) ? 0 : 1),
@@ -812,11 +839,13 @@ const abilities = {
     return normalizeSheet({ ...sheet, xp, xpTotal: earned });
   }
   const experience = Object.freeze({ left: xpLeft, traits: xpTraits, stepCost, quote: xpQuote, spend: spendXp, award: awardXp, disciplines: disciplineNames, traitCap });
+  const ghoulRules = Object.freeze({ ...mortalRules, kind: 'ghoul' });
+  const ghoul = Object.freeze({ rules: ghoulRules, budget: draft => creationBudget(ghoulRules, draft), base: draft => baseCharacter(ghoulRules, draft), build: draft => buildCharacter(ghoulRules, draft) });
   const mortal = Object.freeze({ rules: mortalRules, budget: draft => creationBudget(mortalRules, draft), base: draft => baseCharacter(mortalRules, draft), build: draft => buildCharacter(mortalRules, draft) });
   const vampire = Object.freeze({ rules: vampireRules, budget: draft => creationBudget(vampireRules, draft), base: draft => baseCharacter(vampireRules, draft), build: draft => buildCharacter(vampireRules, draft) });
   const freebies = Object.freeze({ costs: freebieCosts, total: freebieTotal, left: freebiesLeft, traits: freebieTraits, cost: freebieCost, spend: spendFreebies,
     merits, flaws, flawCap, flawBonus, takenFlawPoints, pointRange, pointOptions });
-  return Object.freeze({ attributes, abilities, rollTraits, rollAbilities, traitDots, sheetFields, kinds, vampireOnly, hiddenFields, isMortal, isGhoul, experience, normalizeSheet, derivePool, poolDice, woundOf, parseRatedList, mortal, vampire, freebies, archetypes, archetype: findArchetype,
+  return Object.freeze({ attributes, abilities, rollTraits, rollAbilities, traitDots, sheetFields, kinds, vampireOnly, hiddenFields, isMortal, isGhoul, transitionSheet, ghoul, experience, normalizeSheet, derivePool, poolDice, woundOf, parseRatedList, mortal, vampire, freebies, archetypes, archetype: findArchetype,
     clans, clanDisciplines, bloodPool,
     health, damageOf, tracked, damageBoxes, woundState, addDamage, healDamage });
 })();

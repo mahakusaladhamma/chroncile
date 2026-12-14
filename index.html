@@ -396,7 +396,19 @@
   <aside id="mock-panel" class="mock-panel" aria-labelledby="mock-title" hidden>
     <div class="mock-panel-head"><strong id="mock-title">Mock players (dev)</strong>
       <span><button type="button" id="mock-reconnect" class="ghost small" title="Reconnect all mock players">Reconnect</button><button type="button" id="mock-close" class="ghost small" aria-label="Hide mock players">&times;</button></span></div>
+    <label class="check"><input type="checkbox" id="mock-require-phone"> Require linked phone</label>
     <ul id="mock-list" class="mock-list"></ul>
+  </aside>
+  <button type="button" class="mock-reopen small" id="mock-reopen" hidden>Dev players</button>
+  <aside class="mock-preview" id="mock-preview" aria-label="Live player view" hidden>
+    <div class="mock-toolbar">
+      <select id="mock-seat" aria-label="View as player"></select>
+      <select id="mock-size" aria-label="Player viewport">
+        <option value="split">Side</option><option value="mobile">Mobile</option><option value="full">Full</option>
+      </select>
+      <button id="mock-return" type="button" class="small">Host</button>
+    </div>
+    <div id="mock-screen"></div>
   </aside>
   <section id="call-panel" class="call-panel" role="dialog" aria-live="polite" hidden>
     <span id="call-avatar" class="call-avatar" aria-hidden="true"></span>
@@ -528,7 +540,7 @@
       <button id="close-characters" type="button" class="dialog-close" aria-label="Close characters" title="Close (Esc)">&times;</button>
     </header>
     <ul id="character-roster" class="player-list"></ul>
-    <p id="roster-empty" class="hint">No characters yet. Create a human in a few steps, or start a blank sheet and fill it in yourself.</p>
+    <p id="roster-empty" class="hint">No characters yet. Create a mortal, ghoul or vampire in a few steps, or start a blank sheet and fill it in yourself.</p>
     <div class="button-row dialog-actions"><button id="roster-add" type="button" class="ghost">Blank sheet</button><button id="roster-create" type="button" class="primary">Create a character</button></div>
   </dialog>
   <dialog id="intro-dialog" class="table-dialog intro-dialog" aria-labelledby="intro-heading">
@@ -1141,9 +1153,10 @@
     </header>
     <div class="health-options">
       <label>Levels per click<input id="health-amount" type="number" min="1" max="20" step="1" value="1"></label>
+      <label>Manual healing<select id="health-type"><option value="">Mildest first</option><option value="bashing">Bashing</option><option value="lethal">Lethal</option><option value="aggravated">Aggravated</option></select></label>
       <label class="check"><input id="health-journal" type="checkbox" checked> Note it in the journal</label>
     </div>
-    <p class="hint">Damage fills the boxes from the left: aggravated, then lethal, then bashing. On a full track new damage worsens the mildest box. Heal removes the mildest damage first.</p>
+    <p class="hint">On a full track new damage worsens the mildest box. Heal with Blood costs one Blood per level and removes bashing first, then lethal. Co-op notes go only to the assigned player.</p>
     <ul id="health-list" class="health-list"></ul>
     <p id="health-empty" class="hint" hidden>No characters yet.</p>
     <p id="health-feedback" class="hint" role="status"></p>

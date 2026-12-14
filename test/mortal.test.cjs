@@ -290,3 +290,17 @@ test('the roll dialog offers Frenzy and Rötschreck only to vampires and drops a
   assert.match(desk, /mortalRoll && lastCheck\.vampire/);
   assert.match(desk, /\$\('stakes'\)\.value\.startsWith\(lastCheck\.label \+ ' check:'\)/);
 });
+
+test('ghoul creation uses mortal points and keeps the selected Disciplines and domitor clan', () => {
+  const ghoul = Sheets.ghoul.build({ ...draft(), domitorClan: 'Brujah', ghoulDisciplines: 'Potence 1' });
+  assert.equal(ghoul.kind, 'ghoul');
+  assert.equal(ghoul.clan, 'Brujah');
+  assert.equal(ghoul.disciplines, 'Potence 1');
+  assert.deepEqual(ghoul.resources, Sheets.mortal.build(draft()).resources);
+  const mortal = Sheets.transitionSheet(ghoul, 'mortal');
+  assert.equal(mortal.disciplines, undefined);
+  const embraced = Sheets.transitionSheet(mortal, 'vampire');
+  assert.equal(embraced.clan, undefined);
+  assert.equal(embraced.disciplines, 'Potence 1');
+  assert.equal(Sheets.transitionSheet(embraced, 'ghoul').clan, 'Brujah');
+});

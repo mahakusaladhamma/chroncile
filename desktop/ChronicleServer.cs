@@ -131,7 +131,9 @@ internal static partial class Program
                 response.Headers.CacheControl = "no-store";
                 response.Headers["X-Content-Type-Options"] = "nosniff";
                 response.Headers["Cross-Origin-Resource-Policy"] = "same-origin";
-                response.Headers["X-Frame-Options"] = "DENY";
+                var devPlayer = (context.Request.Path == "/" || context.Request.Path == "/index.html") &&
+                    context.Request.Query["dev-player"] == "1";
+                response.Headers["X-Frame-Options"] = devPlayer ? "SAMEORIGIN" : "DENY";
                 if (lan is null && context.Request.Path == HealthPath)
                 {
                     response.ContentType = "text/plain; charset=utf-8";

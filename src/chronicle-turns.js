@@ -129,6 +129,29 @@ const ChronicleTurns = (() => {
     const entry = { id: entryId, kind: 'resource', author: who(table, actorId).name, at, text: description + '\n' + context, receipt };
     return { table: { ...table, entries: [...table.entries, entry] }, entry };
   }
+  const sheetsAPI = () => typeof ChronicleSheets !== 'undefined' ? ChronicleSheets : require('./v20-sheets.js');
+  function healingResult(receipt) {
+    const damage = receipt.healing;
+    const { types, boxes } = sheetsAPI().health;
+    if (receipt.kind !== 'blood-spend' || !damage || !types.every(type => known(damage[type])) ||
+        damage.bashing + damage.lethal + damage.aggravated > boxes || -receipt.delta > damage.bashing + damage.lethal)
+      throw Error('Invalid healing booking.');
+    return sheetsAPI().healDamage(damage, -receipt.delta);
+  }
+  function withDamage(table, actorId, damage) {
+    return { ...table, sheets: table.sheets.map(sheet => sheet.id === actorId ?
+      { ...sheet, damage, revision: (sheet.revision ?? 0) + 1 } : sheet) };
+  }
+  function postHealing(table, actorId, amount, entryId, at) {
+    const actor = who(table, actorId);
+    if (!actor || sheetsAPI().isMortal(actor)) throw Error('Choose a vampire to heal with Blood.');
+    if (table.entries.some(row => row.id === entryId)) throw Error('That booking ID is already in use.');
+    const mechanics = typeof V20Mechanics !== 'undefined' ? V20Mechanics : require('./v20-mechanics.js');
+    const plan = mechanics.heal(actor, amount, balance(table, actorId, 'blood'));
+    const booking = postResource(table, actorId, { kind: 'blood-spend', amount, note: plan.note }, entryId, at);
+    const entry = { ...booking.entry, receipt: { ...booking.entry.receipt, healing: sheetsAPI().damageOf(actor) } };
+    return withDamage({ ...table, entries: [...table.entries, entry] }, actorId, plan.damage);
+  }
   function undoResource(table, actorId, entryId, at) {
     if (active(table)) throw Error('Resolve or abort the open turn first.');
     const entry = latestResource(table, actorId);
@@ -137,6 +160,13 @@ const ChronicleTurns = (() => {
     if (turns(table).some(turn => turn.status === 'closed' && turn.actorId === actorId &&
       (turn.resource?.key === entry.receipt.pool || turn.rollSpend?.key === entry.receipt.pool) &&
       later.some(row => row.id === turn.actionId))) throw Error('Undo the dependent turn before reversing this booking.');
+    if (entry.receipt.healing !== undefined) {
+      const expected = healingResult(entry.receipt);
+      const actor = who(table, actorId);
+      if (!actor?.damage || !sheetsAPI().health.types.every(type => expected[type] === (actor.damage[type] ?? 0)))
+        throw Error('Health changed since healing. Resolve later wound changes before undoing this booking.');
+      table = withDamage(table, actorId, sheetsAPI().damageOf({ damage: entry.receipt.healing }));
+    }
     return { ...table, entries: table.entries.map(row => row === entry ? { ...row, receipt: { ...row.receipt, voidedAt: at } } : row) };
   }
   function change(table, next, entry) {
@@ -389,6 +419,6 @@ const ChronicleTurns = (() => {
     const paragraphs = visible(table).filter(entry => !entry.audience && shared(entry)).map(entry => "[" + entry.author + "]\n" + entry.text);
     return [...headings, ...paragraphs].join("\n\n") + "\n";
   }
-  return { sceneNote, sceneNotes, publicTranscript, shared, rollSpend, get resourceRules() { return v20Resources().changes; }, resourceEntries, latestResource, resourceCapacity, previewResource, postResource, undoResource, active, latest, balance, visible, start, roll, finish, actionScope, manualActionMessage, validateAiPool, checkPlan, strongThreshold, plannedOutcome, gmTurn, canCorrect, flagGm, correctGm, canSwipe, swipes, addSwipe, pickSwipe, swipeLimit, rollback, resolveArchiveBeat };
+  return { sceneNote, sceneNotes, publicTranscript, shared, rollSpend, get resourceRules() { return v20Resources().changes; }, resourceEntries, latestResource, resourceCapacity, previewResource, postResource, postHealing, healingResult, withDamage, undoResource, active, latest, balance, visible, start, roll, finish, actionScope, manualActionMessage, validateAiPool, checkPlan, strongThreshold, plannedOutcome, gmTurn, canCorrect, flagGm, correctGm, canSwipe, swipes, addSwipe, pickSwipe, swipeLimit, rollback, resolveArchiveBeat };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ChronicleTurns;

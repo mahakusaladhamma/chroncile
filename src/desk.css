@@ -1089,6 +1089,13 @@ dialog .notice:empty { margin: 0; padding: 0; border: 0; }
 .library-dev { opacity: .75; }
 .mock-panel { position: fixed; z-index: 55; inset-block-end: 1rem; inset-inline-start: 1rem; width: min(19rem, calc(100vw - 2rem)); max-height: min(52vh, 28rem); overflow: auto; padding: .6rem .7rem; border: 1px dashed var(--brass); border-radius: .6rem; background: color-mix(in srgb, var(--surface) 94%, #000); box-shadow: 0 .6rem 1.8rem rgb(0 0 0 / .4); font-size: .82rem; }
 .mock-panel[hidden] { display: none; }
+.mock-reopen { position: fixed; bottom: 1rem; left: 1rem; z-index: 55; }
+.mock-preview:not([hidden]) { position: fixed; z-index: 60; inset: 0 0 0 auto; width: min(100vw, max(50vw, 36rem)); display: grid; grid-template-rows: auto minmax(0,1fr); background: var(--surface); border-left: 1px solid var(--brass); box-shadow: -8px 0 32px #0006; }
+.mock-preview[data-size="mobile"] { width: min(100vw, 391px); }
+.mock-preview[data-size="full"] { width: 100vw; }
+.mock-toolbar { display: grid; grid-template-columns: minmax(0,1fr) auto auto; align-items: center; gap: .4rem; padding: .4rem; }
+.mock-toolbar select { min-width: 0; width: 100%; }
+#mock-screen iframe { display: block; border: 0; width: 100%; height: 100%; }
 .mock-panel-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .4rem; }
 .mock-panel-head button { min-height: 1.8rem; }
 .mock-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
@@ -1251,7 +1258,7 @@ dialog .notice:empty { margin: 0; padding: 0; border: 0; }
 .mortal-steps button:disabled { opacity: .45; }
 .mortal-body { max-height: min(62vh, 40rem); overflow: auto; padding-inline-end: .2rem; scrollbar-color: #654b55 var(--sheet-paper); }
 .mortal-body > div > .hint:first-child { margin-top: 0; }
-.mortal-kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; margin-bottom: 1rem; }
+.mortal-kinds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin-bottom: 1rem; }
 .mortal-kind { display: grid; gap: .25rem; padding: .7rem .8rem; border: 1px solid var(--sheet-edge); border-radius: .45rem; background: var(--sheet-card); font-size: .88rem; color: var(--sheet-muted); }
 .mortal-kind strong { color: #f5ebe9; font-size: 1rem; }
 .mortal-kind.selected { border-color: var(--sheet-gold); box-shadow: inset 0 0 0 1px var(--sheet-gold); }

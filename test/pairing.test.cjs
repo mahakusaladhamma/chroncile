@@ -1847,3 +1847,61 @@ test('layout sync filters before chunking, resends on room changes and keeps bac
   assert.equal(run('SceneSync.view().live'),false);
   assert.equal(run('SceneSync.view().items.length'),0);
 });
+
+test('health preserves legacy wounds, rejects invalid levels and keeps unassigned notes private', () => {
+  const { run } = browser();
+  run("host = { id: id(), rules: 'v20@1', title: 'Health', seats: [], entries: [] }; sessionMode = 'coop';" +
+    "var oldSheet = saveHostSheet(null, { name: 'Jo', health: 'Injured, bites', attributes: {}, abilities: {} });" +
+    "$('health-amount').valueAsNumber = 1; $('health-journal').checked = true; renderHealth();" +
+    "changeHealth(oldSheet.id, d => ChronicleSheets.addDamage(d, 'lethal'), 'lethal')");
+  assert.match(run("$('health-feedback').textContent"), /existing wound types/);
+  assert.equal(run('host.sheets[0].damage'), undefined);
+  run("changeHealth(oldSheet.id, d => ChronicleSheets.addDamage(d, 'lethal', 3), 'classify')");
+  assert.equal(run('host.sheets[0].damage.lethal'), 3);
+  assert.equal(run('host.entries.length'), 0);
+  assert.match(run("$('health-feedback').textContent"), /No player assigned/);
+  run("for (const n of [0, NaN, -1, 21, 1.5]) { $('health-amount').valueAsNumber = n; changeHealth(oldSheet.id, d => ChronicleSheets.healDamage(d), 'heal'); }");
+  assert.equal(run('host.sheets[0].damage.lethal'), 3);
+  assert.equal(run('host.sheets[0].revision'), 2);
+});
+
+test('Blood healing survives backup, respects journal preferences and reverses only against matching wounds', async () => {
+  const { run } = browser();
+  await run('openMockTable()');
+  run("var patient = host.sheets[1], initialBlood = ChronicleTurns.balance(host, patient.id, 'blood'), priorEntries = host.entries.length;" +
+    "$('health-amount').valueAsNumber = 1; $('health-journal').checked = false; healWithBlood(patient.id)");
+  assert.equal(run('host.sheets[1].damage.bashing'), 1, run("$('health-feedback').textContent"));
+  assert.equal(run('host.entries.length - priorEntries'), 1);
+  assert.equal(run("ChronicleTurns.balance(host,patient.id,'blood')"), run('initialBlood - 1'));
+  run("var backupTable = ChronicleBackup.restore(ChronicleBackup.serialize(host),id()), booking = backupTable.entries.at(-1);" +
+    "var reversed = ChronicleTurns.undoResource(backupTable, patient.id, booking.id, Date.now())");
+  assert.equal(run("ChronicleTurns.balance(reversed,patient.id,'blood')"), run('initialBlood'));
+  assert.equal(run('reversed.sheets[1].damage.bashing'), 2);
+  assert.equal(run('reversed.sheets[1].revision'), run('patient.revision + 2'));
+  run("changeHealth(patient.id, d => ChronicleSheets.addDamage(d,'lethal'), 'lethal')");
+  assert.throws(() => run("ChronicleTurns.undoResource(host,patient.id,booking.id,Date.now())"), /Health changed/);
+  run("booking.receipt.healing.bashing = 9");
+  assert.throws(() => run('ChronicleBackup.restore(ChronicleBackup.serialize(backupTable),id())'), /Invalid healing/);
+});
+
+test('changing kind keeps the seat, restores booked Blood after backup and never exposes inactive fields', async () => {
+  const { run } = browser();
+  await run('openMockTable()');
+  run("var original = host.sheets[1], assigned = { id: id(), sheetId: original.id, name: 'Owner', character: original.name, token: id() };" +
+    "host.seats.push(assigned); setHost(ChronicleTurns.postResource(host, original.id, {kind:'blood-spend', amount:1, note:'Test'},id(),Date.now()).table);" +
+    "var changeKind = (kind, extra={}) => saveHostSheet(original.id,{...ChronicleSheets.transitionSheet(host.sheets[1], kind),joinable:original.joinable,...extra});" +
+    "changeKind('ghoul',{clan:'Ventrue',disciplines:'Potence 1'});");
+  assert.equal(run("guestSheet(assigned).kind"), 'ghoul');
+  assert.equal(run("guestSheet(assigned).inactive"), undefined);
+  assert.equal(run("guestSheet(assigned).resources.blood"), undefined);
+  run("changeKind('mortal'); var restoredTable=ChronicleBackup.restore(ChronicleBackup.serialize(host),id());");
+  assert.equal(run("restoredTable.sheets[1].inactive['resources.blood']"), 8);
+  assert.equal(run("guestSheet(assigned).disciplines"), undefined);
+  run("changeKind('vampire')");
+  assert.equal(run("guestSheet(assigned).clan"), 'Brujah');
+  assert.equal(run("guestSheet(assigned).resources.blood"), 7);
+  assert.equal(run("guestSheet(assigned).damage.bashing"), 2);
+  assert.equal(run("guestSheet(assigned).disciplines"), 'Potence 1');
+  assert.equal(run("host.sheets[1].revision"), run("original.revision + 3"));
+  assert.equal(run("changeKind('ghoul').clan"), 'Ventrue');
+});

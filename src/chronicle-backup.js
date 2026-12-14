@@ -100,6 +100,7 @@ const ChronicleBackup = (() => {
         (kind === 'awaken' ? delta === -1 && string(night, 64) && night === night.trim().replace(/\s+/g, ' ').toLowerCase() && note === undefined
           : (String(kind).endsWith('-spend') ? delta < 0 : delta > 0) && night === undefined && string(note, 160)) &&
         (voidedAt === undefined || (timestamp(voidedAt) && timestamp(entry.at) && voidedAt >= entry.at)), 'Invalid resource booking.');
+      if (receipt.healing !== undefined) turnsAPI().healingResult(receipt);
       return;
     }
     if (receipt.type === 'contest-v20@1') {
@@ -278,7 +279,7 @@ const ChronicleBackup = (() => {
       const { actorId, pool } = entry.receipt;
       const key = actorId + ':' + pool;
       const sheet = sheets.find(item => item.id === actorId);
-      const before = sheet?.resources?.[pool];
+      const before = sheet?.resources?.[pool] ?? (pool === 'blood' && ['mortal','ghoul'].includes(sheet?.kind) ? sheet.inactive?.['resources.blood'] : undefined);
       check(number(before, 0, pool === 'blood' ? 100 : 10), 'A resource booking has no valid starting balance.');
       balances.set(key, before);
     }

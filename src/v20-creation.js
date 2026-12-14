@@ -13,7 +13,7 @@ const backgroundHints = { Allies: 'People who help when asked.', 'Alternate Iden
   Herd: 'Vessels who feed you willingly.', Influence: 'Pull in local institutions.', Mentor: 'Someone who guides and protects you.',
   Resources: 'Money, property and income.', Retainers: 'Servants, ghouls or loyal mortals.', Status: 'Standing among the Kindred.' };
 const sectChoices = ['Camarilla', 'Sabbat', 'Anarch', 'Independent'];
-const creationKind = () => mortalDraft?.kind === 'mortal' ? ChronicleSheets.mortal : ChronicleSheets.vampire;
+const creationKind = () => ChronicleSheets[mortalDraft?.kind ?? 'vampire'];
 const creationRules = () => creationKind().rules;
 const ugly = () => mortalDraft?.kind === 'vampire' && ChronicleSheets.clans.find(clan => clan.name === mortalDraft.clan)?.appearanceZero;
 const attributeBase = name => name === 'Appearance' && ugly() ? 0 : 1;
@@ -127,7 +127,7 @@ function renderRankedStep(kind, groups, priorities, base, max, intro) {
 function mortalInput(label, key, { required = false, max = 100, placeholder = '', list = null } = {}) {
   const field = element('label', '', 'mortal-field');
   const input = document.createElement('input');
-  Object.assign(input, { value: mortalDraft[key], maxLength: max, required, placeholder });
+  Object.assign(input, { value: mortalDraft[key] ?? '', maxLength: max, required, placeholder });
   if (list) input.setAttribute('list', list);
   input.oninput = () => { mortalDraft[key] = input.value; $('mortal-feedback').textContent = ''; };
   input.dataset.key = key;
@@ -159,6 +159,7 @@ function renderMortalWho() {
   kinds.setAttribute('role', 'group');
   kinds.setAttribute('aria-label', 'What kind of character');
   for (const [kind, title, text] of [['vampire', 'Vampire', 'One of the Kindred: a clan, Disciplines and the Beast inside. Starts as a fledgling neonate.'],
+    ['ghoul', 'Ghoul', 'A living mortal sustained by vitae. Uses mortal starting points and records Disciplines separately.'],
     ['mortal', 'Mortal human', 'An ordinary person who stumbles into the World of Darkness. No powers, only nerve and friends.']]) {
     const card = playerButton('', () => setCreationKind(kind), 'mortal-kind' + (mortalDraft.kind === kind ? ' selected' : ''));
     card.setAttribute('aria-pressed', String(mortalDraft.kind === kind));
@@ -179,6 +180,9 @@ function renderMortalWho() {
   showRule();
   page.append(kinds, datalist('mortal-pronoun-options', ['she/her', 'he/him', 'they/them', 'she/they', 'he/they', 'any pronouns']),
     datalist('archetype-options', ChronicleSheets.archetypes.map(item => item.name)), fields, natureRule);
+  if (mortalDraft.kind === 'ghoul') fields.append(
+    mortalInput("Domitor's clan", 'domitorClan', { placeholder: 'Optional, e.g. Brujah' }),
+    mortalInput('Disciplines', 'ghoulDisciplines', { placeholder: 'Agreed with the Storyteller, e.g. Potence 1' }));
   if (mortalDraft.kind === 'vampire') page.append(renderClanPicker());
   return page;
 }
@@ -381,12 +385,13 @@ function renderMortalReview() {
     return list.length ? group + ': ' + list.join(', ') : '';
   }).filter(Boolean).join('\n');
   const vampire = !isMortal(sheet);
-  row('Who', [sheet.name, sheet.pronouns, vampire ? sheet.clan : 'Mortal', sheet.concept].filter(Boolean).join(' · '));
+  row('Who', [sheet.name, sheet.pronouns, vampire ? sheet.clan : isGhoul(sheet) ? 'Ghoul' : 'Mortal', sheet.concept].filter(Boolean).join(' · '));
   if (vampire) row('Generation', sheet.generation + 'th' + [sheet.sect, sheet.sire && 'sire ' + sheet.sire].filter(Boolean).map(part => ' · ' + part).join(''));
   row('Nature / Demeanor', [sheet.nature, sheet.demeanor].filter(Boolean).join(' / '));
   row('Attributes', rated(attributes, sheet.attributes, 1));
   row('Abilities', rated(abilities, sheet.abilities, 1));
-  if (vampire) row('Disciplines', sheet.disciplines);
+  if (isGhoul(sheet)) row("Domitor's clan", sheet.clan);
+  if (vampire || isGhoul(sheet)) row('Disciplines', sheet.disciplines);
   row('Virtues', sheet.virtues);
   row('Backgrounds', sheet.backgrounds);
   row('Merits', sheet.merits);
