@@ -68,7 +68,7 @@
     if (initialized) return;
     initialized = true;
     const saved = typeof aiSettings !== 'undefined' ? aiSettings : {};
-    ui('lab-provider').value = saved.provider === 'llamacpp' ? 'llamacpp' : 'local';
+    ui('lab-provider').value = ['llamacpp','strata'].includes(saved.provider) ? saved.provider : 'local';
     ui('lab-endpoint').readOnly = api.pairedWifi;
     ui('lab-endpoint').value = api.pairedWifi ? api.defaultEndpoint(provider()) : saved.endpoint || api.defaultEndpoint(provider());
     useModels([]);

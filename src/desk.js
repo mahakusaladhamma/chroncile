@@ -5094,6 +5094,11 @@ $('canon-approve').onclick = () => {
 };
 
 try { aiSettings = read('storyteller-local') ?? {}; } catch { /* Optional configuration. */ }
+// A Strata server started with an API key needs it on every request; the key stays in this browser's settings.
+function applyStoredApiKey() {
+  try { ChronicleStoryteller.setLocalApiKey('strata', aiSettings.provider === 'strata' ? aiSettings.apiKey : ''); } catch { /* Ignore an unusable stored key. */ }
+}
+applyStoredApiKey();
 let aiRun = null, aiDraft = null, modelListRun = null, aiContextReport = null;
 let researchedTurn = null;
 const contextSettings = config => config?.compaction ?? ChronicleStoryteller.defaultCompaction;
@@ -5147,7 +5152,7 @@ function updateStorytellerModelPicker(models, selected = currentAI()?.model) {
   for (const model of models) option(picker,model,model);
   picker.value = models.includes(selected) ? selected : '';
 }
-const modelProfileKey = (endpoint,model,provider) => JSON.stringify(provider === 'llamacpp' ? [provider,endpoint,model] : [endpoint,model]);
+const modelProfileKey = (endpoint,model,provider) => JSON.stringify(provider === 'llamacpp' || provider === 'strata' ? [provider,endpoint,model] : [endpoint,model]);
 const profileValues = new Map();
 const profileGroup = $('storyteller-profile');
 for (const [key,label,min,max,step] of ChronicleStoryteller.profileFields) {
@@ -5203,6 +5208,7 @@ function showProviderChoice({ reset = false } = {}) {
     if (!ChronicleStoryteller.isLocalProvider(option.value)) option.hidden = !bridgeStatus;
   }
   $('storyteller-endpoint-row').hidden = cloud || ChronicleStoryteller.pairedWifi;
+  $('storyteller-key-row').hidden = provider !== 'strata' || ChronicleStoryteller.pairedWifi;
   $('storyteller-profile-detail').hidden = cloud;
   $('storyteller-cloud-consent-row').hidden = !cloud;
   $('storyteller-refresh').disabled = Boolean(modelListRun) || (cloud && !bridgeStatus?.[provider]);
@@ -5212,12 +5218,15 @@ function showProviderChoice({ reset = false } = {}) {
       (bridgeStatus?.[provider] ? 'The key is configured in the desktop app.' : 'Add a key with API keys in the Windows tray (or k in the macOS/Linux terminal window), then reopen settings.')
     : ChronicleStoryteller.pairedWifi
       ? 'This model runs on the paired Windows PC. To change the llama.cpp port, restart Full access on Wi-Fi from its tray.'
+    : provider === 'strata'
+      ? 'Run strata launch (or open the Strata app) on this computer, then load its model here. Strata serves one model at a time. ChronicleDesk connects only to loopback.'
     : provider === 'llamacpp'
       ? 'Start llama-server with a GGUF chat model on this computer, then load its models here. ChronicleDesk connects only to loopback.'
       : 'Lemonade runs on this computer. Your scene context is sent only to the local model server.';
   if (reset) {
     $('storyteller-cloud-consent').checked = false;
     if (!cloud) $('storyteller-endpoint').value = ChronicleStoryteller.pairedWifi ? defaultStorytellerEndpoint(provider) : localChoice(provider).endpoint ?? defaultStorytellerEndpoint(provider);
+    $('storyteller-key').value = provider === 'strata' ? localChoice(provider).apiKey ?? '' : '';
     const remembered = cloud ? (cloudChoice?.provider === provider && cloudChoice.tableId === host?.id ? cloudChoice.model : '') : localChoice(provider).model;
     updateStorytellerModelPicker(remembered ? [remembered] : [], remembered);
     loadProfileSelection();
@@ -5233,6 +5242,7 @@ $('storyteller-provider').onchange = () => {
 $('storyteller-settings').onclick = () => {
   $('table-more').hidePopover?.();
   $('storyteller-endpoint').value = aiSettings.endpoint ?? defaultStorytellerEndpoint(aiSettings.provider);
+  $('storyteller-key').value = aiSettings.provider === 'strata' ? aiSettings.apiKey ?? '' : '';
   const config = currentAI() || aiSettings;
   showContextSettings(config);
   $('storyteller-provider').value = config.provider || 'local';
@@ -5263,7 +5273,7 @@ $('storyteller-settings').onclick = () => {
   }).finally(() => clearTimeout(probeTimer));
 };
 $('storyteller-cancel').onclick = () => $('storyteller-dialog').close();
-$('storyteller-dialog').addEventListener('close', () => { modelListRun?.abort(); bridgeProbe?.abort(); bridgeProbe = null; modelListRun = null; });
+$('storyteller-dialog').addEventListener('close', () => { modelListRun?.abort(); bridgeProbe?.abort(); bridgeProbe = null; modelListRun = null; applyStoredApiKey(); });
 $('storyteller-refresh').onclick = async () => {
   const provider = selectedProvider();
   const local = ChronicleStoryteller.isLocalProvider(provider);
@@ -5275,6 +5285,7 @@ $('storyteller-refresh').onclick = async () => {
   const timeout = setTimeout(() => run.abort(), 15000);
   try {
     const endpoint = $('storyteller-endpoint').value;
+    if (provider === 'strata') ChronicleStoryteller.setLocalApiKey(provider,$('storyteller-key').value);
     const models = await ChronicleStoryteller.listModels({endpoint,provider,signal:run.signal});
     if (modelListRun !== run || (local && endpoint !== $('storyteller-endpoint').value)) return;
     updateStorytellerModelPicker(models, local ? localChoice(provider).model : (currentAI()?.provider === provider ? currentAI().model : ''));
@@ -5290,6 +5301,8 @@ $('storyteller-save').onclick = async () => {
     const endpoint = cloud ? undefined : ChronicleStoryteller.normalizeEndpoint($('storyteller-endpoint').value,provider);
     const model = $('storyteller-model').value;
     if (!model) throw Error('Load models and select a chat model first.');
+    const apiKey = provider === 'strata' ? $('storyteller-key').value.trim() : '';
+    if (apiKey) ChronicleStoryteller.setLocalApiKey(provider,apiKey);
     if (cloud && (!bridgeStatus?.[provider] || !$('storyteller-cloud-consent').checked)) throw Error('Confirm cloud use for this solo game first.');
     const compaction = ChronicleStoryteller.normalizeCompaction({window:$('storyteller-context-window').valueAsNumber,threshold:$('storyteller-compact-threshold').valueAsNumber});
     const prompt = $('storyteller-prompt').value.trim();
@@ -5314,9 +5327,10 @@ $('storyteller-save').onclick = async () => {
     if (cloud) cloudChoice = {...next,provider,tableId:table.id};
     else {
       const previous = aiSettings.provider || 'local';
-      next.localChoices = { ...aiSettings.localChoices, [previous]:{endpoint:aiSettings.endpoint,model:aiSettings.model},
-        [provider]:{endpoint,model} };
-      if (provider === 'llamacpp') next.provider = provider;
+      next.localChoices = { ...aiSettings.localChoices, [previous]:{endpoint:aiSettings.endpoint,model:aiSettings.model,...(aiSettings.apiKey ? {apiKey:aiSettings.apiKey} : {})},
+        [provider]:{endpoint,model,...(apiKey ? {apiKey} : {})} };
+      if (provider === 'llamacpp' || provider === 'strata') next.provider = provider;
+      if (apiKey) next.apiKey = apiKey;
       write('storyteller-local',next);
       aiSettings = next;
       cloudChoice = null;

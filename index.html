@@ -1341,7 +1341,7 @@
     <p class="hint">Only the prompts you enter go to your local server. No journal, tools, dice, or changes to your game.</p>
     <form id="lab-form">
       <div class="lab-grid">
-        <label>Local backend <select id="lab-provider"><option value="local">Lemonade</option><option value="llamacpp">llama.cpp</option></select></label>
+        <label>Local backend <select id="lab-provider"><option value="local">Lemonade</option><option value="llamacpp">llama.cpp</option><option value="strata">Strata</option></select></label>
         <label>Endpoint <input id="lab-endpoint" type="url" required autocomplete="off"></label>
         <label>Model <select id="lab-model" required></select></label>
         <button id="lab-refresh" type="button" class="ghost">Load models</button>
@@ -1383,6 +1383,7 @@
       <select id="storyteller-provider">
         <option value="local">Lemonade (local)</option>
         <option value="llamacpp">llama.cpp (local)</option>
+        <option value="strata">Strata (local)</option>
         <option value="openai" hidden>OpenAI (cloud)</option>
         <option value="anthropic" hidden>Claude (cloud)</option>
       </select>
@@ -1392,6 +1393,10 @@
     <div id="storyteller-endpoint-row">
       <label for="storyteller-endpoint">Local endpoint</label>
       <input id="storyteller-endpoint" type="url" required autocomplete="off">
+    </div>
+    <div id="storyteller-key-row" hidden>
+      <label for="storyteller-key">Strata API key (optional)</label>
+      <input id="storyteller-key" type="password" autocomplete="off" spellcheck="false" placeholder="Only if strata launch printed one">
     </div>
     <div class="button-row"><span class="ai-step" aria-hidden="true">2</span><button type="button" id="storyteller-refresh">Load models</button></div>
     <label for="storyteller-model"><span class="ai-step" aria-hidden="true">3</span>Chat model</label>

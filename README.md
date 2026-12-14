@@ -12,7 +12,7 @@ ChronicleDesk keeps the journal, the character sheets, the dice and the city aro
 
 **Play solo with an AI Storyteller**
 - The Storyteller answers questions before you act, asks for rolls only when an action calls for one, and narrates what the dice decided.
-- It runs on a local model (Lemonade or llama.cpp), so nothing leaves your PC. OpenAI and Claude are optional and need your own key.
+- It runs on a local model (Lemonade, llama.cpp or Strata), so nothing leaves your PC. OpenAI and Claude are optional and need your own key.
 - Two ready-made oneshots, *Before the Shift Changes* and *The Last Carbon Copy*, start you with a character and an opening scene. Each takes 3 to 4 hours.
 
 **Make a character**
