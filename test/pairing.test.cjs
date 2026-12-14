@@ -9,7 +9,7 @@ const html = readFileSync(join(__dirname, '..', 'index.html'), 'utf8');
 const assets = [...html.matchAll(/<script src="([^"]+)" defer><\/script>/g)].map(match => match[1].split('?')[0]);
 const script = assets.map(asset => readFileSync(join(__dirname, '..', asset), 'utf8')).join('\n\n');
 test('GitHub Pages root loads only relative source assets from a project subpath', () => {
-  assert.deepEqual(assets, ['./src/systems.js','./src/v20-dice.js','./src/v20-sheets.js','./src/narration-audit.js','./src/archive-scene.js', './src/scene-log.js','./src/chronicle-turns.js','./src/chronicle-map.js','./src/chronicle-world.js','./src/beepbox-synth.js','./src/chronicle-songs.js','./src/chronicle-audio.js','./src/chronicle-tools.js','./src/chronicle-npcs.js','./src/chronicle-lore.js','./src/chronicle-changes.js','./src/chronicle-import.js','./src/chronicle-canon.js','./src/chronicle-portraits.js','./src/chronicle-storage.js','./src/chronicle-backup.js','./src/chronicle-wheel.js','./src/storyteller-provider.js','./src/storyteller-agent.js','./src/v20-reference.js','./src/v20-system.js','./src/v20-mechanics.js','./src/freeform-system.js','./src/dnd5e-rules.js','./src/dnd5e-system.js','./src/addon-phone.js','./src/v20-creation.js','./src/dnd5e-ui.js','./src/desk.js','./src/llm-lab.js']);
+  assert.deepEqual(assets, ['./src/systems.js','./src/v20-dice.js','./src/v20-sheets.js','./src/narration-audit.js','./src/archive-scene.js', './src/scene-log.js','./src/chronicle-turns.js','./src/chronicle-map.js','./src/chronicle-world.js','./src/beepbox-synth.js','./src/chronicle-songs.js','./src/chronicle-audio.js','./src/chronicle-tools.js','./src/chronicle-npcs.js','./src/chronicle-lore.js','./src/chronicle-changes.js','./src/chronicle-import.js','./src/chronicle-canon.js','./src/chronicle-portraits.js','./src/chronicle-storage.js','./src/chronicle-backup.js','./src/chronicle-wheel.js','./src/storyteller-provider.js','./src/storyteller-agent.js','./src/v20-reference.js','./src/v20-system.js','./src/v20-mechanics.js','./src/freeform-system.js','./src/dnd5e-rules.js','./src/dnd5e-system.js','./src/addon-phone.js','./src/v20-creation.js','./src/dnd5e-ui.js','./src/scene-layout.js','./src/scene-assets.js','./src/scene-sync.js','./src/scene-editor.js','./src/desk.js','./src/llm-lab.js']);
   const css = html.match(/<link rel="stylesheet" href="([^"]+)">/)[1].split('?')[0];
   assert.equal(css, './src/desk.css');
   for (const asset of [...assets, css]) {
@@ -1805,4 +1805,45 @@ test('account focus is saved locally, archiving hides balances without losing bo
   run("tableOption('financeOff',true)");
   assert.equal(run("worldFor(host.seats[0].id).accounts.length"),0);
   assert.equal(run("$('world-money-block').hidden"),true);
+});
+
+test('layout sync filters before chunking, resends on room changes and keeps backups intact', async () => {
+  const {run}=browser();
+  await run('openMockTable()');
+  run(`
+    var [firstPeer,secondPeer]=[...mockPlayers];
+    var wire=[], other=[], roomKey=id();
+    firstPeer.layout=secondPeer.layout=true;
+    firstPeer.relay.outbox.push=({packet})=>wire.push(packet);
+    secondPeer.relay.outbox.push=({packet})=>other.push(packet);
+    saveRooms([{id:roomKey,name:'Gallery',seats:[firstPeer.seat]}]);
+    wire.filter(p=>p.type==='layout-frame').forEach(p=>SceneSync.incoming(firstPeer,p));
+    wire=[];other=[];
+    var layoutItems=Array.from({length:80},(_,i)=>SceneAssets.make('label',i*40,0,50,20,id,{name:'Exhibit '+i}));
+    layoutItems.push(SceneAssets.make('label',10,10,40,40,id,{name:'Hidden clue',hidden:true}));
+    var player=SceneAssets.make('token',0,0,40,40,id,{name:'Ana',sheet:host.sheets[0].id,move:true});
+    layoutItems.push(player);
+    SceneSync.save(roomKey,{live:true,sight:false,items:layoutItems});
+    var frames=wire.filter(p=>p.type==='layout-frame');
+  `);
+  assert.ok(run('frames.length')>1);
+  assert.ok(run('frames.every(p=>JSON.stringify(p).length<limits.packet)'));
+  assert.ok(!run("JSON.stringify(wire).includes('Hidden clue')"));
+  assert.ok(!run("JSON.stringify(other).includes('Exhibit')"));
+  run('frames.forEach(p=>SceneSync.incoming(firstPeer,p))');
+  assert.equal(run('SceneSync.view().items.length'),81);
+  run(`
+    wire=[];
+    receiveHost(secondPeer,{type:'layout-move',rev:secondPeer.layoutView.rev,object:player.id,x:120,y:20});
+  `);
+  assert.equal(run('SceneSync.plan(roomKey).items.at(-1).x'),0);
+  run("receiveHost(firstPeer,{type:'layout-move',rev:firstPeer.layoutView.rev,object:player.id,x:120,y:20})");
+  assert.equal(run('SceneSync.plan(roomKey).items.at(-1).x'),120);
+  assert.equal(run("wire.filter(p=>p.type==='layout-frame').length"),1);
+  run("wire.filter(p=>p.type==='layout-frame').forEach(p=>SceneSync.incoming(firstPeer,p))");
+  assert.equal(run('SceneSync.view().items.at(-1).x'),120);
+  assert.equal(run('ChronicleBackup.restore(ChronicleBackup.serialize(host),id()).world.layouts[roomKey].items.length'),82);
+  run("wire=[];moveToRoom(firstPeer.seat,'');wire.filter(p=>p.type==='layout-frame').forEach(p=>SceneSync.incoming(firstPeer,p))");
+  assert.equal(run('SceneSync.view().live'),false);
+  assert.equal(run('SceneSync.view().items.length'),0);
 });

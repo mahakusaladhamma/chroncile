@@ -121,6 +121,7 @@
         <div class="table-tools" role="group" aria-label="Table tools">
           <button type="button" id="tool-dice" class="table-tool" aria-haspopup="dialog" aria-controls="mechanics" aria-label="Roll dice" title="Roll dice"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 8.5h.01M15.5 15.5h.01M12 12h.01M15.5 8.5h.01M8.5 15.5h.01"/></svg><span>Roll dice</span></button>
           <button id="character-shortcut" type="button" class="table-tool" aria-haspopup="dialog" aria-controls="character-panel guest-character-dialog sheet-dialog" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 19v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m1-14a3 3 0 0 1 0 6m5 8v-2a4 4 0 0 0-3-4"/></svg><span>Characters</span></button>
+          <button id="scene-open" type="button" class="table-tool" aria-haspopup="dialog" aria-controls="scene-builder" title="Scene layout" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 3H22V21H2ZM11 3V11M11 16V21M11 10H16M20 10H22"/></svg><span>Layout</span></button>
           <button id="player-phone" type="button" class="table-tool" aria-haspopup="dialog" aria-controls="phone-dialog" title="Your character's phone: text or call your contacts" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></svg><span>Phone</span></button>
           <button id="invite-toggle" type="button" class="table-tool" popovertarget="invite-popover" aria-haspopup="dialog" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 19v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m4-12v8m-4-4h8"/></svg><span>Invite</span></button>
           <select id="scene-jump" class="table-tool scene-jump" aria-label="Jump to a place in the journal" hidden></select>
@@ -754,6 +755,44 @@
     </section>
     <h3>Recent bookings (Storyteller only)</h3>
     <ol id="resource-history"></ol>
+  </dialog>
+  <dialog id="scene-builder" aria-labelledby="plan-title">
+    <div class="plan-shell">
+      <header class="dialog-header plan-top">
+        <h2 id="plan-title">Scene layout</h2>
+        <select id="plan-scope" aria-label="Room"></select>
+        <strong id="plan-state"></strong>
+        <button id="plan-preview" data-edit>Preview</button>
+        <button id="plan-live" data-edit>Share live</button>
+        <button id="plan-close" class="dialog-close" type="button" aria-label="Close layout" title="Close layout">&times;</button>
+      </header>
+      <div class="plan-tools" id="plan-tools" role="toolbar" aria-label="Drawing tools"></div>
+      <div class="plan-work">
+        <aside class="plan-library" data-edit>
+          <label>Furnished rooms<select id="plan-template" aria-label="Room template"></select></label>
+          <label>Objects<select id="plan-asset" aria-label="Furniture"></select></label>
+          <label>Characters &amp; NPCs<select id="plan-actor" aria-label="Token"></select></label>
+          <label>Label or token name<input id="plan-label" maxlength="80" placeholder="Enter text"></label>
+          <label><input id="plan-snap" type="checkbox" checked> Snap to 25 cm</label>
+          <label><input id="plan-sight" type="checkbox"> Token vision</label>
+          <small>6 m sight plus lit areas. Draw walls to block vision.</small>
+          <div class="plan-actions"><button id="plan-undo">Undo</button><button id="plan-redo">Redo</button></div>
+          <div class="plan-actions"><button id="plan-export">Export</button><button id="plan-import">Import</button></div>
+          <input type="file" id="plan-file" accept=".json,application/json" hidden>
+          <button id="plan-clear">Clear layout</button>
+        </aside>
+        <div class="plan-field">
+          <svg id="plan-board" xmlns="http://www.w3.org/2000/svg" aria-label="Scene floor plan" tabindex="0"></svg>
+          <div id="plan-empty"><strong>Draw your first room</strong><span>Choose a template or drag a rectangle.</span></div>
+          <div class="plan-view">
+            <select id="plan-theme" aria-label="Plan theme"><option>Charcoal</option><option>Blueprint</option><option>Paper</option></select>
+            <button id="plan-out" aria-label="Zoom out">&minus;</button><button id="plan-fit">Fit</button><button id="plan-in" aria-label="Zoom in">+</button>
+          </div>
+          <div class="plan-inspect" id="plan-inspect" hidden></div>
+        </div>
+      </div>
+      <footer class="plan-footer"><span id="plan-help" role="status"></span><span id="plan-scale">1 square = 1 m</span></footer>
+    </div>
   </dialog>
   <dialog id="world-dialog" class="table-dialog world-dialog" aria-labelledby="world-title">
     <header class="dialog-header">
@@ -1489,6 +1528,10 @@
 <script src="./src/addon-phone.js?v=0.1.8" defer></script>
 <script src="./src/v20-creation.js?v=0.1.8" defer></script>
 <script src="./src/dnd5e-ui.js?v=0.1.8" defer></script>
+<script src="./src/scene-layout.js?v=1" defer></script>
+<script src="./src/scene-assets.js?v=1" defer></script>
+<script src="./src/scene-sync.js?v=1" defer></script>
+<script src="./src/scene-editor.js?v=1" defer></script>
 <script src="./src/desk.js?v=0.1.17" defer></script>
 <script src="./src/llm-lab.js?v=0.1.8" defer></script>
 </body>

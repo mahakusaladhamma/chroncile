@@ -480,9 +480,10 @@ const ChronicleWorld = (() => {
   function validate(value, sheetIds = new Set()) {
     if (value === undefined) return;
     const ok = (condition, message) => { if (!condition) fail(message); };
-    ok(value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).every(key => ['clock', 'calendar', 'currency', 'money', 'accounts', 'names', 'inventory', 'phone', 'map', 'requirePhone', 'financeOff', 'hiddenAccounts', 'rooms'].includes(key)), 'Invalid world data.');
+    ok(value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).every(key => ['clock', 'calendar', 'currency', 'money', 'accounts', 'names', 'inventory', 'phone', 'map', 'requirePhone', 'financeOff', 'hiddenAccounts', 'rooms', 'layouts'].includes(key)), 'Invalid world data.');
     for (const flag of ['requirePhone', 'financeOff']) ok(value[flag] === undefined || typeof value[flag] === 'boolean', 'Invalid table option.');
     if (value.hiddenAccounts !== undefined) ok(Array.isArray(value.hiddenAccounts) && value.hiddenAccounts.every(id => typeof id === 'string'), 'Invalid hidden accounts.');
+    if (value.layouts !== undefined) (typeof SceneLayout !== 'undefined' ? SceneLayout : require('./scene-layout.js')).validatePlans(value.layouts);
     if (value.rooms !== undefined) {
       ok(Array.isArray(value.rooms) && value.rooms.length <= 20, 'Invalid rooms.');
       const assigned = new Set();

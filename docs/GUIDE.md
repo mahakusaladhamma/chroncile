@@ -134,6 +134,19 @@ In co-op, open **Players > Scene rooms**, add a room and assign seats. Select it
 
 Each post keeps its original recipients through edits and reconnects. A player joining a room later sees new posts only. Room membership follows seats. Backups restore the journal and room names, and a new table needs new seat assignments. Room music and stage focus last for the hosting session. The clock, combat tracker and table-wide group rolls remain shared.
 
+## Scene layouts
+
+Open **Layout** in the table toolbar. Choose **Main table** or a scene room at the top. Each has a separate plan. Players in a room receive that room's plan only. The table stores the layout with your chronicle and includes it in backups.
+
+1. Choose **Furnished rooms > Motel room**, then click the grid to place it. **Fit** frames everything. One square represents a metre. Snapping is in 25 cm steps.
+2. Select **Room** or **Wall** and drag to draw. Click near an edge with **Door** or **Window** to attach an opening. Click polygon corners and press Enter or **Finish**. **Pen** draws freehand.
+3. Pick an object or character and click to place it. For a custom token or text, fill in the label field. Select an object to move, size, rotate, hide, copy or delete it. Shift-click selects multiple objects. R rotates, Ctrl+D copies, Ctrl+Z undoes and Ctrl+Y redoes. History is session-only. A player's move resets that plan's undo history.
+4. **Fog** excludes overlapping objects from the player view, including an entire floor shape if it overlaps. Delete the mask to reveal them. **Hide** only hides the selected objects. Use **Preview** and choose a character to verify what will be sent.
+5. Press **Share live**. Guests can now open **Layout**, pan, zoom, measure, ping or select a visible object and **Ask to inspect**. Changes are shared as you make them. **Stop sharing** returns to draft. Players may move only their own unlocked character token. Select the token to lock it.
+6. **Export** saves a reusable JSON layout including all secrets. **Import** opens it as a draft. Tokens keep their sheet IDs, so replace character tokens when using another chronicle. Export before closing a scene room to keep its plan.
+
+**Token vision** is optional. It checks sight from the player's tokens to object centres, up to 6 m or further inside a light. Rectangular room edges and walls block sight and movement. Open doors allow both. Windows allow sight. Polygon outlines and furniture are decorative. The building outline and lights stay visible unless hidden or covered. Use fog for unrevealed architecture. Lighting is schematic and movement has no turn or speed cost.
+
 ## Inventory and finances
 
 New blank V20 tables require an inventory phone. Existing tables can opt in under **Inventory**. Add any item to the character, then choose **Link phone**. Giving away or removing the last linked item takes away access. Numbers and message history belong to the character. The map remains available separately.

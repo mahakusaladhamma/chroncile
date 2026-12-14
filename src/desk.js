@@ -1070,7 +1070,7 @@ async function startMeteredGuest(name, resume = null) {
         if (resume) peer.timer = setTimeout(() => {
           if (peer === guest?.peer && !guest.admitted) drop(peer, 'The Storyteller did not confirm your seat.');
         }, 12000);
-        send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true, presence: true, portraits: true, xp: true, stage: true });
+        send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true, presence: true, portraits: true, xp: true, stage: true, layout: true });
       });
     };
     watchPairing(peer);
@@ -1239,6 +1239,9 @@ function showCode(type, peer) {
 }
 
 function showTable(title, caption, asHost) {
+  $('scene-open').hidden = !asHost;
+  SceneSync.reset();
+  SceneEditor.reset();
   moneyFocus = 'total';
   for (const selector of ['create-setup', 'join-setup']) {
     if ($(selector).open) $(selector).close();
@@ -1462,6 +1465,7 @@ function wantImage(imageId) {
   });
 }
 function showImage(imageId, data) {
+  SceneEditor.refresh();
   imageWaits.delete(imageId);
   for (const img of document.querySelectorAll('img[data-image-id="' + imageId + '"]')) img.src = data;
 }
@@ -3288,7 +3292,12 @@ function switchStage() {
 }
 function saveRooms(rooms) {
   const before = new Map(host.seats.map(s => [s.id, roomOf(s.id)?.id]));
-  setHost({ ...host, world: { ...host.world, rooms } });
+  const world = { ...host.world, rooms };
+  if (world.layouts) world.layouts = Object.fromEntries(Object.entries(world.layouts).filter(([key]) =>
+    key === 'main' || rooms.some(r => r.id === key)));
+  setHost({ ...host, world });
+  SceneSync.broadcast();
+  SceneEditor.refresh();
   renderSeats();
   for (const peer of peers) if (peer.seat && !peer.closed && !peer.closing && before.get(peer.seat) !== roomOf(peer.seat)?.id) {
     sendStage(peer);
@@ -3320,7 +3329,10 @@ function renderRooms() {
       markAudience();
       saveComposerDraft();
       $('entry').focus();
-    }, 'ghost small'), playerButton('Close room', () => saveRooms(sceneRooms().filter(r => r.id !== room.id)), 'ghost small'));
+    }, 'ghost small'), playerButton('Close room', () => {
+      if (host.world?.layouts?.[room.id]?.items.length && !confirm('Close this room and remove its layout? Export the layout first to reuse it.')) return;
+      saveRooms(sceneRooms().filter(r => r.id !== room.id));
+    }, 'ghost small'));
     list.append(row);
   }
   if (!sceneRooms().length) return;
@@ -3636,6 +3648,7 @@ function guestSheet(seat) {
   return publicSheet;
 }
 function syncGuestCharacters(selectFor = "") {
+  SceneSync.broadcast();
   if (!supports(host, 'sheets')) return;
   void Promise.resolve().then(broadcastWorld);
   const available = unclaimedSheets().filter(sheet => sheet.joinable === true);
@@ -3698,6 +3711,7 @@ function admit(peer, seat, assignedNow = false) {
   peer.seat = seat.id;
   if (peer.metered?.link) { peer.metered.link.seatToken = seat.token; saveHostSession(); }
   send(peer, { type: 'welcome', title: host.title, rules: rulesets[host.rules].label, character: seat.character, ...(peer.features ? { seatId: seat.id, editMessages: peer.editMessages === true, declineRoll: true, freeRoll: true, callOut: true, ...(peer.xp && supports(host, 'experience') ? { xp: true } : {}) } : {}), ...(peer.portraits ? { portraits: true } : {}) });
+  SceneSync.sync(peer,true);
   sendPortraits(peer);
   sendStage(peer);
   // shortcut: replay visible history on reconnect, switch to cursors when journals grow large.
@@ -3850,6 +3864,7 @@ function commit(entry) {
 
 function receiveHost(peer, packet) {
   if (peer.closed || peer.closing) return;
+  if (['layout-move','layout-refresh','layout-ping','layout-inspect'].includes(packet?.type)) return SceneSync.fromPlayer(peer,packet);
   if (packet?.type === 'join' && !peer.request && !peer.seat) {
     const name = clean(packet.name, 48);
     if (!name || !validId(packet.token)) throw Error('Invalid join request.');
@@ -3867,6 +3882,7 @@ function receiveHost(peer, packet) {
     peer.presence = packet.presence === true;
     peer.portraits = packet.portraits === true;
     peer.stage = packet.stage === true;
+    peer.layout = packet.layout === true;
     peer.xp = peer.features && packet.xp === true;
     if (seat) return admit(peer, seat);
     if ([...peers].some(item => pendingJoin(item) && item.request.token === packet.token)) {
@@ -3995,6 +4011,8 @@ function renderPresence(players) {
   $('guest-table-count').textContent = here + ' of ' + players.length + ' here';
 }
 function receiveGuest(peer, packet) {
+  if (guest?.admitted && peer === guest.peer && packet?.type === 'layout-frame') return SceneSync.incoming(peer,packet);
+  if (guest?.admitted && peer === guest.peer && packet?.type === 'layout-ping') return SceneEditor.ping(packet.x,packet.y);
   if (packet?.type === 'close') {
     const message = typeof packet.reason === 'string' && Object.hasOwn(seatCloseMessages, packet.reason)
       ? seatCloseMessages[packet.reason] : 'The Storyteller closed your seat.';
@@ -4440,7 +4458,7 @@ submit($('join-relay'), async () => {
     markAudience();
     guestEntries.clear();
     startRelay(session, false, peer);
-    send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true, presence: true, portraits: true, xp: true, stage: true });
+    send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true, presence: true, portraits: true, xp: true, stage: true, layout: true });
     $('guest-connection').textContent = 'Join request sent. Waiting for the Storyteller.';
     status('');
   } finally { button.disabled = false; }
@@ -4525,7 +4543,7 @@ submit($('join'), async () => {
   peer.pc.ondatachannel = event => {
     if (event.channel.label !== 'chronicle' || peer.channel) return event.channel.close();
     wire(peer, event.channel, receiveGuest, () => {
-      send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true, presence: true, portraits: true, xp: true, stage: true });
+      send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true, presence: true, portraits: true, xp: true, stage: true, layout: true });
       $('guest-connection').textContent = 'Connected. Waiting for the Storyteller to approve your seat.';
       status('');
     });
@@ -4679,6 +4697,7 @@ const npcOpen = new Set();
 // ---- Portraits and moods -------------------------------------------------------------------------------------
 // Refresh every place that shows a face after the map changed.
 function refreshPortraitViews() {
+  SceneEditor.refresh();
   const byId = new Map((host ? ChronicleTurns.visible(host) : [...(guestEntries?.values?.() ?? [])]).map(entry => [entry.id, entry]));
   for (const row of [...$('journal').children]) {
     if (!['script', 'speech'].includes(row.dataset?.style) && !row.querySelector?.('.script-speech')) continue;
@@ -4693,7 +4712,7 @@ function refreshPortraitViews() {
   if ($('portrait-dialog').open) renderPortraitDialog();
 }
 function portraitsFor(peer) {
-  const names = new Set([...stageView(peer.seat).cast, ...host.seats.filter(s => !s.banned).map(s => s.character)]
+  const names = new Set([...SceneSync.visibleTokens(peer), ...stageView(peer.seat).cast, ...host.seats.filter(s => !s.banned).map(s => s.character)]
     .filter(Boolean).map(name => ChroniclePortraits.key(name)));
   return Object.fromEntries(Object.entries(host.portraits ?? {}).filter(([key]) => names.has(key)));
 }
@@ -9191,6 +9210,8 @@ for (const editor of [$('entry'), $('turn-consequence')]) {
 }
 
 function leaveTable() {
+  SceneSync.reset();
+  SceneEditor.reset();
   screen++;
   dropCall();
   for (const dialog of ['health-dialog', 'phone-dialog', 'sound-dialog', 'notes-dialog', 'presets-dialog', 'combat-dialog', 'summary-dialog']) if ($(dialog).open) $(dialog).close();
