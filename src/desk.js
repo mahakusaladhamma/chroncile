@@ -1364,6 +1364,9 @@ function mountVoiceControls(enabled) {
     if (saved && typeof saved.stage === 'boolean' && typeof saved.journal === 'boolean' &&
         saved.width >= 35 && saved.width <= 75) layout = {...layoutDefaults,...saved};
   } catch { /* Optional local setting. */ }
+  observeJournalEvents();
+}
+function observeJournalEvents() {
   if (typeof MutationObserver === 'function') {
     logObserver = new MutationObserver(groupEvents);
     logObserver.observe($('journal'),{childList:true});
@@ -1458,7 +1461,7 @@ function showCastMenu() {
 }
 $('cast-toggle').onclick = showCastMenu;
 function groupEvents() {
-  if (!$('table').hasAttribute('data-voice')) return;
+  if (!$('table').hasAttribute('data-voice') && !$('table').hasAttribute('data-solo')) return;
   let caption = '';
   let run = [];
   function flush() {
@@ -1501,6 +1504,7 @@ function groupEvents() {
 }
 function setupVoice(available, enabled = available) {
   const table = $('table');
+  table.removeAttribute('data-solo');
   $('voice-bar').hidden = !enabled;
   $('voice-mode').hidden = !available;
   table.toggleAttribute('data-voice', enabled);
@@ -1549,6 +1553,13 @@ function focusComposer() {
   }
   $('entry').focus();
 }
+function mountSoloControls() {
+  $('table').toggleAttribute('data-solo', true);
+  moveControl('table-more', 'st-lore', 'st-presets', 'st-notes', 'st-import', 'st-summary');
+  $('world-quick').toggleAttribute('popover', true);
+  $('clock-steps').hidden = $('world-quick').hidden;
+  observeJournalEvents();
+}
 function showTable(title, caption, asHost) {
   $('scene-open').hidden = !asHost;
   SceneSync.reset();
@@ -1568,6 +1579,7 @@ function showTable(title, caption, asHost) {
   $('subtitle').textContent = caption;
   const local = asHost && sessionMode === 'local';
   setupVoice(!local);
+  if (local) mountSoloControls();
   $('side-heading').textContent = asHost ? 'Players' : 'Connection';
   $('side-heading').hidden = local;
   $('host-controls').hidden = !asHost || local;
@@ -1596,7 +1608,7 @@ function showTable(title, caption, asHost) {
   $('tool-sound').hidden = asHost;
   refreshMobileTabs();
   $('tool-rules').hidden = !asHost || !supports(host, 'reference');
-  $('table-more-toggle').hidden = local && (!asHost || !supports(host, 'world'));
+  $('table-more-toggle').hidden = false;
   $('storyteller-settings').hidden = !local || !supports(host, 'storyteller');
   $('canon-tool').hidden = $('storyteller-settings').hidden;
   document.querySelector('[data-mode="speech"]').hidden = asHost;
@@ -6455,7 +6467,7 @@ function refreshWorld() {
     next ? next.title + (here == null ? ' · ' + World.shortWhen(next.at) : ' · ' + relative(World.toMinutes(next.at) - here)) : 'Nothing planned';
   $('world-next').toggleAttribute('data-late', late.length > 0);
   $('world-quick').hidden = !view.host || !view.now;
-  $('clock-steps').hidden = $('world-quick').hidden || !$('table').hasAttribute('data-voice-host');
+  $('clock-steps').hidden = $('world-quick').hidden || !$('world-quick').hasAttribute('popover');
 
   if ($('table').hasAttribute('data-voice') && next) {
     const more = view.calendar.filter(event => !event.done && (here == null || World.toMinutes(event.at) >= here)).length - 1;
@@ -9836,7 +9848,7 @@ function leaveTable() {
   cancelStoryteller();
   cloudChoice = null;
   cancelGmFlag();
-  if ($('table').hasAttribute('data-voice')) setupVoice(false);
+  if ($('table').hasAttribute('data-voice') || $('table').hasAttribute('data-solo')) setupVoice(false);
   document.body.classList.remove('at-table');
   void applyScenarioTheme(null);
   $('recap-offer').hidden = true;

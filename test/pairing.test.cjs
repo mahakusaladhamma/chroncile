@@ -1964,3 +1964,22 @@ test('journal folds only adjacent events for the same audience and restores clas
   run('setupVoice(false)');
   assert.equal(run('events[0].summaryButton'), null);
 });
+
+test('solo workspace keeps the local composer and switches cleanly to co-op', () => {
+  const {run} = browser();
+  run(`host={rules:'v20@1',seats:[],entries:[],world:{rooms:[]}};
+    sessionMode='local'; $('entry').value='Unsent'; $('world-quick').hidden=false;
+    setupVoice(false); mountSoloControls()`);
+  assert.equal(run("$('table').hasAttribute('data-solo')"),true);
+  assert.equal(run("$('table').hasAttribute('data-voice')"),false);
+  assert.equal(run("$('table-more').children.includes($('st-notes'))"),true);
+  assert.equal(run("$('clock-steps').hidden"),false);
+  assert.equal(run("$('world-quick').hasAttribute('popover')"),true);
+  assert.equal(run("$('entry').value"),'Unsent');
+  run("sessionMode='coop'; setupVoice(true)");
+  assert.equal(run("$('table').hasAttribute('data-solo')"),false);
+  assert.equal(run("$('table').hasAttribute('data-voice')"),true);
+  run("setupVoice(true,false)");
+  assert.equal(run("$('table').hasAttribute('data-solo')"),false);
+  assert.equal(run("$('world-quick').hasAttribute('popover')"),false);
+});
