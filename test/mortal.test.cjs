@@ -304,3 +304,36 @@ test('ghoul creation uses mortal points and keeps the selected Disciplines and d
   assert.equal(embraced.disciplines, 'Potence 1');
   assert.equal(Sheets.transitionSheet(embraced, 'ghoul').clan, 'Brujah');
 });
+
+test('Debug Generate fills a legal draft for every kind, inside caps and budgets', () => {
+  for (const [kind, system, clan] of [['vampire', Sheets.vampire, 'Brujah'], ['vampire', Sheets.vampire, 'Nosferatu'],
+    ['mortal', Sheets.mortal, ''], ['ghoul', Sheets.ghoul, 'Brujah']]) {
+    const testDraft = Sheets.debugDraft(system.rules, 'Debug Character 1', clan);
+    assert.deepEqual(system.budget(testDraft).problems, [], kind);
+    const sheet = system.build(testDraft);
+    assert.equal(sheet.name, 'Debug Character 1');
+    // Ghouls build with the mortal rules, so isMortal covers them too.
+    assert.equal(Sheets.isMortal(sheet), kind !== 'vampire');
+    assert.equal(Sheets.isGhoul(sheet), kind === 'ghoul');
+    if (clan === 'Nosferatu') assert.equal(sheet.attributes.Appearance, 0);
+    if (kind === 'vampire') {
+      assert.equal(sheet.clan, clan);
+      assert.match(sheet.disciplines, /\w+ \d/u);
+      // 13th generation with the d10 roll at its full pool; only the virtue dots the filler leaves on Courage.
+      assert.deepEqual(sheet.resources, { willpower: 1, willpowerMax: 1, blood: 10, bloodMax: 10 });
+    }
+    for (const value of Object.values(sheet.attributes)) assert.ok(value >= 0 && value <= 5, 'attribute cap in ' + kind);
+    for (const value of Object.values(sheet.abilities)) assert.ok(value >= 0 && value <= 3, 'ability cap in ' + kind);
+  }
+});
+
+test('the creation dialog offers Debug Generate and hides it while spending points', () => {
+  const html = fs.readFileSync(__dirname + '/../index.html', 'utf8');
+  const creation = fs.readFileSync(__dirname + '/../src/v20-creation.js', 'utf8');
+  assert.match(html, /id="mortal-debug"[^>]*hidden/);
+  assert.match(creation, /\$\('mortal-debug'\)\.onclick/);
+  assert.match(creation, /ChronicleSheets\.debugDraft\(/);
+  // Shown in the creation flow, hidden in the freebie and experience modes.
+  assert.equal(creation.match(/\$\('mortal-debug'\)\.hidden = true;/g).length, 2);
+  assert.match(creation, /\$\('mortal-debug'\)\.hidden = false;/);
+});

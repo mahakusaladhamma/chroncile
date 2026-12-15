@@ -378,6 +378,42 @@ const abilities = {
   // The finished character: freebie purchases (draft.freebies) are spent from the kind's starting pool,
   // and whatever is left stays on the sheet as unspent freebie points.
   const buildCharacter = (rules, draft = {}) => spendFreebies(baseCharacter(rules, draft), draft.freebies ?? {}, rules.freebies);
+  // A legal draft with every dot budget filled, for the Debug Generate button: the caller names the character
+  // and picks the clan (vampires) or domitor's clan (ghouls). Traits fill to their cap in list order.
+  function debugDraft(rules, name, clan = '') {
+    const draft = {
+      name, concept: 'Debug test character', sect: 'Camarilla', sire: '',
+      attributesPriority: Object.keys(attributes), abilitiesPriority: Object.keys(abilities),
+      attributes: {}, abilities: {}, disciplines: {}, virtues: {}, backgrounds: {}, freebies: {}, bloodRoll: 10
+    };
+    if (rules.kind === 'vampire') draft.clan = clan;
+    else if (rules.kind === 'ghoul' && clan) draft.domitorClan = clan;
+    const fillRanked = (key, groups, priorities, base, max) => {
+      for (const group of Object.keys(groups)) {
+        let left = priorities[draft[key + 'Priority'].indexOf(group)];
+        for (const item of groups[group]) {
+          const add = Math.max(0, Math.min(left, max(item) - base(item)));
+          if (add) draft[key][item] = base(item) + add;
+          left -= add;
+        }
+      }
+    };
+    const faceless = item => item === 'Appearance' && ugly(rules, draft.clan);
+    fillRanked('attributes', attributes, rules.attributePriorities, item => faceless(item) ? 0 : 1, item => faceless(item) ? 0 : rules.attributeMax);
+    fillRanked('abilities', abilities, rules.abilityPriorities, () => 0, () => rules.abilityMax);
+    const fillPool = (key, list, budget, base, max) => {
+      let left = budget;
+      for (const item of list) {
+        const add = Math.max(0, Math.min(left, max - base));
+        if (add) draft[key][item] = base + add;
+        left -= add;
+      }
+    };
+    if (rules.kind === 'vampire') fillPool('disciplines', clanDisciplines(draft.clan), rules.disciplineDots, 0, rules.disciplineMax);
+    fillPool('virtues', rules.virtues, rules.virtueDots, 1, rules.virtueMax);
+    fillPool('backgrounds', rules.backgrounds, rules.backgroundDots, 0, rules.backgroundMax);
+    return draft;
+  }
 
   // Personality Archetypes (V20 core, pp. 87-96). Nature is the true self: when a character acts on it as
   // described, the Storyteller may let them regain a point of Willpower. Demeanor is the face shown to others
@@ -845,7 +881,7 @@ const abilities = {
   const vampire = Object.freeze({ rules: vampireRules, budget: draft => creationBudget(vampireRules, draft), base: draft => baseCharacter(vampireRules, draft), build: draft => buildCharacter(vampireRules, draft) });
   const freebies = Object.freeze({ costs: freebieCosts, total: freebieTotal, left: freebiesLeft, traits: freebieTraits, cost: freebieCost, spend: spendFreebies,
     merits, flaws, flawCap, flawBonus, takenFlawPoints, pointRange, pointOptions });
-  return Object.freeze({ attributes, abilities, rollTraits, rollAbilities, traitDots, sheetFields, kinds, vampireOnly, hiddenFields, isMortal, isGhoul, transitionSheet, ghoul, experience, normalizeSheet, derivePool, poolDice, woundOf, parseRatedList, mortal, vampire, freebies, archetypes, archetype: findArchetype,
+  return Object.freeze({ attributes, abilities, rollTraits, rollAbilities, traitDots, sheetFields, kinds, vampireOnly, hiddenFields, isMortal, isGhoul, transitionSheet, ghoul, experience, normalizeSheet, derivePool, poolDice, woundOf, parseRatedList, mortal, vampire, freebies, archetypes, archetype: findArchetype, debugDraft,
     clans, clanDisciplines, bloodPool,
     health, damageOf, tracked, damageBoxes, woundState, addDamage, healDamage });
 })();
