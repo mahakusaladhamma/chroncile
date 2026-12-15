@@ -141,6 +141,9 @@ function readTable(tableId) {
 function status(message) {
   const target = $('create-setup').open ? 'create-feedback' : $('join-setup').open ? 'join-feedback' : 'status';
   $(target).textContent = message;
+  if (target === 'status' && $('table').hasAttribute('data-voice') && /^Table reopened|^Sound is on|^Sound stays off/.test(message) && typeof setTimeout === 'function') {
+    setTimeout(() => { if ($(target).textContent === message) $(target).textContent = ''; }, 5000);
+  }
 }
 // Status plus a toast for a few seconds: things other people did at the table should not hide in the status line.
 function notify(message, tone = '') {
@@ -1250,12 +1253,9 @@ function refreshVoiceReference() {
   $('voice-items').hidden = !view || !!host && !supports(host,'world');
   if (voicePage !== 'log' && $('voice-' + voicePage).hidden) voicePage = 'log';
   for (const page of ['stats', 'items']) $('voice-' + page).setAttribute('aria-pressed', String(page === voicePage));
-  const isJournal = voicePage === 'log';
-  $('voice-journal-tools').hidden = !isJournal;
-  $('voice-log').hidden = isJournal;
-  $('voice-info').toggleAttribute('data-reference', !isJournal);
-  $('voice-panel-title').textContent = { log: 'Journal', stats: 'Traits', items: 'Inventory' }[voicePage];
+  renderLayout();
   panel.replaceChildren();
+  $('reference-owner').hidden = voicePage !== 'items';
   panel.hidden = voicePage === 'log';
   if (panel.hidden) return;
   if (voicePage === 'stats') {
@@ -1269,41 +1269,235 @@ function refreshVoiceReference() {
       }
     }
   } else {
-    for (const owner of inventoryOwners(view)) {
+    const allOwners = inventoryOwners(view);
+    const selected = allOwners.find(owner => owner.id === moneyFocus ||
+      (moneyFocus.startsWith('account:') && financeLines(view, owner.id).some(item => 'account:' + item.id === moneyFocus)));
+    const picker = $('reference-owner');
+    picker.replaceChildren(new Option('All owners','total'), ...allOwners.map(owner => new Option(owner.name,owner.id)));
+    picker.value = selected?.id ?? 'total';
+    const owners = selected ? [selected] : allOwners;
+    for (const owner of owners) {
       const lines = inventoryLines(view,owner.id);
       if (!lines.length) continue;
       panel.append(element('h4',owner.name));
       for (const item of lines) {
         const row = element('div',item.name+' × '+item.qty,'voice-item');
         if (item.note) row.append(element('small',item.note));
+
+        if (/phone|mobile|handset/i.test(item.name) && phoneEnabled() && (host || view.phone?.own)) {
+          row.append(playerButton('Open phone', () => openPhone(), 'ghost small'));
+        }
         panel.append(row);
       }
     }
     if (!panel.children.length) panel.append(element('p','No items carried.'));
+    if (host) panel.append(playerButton('Manage inventory', () => {
+      if (selected) invOwner = selected.id;
+      openWorld('inventory');
+    }, 'ghost small'));
+  }
+}
+
+const layoutDefaults = {stage:true, journal:true, width:61, style:'portrait', density:'comfortable', caption:false};
+let layout = {...layoutDefaults};
+let backdropURL = '';
+const workspaceOrigins = new Map();
+let logObserver;
+function moveControl(parent, ...ids) {
+  for (const id of ids) {
+    const node = $(id);
+    if (node.parentNode && !workspaceOrigins.has(node)) {
+      const marker = document.createComment(id);
+      node.before(marker);
+      workspaceOrigins.set(node, marker);
+    }
+    $(parent).append(node);
   }
 }
 function mountVoiceControls(enabled) {
-  if (enabled) {
-    $('voice-character-tools').append($('character-shortcut'));
-    $('voice-actions').append($('tool-dice'), $('scene-open'));
-    if (host) $('voice-actions').append($('st-sound'), $('st-npcs'), $('st-presets'));
-    $('voice-actions').append($('table-more-toggle'));
-    $('voice-journal-tools').append($('journal-filter'), $('scene-jump'));
-    $('voice-reference').before($('recap-card'), $('journal-find'));
-    $('voice-stage').append($('npc-stage'));
-    if (host) $('voice-audience').append($('audience-field'));
-  } else {
-    $('player-phone').before($('tool-dice'), $('character-shortcut'), $('scene-open'));
-    $('st-lore').before($('st-sound'), $('st-npcs'));
-    $('st-notes').before($('st-presets'));
-    $('sidebar-toggle').before($('table-more-toggle'));
-    $('reading-mode').before($('scene-jump'), $('journal-filter'));
-    $('group-roll-panel').before($('recap-card'));
-    $('recap-offer').before($('journal-find'));
-    $('scene-npcs-tool').before($('audience-field'));
-    $('composer').before($('npc-stage'));
+  logObserver?.disconnect();
+  if (!enabled) {
+    for (const row of $('journal').children) {
+      row.summaryButton?.remove();
+      row.summaryButton = null;
+      row.removeAttribute('data-folded');
+    }
   }
+  for (const [node, marker] of workspaceOrigins) marker.replaceWith(node);
+  workspaceOrigins.clear();
   $('voice-journal-heading').hidden = !enabled;
+  $('session-meta').hidden = !enabled;
+  $('connection-count').hidden = !enabled;
+  $('reference-bar').hidden = true;
+  $('cast-toggle').hidden = !host;
+  $('world-quick').toggleAttribute('popover',enabled && !!host);
+  $('clock-steps').hidden = !enabled || !host || $('world-quick').hidden;
+  $('voice-mode').textContent = enabled ? 'Classic view' : 'Voice';
+  $('voice-mode').title = enabled ? 'Return to classic view' : 'Open cinematic workspace';
+  $('stage-caption').textContent = '';
+  $('stage-weather').value = '';
+  renderStageTime(enabled ? worldView() : null);
+  $('connection-count').textContent = '';
+  clearBackdrop();
+  if (!enabled) return;
+  moveControl('voice-character-tools','character-shortcut');
+  moveControl('voice-actions','scene-open','invite-toggle','table-more-toggle','tool-dice');
+  moveControl('voice-journal-tools','scene-jump','journal-filter','sidebar-toggle');
+  moveControl('voice-stage','npc-stage');
+  moveControl('view-options','voice-mode');
+  moveControl('voice-bar','player-phone');
+  moveControl('table-more','nav-help','nav-llm-lab','nav-settings','leave');
+  if (host) {
+    moveControl('voice-audience','audience-field');
+    moveControl('voice-bar','voice-audience','st-phone');
+    moveControl('voice-actions','st-sound');
+    moveControl('cast-list','st-npcs');
+    moveControl('table-more','st-presets','st-group','st-fight','st-health','st-lore','st-notes','st-import','st-summary');
+  }
+  $('voice-layout').before($('voice-bar'));
+  $('empty').before($('recap-card'),$('journal-find'));
+  $('voice-journal-heading').before($('voice-reference'));
+  $('voice-scene-name').textContent = host ? selectedRoom()?.name || ChronicleTurns.sceneNotes(host)?.location || 'Speaker stage' : guest?.room || 'Speaker stage';
+  layout = {...layoutDefaults};
+  try {
+    const saved = read('cinema-layout');
+    if (saved && typeof saved.stage === 'boolean' && typeof saved.journal === 'boolean' &&
+        saved.width >= 35 && saved.width <= 75) layout = {...layoutDefaults,...saved};
+  } catch { /* Optional local setting. */ }
+  if (typeof MutationObserver === 'function') {
+    logObserver = new MutationObserver(groupEvents);
+    logObserver.observe($('journal'),{childList:true});
+  }
+  groupEvents();
+}
+function renderLayout(save = false) {
+  const table = $('table');
+  if (!table.hasAttribute('data-voice')) return;
+  if (!layout.stage && !layout.journal && voicePage === 'log') layout.journal = true;
+  table.toggleAttribute('data-stage-off',!layout.stage);
+  table.toggleAttribute('data-log-off',!layout.journal);
+  table.toggleAttribute('data-side-off',!layout.journal && voicePage === 'log');
+  table.dataset.presentation = layout.style;
+  table.dataset.density = layout.density;
+  table.style.setProperty?.('--stage-width',layout.width+'%');
+  $('workspace-divider').setAttribute('aria-valuenow',String(layout.width));
+  $('stage-style').value = layout.style;
+  $('workspace-density').value = layout.density;
+  $('caption-toggle').checked = layout.caption;
+  $('stage-toggle').setAttribute('aria-pressed',String(layout.stage));
+  $('journal-toggle').setAttribute('aria-pressed',String(layout.journal));
+  $('reference-bar').hidden = voicePage === 'log';
+  $('reference-title').textContent = voicePage === 'stats' ? 'Traits' : 'Inventory';
+  $('reference-size').textContent = layout.journal ? 'Expand' : 'Restore journal';
+  $('stage-caption').hidden = !layout.caption || !$('stage-caption').textContent;
+  if (save) try { write('cinema-layout', layout); } catch { /* Keep in session. */ }
+}
+$('stage-toggle').onclick = () => {
+  layout.stage = !layout.stage;
+  renderLayout(true);
+};
+$('journal-toggle').onclick = () => {
+  layout.journal = !layout.journal;
+  if (!layout.journal && voicePage === 'log') layout.stage = true;
+  renderLayout(true);
+};
+$('reference-size').onclick = () => { layout.journal = !layout.journal; renderLayout(true); };
+$('reference-close').onclick = () => { voicePage = 'log'; refreshVoiceReference(); };
+$('stage-style').onchange = () => { layout.style = $('stage-style').value; renderLayout(true); };
+$('workspace-density').onchange = () => { layout.density = $('workspace-density').value; renderLayout(true); };
+$('caption-toggle').onchange = () => { layout.caption = $('caption-toggle').checked; renderLayout(true); };
+$('reset-view').onclick = () => { layout = {...layoutDefaults}; voicePage = 'log'; refreshVoiceReference(); renderLayout(true); };
+$('stage-focus').onclick = () => {
+  $('view-options').hidePopover?.();
+  layout.stage = true;
+  renderLayout();
+  $('voice-stage').requestFullscreen?.().catch(() => status('Fullscreen unavailable.'));
+};
+function clearBackdrop() {
+  if (backdropURL) URL.revokeObjectURL(backdropURL);
+  backdropURL = '';
+  $('voice-stage').style.removeProperty?.('--scene-image');
+  $('stage-background').value = '';
+}
+$('stage-background').onchange = () => {
+  const file = $('stage-background').files[0];
+  if (!file || !['image/png','image/webp','image/jpeg'].includes(file.type)) return;
+  clearBackdrop();
+  backdropURL = URL.createObjectURL(file);
+  $('voice-stage').style.setProperty('--scene-image','url("' + backdropURL + '")');
+};
+$('reset-background').onclick = clearBackdrop;
+function resizeStage(width) {
+  layout.width = Math.max(35,Math.min(75,Math.round(width)));
+  renderLayout(true);
+}
+$('workspace-divider').onpointerdown = event => event.currentTarget.setPointerCapture(event.pointerId);
+$('workspace-divider').onpointermove = event => {
+  if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+  const box = $('voice-layout').getBoundingClientRect();
+  if (box.width) resizeStage((event.clientX-box.left)*100/box.width);
+};
+$('workspace-divider').onkeydown = event => {
+  if (!['ArrowLeft','ArrowRight'].includes(event.key)) return;
+  event.preventDefault();
+  resizeStage(layout.width + (event.key === 'ArrowLeft' ? -2 : 2));
+};
+function showCastMenu() {
+  if (!host) return;
+  const list = $('cast-list');
+  list.replaceChildren($('st-npcs'));
+  for (const name of stageCast()) {
+    const row = element('div','','cast-row');
+    const focused = stageFocus && npcKey(stageFocus) === npcKey(name);
+    const visible = stageShown().some(other => npcKey(other) === npcKey(name));
+    row.append(playerButton(name, () => { list.hidePopover(); openNpcs(name); }),
+      playerButton(focused ? 'Unfocus' : 'Focus', () => { setStageFocus(focused ? null : name); showCastMenu(); }),
+      playerButton(visible ? 'Hide' : 'Show', () => { toggleStageShown(name); showCastMenu(); }));
+    list.append(row);
+  }
+}
+$('cast-toggle').onclick = showCastMenu;
+function groupEvents() {
+  if (!$('table').hasAttribute('data-voice')) return;
+  let caption = '';
+  let run = [];
+  function flush() {
+    if (run.length > 1) {
+      const members = run;
+      const first = members[0];
+      const last = members.at(-1);
+      const label = first.dataset.eventType + ' · ' + members.length + (first.dataset.eventType === 'Dice' ? ' rolls' : ' changes');
+      const summary = playerButton(label, () => {
+        first.groupOpen = !first.groupOpen;
+        update();
+      }, 'event-summary');
+      const detail = last.querySelector('.outcome')?.textContent || last.querySelector('.entry-body p')?.textContent;
+      if (detail) summary.append(element('span',detail.slice(0,160)));
+      first.append(summary);
+      first.summaryButton = summary;
+      function update() {
+        summary.setAttribute('aria-expanded',String(!!first.groupOpen));
+        for (const row of members) row.toggleAttribute('data-folded',!first.groupOpen);
+      }
+      update();
+    }
+    run = [];
+  }
+  for (const row of $('journal').children) {
+    row.summaryButton?.remove();
+    row.summaryButton = null;
+    row.removeAttribute('data-folded');
+    if (row.hidden || !row.dataset?.eventType || row.dataset.sceneMark) {
+      flush();
+      if (!row.hidden && row.publicLine) caption = row.publicLine;
+      continue;
+    }
+    if (run.length && run[0].eventKey !== row.eventKey) flush();
+    run.push(row);
+  }
+  flush();
+  $('stage-caption').textContent = caption;
+  $('stage-caption').hidden = !layout.caption || !caption;
 }
 function setupVoice(available, enabled = available) {
   const table = $('table');
@@ -1329,7 +1523,9 @@ function setupVoice(available, enabled = available) {
   $('voice-reference').replaceChildren();
   $('voice-reference').hidden = true;
   voicePage='log';
+  $('voice-journal-heading').hidden = !enabled;
   for (const page of ['log', 'stats', 'items']) $('voice-' + page).onclick = () => {
+    if (page === 'log') layout.journal = true;
     voicePage = voicePage === page ? 'log' : page;
     refreshVoiceReference();
   };
@@ -1349,7 +1545,7 @@ function focusComposer() {
       $('voice-write').click();
       return;
     }
-    if (voicePage !== 'log') $('voice-log').click();
+    if (voicePage !== 'log' || !layout.journal) $('voice-log').click();
   }
   $('entry').focus();
 }
@@ -1606,6 +1802,13 @@ function showEntryTools(entry, button) {
   const panel = $('entry-menu');
   if (panel.matches?.(':popover-open')) panel.hidePopover();
   panel.replaceChildren();
+  if ($('table').hasAttribute('data-voice') && navigator.clipboard?.writeText) {
+    panel.append(playerButton('Copy entry', async () => {
+      panel.hidePopover();
+      try { await navigator.clipboard.writeText(entry.text); }
+      catch { status('Could not copy this entry. Select the text to copy it manually.'); }
+    }, 'ghost entry-edit'));
+  }
   if (canEditEntry(entry)) panel.append(playerButton('Edit message', () => { panel.hidePopover(); openEntryEdit(entry); }, 'ghost entry-edit'));
   if (canDeleteEntry(entry)) panel.append(playerButton(entry.kind === 'roll' ? 'Delete roll' : 'Delete message', () => { panel.hidePopover(); reviewEntryDelete(entry.id); }, 'ghost entry-delete'));
   positionMenu(panel, button, 168);
@@ -1701,6 +1904,14 @@ function makeEntry(entry) {
   const item = document.createElement('li');
   item.dataset.kind = entry.kind;
   item.dataset.entryId = entry.id;
+  const eventType = entry.kind === 'roll' ? 'Dice' : entry.style === 'time'
+    ? ({Clock:'Time', Health:'Health', Bookkeeping:'Resources'})[entry.author] : '';
+  if (typeof eventType === 'string' && eventType && !entry.deleted) {
+    item.dataset.eventType = eventType;
+    item.eventKey = JSON.stringify([eventType, entry.author, entry.audience ?? '', entry.private, entry.seat]);
+  }
+  if (!entry.deleted && !entry.audience && !entry.private && ChronicleTurns.shared(entry) &&
+      ['scene','speech','script'].includes(entry.style)) item.publicLine = entry.text.slice(0,320);
   const mark = host ? sceneTimeline(host).get(entry.id) : null;
   const divider = mark?.divider || (entry.style === 'scene' && !(host && sceneTimeline(host).size) ? 'Scene' : '');
   if (divider) item.dataset.sceneMark = divider;
@@ -1860,7 +2071,7 @@ function appendEntry(entry) {
   if (item.dataset.sceneMark) refreshSceneJump();
   if (journalFilter !== 'all') item.hidden = !ChronicleTools.shows(entry, journalFilter, myNames());
   // "Last time" steps aside once play goes on.
-  $('recap-card').hidden = true;
+  if (!$('table').hasAttribute('data-voice')) $('recap-card').hidden = true;
   entrySound(entry);
   notePhoneEntry(entry);
   renderPoolHints();
@@ -3532,6 +3743,7 @@ function renderRooms() {
   }
 }
 function renderSeats() {
+  $('connection-count').textContent = host.seats.filter(seat => !seat.banned && connectedSeat(seat.id)).length + ' connected';
   const audience = $('audience').value;
   const focused = document.activeElement?.dataset?.focusKey;
   $('audience').replaceChildren();
@@ -3634,8 +3846,8 @@ function markAudience() {
   const value = $('audience').value;
   if (value || $('table').hasAttribute('data-voice-host')) $('audience-field').hidden = false;
   $('voice-scene-name').textContent = host
-    ? selectedRoom()?.name || ChronicleTurns.sceneNotes(host)?.location || 'Scene'
-    : guest?.room || 'Scene';
+    ? selectedRoom()?.name || ChronicleTurns.sceneNotes(host)?.location || 'Speaker stage'
+    : guest?.room || 'Speaker stage';
   $('composer-audience').textContent = audienceLabel(value);
   $('tool-private').setAttribute('aria-pressed', String(Boolean(value)));
   $('composer').toggleAttribute('data-private', Boolean(value));
@@ -4189,6 +4401,7 @@ function receiveHost(peer, packet) {
 }
 
 function renderPresence(players) {
+  $('connection-count').textContent = players.filter(player => player.state === 'here').length + ' connected';
   const list = $('guest-presence');
   $('guest-table').hidden = !players.length;
   list.replaceChildren(...players.map(item => {
@@ -4340,6 +4553,7 @@ function receiveGuest(peer, packet) {
   if (guest.admitted && packet?.type === 'presence') {
     const previousRoom = guest.roomId;
     guest.room = clean(packet.room || '', 40);
+    $('voice-scene-name').textContent = guest.room || 'Speaker stage';
     guest.roomId = validId(packet.roomId) ? packet.roomId : '';
     if (previousRoom !== undefined && previousRoom !== guest.roomId && $('entry').value.trim() && !$('audience').value) {
       $('audience').value = 'private';
@@ -5982,7 +6196,7 @@ function runJournalFind(step = 0) {
   $('journal-find-count').textContent = !query.trim() ? '' : findHits.length ? (findIndex + 1) + ' of ' + findHits.length : 'No matches';
 }
 function openJournalFind() {
-  if (voicePage !== 'log') $('voice-log').click();
+  if (voicePage !== 'log' || !layout.journal) $('voice-log').click();
   $('table-more').hidePopover?.();
   $('journal-find').hidden = false;
   $('journal-find-input').focus();
@@ -6193,10 +6407,18 @@ function relative(minutes) {
   if (minutes == null) return '';
   return minutes === 0 ? 'now' : minutes > 0 ? 'in ' + World.duration(minutes) : World.duration(-minutes) + ' ago';
 }
+function renderStageTime(view) {
+  const when = view?.now ? World.shortWhen(view.now, true).split(', ') : [];
+  $('session-phase').textContent = view?.now ? (World.phase(view.now) === 'night' ? 'Night session' : 'Day session') : 'External voice';
+  $('session-date').textContent = when[0] || '';
+  $('stage-time').textContent = [when[1], $('stage-weather').value.trim()].filter(Boolean).join(' \u00b7 ');
+}
+$('stage-weather').oninput = () => renderStageTime(worldView());
 function refreshWorld() {
-  refreshVoiceReference();
   const view = worldView();
+  if ($('table').hasAttribute('data-voice')) renderStageTime(view);
   financePreference();
+  refreshVoiceReference();
   const v20 = supports(host, 'world') || Boolean(guest?.world);
   const card = $('world-card');
   const hasPhone = Boolean(view?.phone?.own || view?.phone?.contacts?.length || view?.map);
@@ -6233,6 +6455,12 @@ function refreshWorld() {
     next ? next.title + (here == null ? ' · ' + World.shortWhen(next.at) : ' · ' + relative(World.toMinutes(next.at) - here)) : 'Nothing planned';
   $('world-next').toggleAttribute('data-late', late.length > 0);
   $('world-quick').hidden = !view.host || !view.now;
+  $('clock-steps').hidden = $('world-quick').hidden || !$('table').hasAttribute('data-voice-host');
+
+  if ($('table').hasAttribute('data-voice') && next) {
+    const more = view.calendar.filter(event => !event.done && (here == null || World.toMinutes(event.at) >= here)).length - 1;
+    $('world-next').textContent = next.title + (more ? ' +' + more : '') + (late.length ? ' · ' + late.length + ' passed' : '');
+  }
   const money = $('world-money');
   // Keep the selected owner across updates within this table.
   const owners = financeOwners(view);
@@ -6555,7 +6783,10 @@ document.addEventListener?.('click', event => {
 $('world-time-open').onclick = () => openWorld('clock');
 $('world-calendar-open').onclick = () => openWorld('calendar');
 $('world-money-open').onclick = () => openWorld('money');
-$('world-money-focus').onchange = () => { moneyFocus = $('world-money-focus').value; saveFinancePreference(); };
+$('reference-owner').onchange = $('world-money-focus').onchange = event => {
+  moneyFocus = event?.currentTarget?.value ?? $('world-money-focus').value;
+  if (host && !moneyFocus.startsWith('account:')) invOwner = moneyFocus === 'total' ? 'party' : moneyFocus;
+  saveFinancePreference(); };
 $('tool-world').onclick = () => openWorld('clock');
 $('tool-calendar').onclick = () => openWorld('calendar');
 $('tool-money').onclick = () => openWorld('money');
@@ -7533,7 +7764,12 @@ function renderStage() {
       item.setAttribute('aria-label', name + (focused ? ', in focus' : '') + (shown || focused ? ', players see them' : ', hidden from players'));
       if (!shown && !focused) item.dataset.hidden = '';
       item.onclick = event => event.shiftKey ? toggleStageShown(name) : setStageFocus(focused ? null : name);
-      item.oncontextmenu = event => { event.preventDefault(); toggleStageShown(name); };
+      item.oncontextmenu = event => {
+        event.preventDefault();
+        if ($('table').hasAttribute('data-voice')) openNpcs(name);
+        else toggleStageShown(name);
+      };
+      if ($('table').hasAttribute('data-voice')) item.title = 'Click to focus · Shift-click to toggle visibility · Right-click for character';
     }
     if (focused) item.dataset.focused = '';
     item.append(stageFace(name, focused ? mood : 'neutral', 'stage-face'), element('span', name, 'stage-name'));
@@ -8381,6 +8617,7 @@ $('journal-filter').onchange = () => {
   // Players' view also hides the Storyteller tools, so the table looks as it does from a player's seat.
   $('table').toggleAttribute('data-player-view', journalFilter === 'player');
   applyJournalFilter();
+  groupEvents();
 };
 
 // End of session: what happened, experience per character, and a summary in the journal.
@@ -9599,6 +9836,7 @@ function leaveTable() {
   cancelStoryteller();
   cloudChoice = null;
   cancelGmFlag();
+  if ($('table').hasAttribute('data-voice')) setupVoice(false);
   document.body.classList.remove('at-table');
   void applyScenarioTheme(null);
   $('recap-offer').hidden = true;

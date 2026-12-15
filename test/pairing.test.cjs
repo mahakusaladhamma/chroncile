@@ -45,6 +45,7 @@ function browser({ page, WebSocket, saved, tabStorage = new Map() } = {}) {
     append(...children) { this.children.push(...children); },
     contains() { return false; },
     before() {},
+    remove() {},
     get childNodes() { return this.children; },
     replaceWith() {},
     add(option) { this.options.push(option); },
@@ -1918,11 +1919,15 @@ test('voice play preserves drafts and uses the current seat for traits, rolls an
   run("guest.freeRoll=true; refreshVoiceReference()");
   assert.equal(run("typeof $('voice-reference').children[2].onclick"),'function');
   run("$('voice-items').onclick()");
-  assert.equal(run("$('voice-panel-title').textContent"), 'Inventory');
+  assert.equal(run("$('reference-title').textContent"), 'Inventory');
+  assert.equal(run("layout.journal"), true);
+  run("$('reference-size').onclick()");
+  assert.equal(run("layout.journal"), false);
+  run("$('reference-size').onclick()");
   assert.equal(run("$('voice-reference').children[1].textContent"),'Key × 1');
   run("$('voice-log').onclick()");
   assert.equal(run("$('voice-reference').hidden"), true);
-  assert.equal(run("$('voice-panel-title').textContent"), 'Journal');
+  assert.equal(run("$('reference-bar').hidden"), true);
   run("$('voice-mode').onclick()");
   assert.equal(run("$('table').hasAttribute('data-voice')"),false);
   assert.equal(run("$('entry').value"),'Unsent');
@@ -1938,4 +1943,24 @@ test('Co-op Storyteller can see the room scope with the composer collapsed', () 
   assert.equal(run("$('audience-field').hidden"), false);
   assert.equal(run("$('voice-scene-name').textContent"), 'Upstairs');
   assert.equal(run("$('voice-actions').children.includes($('st-sound'))"), true);
+});
+
+test('journal folds only adjacent events for the same audience and restores classic rows', () => {
+  const {run} = browser();
+  run(`setupVoice(true);
+    const events = ['one','one','two'].map(key => {
+      const row = document.createElement('li');
+      row.dataset.eventType = 'Health';
+      row.eventKey = key;
+      row.hidden = false;
+      $('journal').append(row);
+      return row;
+    });
+    groupEvents()`);
+  assert.equal(run("events[1].hasAttribute('data-folded')"), true);
+  assert.equal(run("events[2].hasAttribute('data-folded')"), false);
+  run('events[0].summaryButton.onclick()');
+  assert.equal(run("events[1].hasAttribute('data-folded')"), false);
+  run('setupVoice(false)');
+  assert.equal(run('events[0].summaryButton'), null);
 });

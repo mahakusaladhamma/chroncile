@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ChronicleDesk">
-<link rel="stylesheet" href="./src/desk.css?v=0.1.21">
+<link rel="stylesheet" href="./src/desk.css?v=0.1.22">
 </head>
 <body>
 <header class="masthead">
@@ -29,7 +29,11 @@
   </div>
 </header>
 <main>
-  <div class="page-heading">
+  <div class="page-heading"><aside id="session-meta" hidden>
+      <strong id="session-phase"></strong>
+      <span id="session-date"></span>
+      <span id="connection-count" hidden></span>
+    </aside>
     <div>
       <h1 id="heading" tabindex="-1">Chronicles</h1>
       <p id="subtitle" class="muted">Saved on this device</p>
@@ -142,6 +146,7 @@
       </div>
       <section id="world-card" class="world-card world-strip" aria-label="Time, calendar, finances and inventory" hidden>
         <div class="world-block">
+          <button type="button" id="clock-steps" popovertarget="world-quick" hidden>Advance</button>
           <button type="button" id="world-time-open" class="world-block-open" aria-haspopup="dialog">
             <span class="world-block-head"><span class="scene-kicker">Time</span><span id="world-phase" class="world-phase"></span></span>
             <span id="world-now" class="world-now"></span>
@@ -237,14 +242,29 @@
       </section>
       <div id="voice-layout">
       <section id="voice-stage" aria-label="Stage">
-      <h2 id="voice-scene-name">Scene</h2>
+      <header id="stage-heading"><h2 id="voice-scene-name">Scene</h2><span id="stage-time"></span></header>
+      <div id="stage-idle">
+        <svg aria-hidden="true" width="56" height="56" viewBox="0 0 56 56" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M16 26v4m6-9v14m6-18v22m6-17v12m6-9v6"/>
+        </svg>
+        <strong>No active speaker</strong>
+        <span>Only the character who's speaking appears here.</span>
+      </div>
+      <p id="stage-caption" hidden></p>
       <details id="plan-chat" open hidden>
         <summary>Live scene · <span id="plan-caption"></span></summary>
         <svg id="plan-inline" role="img" aria-label="Live room layout"></svg>
         <p id="plan-unseen" hidden>No objects in view.</p>
       </details>
       </section>
+      <div id="workspace-divider" role="separator" aria-label="Stage width" aria-orientation="vertical" aria-valuemin="35" aria-valuemax="75" tabindex="0"></div>
       <section id="voice-info" aria-label="Journal and character reference">
+      <div id="reference-bar" hidden>
+        <strong id="reference-title"></strong>
+        <select id="reference-owner" aria-label="Inventory and finances owner" hidden></select>
+        <button type="button" id="reference-size">Expand</button>
+        <button type="button" id="reference-close" aria-label="Close panel">×</button>
+      </div>
       <header id="voice-journal-heading" hidden>
         <h2 id="voice-panel-title">Journal</h2>
         <div id="voice-journal-tools"></div>
@@ -330,10 +350,14 @@
         <p id="send-state" class="hint" role="status"></p>
       </form>
       <div id="voice-bar" role="group" aria-label="Gameplay actions" hidden>
+        <button id="stage-toggle" type="button" aria-controls="voice-stage">Stage</button>
+        <button id="journal-toggle" type="button" aria-controls="journal">Journal</button>
         <span id="voice-character-tools"></span>
         <button type="button" id="voice-stats" class="table-tool" aria-pressed="false" aria-controls="voice-reference">Traits</button>
         <button type="button" id="voice-items" class="table-tool" aria-pressed="false" aria-controls="voice-reference">Inventory</button>
         <span id="voice-actions"></span>
+        <button id="cast-toggle" type="button" popovertarget="cast-list">Cast</button>
+        <button id="view-toggle" type="button" popovertarget="view-options">Layout</button>
       </div>
     </div>
     <aside id="table-sidebar" class="panel" aria-label="Table sidebar" hidden>
@@ -401,6 +425,17 @@
       <button type="button" id="tab-sheet" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20v-1.5A4.5 4.5 0 0 1 9.5 14h5a4.5 4.5 0 0 1 4.5 4.5V20"/></svg><span>Sheet</span></button>
       <button type="button" id="tab-dice" aria-haspopup="dialog" aria-controls="mechanics"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 8.5h.01M15.5 15.5h.01M12 12h.01M15.5 8.5h.01M8.5 15.5h.01"/></svg><span>Dice</span></button>
     </nav>
+  </section>
+  <section class="desk-pop" id="cast-list" popover aria-label="Scene cast"></section>
+  <section class="desk-pop" id="view-options" popover aria-label="Workspace settings">
+    <label>Presentation<select id="stage-style"><option value="ensemble">Ensemble</option><option value="portrait">Portrait</option><option value="cinematic">Cinematic</option><option value="novel">Visual novel</option><option value="minimal">Minimal</option></select></label>
+    <label>Density<select id="workspace-density"><option value="comfortable">Comfortable</option><option value="compact">Compact</option><option value="cinematic">Cinematic</option></select></label>
+    <label class="check"><input type="checkbox" id="caption-toggle"> Latest public scene or line</label>
+    <label>Weather on this device<input id="stage-weather" maxlength="48" placeholder="Rain, fog, clear sky"></label>
+    <label>Backdrop on this device<input type="file" id="stage-background" accept="image/jpeg,image/png,image/webp"></label>
+    <button id="reset-background" type="button">Clear backdrop</button>
+    <button id="stage-focus" type="button">Focus stage</button>
+    <button id="reset-view" type="button">Reset layout</button>
   </section>
   <section id="table-more" role="dialog" aria-label="More table tools" popover>
     <button id="tool-rules" type="button" aria-haspopup="dialog" aria-controls="rules-dialog" hidden>V20 rules</button>
@@ -1576,7 +1611,7 @@
 <script src="./src/scene-assets.js?v=1" defer></script>
 <script src="./src/scene-sync.js?v=1" defer></script>
 <script src="./src/scene-editor.js?v=2" defer></script>
-<script src="./src/desk.js?v=0.1.21" defer></script>
+<script src="./src/desk.js?v=0.1.22" defer></script>
 <script src="./src/llm-lab.js?v=0.1.8" defer></script>
 </body>
 </html>
