@@ -4,6 +4,8 @@ const ChronicleStoryteller = (() => {
   'use strict';
   const DEFAULT_ENDPOINT = 'http://127.0.0.1:13305/v1';
   const LLAMA_CPP_ENDPOINT = 'http://127.0.0.1:8080/v1';
+  // Strata (github.com/Niko1221/Strata) serves an OpenAI-compatible API on the same default port as llama-server.
+  const STRATA_ENDPOINT = 'http://127.0.0.1:8080/v1';
   // The game system supplies the Storyteller's setting: role, rules notes and rules-question vocabulary.
   // Only V20 has an AI Storyteller so far; a table of another system passes its own id.
   const systemsAPI = () => typeof ChronicleSystems !== 'undefined' ? ChronicleSystems : require('./systems.js');
@@ -12,10 +14,22 @@ const ChronicleStoryteller = (() => {
     if (!storyteller) throw Error('This game system has no AI Storyteller.');
     return storyteller;
   };
-  const isLocalProvider = provider => provider == null || provider === 'local' || provider === 'llamacpp';
+  const isLocalProvider = provider => provider == null || provider === 'local' || provider === 'llamacpp' || provider === 'strata';
+  // llama-server and Strata share the llama.cpp-style API: /v1/models without Lemonade's fields, chat_template_kwargs.
+  const llamaStyle = provider => provider === 'llamacpp' || provider === 'strata';
+  const localName = provider => provider === 'strata' ? 'Strata' : provider === 'llamacpp' ? 'llama.cpp' : 'Lemonade';
+  // Optional API key for a local Strata server that was started with one. Kept in memory only, set by the app.
+  const localKeys = new Map();
+  function setLocalApiKey(provider, key) {
+    if (provider !== 'strata') return;
+    const value = typeof key === 'string' ? key.trim() : '';
+    if (value.length > 512 || /[^\x21-\x7e]/u.test(value)) throw Error('The Strata API key has unsupported characters.');
+    if (value) localKeys.set(provider, value); else localKeys.delete(provider);
+  }
   const pairedWifi = Boolean(globalThis.isSecureContext && globalThis.location?.protocol === 'https:' && globalThis.document?.documentElement?.hasAttribute?.('data-paired-wifi'));
   const wifiPrefix = '/api/wifi-model/';
-  const defaultEndpoint = provider => pairedWifi ? wifiPrefix + (provider === 'llamacpp' ? 'llamacpp' : 'local') + '/v1' : provider === 'llamacpp' ? LLAMA_CPP_ENDPOINT : DEFAULT_ENDPOINT;
+  // A paired Windows PC forwards its llama.cpp port, which is also where Strata listens by default.
+  const defaultEndpoint = provider => pairedWifi ? wifiPrefix + (llamaStyle(provider) ? 'llamacpp' : 'local') + '/v1' : provider === 'strata' ? STRATA_ENDPOINT : provider === 'llamacpp' ? LLAMA_CPP_ENDPOINT : DEFAULT_ENDPOINT;
   const LOCAL_RECIPES = new Set(['llamacpp', 'flm', 'ryzenai-llm', 'vllm', 'oga']);
   const NON_CHAT_LABELS = new Set(['embedding', 'embeddings', 'reranking', 'image', 'transcription', 'tts', 'audio-generation', 'classification', 'classifier', '3d', 'video', 'on-demand']);
   const bounded = (value, max) => typeof value === 'string' ? value.trim().slice(0, max) : '';
@@ -24,7 +38,7 @@ const ChronicleStoryteller = (() => {
   function normalizeEndpoint(value, provider = 'local') {
     if (pairedWifi) return defaultEndpoint(provider);
     value ??= defaultEndpoint(provider);
-    const name = provider === 'llamacpp' ? 'llama.cpp' : 'Lemonade';
+    const name = localName(provider);
     const input = typeof value === 'string' ? value.trim() : '';
     // Match before URL normalization too: alternative numeric encodings, encoded
     // hostnames, backslashes, credentials and arbitrary routes are not accepted.
@@ -85,15 +99,17 @@ const ChronicleStoryteller = (() => {
   async function getJSON(base, route, options, maxBytes) {
     return await bodyJSON(await fetchResponse(base,route,options),maxBytes,options.signal,serviceName(base,options.provider));
   }
-  const serviceName = (base, provider) => base.startsWith(bridgeRoot) ? 'Windows cloud bridge' : provider === 'llamacpp' ? 'llama.cpp' : 'Lemonade';
+  const serviceName = (base, provider) => base.startsWith(bridgeRoot) ? 'Windows cloud bridge' : localName(provider);
+  const strataOrigin = () => typeof location !== 'undefined' && /^https?:/u.test(location.origin ?? '') ? location.origin : 'the ChronicleDesk address';
   async function fetchResponse(base, route, { body, signal, fetchImpl, provider, eventStream = false }) {
     signal?.throwIfAborted();
     const cloud = base.startsWith(bridgeRoot);
     const wifi = pairedWifi && (cloud || base.startsWith(wifiPrefix));
-    const llama = provider === 'llamacpp';
+    const llama = provider === 'llamacpp', strata = provider === 'strata';
     const service = serviceName(base,provider);
     if (typeof fetchImpl !== 'function') throw Error('This browser cannot connect to ' + service + '.');
     const headers = { Accept: eventStream ? 'text/event-stream, application/json' : 'application/json', ...((cloud || wifi) ? {'X-ChronicleDesk-Bridge':'1'} : {}) };
+    if (strata && !cloud && !wifi && localKeys.has(provider)) headers.Authorization = 'Bearer ' + localKeys.get(provider);
     if (body) headers['Content-Type'] = 'application/json';
     let response;
     try {
@@ -105,6 +121,7 @@ const ChronicleStoryteller = (() => {
       signal?.throwIfAborted();
       if (error?.name === 'AbortError') throw error;
       if (cloud) throw Error('Could not reach the Windows cloud bridge. No local fallback was used.');
+      if (strata) throw Error('Could not reach Strata. Check that strata launch (or the Strata app) is running and the port. For the terminal server, add "cors_origins": ["' + strataOrigin() + '"] to its strata-<model>.json so this page may call it.');
       if (llama) throw Error('Could not reach llama.cpp. Check llama-server, the port, and local-network permission. Allow only the ChronicleDesk origin with --cors-origins if your build requires it.');
       throw Error('Could not reach local Lemonade. Check that it is running, the browser allows local-network access, and Lemonade allows this site as an origin.');
     }
@@ -116,6 +133,9 @@ const ChronicleStoryteller = (() => {
       throw Error('Cloud request failed (HTTP ' + response.status + '). ' + (hints[response.status] || 'Check the provider and try again.'));
     }
     if (llama && response.status === 503) throw Error('llama-server is still loading its model. Wait until it is ready, then retry.');
+    if (strata && response.status === 503) throw Error('Strata is loading its model or the graphics card is busy. Wait a moment, then retry.');
+    if (strata && response.status === 401) throw Error(localKeys.has(provider) ? 'Strata rejected the API key. Copy the key that strata launch printed into the Storyteller settings.' : 'Strata needs an API key. Enter the key that strata launch printed in the Storyteller settings.');
+    if (strata && response.status === 403) throw Error('Strata refused this page. Add "cors_origins": ["' + strataOrigin() + '"] (or trusted_origins) to its strata-<model>.json and restart it.');
     if (response.status === 401 || response.status === 403) throw Error(llama
       ? 'llama-server denied the request. Check its CORS origin allowance. ChronicleDesk currently connects to local llama-server without an API key.'
       : 'Lemonade denied this request. Check the origin allowance or whether the local endpoint requires authentication.');
@@ -138,10 +158,10 @@ const ChronicleStoryteller = (() => {
   }
 
   async function listModels({ endpoint, provider = 'local', signal, fetchImpl = (...args) => globalThis.fetch(...args) } = {}) {
-    const llama = provider === 'llamacpp';
+    const llama = llamaStyle(provider);
     const base = isLocalProvider(provider) ? normalizeEndpoint(endpoint,provider) : bridgeBase(provider);
     const data = await getJSON(base, llama ? '/models' : '/models?downloaded=true', { signal, fetchImpl, provider }, 2 * 1024 * 1024);
-    if (!Array.isArray(data?.data)) throw Error((llama ? 'llama.cpp' : 'The provider') + ' returned an unreadable model list.');
+    if (!Array.isArray(data?.data)) throw Error((llama ? localName(provider) : 'The provider') + ' returned an unreadable model list.');
     return [...new Set(data.data.filter(llama ? isLlamaTextModel : isLocalChatModel).map(item => item.id))].sort().slice(0, 100);
   }
 
@@ -350,6 +370,8 @@ const ChronicleStoryteller = (() => {
   }
   function thinkingOptions(provider, thinking) {
     if (thinking === undefined) return {};
+    // Strata reads both; reasoning_effort "none" also covers models whose template ignores enable_thinking.
+    if (provider === 'strata') return {chat_template_kwargs:{enable_thinking:thinking}, ...(thinking === false ? {reasoning_effort:'none'} : {})};
     return provider === 'llamacpp' ? {chat_template_kwargs:{enable_thinking:thinking}} : {enable_thinking:thinking};
   }
 
@@ -617,7 +639,7 @@ const ChronicleStoryteller = (() => {
   async function requestProposal({
     endpoint, provider = 'local', model, action, character, entries, receipt, canon, checkpoint, reference = false, correction, graded = false, narration = 'short', historyLimit, compaction, onContext, signal, onRetry, profile, systemPrompt, scenarioGuide, scenarioId, responseLanguage, archiveScene, sceneState, sceneNotes, world, portraits, npcs, lore, bookkeeping, allowResearch = false, reviewedResearch, agent = false, knowledge, onAgentStep, lorebook, authorsNote, variantOf, fetchImpl = (...args) => globalThis.fetch(...args)
   } = {}) {
-    const local = isLocalProvider(provider), llama = provider === 'llamacpp';
+    const local = isLocalProvider(provider), llama = provider === 'llamacpp', strata = provider === 'strata';
     const base = local ? normalizeEndpoint(endpoint,provider) : bridgeBase(provider);
     if (typeof model !== 'string' || !model.trim() || model.trim() !== model || model.length > 160) throw Error('Choose a Storyteller model.');
     // A turn that only asks something gets an answer, never a roll: the player decides after hearing it.
@@ -694,7 +716,7 @@ const ChronicleStoryteller = (() => {
     const bands = scope && turnRules().strongThreshold(scenarioId) === 3 ? '1/marginal, 2/solid, 3+/strong' : "1/marginal, 2–3/solid, 4+/strong";
     if (local) {
       const models = await listModels({ endpoint: base, provider, signal, fetchImpl });
-      if (!models.includes(model)) throw Error(llama ? 'That model is not listed by llama-server. Refresh the model list.' :
+      if (!models.includes(model)) throw Error(strata ? 'That model is not the one Strata is serving. Refresh the model list.' : llama ? 'That model is not listed by llama-server. Refresh the model list.' :
         'That model is not a verified downloaded local chat model. Refresh the model list.');
     }
     // Agent mode: a tool-calling loop with a stable prompt (storyteller-agent.js). Oneshots, archive scenes, corrections
@@ -749,7 +771,7 @@ const ChronicleStoryteller = (() => {
       const send = async body => {
         try { return await getJSON(base, '/chat/completions', { body, signal, fetchImpl, provider }, 512 * 1024); }
         catch (error) {
-          if (/HTTP (?:400|422|500|501)\b/u.test(error.message)) throw Error('Agent mode needs tool calling on the model server. Start llama-server with --jinja and a model whose chat template supports tools, or turn Agent mode off. (' + error.message + ')');
+          if (/HTTP (?:400|422|500|501)\b/u.test(error.message)) throw Error((strata ? 'Agent mode needs tool calling on the model server. Check that the model Strata serves supports tools (strata connect --check), or turn Agent mode off. (' : 'Agent mode needs tool calling on the model server. Start llama-server with --jinja and a model whose chat template supports tools, or turn Agent mode off. (') + error.message + ')');
           throw error;
         }
       };
@@ -909,6 +931,6 @@ const ChronicleStoryteller = (() => {
     }
   }
 
-  return Object.freeze({ summarizeScene, summarizeStory, research, canResearch, rulesLookup, DEFAULT_ENDPOINT, LLAMA_CPP_ENDPOINT, defaultEndpoint, isLocalProvider, normalizeEndpoint, cloudStatus, listModels, requestProposal, parseLorebook, lorebookFor, lorebookLimits, normalizeNoteDepth, authorsNoteLimit, runLab, presets, profileFields, normalizeProfile, defaultCompaction, normalizeCompaction, narrationLengths, normalizeNarration, scenarioGuideLimit, pairedWifi, get SYSTEM_PROMPT() { return setting().prompt(null); } });
+  return Object.freeze({ summarizeScene, summarizeStory, research, canResearch, rulesLookup, DEFAULT_ENDPOINT, LLAMA_CPP_ENDPOINT, STRATA_ENDPOINT, defaultEndpoint, isLocalProvider, localName, setLocalApiKey, normalizeEndpoint, cloudStatus, listModels, requestProposal, parseLorebook, lorebookFor, lorebookLimits, normalizeNoteDepth, authorsNoteLimit, runLab, presets, profileFields, normalizeProfile, defaultCompaction, normalizeCompaction, narrationLengths, normalizeNarration, scenarioGuideLimit, pairedWifi, get SYSTEM_PROMPT() { return setting().prompt(null); } });
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ChronicleStoryteller;
