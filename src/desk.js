@@ -57,7 +57,7 @@ async function applyScenarioTheme(table) {
 
 const readingFont = $('appearance-font');
 const setReadingFont = value => {
-  const valid = ['clear','humanist','book','classic','typewriter'].includes(value) ? value : 'clear';
+  const valid = ['clear', 'humanist', 'book', 'classic', 'typewriter'].includes(value) ? value : 'clear';
   document.documentElement.dataset.readingFont = valid;
   readingFont.value = valid;
 };
@@ -85,7 +85,7 @@ $('lan-guest-notice').hidden = !lanGuestPage;
 if (lanGuestPage || globalThis.location?.hostname === '127.0.0.1' || globalThis.location?.hostname === 'localhost') $('download-windows').hidden = $('nav-help').hidden = true;
 // Show the newest desktop release on GitHub next to the download link.
 if (!$('download-windows').hidden && typeof fetch === 'function' && globalThis.location?.protocol === 'https:') {
-  fetch('https://api.github.com/repos/mahakusaladhamma/chroncile/releases/latest', {headers:{Accept:'application/vnd.github+json'}, cache:'no-cache'})
+  fetch('https://api.github.com/repos/mahakusaladhamma/chroncile/releases/latest', { headers: { Accept: 'application/vnd.github+json' }, cache: 'no-cache' })
     .then(response => response.ok ? response.json() : null)
     .then(release => {
       const version = /^desktop-v(\d+\.\d+\.\d+)$/.exec(release?.tag_name || '')?.[1];
@@ -112,8 +112,8 @@ const id = () => {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   bytes[6] = (bytes[6] & 15) | 64;
   bytes[8] = (bytes[8] & 63) | 128;
-  const hex = Array.from(bytes, b => b.toString(16).padStart(2,'0')).join('');
-  return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-');
+  const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
 };
 const validId = value => typeof value === 'string' && /^[a-f0-9-]{36}$/.test(value);
 const read = name => JSON.parse(localStorage.getItem(key + name) ?? 'null');
@@ -127,9 +127,11 @@ const isTable = table => Boolean(table) && validId(table.id) && typeof table.tit
 let tableStore;
 function openTableStore() {
   const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(key + 'tables') : null;
-  return ChronicleStorage.tableStore({ key, local: localStorage, backend: ChronicleStorage.indexedBackend(), channel,
+  return ChronicleStorage.tableStore({
+    key, local: localStorage, backend: ChronicleStorage.indexedBackend(), channel,
     onError: error => notify('Could not save the chronicle in this browser: ' + (error?.message || 'storage error') + ' Export a backup now.', 'failure'),
-    onChange: () => { if (!$('lobby').hidden) { try { refreshSaved(); } catch { /* The library shows it on the next visit. */ } } } });
+    onChange: () => { if (!$('lobby').hidden) { try { refreshSaved(); } catch { /* The library shows it on the next visit. */ } } }
+  });
 }
 try { tableStore = openTableStore(); } catch { tableStore = null; }
 function readTable(tableId) {
@@ -211,22 +213,24 @@ function loadOneshots() {
       const catalog = new Map();
       const legacy = data.legacy ?? [];
       if (!Array.isArray(legacy) || legacy.length > 32) throw Error('Invalid archived Oneshots.');
-      for (const [items,archived] of [[data.scenarios,false],[legacy,true]]) for (const { id: scenarioId, title, premise, opening, player, world, language, accent, tone, duration, texture, intro } of items) {
+      for (const [items, archived] of [[data.scenarios, false], [legacy, true]]) for (const { id: scenarioId, title, premise, opening, player, world, language, accent, tone, duration, texture, intro } of items) {
         if (typeof scenarioId !== 'string' || !scenarioIdPattern.test(scenarioId) || catalog.has(scenarioId) ||
-            !clean(title,80) || !clean(premise,600) || !clean(opening,limits.entry) ||
-            !Array.isArray(world) || !world.length || world.some(section => typeof section !== 'string' || !section.trim())) {
+          !clean(title, 80) || !clean(premise, 600) || !clean(opening, limits.entry) ||
+          !Array.isArray(world) || !world.length || world.some(section => typeof section !== 'string' || !section.trim())) {
           throw Error('Invalid Oneshot definition.');
         }
         // A prebuilt character's introduction: player-facing only, short titled sections.
         if (intro !== undefined && (!Array.isArray(intro) || intro.length > 6 ||
-            intro.some(part => !clean(part?.title, 40) || !clean(part?.text, 900)))) throw Error('Invalid Oneshot character introduction.');
+          intro.some(part => !clean(part?.title, 40) || !clean(part?.text, 900)))) throw Error('Invalid Oneshot character introduction.');
         const guide = world.join('\n\n');
         if (guide.length > ChronicleStoryteller.scenarioGuideLimit) throw Error('Oneshot guide exceeds the Storyteller prompt limit.');
-        catalog.set(scenarioId, { scenarioId, title, premise, opening, player:normalizeSheet(player), guide, archived, language,
+        catalog.set(scenarioId, {
+          scenarioId, title, premise, opening, player: normalizeSheet(player), guide, archived, language,
           accent: typeof accent === 'string' && /^#[0-9a-f]{6}$/iu.test(accent) ? accent : '',
           tone: clean(tone, 60) ? tone.trim() : '', duration: clean(duration, 30) ? duration.trim() : '',
           texture: ['paper', 'neon'].includes(texture) ? texture : '',
-          intro: (intro ?? []).map(part => ({ title: part.title.trim(), text: part.text.trim() })) });
+          intro: (intro ?? []).map(part => ({ title: part.title.trim(), text: part.text.trim() }))
+        });
       }
       return catalog;
     })().catch(error => { oneshotsLoad = null; throw error; });
@@ -309,13 +313,14 @@ document.addEventListener?.('click', event => {
 });
 $('intro-dialog').addEventListener('close', () => { const next = introThen; introThen = null; next?.(); });
 $('tool-intro').onclick = () => void showCharacterIntro(host);
-async function startOneshot({scenarioId, title, opening, player}) {
+async function startOneshot({ scenarioId, title, opening, player }) {
   if (host || guest || openingHost) return;
-  const table = { id:id(), title, scenarioId, rules:'v20@1', seats:[], turns:[],
-    ...(scenarioId === ArchiveScene.scenarioId ? {archiveVersion:ArchiveScene.version} : {}),
-    ...(scenarioId === SceneLog.scenarioId ? {sceneProtocol:SceneLog.version} : {}),
-    sheets:[{...player,id:id(),revision:1}],
-    entries:[{id:id(),kind:'narration',style:'scene',author:'Storyteller',audience:'',at:Date.now(),text:opening}]
+  const table = {
+    id: id(), title, scenarioId, rules: 'v20@1', seats: [], turns: [],
+    ...(scenarioId === ArchiveScene.scenarioId ? { archiveVersion: ArchiveScene.version } : {}),
+    ...(scenarioId === SceneLog.scenarioId ? { sceneProtocol: SceneLog.version } : {}),
+    sheets: [{ ...player, id: id(), revision: 1 }],
+    entries: [{ id: id(), kind: 'narration', style: 'scene', author: 'Storyteller', audience: '', at: Date.now(), text: opening }]
   };
   try {
     await openHost(table, true, 'local');
@@ -354,7 +359,7 @@ function decode(raw, type) {
     if (code.length > limits.code || !/^CD1\.[A-Za-z0-9_-]+$/.test(code)) throw Error();
     const data = JSON.parse(atob(code.slice(4).replaceAll('-', '+').replaceAll('_', '/')));
     if (data.type !== type || !validId(data.invite) || !validId(data.table) || typeof data.sdp !== 'string' ||
-        !data.sdp.startsWith('v=0') || !/^a=candidate:/m.test(data.sdp)) throw Error();
+      !data.sdp.startsWith('v=0') || !/^a=candidate:/m.test(data.sdp)) throw Error();
     return data;
   } catch {
     throw Error(`Paste a complete ChronicleDesk ${type} code.`);
@@ -641,6 +646,8 @@ function closePlayer(peer, reason) {
 }
 
 const validMeteredKey = value => typeof value === 'string' && /^pk_live_[A-Za-z0-9_-]{1,248}$/.test(value);
+const siteMeteredKey = document.querySelector('meta[name="chronicledesk-metered-key"]')?.content;
+if (!networkSettings.meteredKey && validMeteredKey(siteMeteredKey)) networkSettings.meteredKey = siteMeteredKey;
 const validMeteredPeer = value => typeof value === 'string' && /^[A-Za-z0-9._:-]{1,128}$/.test(value);
 const validSignalSdp = value => typeof value === 'string' && value.length <= limits.code && /^v=0\r?\n/.test(value);
 const inviteLifetime = 30 * 60 * 1000;
@@ -732,7 +739,7 @@ function openMetered(apiKey, onDirect, onLost, onChannel) {
         const message = {
           peer_not_found: 'The other browser is no longer available. Ask the Storyteller for a fresh invite.',
           send_not_authorized: 'Enable Send for the publishable key in Metered.',
-          channel_not_authorized: 'Check the Metered publishable key permissions, including Send.',
+          channel_not_authorized: 'For table codes, enable Publish and Subscribe on chronicledesk-* and Send in Metered. You can also use an individual link with Send.',
           over_message_quota: 'Metered signaling has reached its message quota.'
         }[frame.code] || 'Metered could not deliver a signaling message.';
         pending.get(frame.requestId)?.fail(Object.assign(Error(message), { code: frame.code }));
@@ -749,7 +756,7 @@ function openMetered(apiKey, onDirect, onLost, onChannel) {
 function revokeMeteredLink(link) {
   if (!link) return;
   meteredHost?.links.delete(link.id);
-  if (link.discovery) void meteredHost?.socket?.unsubscribe(meteredChannel(link.id)).catch(() => {});
+  if (link.discovery) void meteredHost?.socket?.unsubscribe(meteredChannel(link.id)).catch(() => { });
   link.discovery = false;
   saveHostSession();
   if (link.peer && !link.peer.seat && !link.peer.closing) {
@@ -767,6 +774,7 @@ function revokeMeteredLink(link) {
 function stopMeteredHost() {
   const session = meteredHost;
   if (!session) return;
+  lockLobby(session);
   for (const link of session.links.values()) revokeMeteredLink(link);
   meteredHost = null;
   clearTimeout(session.retryTimer);
@@ -781,9 +789,12 @@ function saveHostSession() {
   if (!host || !meteredHost) return;
   const now = Date.now();
   const links = [...meteredHost.links.values()].filter(link => link.seatToken || link.expires > now)
-    .map(link => ({ id: link.id, secret: link.secret, expires: link.expires, seatToken: link.seatToken ?? '' }));
+    .filter(link => !link.group || link.seatToken)
+    .map(link => ({ id: link.id, secret: link.secret, expires: link.expires, seatToken: link.seatToken ?? '', group: !!link.group }));
+  const room = meteredHost.room;
+  const lobby = room && room.expires > now ? { code: room.code, expires: room.expires } : null;
   try {
-    if (links.length) write('host-session:' + host.id, { savedAt: now, meteredKey: meteredHost.key, links });
+    if (links.length || lobby) write('host-session:' + host.id, { savedAt: now, meteredKey: meteredHost.key, links, lobby });
     else localStorage.removeItem(key + 'host-session:' + host.id);
   } catch { /* Recovery after a reload is a convenience. */ }
 }
@@ -803,16 +814,23 @@ async function restoreMeteredHost() {
   const now = Date.now();
   const links = saved.links.filter(link => validId(link?.id) && validId(link?.secret) && (link.seatToken
     ? host.seats.some(seat => seat.token === link.seatToken && !seat.banned) : Number.isFinite(link.expires) && link.expires > now));
-  if (!links.length) return forgetHostSession(host.id);
+  const lobby = saved.lobby;
+  const restoreCode = LobbyCode.normalize(lobby?.code) && Number.isFinite(lobby.expires) && lobby.expires > now && lobby.expires <= now + inviteLifetime;
+  if (!links.length && !restoreCode) return forgetHostSession(host.id);
   const session = { key: networkSettings.meteredKey, links: new Map(), failures: 0 };
-  for (const link of links) session.links.set(link.id, { id: link.id, secret: link.secret, expires: link.expires, ...(link.seatToken ? { seatToken: link.seatToken } : {}) });
+  for (const link of links) session.links.set(link.id, { id: link.id, secret: link.secret, expires: link.expires, group: !!link.group, ...(link.seatToken ? { seatToken: link.seatToken } : {}) });
   meteredHost = session;
   const table = host.id;
   status('Reopening the table for your players…');
   try {
+    if (restoreCode) {
+      const room = await makeLobby(lobby.code, lobby.expires);
+      if (meteredHost !== session) return;
+      session.room = room;
+    }
     await connectMeteredHost(session);
     if (meteredHost !== session || host?.id !== table) return;
-    const found = [...session.links.values()].some(link => link.discovery);
+    const found = session.room || [...session.links.values()].some(link => link.discovery);
     notify(found ? 'Table reopened. Players reconnect on their own within a minute.'
       : 'Table reopened, but this Metered key cannot publish and subscribe, so players need a fresh invite.', found ? 'success' : 'failure');
   } catch (error) {
@@ -832,13 +850,13 @@ async function receiveMeteredHost(session, from, signal, discovered = false) {
     const savedSeat = link?.seatToken && host.seats.find(item => item.token === link.seatToken && !item.banned);
     if (!link || (link.seatToken ? !savedSeat : link.expires <= Date.now())) {
       if (discovered) return;
-      await socket.send(from, { kind: 'unavailable', invite: signal.invite, attempt: signal.attempt }).catch(() => {});
+      await socket.send(from, { kind: 'unavailable', invite: signal.invite, attempt: signal.attempt }).catch(() => { });
       return;
     }
     if (link.peer && !link.peer.seat) {
       if (link.peer.metered.from === from && link.peer.metered.attempt === signal.attempt) return;
       if (discovered) return;
-      await socket.send(from, { kind: 'busy', invite: link.id, attempt: signal.attempt }).catch(() => {});
+      await socket.send(from, { kind: 'busy', invite: link.id, attempt: signal.attempt }).catch(() => { });
       return;
     }
     let peer;
@@ -862,7 +880,7 @@ async function receiveMeteredHost(session, from, signal, discovered = false) {
   } else if (signal.kind === 'answer' && validSignalSdp(signal.sdp)) {
     const peer = link?.peer;
     if (!peer || peer.closed || peer.metered.from !== from || peer.metered.attempt !== signal.attempt ||
-        peer.pc.signalingState !== 'have-local-offer' || peer.metered.answered) return;
+      peer.pc.signalingState !== 'have-local-offer' || peer.metered.answered) return;
     peer.metered.answered = true;
     try {
       peer.remoteCandidates = candidateSummary(signal.sdp);
@@ -891,6 +909,10 @@ function connectMeteredHost(session) {
       scheduleMeteredHost(session);
     },
     (from, channel, signal) => {
+      if (session.socket === connection && signal.kind === 'pair' && channel === session.room?.channel) {
+        void answerLobby(session, connection, from, signal);
+        return;
+      }
       if (session.socket !== connection || signal.kind !== 'discover' || !validId(signal.attempt)) return;
       const link = [...session.links.values()].find(item => item.discovery && channel === meteredChannel(item.id));
       if (link) void receiveMeteredHost(session, from, { kind: 'knock', invite: link.id, attempt: signal.attempt }, true);
@@ -902,6 +924,18 @@ function connectMeteredHost(session) {
       if (meteredHost !== session) throw Error('This host session ended.');
       const restore = session.failures > 0;
       await Promise.all([...session.links.values()].map(link => subscribeMeteredLink(connection, link)));
+      const room = session.room;
+      if (room) {
+        try {
+          await connection.subscribe(room.channel);
+          if (session.room === room && session.socket === connection) displayLobby(session, room);
+        } catch (error) {
+          if (session.room === room) {
+            lockLobby(session);
+            inviteStatus('Could not reopen the table code. ' + error.message);
+          }
+        }
+      }
       if (session.socket !== connection) throw Error('Metered signaling disconnected.');
       session.failures = 0;
       clearTimeout(session.retryTimer);
@@ -921,14 +955,89 @@ async function subscribeMeteredLink(connection, link) {
   try {
     await connection.subscribe(meteredChannel(link.id));
     if (meteredHost?.links.get(link.id) === link) link.discovery = true;
-    else void connection.unsubscribe(meteredChannel(link.id)).catch(() => {});
+    else void connection.unsubscribe(meteredChannel(link.id)).catch(() => { });
   } catch { link.discovery = false; /* Send-only keys can still use the original peer ID. */ }
 }
 
-async function createMeteredInvite() {
-  if (!host || $('invite').disabled) return;
+async function makeLobby(code, expires) {
+  return { ...await LobbyCode.derive(code), code, expires, recent: new Map() };
+}
+
+function lockLobby(session) {
+  const room = session?.room;
+  if (!room) return;
+  session.room = null;
+  clearTimeout(room.timer);
+  void session.socket?.unsubscribe(room.channel).catch(() => { });
+  for (const link of session.links.values()) {
+    if (link.group && !link.seatToken) revokeMeteredLink(link);
+  }
+  $('lobby-share').hidden = true;
+  $('lobby-code').value = $('lobby-url').value = '';
+  $('lobby-scan').open = false;
+  $('lobby-qr').width = 0;
+  $('create-lobby').textContent = 'Create table code';
+  saveHostSession();
+}
+
+function displayLobby(session, room) {
+  clearTimeout(room.timer);
+  room.timer = setTimeout(() => {
+    if (session.room !== room) return;
+    lockLobby(session);
+    inviteStatus('Table code expired. Create a new code to invite more players.');
+  }, Math.max(0, room.expires - Date.now()));
+  $('create-lobby').textContent = 'Replace table code';
+  $('lobby-code').value = room.code;
+  $('lobby-expiry').textContent = 'Open until ' + new Date(room.expires).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' · Approval required';
+  // A phone scanning a desktop host's QR cannot open the host's loopback address.
+  const loopback = ['localhost', '127.0.0.1'].includes(location.hostname);
+  const url = new URL(loopback ? 'https://mahakusaladhamma.github.io/chroncile/' : location.href);
+  url.search = '';
+  url.hash = new URLSearchParams({ pair: room.code, key: session.key });
+  $('lobby-url').value = url.href;
+  $('lobby-url').hidden = true;
+  $('lobby-share').hidden = false;
+  $('lobby-scan').open = false;
+}
+
+// Each verified request gets an individual invite. Locking a room never invalidates
+// an admitted player's private reconnect channel.
+async function answerLobby(session, socket, from, signal) {
+  const room = session.room;
+  const current = () => meteredHost === session && session.socket === socket && session.room === room && Date.now() < room.expires;
+  if (!room || !current() || !validId(signal.attempt)) return;
+  const request = await room.open(['pair', from, signal.attempt], signal);
+  if (request !== true || !current()) return;
+  const now = Date.now();
+  for (const [peer, time] of room.recent) if (now - time >= 30000) room.recent.delete(peer);
+  if (room.recent.has(from) || room.recent.size >= 16) return;
+  room.recent.set(from, now);
+  for (const link of session.links.values()) {
+    if (!link.seatToken && link.expires <= now) revokeMeteredLink(link);
+  }
+  let link;
+  try {
+    let reply = { error: 'busy' };
+    if (session.links.size < limits.seats * 2) {
+      link = { id: id(), secret: id(), group: true, expires: Math.min(room.expires, now + 120000) };
+      session.links.set(link.id, link);
+      await subscribeMeteredLink(socket, link);
+      if (!current() || !link.discovery || !session.links.has(link.id)) throw Error('Could not open the player channel.');
+      reply = { id: link.id, secret: link.secret, table: host.id };
+    }
+    const sealed = await room.seal(['paired', socket.peerId, from, signal.attempt], reply);
+    if (current()) await socket.send(from, { kind: 'paired', attempt: signal.attempt, ...sealed });
+  } catch (error) {
+    if (meteredHost === session && link && !link.seatToken) revokeMeteredLink(link);
+    if (current()) inviteStatus(error.message);
+  }
+}
+
+async function createMeteredInvite(group = false) {
+  if (!host || $('invite').disabled || $('create-lobby').disabled) return;
   if (!networkSettings.meteredKey || !canShareMeteredLink()) return $('nav-settings').onclick();
-  $('invite').disabled = true;
+  $('invite').disabled = $('create-lobby').disabled = true;
   const currentScreen = screen;
   try {
     if (!meteredHost) meteredHost = { key: networkSettings.meteredKey, links: new Map(), failures: 0 };
@@ -937,7 +1046,7 @@ async function createMeteredInvite() {
     try {
       if (!session.socket?.peerId || session.ready) await connectMeteredHost(session);
     } catch (error) {
-      if (meteredHost === session && !session.links.size) stopMeteredHost();
+      if (meteredHost === session && !session.links.size && !session.room) stopMeteredHost();
       else scheduleMeteredHost(session);
       throw error;
     }
@@ -945,6 +1054,19 @@ async function createMeteredInvite() {
     const now = Date.now();
     for (const link of meteredHost.links.values()) {
       if (link.expires <= now && !link.seatToken) revokeMeteredLink(link);
+    }
+    if (group) {
+      const socket = session.socket;
+      const room = await makeLobby(LobbyCode.generate(), now + inviteLifetime);
+      if (meteredHost !== session || socket !== session.socket) return;
+      await socket.subscribe(room.channel);
+      if (meteredHost !== session || socket !== session.socket) return;
+      lockLobby(session);
+      session.room = room;
+      displayLobby(session, room);
+      saveHostSession();
+      inviteStatus('Share this code with your group. New devices can use the QR code or group link.');
+      return;
     }
     if (meteredHost.links.size >= limits.seats * 2) throw Error('Too many active links. Revoke a link or wait for links to expire.');
     const link = { id: id(), secret: id(), expires: now + inviteLifetime };
@@ -966,13 +1088,87 @@ async function createMeteredInvite() {
     inviteStatus('New players can use this invite for 30 minutes.' + (link.discovery ? '' : ' To recover after the host reconnects, enable Publish and Subscribe on the Metered key.'));
   } catch (error) {
     if (currentScreen === screen) inviteStatus(error.message);
-  } finally { $('invite').disabled = false; }
+  } finally { $('invite').disabled = $('create-lobby').disabled = false; }
+}
+
+let lobbySearch;
+function cancelLobbySearch() {
+  if (lobbySearch && !guest && meteredInvite?.group) meteredInvite = null;
+  lobbySearch?.abort();
+  lobbySearch = null;
+  $('join-submit').disabled = $('switch-join').disabled = false;
+}
+
+async function findLobby(code, apiKey, signal) {
+  const room = await LobbyCode.derive(code);
+  signal.throwIfAborted();
+  const attempt = id();
+  return new Promise((resolve, reject) => {
+    let done = false;
+    const finish = (error, invite) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      signal.removeEventListener('abort', cancel);
+      connection.close();
+      if (error) reject(error);
+      else resolve(invite);
+    };
+    const cancel = () => finish(signal.reason);
+    const { connection, ready } = openMetered(apiKey, async (from, message) => {
+      if (message.kind !== 'paired' || message.attempt !== attempt) return;
+      const result = await room.open(['paired', from, connection.peerId, attempt], message);
+      if (result?.error === 'busy') return finish(Error('Too many open invitations. Please try again later.'));
+      if (validId(result?.id) && validId(result.table) && validId(result.secret)) {
+        finish(null, { id: result.id, table: result.table, secret: result.secret, by: from, key: apiKey, group: true });
+      }
+    }, message => finish(Error(message)));
+    const timer = setTimeout(() => finish(Error('No table found. Check the code and connection setup, or ask for a new group link.')), 15000);
+    signal.addEventListener('abort', cancel, { once: true });
+    ready.then(async () => {
+      const sealed = await room.seal(['pair', connection.peerId, attempt], true);
+      if (!done) await connection.publish(room.channel, { kind: 'pair', attempt, ...sealed });
+    }).catch(error => finish(error));
+  });
+}
+
+async function joinLobby() {
+  if (lobbySearch || !$('join-setup').open) return;
+  const name = clean($('name').value, 48);
+  if (!name) throw Error('Enter your display name.');
+  const code = LobbyCode.normalize($('join-code').value);
+  if (!code) throw Error('Enter the eight characters of your table code.');
+  const apiKey = $('join-key').value.trim();
+  if (!validMeteredKey(apiKey)) {
+    $('join-key-details').open = true;
+    throw Error('Use the group link or QR code once, or enter the host’s publishable key.');
+  }
+  const search = lobbySearch = new AbortController();
+  $('join-submit').disabled = $('switch-join').disabled = true;
+  status('Looking for the table…');
+  try {
+    const invite = await findLobby(code, apiKey, search.signal);
+    if (lobbySearch !== search || guest || host || !$('join-setup').open) return;
+    meteredInvite = invite;
+    await startMeteredGuest(name, null, search.signal);
+  } catch (error) {
+    if (!search.signal.aborted) throw error;
+  } finally {
+    if (lobbySearch === search) cancelLobbySearch();
+  }
 }
 
 function rememberMeteredGuest(name) {
   if (!meteredInvite) return;
   const slot = key + 'resume:' + meteredInvite.id;
+  if (name) {
+    try { write('guest-metered-key', meteredInvite.key); } catch { /* Optional setup for future joins. */ }
+  }
   try {
+    if (meteredInvite.group) {
+      if (name) sessionStorage.setItem(key + 'paired', JSON.stringify(meteredInvite));
+      else sessionStorage.removeItem(key + 'paired');
+    }
     if (name) sessionStorage.setItem(slot, name);
     else sessionStorage.removeItem(slot);
   } catch { /* Reconnection still works until the tab reloads. */ }
@@ -980,7 +1176,7 @@ function rememberMeteredGuest(name) {
 
 function scheduleMeteredGuest(state, immediate = false) {
   if (guest !== state || !state.canResume || state.peer?.closing || state.retrying ||
-      (state.peer && !state.peer.closed)) return;
+    (state.peer && !state.peer.closed)) return;
   if (state.retryTimer && !immediate) return;
   clearTimeout(state.retryTimer);
   state.retryTimer = null;
@@ -1007,7 +1203,7 @@ function scheduleMeteredGuest(state, immediate = false) {
   }, immediate ? 0 : meteredRetryDelays[Math.min(state.failures, meteredRetryDelays.length - 1)]);
 }
 
-async function startMeteredGuest(name, resume = null) {
+async function startMeteredGuest(name, resume = null, signal = null) {
   const invite = meteredInvite;
   const currentScreen = screen;
   const attempt = id();
@@ -1029,7 +1225,7 @@ async function startMeteredGuest(name, resume = null) {
     void (async () => {
       try {
         if (discovering && (typeof signal.proof !== 'string' ||
-            !await meteredOfferProof(invite.secret, from, connection.peerId, invite.id, attempt, signal.sdp, signal.proof))) return;
+          !await meteredOfferProof(invite.secret, from, connection.peerId, invite.id, attempt, signal.sdp, signal.proof))) return;
         if (offered || peer.closed) return;
         offered = true;
         invite.by = from;
@@ -1048,7 +1244,7 @@ async function startMeteredGuest(name, resume = null) {
   try {
     status('Connecting to Metered signaling…');
     await ready;
-    if (currentScreen !== screen || (resume && guest !== resume)) return connection.close();
+    if (signal?.aborted || currentScreen !== screen || (resume && guest !== resume)) return connection.close();
     peer = newPeer(invite.id, connection.iceServers);
     peer.metered = { socket: connection };
     if (resume) {
@@ -1131,7 +1327,7 @@ function stopRelay(connection) {
   connection.active = false;
   if (relayConnection === connection) relayConnection = null;
   const { room, player, token } = connection;
-  void relayRequest({ op: 'leave', room, player }, token, true).catch(() => {});
+  void relayRequest({ op: 'leave', room, player }, token, true).catch(() => { });
 }
 
 function receiveRelay(connection, { from, packet }) {
@@ -1250,7 +1446,7 @@ function refreshVoiceReference() {
   const sheet = host ? null : guest?.sheet;
   const view = worldView();
   $('voice-stats').hidden = !sheet || !!sheetSystem(sheet);
-  $('voice-items').hidden = !view || !!host && !supports(host,'world');
+  $('voice-items').hidden = !view || !!host && !supports(host, 'world');
   if (voicePage !== 'log' && $('voice-' + voicePage).hidden) voicePage = 'log';
   for (const page of ['stats', 'items']) $('voice-' + page).setAttribute('aria-pressed', String(page === voicePage));
   renderLayout();
@@ -1259,13 +1455,13 @@ function refreshVoiceReference() {
   panel.hidden = voicePage === 'log';
   if (panel.hidden) return;
   if (voicePage === 'stats') {
-    panel.append(element('strong',sheet.name));
-    for (const [label,traits] of [['Attributes',sheet.attributes],['Abilities',sheet.abilities]]) {
-      panel.append(element('h4',label));
-      for (const [name,value] of Object.entries(traits ?? {})) {
+    panel.append(element('strong', sheet.name));
+    for (const [label, traits] of [['Attributes', sheet.attributes], ['Abilities', sheet.abilities]]) {
+      panel.append(element('h4', label));
+      for (const [name, value] of Object.entries(traits ?? {})) {
         const text = name + ' · ' + value;
-        const roll = () => label==='Attributes' ? openPlayerRoll(name,'') : openPlayerRoll('',name);
-        panel.append(guest.admitted && guest.freeRoll ? playerButton(text,roll,'ghost small') : element('span',text,'voice-trait'));
+        const roll = () => label === 'Attributes' ? openPlayerRoll(name, '') : openPlayerRoll('', name);
+        panel.append(guest.admitted && guest.freeRoll ? playerButton(text, roll, 'ghost small') : element('span', text, 'voice-trait'));
       }
     }
   } else {
@@ -1273,16 +1469,16 @@ function refreshVoiceReference() {
     const selected = allOwners.find(owner => owner.id === moneyFocus ||
       (moneyFocus.startsWith('account:') && financeLines(view, owner.id).some(item => 'account:' + item.id === moneyFocus)));
     const picker = $('reference-owner');
-    picker.replaceChildren(new Option('All owners','total'), ...allOwners.map(owner => new Option(owner.name,owner.id)));
+    picker.replaceChildren(new Option('All owners', 'total'), ...allOwners.map(owner => new Option(owner.name, owner.id)));
     picker.value = selected?.id ?? 'total';
     const owners = selected ? [selected] : allOwners;
     for (const owner of owners) {
-      const lines = inventoryLines(view,owner.id);
+      const lines = inventoryLines(view, owner.id);
       if (!lines.length) continue;
-      panel.append(element('h4',owner.name));
+      panel.append(element('h4', owner.name));
       for (const item of lines) {
-        const row = element('div',item.name+' × '+item.qty,'voice-item');
-        if (item.note) row.append(element('small',item.note));
+        const row = element('div', item.name + ' × ' + item.qty, 'voice-item');
+        if (item.note) row.append(element('small', item.note));
 
         if (/phone|mobile|handset/i.test(item.name) && phoneEnabled() && (host || view.phone?.own)) {
           row.append(playerButton('Open phone', () => openPhone(), 'ghost small'));
@@ -1290,7 +1486,7 @@ function refreshVoiceReference() {
         panel.append(row);
       }
     }
-    if (!panel.children.length) panel.append(element('p','No items carried.'));
+    if (!panel.children.length) panel.append(element('p', 'No items carried.'));
     if (host) panel.append(playerButton('Manage inventory', () => {
       if (selected) invOwner = selected.id;
       openWorld('inventory');
@@ -1298,22 +1494,94 @@ function refreshVoiceReference() {
   }
 }
 
-const layoutDefaults = {stage:true, journal:true, width:61, style:'portrait', density:'comfortable', caption:false};
-let layout = {...layoutDefaults};
+const layoutDefaults = { stage: true, journal: true, width: 61, style: 'portrait', density: 'comfortable', caption: false };
+let layout = { ...layoutDefaults };
 let backdropURL = '';
 const workspaceOrigins = new Map();
+const mobileOrigins = new Map();
+const phoneLayout = globalThis.matchMedia?.('(max-width: 760px), (max-width: 960px) and (max-height: 500px)');
 let logObserver;
 function moveControl(parent, ...ids) {
+  placeControls(workspaceOrigins, parent, ...ids);
+}
+function placeControls(origins, parent, ...ids) {
   for (const id of ids) {
     const node = $(id);
-    if (node.parentNode && !workspaceOrigins.has(node)) {
+    if (node.parentNode && !origins.has(node)) {
       const marker = document.createComment(id);
       node.before(marker);
-      workspaceOrigins.set(node, marker);
+      origins.set(node, marker);
     }
     $(parent).append(node);
   }
 }
+function restoreControls(origins) {
+  for (const [node, marker] of origins) marker.replaceWith(node);
+  origins.clear();
+}
+// The phone layout borrows live controls from the current workspace. Restore
+// that layer first so a rotation or mode change never duplicates an action.
+function mountMobileControls() {
+  if (!phoneLayout?.matches || $('table').hidden) return;
+  const voice = $('table').hasAttribute('data-voice');
+  const move = (parent, ...ids) => placeControls(mobileOrigins, parent, ...ids);
+  $('scene-open').querySelector('span').textContent = 'Scene layout';
+  $('view-toggle').textContent = 'Stage layout';
+  $('voice-write').textContent = $('table').hasAttribute('data-writing') ? 'Hide' : 'Write';
+  move('mobile-invite', 'invite-toggle');
+  move('mobile-world', 'world-card');
+  move('mobile-actions', voice && host ? 'audience-field' : 'journal-filter');
+  if (host) move('mobile-actions', voice ? 'cast-toggle' : 'st-npcs', 'st-phone');
+  else move('mobile-actions', 'player-phone');
+  if (voice) move('mobile-actions', 'voice-write');
+  else move('mobile-actions', 'reading-mode');
+  if (voice && host) move('mobile-journal', 'journal-filter');
+  move('mobile-journal', 'scene-jump', 'tool-find', 'tool-recap', 'tool-intro');
+  move('mobile-play', 'character-shortcut');
+  if ($('table').hasAttribute('data-solo')) move('mobile-play', 'actor-resources');
+  if (voice) move('mobile-play', 'voice-stats', 'voice-items');
+  move('mobile-play', 'tool-inventory', 'tool-money', 'tool-world', 'tool-calendar', 'tool-rules', 'tool-sound');
+  if (host) move('mobile-story', 'scene-open', 'st-presets', 'st-group', 'st-fight', 'st-health',
+    'st-sound', 'st-lore', 'st-notes', 'st-import', 'st-summary', 'canon-tool');
+  if (voice) move('mobile-settings', 'view-toggle');
+  else move('mobile-settings', 'voice-mode');
+  move('mobile-settings', 'nav-settings', 'storyteller-settings', 'ai-status', 'nav-llm-lab',
+    'nav-help', 'tool-shortcuts', 'download-windows', 'leave');
+}
+function resetMobileControls() {
+  if (mobileOrigins.size) {
+    $('scene-open').querySelector('span').textContent = 'Layout';
+    $('view-toggle').textContent = 'Layout';
+    $('voice-write').textContent = 'Write';
+  }
+  $('table-more').hidePopover?.();
+  $('table-more').style.removeProperty?.('left');
+  $('table-more').style.removeProperty?.('top');
+  restoreControls(mobileOrigins);
+  $('table').removeAttribute('data-mobile-stage');
+}
+// Some keyboards resize only the visual viewport. Keep the composer within
+// the visible area without interfering with pinch zoom or desktop resizing.
+function fitMobileComposer() {
+  const viewport = window.visualViewport;
+  const height = viewport && viewport.scale === 1 ? viewport.height : window.innerHeight;
+  const writing = phoneLayout?.matches && !$('table').hidden && $('composer').contains(document.activeElement);
+  document.body.toggleAttribute('data-compact-input', Boolean(writing && height < 540));
+  if (writing && height) document.body.style.setProperty('--play-height', height + 'px');
+  else document.body.style.removeProperty?.('--play-height');
+}
+window.visualViewport?.addEventListener('resize', fitMobileComposer);
+$('composer').addEventListener('focusin', fitMobileComposer);
+$('composer').addEventListener('focusout', () => setTimeout(fitMobileComposer, 150));
+phoneLayout?.addEventListener?.('change', () => {
+  fitMobileComposer();
+  if ($('table').hidden) return;
+  resetMobileControls();
+  mountMobileControls();
+  setTableSidebar(initialSidebarOpen());
+  renderLayout();
+  refreshMobileTabs();
+});
 function mountVoiceControls(enabled) {
   logObserver?.disconnect();
   if (!enabled) {
@@ -1323,14 +1591,13 @@ function mountVoiceControls(enabled) {
       row.removeAttribute('data-folded');
     }
   }
-  for (const [node, marker] of workspaceOrigins) marker.replaceWith(node);
-  workspaceOrigins.clear();
+  restoreControls(workspaceOrigins);
   $('voice-journal-heading').hidden = !enabled;
   $('session-meta').hidden = !enabled;
   $('connection-count').hidden = !enabled;
   $('reference-bar').hidden = true;
   $('cast-toggle').hidden = !host;
-  $('world-quick').toggleAttribute('popover',enabled && !!host);
+  $('world-quick').toggleAttribute('popover', enabled && !!host);
   $('clock-steps').hidden = !enabled || !host || $('world-quick').hidden;
   $('voice-mode').textContent = enabled ? 'Classic view' : 'Voice';
   $('voice-mode').title = enabled ? 'Return to classic view' : 'Open cinematic workspace';
@@ -1340,36 +1607,36 @@ function mountVoiceControls(enabled) {
   $('connection-count').textContent = '';
   clearBackdrop();
   if (!enabled) return;
-  moveControl('voice-character-tools','character-shortcut');
-  moveControl('voice-actions','scene-open','invite-toggle','table-more-toggle','tool-dice');
-  moveControl('voice-journal-tools','scene-jump','journal-filter','sidebar-toggle');
-  moveControl('voice-stage','npc-stage');
-  moveControl('view-options','voice-mode');
-  moveControl('voice-bar','player-phone');
-  moveControl('table-more','nav-help','nav-llm-lab','nav-settings','leave');
+  moveControl('voice-character-tools', 'character-shortcut');
+  moveControl('voice-actions', 'scene-open', 'invite-toggle', 'table-more-toggle', 'tool-dice');
+  moveControl('voice-journal-tools', 'scene-jump', 'journal-filter', 'sidebar-toggle');
+  moveControl('voice-stage', 'npc-stage');
+  moveControl('view-options', 'voice-mode');
+  moveControl('voice-bar', 'player-phone');
+  moveControl('table-more', 'nav-help', 'nav-llm-lab', 'nav-settings', 'leave');
   if (host) {
-    moveControl('voice-audience','audience-field');
-    moveControl('voice-bar','voice-audience','st-phone');
-    moveControl('voice-actions','st-sound');
-    moveControl('cast-list','st-npcs');
-    moveControl('table-more','st-presets','st-group','st-fight','st-health','st-lore','st-notes','st-import','st-summary');
+    moveControl('voice-audience', 'audience-field');
+    moveControl('voice-bar', 'voice-audience', 'st-phone');
+    moveControl('voice-actions', 'st-sound');
+    moveControl('cast-list', 'st-npcs');
+    moveControl('table-more', 'st-presets', 'st-group', 'st-fight', 'st-health', 'st-lore', 'st-notes', 'st-import', 'st-summary');
   }
   $('voice-layout').before($('voice-bar'));
-  $('empty').before($('recap-card'),$('journal-find'));
+  $('empty').before($('recap-card'), $('journal-find'));
   $('voice-journal-heading').before($('voice-reference'));
   $('voice-scene-name').textContent = host ? selectedRoom()?.name || ChronicleTurns.sceneNotes(host)?.location || 'Speaker stage' : guest?.room || 'Speaker stage';
-  layout = {...layoutDefaults};
+  layout = { ...layoutDefaults };
   try {
     const saved = read('cinema-layout');
     if (saved && typeof saved.stage === 'boolean' && typeof saved.journal === 'boolean' &&
-        saved.width >= 35 && saved.width <= 75) layout = {...layoutDefaults,...saved};
+      saved.width >= 35 && saved.width <= 75) layout = { ...layoutDefaults, ...saved };
   } catch { /* Optional local setting. */ }
   observeJournalEvents();
 }
 function observeJournalEvents() {
   if (typeof MutationObserver === 'function') {
     logObserver = new MutationObserver(groupEvents);
-    logObserver.observe($('journal'),{childList:true});
+    logObserver.observe($('journal'), { childList: true });
   }
   groupEvents();
 }
@@ -1377,18 +1644,21 @@ function renderLayout(save = false) {
   const table = $('table');
   if (!table.hasAttribute('data-voice')) return;
   if (!layout.stage && !layout.journal && voicePage === 'log') layout.journal = true;
-  table.toggleAttribute('data-stage-off',!layout.stage);
-  table.toggleAttribute('data-log-off',!layout.journal);
-  table.toggleAttribute('data-side-off',!layout.journal && voicePage === 'log');
+  // A phone shows one page at a time without rewriting desktop split preferences.
+  const mobile = phoneLayout?.matches;
+  const stage = table.hasAttribute('data-mobile-stage');
+  table.toggleAttribute('data-stage-off', mobile ? !stage : !layout.stage);
+  table.toggleAttribute('data-log-off', mobile ? voicePage !== 'log' : !layout.journal);
+  table.toggleAttribute('data-side-off', mobile ? stage : !layout.journal && voicePage === 'log');
   table.dataset.presentation = layout.style;
   table.dataset.density = layout.density;
-  table.style.setProperty?.('--stage-width',layout.width+'%');
-  $('workspace-divider').setAttribute('aria-valuenow',String(layout.width));
+  table.style.setProperty?.('--stage-width', layout.width + '%');
+  $('workspace-divider').setAttribute('aria-valuenow', String(layout.width));
   $('stage-style').value = layout.style;
   $('workspace-density').value = layout.density;
   $('caption-toggle').checked = layout.caption;
-  $('stage-toggle').setAttribute('aria-pressed',String(layout.stage));
-  $('journal-toggle').setAttribute('aria-pressed',String(layout.journal));
+  $('stage-toggle').setAttribute('aria-pressed', String(layout.stage));
+  $('journal-toggle').setAttribute('aria-pressed', String(layout.journal));
   $('reference-bar').hidden = voicePage === 'log';
   $('reference-title').textContent = voicePage === 'stats' ? 'Traits' : 'Inventory';
   $('reference-size').textContent = layout.journal ? 'Expand' : 'Restore journal';
@@ -1409,11 +1679,14 @@ $('reference-close').onclick = () => { voicePage = 'log'; refreshVoiceReference(
 $('stage-style').onchange = () => { layout.style = $('stage-style').value; renderLayout(true); };
 $('workspace-density').onchange = () => { layout.density = $('workspace-density').value; renderLayout(true); };
 $('caption-toggle').onchange = () => { layout.caption = $('caption-toggle').checked; renderLayout(true); };
-$('reset-view').onclick = () => { layout = {...layoutDefaults}; voicePage = 'log'; refreshVoiceReference(); renderLayout(true); };
+$('reset-view').onclick = () => { layout = { ...layoutDefaults }; voicePage = 'log'; refreshVoiceReference(); renderLayout(true); };
 $('stage-focus').onclick = () => {
   $('view-options').hidePopover?.();
-  layout.stage = true;
-  renderLayout();
+  if (phoneLayout?.matches) $('tab-stage').onclick();
+  else {
+    layout.stage = true;
+    renderLayout();
+  }
   $('voice-stage').requestFullscreen?.().catch(() => status('Fullscreen unavailable.'));
 };
 function clearBackdrop() {
@@ -1424,24 +1697,24 @@ function clearBackdrop() {
 }
 $('stage-background').onchange = () => {
   const file = $('stage-background').files[0];
-  if (!file || !['image/png','image/webp','image/jpeg'].includes(file.type)) return;
+  if (!file || !['image/png', 'image/webp', 'image/jpeg'].includes(file.type)) return;
   clearBackdrop();
   backdropURL = URL.createObjectURL(file);
-  $('voice-stage').style.setProperty('--scene-image','url("' + backdropURL + '")');
+  $('voice-stage').style.setProperty('--scene-image', 'url("' + backdropURL + '")');
 };
 $('reset-background').onclick = clearBackdrop;
 function resizeStage(width) {
-  layout.width = Math.max(35,Math.min(75,Math.round(width)));
+  layout.width = Math.max(35, Math.min(75, Math.round(width)));
   renderLayout(true);
 }
 $('workspace-divider').onpointerdown = event => event.currentTarget.setPointerCapture(event.pointerId);
 $('workspace-divider').onpointermove = event => {
   if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
   const box = $('voice-layout').getBoundingClientRect();
-  if (box.width) resizeStage((event.clientX-box.left)*100/box.width);
+  if (box.width) resizeStage((event.clientX - box.left) * 100 / box.width);
 };
 $('workspace-divider').onkeydown = event => {
-  if (!['ArrowLeft','ArrowRight'].includes(event.key)) return;
+  if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
   event.preventDefault();
   resizeStage(layout.width + (event.key === 'ArrowLeft' ? -2 : 2));
 };
@@ -1450,7 +1723,7 @@ function showCastMenu() {
   const list = $('cast-list');
   list.replaceChildren($('st-npcs'));
   for (const name of stageCast()) {
-    const row = element('div','','cast-row');
+    const row = element('div', '', 'cast-row');
     const focused = stageFocus && npcKey(stageFocus) === npcKey(name);
     const visible = stageShown().some(other => npcKey(other) === npcKey(name));
     row.append(playerButton(name, () => { list.hidePopover(); openNpcs(name); }),
@@ -1475,12 +1748,12 @@ function groupEvents() {
         update();
       }, 'event-summary');
       const detail = last.querySelector('.outcome')?.textContent || last.querySelector('.entry-body p')?.textContent;
-      if (detail) summary.append(element('span',detail.slice(0,160)));
+      if (detail) summary.append(element('span', detail.slice(0, 160)));
       first.append(summary);
       first.summaryButton = summary;
       function update() {
-        summary.setAttribute('aria-expanded',String(!!first.groupOpen));
-        for (const row of members) row.toggleAttribute('data-folded',!first.groupOpen);
+        summary.setAttribute('aria-expanded', String(!!first.groupOpen));
+        for (const row of members) row.toggleAttribute('data-folded', !first.groupOpen);
       }
       update();
     }
@@ -1504,6 +1777,7 @@ function groupEvents() {
 }
 function setupVoice(available, enabled = available) {
   const table = $('table');
+  resetMobileControls();
   table.removeAttribute('data-solo');
   $('voice-bar').hidden = !enabled;
   $('voice-mode').hidden = !available;
@@ -1521,26 +1795,37 @@ function setupVoice(available, enabled = available) {
   if (enabled && host) $('audience-field').hidden = false;
   else if (available) $('audience-field').hidden = !$('audience').value;
   if (available) $('table-more-toggle').hidden = false;
-  $('voice-mode').setAttribute('aria-pressed',String(enabled));
-  $('voice-mode').onclick = () => setupVoice(true,!enabled);
-  $('voice-write').setAttribute('aria-expanded','false');
+  $('voice-mode').setAttribute('aria-pressed', String(enabled));
+  $('voice-mode').onclick = () => {
+    $('view-options').hidePopover?.();
+    setupVoice(true, !enabled);
+  };
+  $('voice-write').setAttribute('aria-expanded', 'false');
   $('voice-reference').replaceChildren();
   $('voice-reference').hidden = true;
-  voicePage='log';
+  voicePage = 'log';
   $('voice-journal-heading').hidden = !enabled;
   for (const page of ['log', 'stats', 'items']) $('voice-' + page).onclick = () => {
-    if (page === 'log') layout.journal = true;
+    if (phoneLayout?.matches) {
+      showMobilePage(false);
+      if (page !== 'log' && table.hasAttribute('data-writing')) $('voice-write').onclick();
+    }
+    else if (page === 'log') layout.journal = true;
     voicePage = voicePage === page ? 'log' : page;
     refreshVoiceReference();
   };
   $('voice-write').onclick = () => {
-    const writing=table.toggleAttribute('data-writing');
-    $('voice-write').setAttribute('aria-expanded',String(writing));
+    const writing = table.toggleAttribute('data-writing');
+    $('voice-write').setAttribute('aria-expanded', String(writing));
+    $('voice-write').textContent = writing && phoneLayout?.matches ? 'Hide' : 'Write';
     if (writing) {
       $('voice-log').click();
       $('entry').focus();
     }
   };
+  $('voice-write').textContent = 'Write';
+  if (available) mountMobileControls();
+  refreshMobileTabs();
   refreshVoiceReference();
 }
 function focusComposer() {
@@ -1549,13 +1834,14 @@ function focusComposer() {
       $('voice-write').click();
       return;
     }
-    if (voicePage !== 'log' || !layout.journal) $('voice-log').click();
+    if (voicePage !== 'log' || !layout.journal || $('table').hasAttribute('data-mobile-stage')) $('voice-log').click();
   }
   $('entry').focus();
 }
 function mountSoloControls() {
   $('table').toggleAttribute('data-solo', true);
   moveControl('table-more', 'st-lore', 'st-presets', 'st-notes', 'st-import', 'st-summary');
+  mountMobileControls();
   $('world-quick').toggleAttribute('popover', true);
   $('clock-steps').hidden = $('world-quick').hidden;
   observeJournalEvents();
@@ -1575,7 +1861,7 @@ function showTable(title, caption, asHost) {
   $('leave').hidden = false;
   $('leave').textContent = asHost ? 'Back to library' : 'Leave table';
   $('heading').textContent = title;
-  $('heading').focus();
+  $('heading').focus({ focusVisible: false });
   $('subtitle').textContent = caption;
   const local = asHost && sessionMode === 'local';
   setupVoice(!local);
@@ -1592,11 +1878,7 @@ function showTable(title, caption, asHost) {
   $('character-shortcut').hidden = !asHost || !supports(host, 'sheets');
   $('sidebar-label').textContent = local ? 'Table' : asHost ? 'Players' : 'Connection';
   $('guest-connection-bar').hidden = asHost;
-  let sidebarSaved;
-  try { sidebarSaved = read('table-sidebar'); } catch { /* Optional preference. */ }
-  // On a phone the sidebar covers the journal, so a table always opens on the journal there.
-  const phone = Boolean(globalThis.matchMedia?.('(max-width: 760px)').matches);
-  setTableSidebar(!phone && (typeof sidebarSaved === 'boolean' ? sidebarSaved : asHost && !local));
+  setTableSidebar(initialSidebarOpen());
   let reading = false;
   try { reading = read('reading-mode') === true; } catch { /* Optional preference. */ }
   setReadingMode(reading && !$('table').hasAttribute('data-voice'), false);
@@ -1626,7 +1908,7 @@ function showTable(title, caption, asHost) {
   document.body.classList.add('at-table');
   void applyScenarioTheme(host);
   $('tool-intro').hidden = true;
-  if (host?.scenarioId) void loadOneshots().then(catalog => { if (host) $('tool-intro').hidden = !catalog.get(host.scenarioId)?.intro?.length; }).catch(() => {});
+  if (host?.scenarioId) void loadOneshots().then(catalog => { if (host) $('tool-intro').hidden = !catalog.get(host.scenarioId)?.intro?.length; }).catch(() => { });
   $('recap-offer').hidden = !(supports(host, 'storyteller') && sessionMode === 'local' && host.entries.length >= 6);
   closeJournalFind(false);
   if (asHost) $('host-pairing').prepend?.($('outgoing'));
@@ -1639,7 +1921,9 @@ function showTable(title, caption, asHost) {
   $('guest-check').hidden = true;
   if (!asHost) guestEntries.clear();
   $('empty').hidden = false;
-  $('empty').textContent = asHost ? 'The journal is empty. Write the first entry below.' : 'No journal entries to show yet.';
+  $('empty').textContent = !asHost ? 'No journal entries to show yet.' : local
+    ? 'Write your first action or set the scene as Storyteller.'
+    : 'Write the first entry to start the scene.';
   setMode(local ? 'action' : asHost ? 'narration' : 'speech');
   $('network').textContent = local ? '' : 'Waiting for pairing.';
 }
@@ -1830,6 +2114,10 @@ function showEntryTools(entry, button) {
 $('table-more').addEventListener('toggle', event => {
   if (event.newState !== 'open') return;
   const panel = $('table-more');
+  if (phoneLayout?.matches) {
+    panel.scrollTop = 0;
+    return;
+  }
   const box = $('table-more-toggle').getBoundingClientRect();
   const menu = panel.getBoundingClientRect();
   const root = document.documentElement;
@@ -1837,6 +2125,9 @@ $('table-more').addEventListener('toggle', event => {
   const top = below >= menu.height + 8 ? box.bottom + 5 : Math.max(8, box.top - menu.height - 5);
   panel.style.left = Math.max(8, Math.min(box.right - menu.width, root.clientWidth - menu.width - 8)) + 'px';
   panel.style.top = top + 'px';
+});
+$('table-more').addEventListener('click', event => {
+  if (phoneLayout?.matches && event.target.closest('button:not([popovertarget]),a')) $('table-more').hidePopover?.();
 });
 // Rolls are stored under the Storyteller, who executes them; the journal names the character whose dice they are.
 function entryAuthor(entry) {
@@ -1917,13 +2208,13 @@ function makeEntry(entry) {
   item.dataset.kind = entry.kind;
   item.dataset.entryId = entry.id;
   const eventType = entry.kind === 'roll' ? 'Dice' : entry.style === 'time'
-    ? ({Clock:'Time', Health:'Health', Bookkeeping:'Resources'})[entry.author] : '';
+    ? ({ Clock: 'Time', Health: 'Health', Bookkeeping: 'Resources' })[entry.author] : '';
   if (typeof eventType === 'string' && eventType && !entry.deleted) {
     item.dataset.eventType = eventType;
     item.eventKey = JSON.stringify([eventType, entry.author, entry.audience ?? '', entry.private, entry.seat]);
   }
   if (!entry.deleted && !entry.audience && !entry.private && ChronicleTurns.shared(entry) &&
-      ['scene','speech','script'].includes(entry.style)) item.publicLine = entry.text.slice(0,320);
+    ['scene', 'speech', 'script'].includes(entry.style)) item.publicLine = entry.text.slice(0, 320);
   const mark = host ? sceneTimeline(host).get(entry.id) : null;
   const divider = mark?.divider || (entry.style === 'scene' && !(host && sceneTimeline(host).size) ? 'Scene' : '');
   if (divider) item.dataset.sceneMark = divider;
@@ -1955,11 +2246,11 @@ function makeEntry(entry) {
   body.append(texts ? textsView(entry, texts) : item.dataset.style === 'script' ? scriptView(entry.text) : entry.style === 'speech' && !entry.deleted ? speechView(entry) :
     (entry.kind === 'roll' && rollView(entry.text, Number.isFinite(entry.at) && Date.now() - entry.at < 8000)) || proseParagraph(entry.text));
   if (entry.kind === 'roll' && $('table').hasAttribute('data-voice')) {
-    const outcome=body.querySelector('.outcome');
+    const outcome = body.querySelector('.outcome');
     if (outcome) {
-      const receipt=element('details','','voice-receipt');
-      const label=body.firstElementChild?.textContent;
-      receipt.append(element('summary',[label,outcome.textContent,body.querySelector('.roll-meta').textContent].filter(Boolean).join(' · ')),...body.childNodes);
+      const receipt = element('details', '', 'voice-receipt');
+      const label = body.firstElementChild?.textContent;
+      receipt.append(element('summary', [label, outcome.textContent, body.querySelector('.roll-meta').textContent].filter(Boolean).join(' · ')), ...body.childNodes);
       body.append(receipt);
     }
   }
@@ -1971,13 +2262,13 @@ function makeEntry(entry) {
   }
   if (Number.isFinite(entry.editedAt)) margin.append(element("small", "Edited", "entry-edited"));
   item.append(margin, body);
-  const aiTurn = sessionMode === 'local' && ChronicleTurns.gmTurn(host,entry.id);
+  const aiTurn = sessionMode === 'local' && ChronicleTurns.gmTurn(host, entry.id);
   if (aiTurn) {
     const flag = playerButton('\u2691', () => openGmFlag(entry.id), 'ghost gm-flag');
     flag.setAttribute('aria-label', aiTurn.gmFlag ? 'View Storyteller mistake flag' : 'Flag a Storyteller mistake');
-    flag.setAttribute('aria-haspopup','dialog');
+    flag.setAttribute('aria-haspopup', 'dialog');
     flag.title = aiTurn.gmFlag?.correctedAt ? 'Storyteller corrected this reply' : 'Flag a rules or continuity mistake';
-    flag.toggleAttribute('data-flagged',Boolean(aiTurn.gmFlag));
+    flag.toggleAttribute('data-flagged', Boolean(aiTurn.gmFlag));
     margin.append(flag);
     const versions = ChronicleTurns.swipes(host, entry.id);
     const swipeable = ChronicleTurns.canSwipe(host, entry.id);
@@ -1985,14 +2276,14 @@ function makeEntry(entry) {
     try {
       if (aiTurn.aiEvidence) {
         const evidence = ChronicleCanon.validateEvidence(aiTurn.aiEvidence);
-        const details = element('details','','gm-evidence');
+        const details = element('details', '', 'gm-evidence');
         details.append(element('summary', evidence.passages.length ? 'Cited canon passages' : 'No canon source cited'));
         for (const row of evidence.passages) {
-          const anchor = canonLink(evidence,row);
+          const anchor = canonLink(evidence, row);
           anchor.prepend(row.id + ': ');
           details.append(anchor);
         }
-        if (!evidence.passages.length) details.append(element('small','This narration is not a confirmed canon reference.'));
+        if (!evidence.passages.length) details.append(element('small', 'This narration is not a confirmed canon reference.'));
         body.append(details);
       }
     } catch { /* Invalid imported metadata never becomes a link. */ }
@@ -2118,6 +2409,10 @@ function refreshSceneJump() {
   picker.value = '';
 }
 $('scene-jump').onchange = () => {
+  if (phoneLayout?.matches) {
+    $('table-more').hidePopover?.();
+    $('tab-journal').onclick();
+  }
   const row = [...$('journal').children].find(item => item.dataset.entryId === $('scene-jump').value);
   row?.scrollIntoView?.({ block: 'start' });
   $('scene-jump').value = '';
@@ -2290,8 +2585,10 @@ function agentKnowledge(table, actorId) {
       const ref = 'npc:' + npc.id;
       const profile = ChronicleNpcs.storytellerView(table, [npc.name]).find(row => row.name === npc.name) ?? { name: npc.name };
       const memory = table.lore ? ChronicleLore.contextFor(table, { actor: ref, present: [ref], text: npc.name, names, key: [ref], budget: 2200 }) : null;
-      return { ...profile, ...(memory?.character ? { knows: memory.character } : {}),
-        ...Object.fromEntries(['relationships', 'commitments', 'permissions', 'custody'].filter(kind => memory?.[kind]).map(kind => [kind, memory[kind]])) };
+      return {
+        ...profile, ...(memory?.character ? { knows: memory.character } : {}),
+        ...Object.fromEntries(['relationships', 'commitments', 'permissions', 'custody'].filter(kind => memory?.[kind]).map(kind => [kind, memory[kind]]))
+      };
     }
   };
 }
@@ -2316,14 +2613,14 @@ const storageItems = () => [...Object.keys(localStorage).map(name => [name, loca
 // IndexedDB has far more room than localStorage: the meter uses the browser's own estimate once it is known.
 let storageQuota = null;
 const storageBudget = () => tableStore?.kind === 'localstorage' || !storageQuota ? ChronicleStorage.budget : Math.max(ChronicleStorage.budget, Math.floor(storageQuota / 2));
-try { navigator.storage?.estimate?.().then(estimate => { if (Number.isFinite(estimate?.quota)) storageQuota = estimate.quota; }).catch(() => {}); } catch { /* Keep the localStorage budget. */ }
+try { navigator.storage?.estimate?.().then(estimate => { if (Number.isFinite(estimate?.quota)) storageQuota = estimate.quota; }).catch(() => { }); } catch { /* Keep the localStorage budget. */ }
 let storageLevel = null;
 let storagePersistAsked = false;
 function watchStorage() {
   if (!storagePersistAsked) {
     storagePersistAsked = true;
     // Ask the browser not to clear saved chronicles when the disk runs low (Safari otherwise may after weeks unused).
-    try { navigator.storage?.persist?.().catch(() => {}); } catch { /* Optional. */ }
+    try { navigator.storage?.persist?.().catch(() => { }); } catch { /* Optional. */ }
   }
   let report;
   try { report = ChronicleStorage.report(storageItems(), key, storageBudget()); } catch { return; }
@@ -2407,7 +2704,7 @@ async function openHost(table, create = false, playMode = 'local') {
           renderAiChanges();
           status(sessionMode === 'local'
             ? (host.scenarioId && !aiSettings.model ? 'To play this Oneshot, choose a local model under More > AI settings.' : '')
-            : 'Use Invite above the journal to add a player.');
+            : phoneLayout?.matches ? '' : 'Use Invite above the journal to add a player.');
         } catch (error) { host = null; reject(error); return; }
         return new Promise(unlock => { releaseHost = unlock; resolve(); });
       }).catch(reject);
@@ -2764,7 +3061,7 @@ function renderCharacterRoster() {
       }
     }
     const current = sheetPools(sheet).map(key => {
-      const points = ChronicleTurns.balance(host,sheet.id,key);
+      const points = ChronicleTurns.balance(host, sheet.id, key);
       return points === null ? '' : (key === 'blood' ? 'Blood ' : 'Willpower ') + points;
     }).filter(Boolean);
     const traits = sheetLine(sheet, current);
@@ -2999,11 +3296,11 @@ function openSheetEditor(sheet, viewing = false, targetKind = null) {
     ratings.classList.add('sheet-edit-ratings');
     for (const [category, names] of Object.entries(groups)) {
       const group = document.createElement('fieldset');
-      group.append(element('legend',category));
+      group.append(element('legend', category));
       for (const name of names) {
         const field = document.createElement('label');
         const input = document.createElement('input');
-        Object.assign(input,{type:'number',min:0,max:10,step:1,value:sheet?.[kind]?.[name] ?? ''});
+        Object.assign(input, { type: 'number', min: 0, max: 10, step: 1, value: sheet?.[kind]?.[name] ?? '' });
         input.readOnly = readOnly;
         field.append(name, input);
         group.append(field);
@@ -3033,15 +3330,15 @@ function openSheetEditor(sheet, viewing = false, targetKind = null) {
     const [section, key] = field.key.split(".");
     const value = key ? sheet?.[section]?.[key] : sheet?.[section];
     const input = document.createElement(field.type === 'longtext' ? 'textarea' : 'input');
-    if (field.type === 'integer') Object.assign(input,{type:'number',step:1,min:field.min,max:field.max});
+    if (field.type === 'integer') Object.assign(input, { type: 'number', step: 1, min: field.min, max: field.max });
     if (field.type === 'longtext') input.rows = 2;
     if (field.key === 'pronouns' && !readOnly) {
       input.id = 'sheet-pronouns';
       input.placeholder = 'Optional; choose or type your own';
-      input.setAttribute('list','sheet-pronouns-options');
+      input.setAttribute('list', 'sheet-pronouns-options');
       const list = document.createElement('datalist');
       list.id = 'sheet-pronouns-options';
-      for (const pronouns of ['she/her','he/him','they/them','she/they','he/they','any pronouns']) {
+      for (const pronouns of ['she/her', 'he/him', 'they/them', 'she/they', 'he/they', 'any pronouns']) {
         const item = document.createElement('option');
         item.value = pronouns;
         list.append(item);
@@ -3056,15 +3353,15 @@ function openSheetEditor(sheet, viewing = false, targetKind = null) {
     if (field.maxLength) input.maxLength = field.maxLength;
     input.value = value ?? '';
     input.readOnly = readOnly;
-    if (key && ['blood','willpower'].includes(key) && sheetBalanceLocked(sheet?.id,key)) {
+    if (key && ['blood', 'willpower'].includes(key) && sheetBalanceLocked(sheet?.id, key)) {
       input.disabled = true;
       input.title = 'Starting value is locked while the ledger depends on it.';
     }
     const label = document.createElement('label');
     if (field.type === 'longtext') label.className = 'sheet-wide';
-    label.append(field.label,input);
+    label.append(field.label, input);
     groups.get(field.group).append(label);
-    sheetDetails.push({field,input,label});
+    sheetDetails.push({ field, input, label });
   }
   let lastKind = originalKind;
   const clanValues = new Map();
@@ -3078,7 +3375,7 @@ function openSheetEditor(sheet, viewing = false, targetKind = null) {
         kind === 'ghoul' ? ' Review the domitor\'s clan and Disciplines.' : '') : '';
     const restored = sheet && kind !== lastKind ? ChronicleSheets.transitionSheet(sheet, kind) : null;
     const hidden = hiddenFields(kindInput.value);
-    for (const {field, label, input} of sheetDetails) {
+    for (const { field, label, input } of sheetDetails) {
       label.hidden = hidden.includes(field.key);
       if (field.key === 'clan' && lastKind !== kind) {
         clanValues.set(lastKind, input.value);
@@ -3088,7 +3385,7 @@ function openSheetEditor(sheet, viewing = false, targetKind = null) {
         input.value = (key ? restored[section]?.[key] : restored[section]) ?? '';
       }
       if (field.key.startsWith('boost.')) label.hidden ||= Boolean(changing);
-      input.disabled = label.hidden || (['resources.blood','resources.willpower'].includes(field.key) && sheetBalanceLocked(sheet?.id, field.key.split('.')[1]));
+      input.disabled = label.hidden || (['resources.blood', 'resources.willpower'].includes(field.key) && sheetBalanceLocked(sheet?.id, field.key.split('.')[1]));
       if (changing && !label.hidden && ChronicleSheets.vampireOnly.includes(field.key)) {
         const section = label.closest?.('details');
         if (section) section.open = true;
@@ -3243,9 +3540,9 @@ function renderSheetRead(sheet) {
   const profile = element('div', '', 'sheet-profile');
   const groups = new Map();
   for (const field of sheetFields) {
-    if (['pronouns','clan','generation','concept','path','humanity','health','nature','demeanor'].includes(field.key) || rated.some(item => item[2] === field.key) ||
+    if (['pronouns', 'clan', 'generation', 'concept', 'path', 'humanity', 'health', 'nature', 'demeanor'].includes(field.key) || rated.some(item => item[2] === field.key) ||
       hiddenFields(sheet.kind ?? 'vampire').includes(field.key) || ['xp', 'xpTotal'].includes(field.key) ||
-      field.key.startsWith('resources.') || (!host && ['notes','player'].includes(field.key))) continue;
+      field.key.startsWith('resources.') || (!host && ['notes', 'player'].includes(field.key))) continue;
     const value = sheet[field.key];
     if (value == null || value === '') continue;
     if (!groups.has(field.group)) {
@@ -3261,8 +3558,8 @@ function renderSheetRead(sheet) {
   }
   if (!groups.size) profile.append(element('p', 'No additional character details recorded.', 'hint'));
   const sections = element('div', '', 'sheet-view-switch');
-  sections.setAttribute('role','group');
-  sections.setAttribute('aria-label','Character sheet sections');
+  sections.setAttribute('role', 'group');
+  sections.setAttribute('aria-label', 'Character sheet sections');
   const pages = [[traits, 'Traits'], [profile, 'Profile']];
   const buttons = pages.map(([page, label], index) => {
     page.id = 'sheet-page-' + index;
@@ -3272,8 +3569,8 @@ function renderSheetRead(sheet) {
         pages[i][0].hidden = i !== index;
       });
     }, 'ghost small');
-    button.setAttribute('aria-controls',page.id);
-    button.setAttribute('aria-pressed',String(index === 0));
+    button.setAttribute('aria-controls', page.id);
+    button.setAttribute('aria-pressed', String(index === 0));
     page.hidden = index !== 0;
     return button;
   });
@@ -3281,15 +3578,17 @@ function renderSheetRead(sheet) {
   view.append(sections, traits, profile);
 }
 const sheetBalanceLocked = (sheetId, key) => Boolean(host && sheetId && (host.turns?.some(turn => turn.actorId === sheetId &&
-  ((turn.status === 'closed' && turn.resource?.key === key) || (['open','closed'].includes(turn.status) && turn.rollSpend?.key === key))) ||
-  ChronicleTurns.resourceEntries(host, sheetId).some(({receipt}) => receipt.pool === key && receipt.voidedAt == null)));
+  ((turn.status === 'closed' && turn.resource?.key === key) || (['open', 'closed'].includes(turn.status) && turn.rollSpend?.key === key))) ||
+  ChronicleTurns.resourceEntries(host, sheetId).some(({ receipt }) => receipt.pool === key && receipt.voidedAt == null)));
 function saveHostSheet(sheetId, draft) {
   if (!supports(host, 'sheets')) throw Error('Open a V20 table as Storyteller first.');
   const previous = sheetId && tableSheets().find(sheet => sheet.id === sheetId);
   if (sheetId && !previous) throw Error('That character sheet no longer exists.');
   const custom = sheetSystem(draft);
-  const sheet = { ...normalizeAnySheet(draft), joinable: Boolean(draft.joinable), ...(clean(draft.player, 48) ? { player: clean(draft.player, 48) } : {}),
-    id: previous?.id ?? id(), revision: (previous?.revision ?? 0) + 1 };
+  const sheet = {
+    ...normalizeAnySheet(draft), joinable: Boolean(draft.joinable), ...(clean(draft.player, 48) ? { player: clean(draft.player, 48) } : {}),
+    id: previous?.id ?? id(), revision: (previous?.revision ?? 0) + 1
+  };
   if (!custom && previous) {
     const kind = sheet.kind ?? 'vampire';
     const changing = kind !== (previous.kind ?? 'vampire');
@@ -3298,9 +3597,9 @@ function saveHostSheet(sheetId, draft) {
     if (inactive) sheet.inactive = inactive;
     if (changing) delete sheet.boost;
   }
-  if (!custom) for (const key of ['blood','willpower']) {
+  if (!custom) for (const key of ['blood', 'willpower']) {
     if (key === 'blood' && isMortal(sheet)) continue;
-    const locked = sheetBalanceLocked(sheet.id,key);
+    const locked = sheetBalanceLocked(sheet.id, key);
     if (locked && sheet.resources?.[key] !== (previous?.resources?.[key] ?? previous?.inactive?.['resources.' + key])) throw Error('Undo dependent turns and bookings before changing starting ' + key + '.');
     const cap = ChronicleTurns.resourceCapacity(sheet, key);
     const current = locked ? ChronicleTurns.balance(previous?.inactive?.['resources.' + key] != null ? { ...host, sheets: [sheet] } : host, sheet.id, key) : sheet.resources?.[key];
@@ -3309,8 +3608,10 @@ function saveHostSheet(sheetId, draft) {
     }
   }
   const renamed = previous && previous.name !== sheet.name;
-  setHost(movePortrait({ ...host, sheets: previous ? tableSheets().map(old => old.id === sheet.id ? sheet : old) : [...tableSheets(), sheet],
-    seats: host.seats.map(seat => seat.sheetId === sheet.id ? { ...seat, character: sheet.name } : seat) }, renamed ? previous.name : '', sheet.name));
+  setHost(movePortrait({
+    ...host, sheets: previous ? tableSheets().map(old => old.id === sheet.id ? sheet : old) : [...tableSheets(), sheet],
+    seats: host.seats.map(seat => seat.sheetId === sheet.id ? { ...seat, character: sheet.name } : seat)
+  }, renamed ? previous.name : '', sheet.name));
   if (renamed) { broadcastPortraits(); refreshPortraitViews(); }
   refreshActiveCharacter();
   if (sessionMode === 'coop') {
@@ -3325,9 +3626,9 @@ $('sheet-debug').onclick = () => {
   while (tableSheets().some(sheet => sheet.name === 'Debug Character ' + suffix)) suffix++;
   $('sheet-name').value = 'Debug Character ' + suffix;
   $('sheet-joinable').checked = true;
-  for (const {kind, name, input} of sheetInputs) input.value = kind === 'attributes' ? 3 : name === 'Stealth' ? 3 : 2;
+  for (const { kind, name, input } of sheetInputs) input.value = kind === 'attributes' ? 3 : name === 'Stealth' ? 3 : 2;
   const sample = { clan: 'Brujah', concept: 'Playtest character', generation: 13, humanity: 7, xp: 0, 'resources.blood': 8, 'resources.bloodMax': 10, 'resources.willpower': 5, 'resources.willpowerMax': 5, health: 'Uninjured' };
-  for (const {field, input} of sheetDetails) input.value = sample[field.key] ?? '';
+  for (const { field, input } of sheetDetails) input.value = sample[field.key] ?? '';
   $('sheet-feedback').textContent = 'Test values filled in. Save to add a new sheet.';
 };
 $('new-sheet').onclick = () => openSheetEditor(null);
@@ -3347,10 +3648,10 @@ $('sheet-form').addEventListener('submit', event => {
     if (!host || $('sheet-save').hidden) return;
     const kind = ['mortal', 'ghoul'].includes($('sheet-kind')?.value) ? $('sheet-kind').value : undefined;
     const draft = { name: $('sheet-name').value, kind, joinable: $('sheet-joinable').checked, attributes: {}, abilities: {} };
-    for (const {kind,name,input} of sheetInputs) if (input.value !== '') draft[kind][name] = input.valueAsNumber;
-    for (const {field,input} of sheetDetails) {
+    for (const { kind, name, input } of sheetInputs) if (input.value !== '') draft[kind][name] = input.valueAsNumber;
+    for (const { field, input } of sheetDetails) {
       if (input.value === '' || hiddenFields(kind ?? 'vampire').includes(field.key)) continue;
-      const [section,key] = field.key.split('.');
+      const [section, key] = field.key.split('.');
       const value = field.type === 'integer' ? input.valueAsNumber : input.value;
       if (key) (draft[section] ??= {})[key] = value;
       else draft[section] = value;
@@ -3404,7 +3705,7 @@ function updateRoll() {
   if (target) {
     const request = rollRequests.get(target.id);
     $('use-manual-pool').hidden = true;
-    for (const field of ['attributeDots','abilityDots','specialty']) $('roll').elements.namedItem(field).disabled = true;
+    for (const field of ['attributeDots', 'abilityDots', 'specialty']) $('roll').elements.namedItem(field).disabled = true;
     $('request-roll').textContent = request ? 'Cancel request' : 'Request roll';
     const privateSeat = request ? request.audience : $('audience').value;
     const context = (request ? 'Waiting for ' : 'Request from ') + target.character;
@@ -3433,7 +3734,7 @@ function updateRoll() {
   if (supports(host, 'trait-rolls')) {
     $('roll-sheet').disabled = Boolean(active);
     $('edit-sheet').disabled = !sheet;
-    for (const field of ['attributeDots','abilityDots','specialty']) $('roll').elements.namedItem(field).disabled = Boolean(sheet);
+    for (const field of ['attributeDots', 'abilityDots', 'specialty']) $('roll').elements.namedItem(field).disabled = Boolean(sheet);
   }
   $('roll-button').disabled = false;
   $('use-manual-pool').hidden = true;
@@ -3508,32 +3809,56 @@ function setMode(next) {
   if (sessionMode === 'local' && supports(host, 'turns')) refreshTurnUI();
 }
 
+function initialSidebarOpen() {
+  // The phone's Table page covers the journal. Keep its state separate from the desktop split.
+  if (phoneLayout?.matches) return false;
+  let saved;
+  try { saved = read('table-sidebar'); } catch { /* Optional preference. */ }
+  return typeof saved === 'boolean' ? saved : Boolean(host) && sessionMode !== 'local';
+}
 function setTableSidebar(open) {
   const sidebar = $('table-sidebar');
-  if (!open && sidebar.contains?.(document.activeElement)) $('sidebar-toggle').focus();
+  if (!open && sidebar.contains?.(document.activeElement)) $(phoneLayout?.matches ? 'tab-scene' : 'sidebar-toggle').focus();
   sidebar.hidden = !open;
   $('sidebar-toggle').setAttribute('aria-expanded', String(open));
   $('table').toggleAttribute('data-sidebar-open', open);
   refreshMobileTabs();
 }
-// Phones get a bottom tab bar: Journal, Scene (the sidebar as a sheet over the journal), Sheet and Dice.
+function showMobilePage(stage) {
+  if (!$('table-sidebar').hidden) setTableSidebar(false);
+  $('table').toggleAttribute('data-mobile-stage', stage);
+  refreshMobileTabs();
+}
 function refreshMobileTabs() {
   const scene = !$('table-sidebar').hidden;
-  $('tab-journal').toggleAttribute('aria-current', !scene);
-  if (!scene) $('tab-journal').setAttribute('aria-current', 'page');
-  $('tab-scene').toggleAttribute('aria-current', scene);
-  if (scene) $('tab-scene').setAttribute('aria-current', 'page');
+  const stage = $('table').hasAttribute('data-mobile-stage');
+  const active = scene ? 'tab-scene' : stage ? 'tab-stage' : 'tab-journal';
+  for (const id of ['tab-journal', 'tab-stage', 'tab-scene']) {
+    if (active === id) $(id).setAttribute('aria-current', 'page');
+    else $(id).removeAttribute('aria-current');
+  }
+  $('tab-stage').hidden = !$('table').hasAttribute('data-voice');
   $('tab-scene').setAttribute('aria-expanded', String(scene));
-  $('tab-scene').querySelector('span').textContent = host && sessionMode !== 'local' ? 'Table' : 'Scene';
   $('tab-dice').hidden = $('tool-dice').hidden;
   $('tab-sheet').hidden = $('character-shortcut').hidden && !guest?.sheet;
 }
 $('tab-journal').onclick = () => {
-  toggleTableSidebar(false);
+  if ($('table').hasAttribute('data-voice')) $('voice-log').onclick();
+  else setTableSidebar(false);
   const journal = $('journal');
-  journal.lastElementChild?.scrollIntoView?.({ block: 'end' });
+  journal.scrollTop = journal.scrollHeight;
 };
-$('tab-scene').onclick = () => toggleTableSidebar($('table-sidebar').hidden);
+$('tab-stage').onclick = () => {
+  if (!$('table').hasAttribute('data-voice')) return;
+  if ($('table').hasAttribute('data-writing')) $('voice-write').onclick();
+  showMobilePage(true);
+  renderLayout();
+};
+$('tab-scene').onclick = () => {
+  const open = $('table-sidebar').hidden;
+  setTableSidebar(open);
+  if (open) $('close-sidebar').focus();
+};
 $('tab-sheet').onclick = () => {
   const actor = host && sessionMode === 'local' ? activeCharacter() : null;
   if (actor) openSheetEditor(actor, true);
@@ -3543,12 +3868,13 @@ $('tab-dice').onclick = () => $('tool-dice').onclick();
 function toggleTableSidebar(open) {
   setTableSidebar(open);
   if (typeof guest?.pairingSidebar === 'boolean') guest.pairingSidebar = open;
+  if (phoneLayout?.matches) return;
   try { write('table-sidebar', open); } catch { /* This session still uses the selected layout. */ }
 }
 $('sidebar-toggle').onclick = () => {
   const open = $('table-sidebar').hidden;
   toggleTableSidebar(open);
-  if (open && globalThis.matchMedia?.('(max-width: 760px)').matches) $('close-sidebar').focus();
+  if (open && phoneLayout?.matches) $('close-sidebar').focus();
 };
 $('close-sidebar').onclick = () => toggleTableSidebar(false);
 
@@ -3615,16 +3941,17 @@ $("invite-settings").onclick = () => {
 
 function updateInviteControls() {
   const relay = Boolean(relayHostKey || (networkSettings.meteredKey && canShareMeteredLink()));
+  $('create-lobby').hidden = !networkSettings.meteredKey || !canShareMeteredLink();
   $('invite-toggle').hidden = !host || sessionMode !== 'coop';
   if ($('invite-toggle').hidden) invitePanel.hidePopover?.();
   $('invite').hidden = !relay && !pairingEnabled;
-  $('invite').textContent = relay ? 'Create invite link' : 'Create pairing code';
+  $('invite').textContent = relay ? 'Individual link' : 'Manual exchange';
   $('pair-invite').hidden = !relay || !pairingEnabled;
   $('invite-help').hidden = relay || pairingEnabled;
   $('invite-settings').hidden = relay || pairingEnabled;
-  $('invite').disabled = !relay && Boolean(activeInvite);
+  if (!$('create-lobby').disabled) $('invite').disabled = !relay && Boolean(activeInvite);
   $('pair-invite').disabled = Boolean(activeInvite);
-  $('nav-join').hidden = !pairingEnabled || Boolean(relayInvite || meteredInvite) || !$('table').hidden;
+  $('nav-join').hidden = (!pairingEnabled && !canShareMeteredLink()) || Boolean(relayInvite || meteredInvite) || !$('table').hidden;
 }
 
 function pendingJoin(peer) {
@@ -3637,8 +3964,10 @@ let lastPresence = '';
 function presenceList() {
   return host.seats.filter(seat => !seat.banned && seat.sheetId).map(seat => {
     const connected = connectedSeat(seat.id);
-    return { seat: seat.id, character: seat.character, name: seat.name,
-      state: !connected ? 'away' : connected.pc?.connectionState === 'disconnected' ? 'reconnecting' : 'here' };
+    return {
+      seat: seat.id, character: seat.character, name: seat.name,
+      state: !connected ? 'away' : connected.pc?.connectionState === 'disconnected' ? 'reconnecting' : 'here'
+    };
   });
 }
 function broadcastPresence(force = null) {
@@ -3720,9 +4049,11 @@ submit($('room-create'), () => {
   $('room-name').value = '';
 });
 function moveToRoom(seat, destination) {
-  saveRooms(sceneRooms().map(room => ({ ...room, seats: [
-    ...room.seats.filter(s => s !== seat), ...(room.id === destination ? [seat] : [])
-  ] })));
+  saveRooms(sceneRooms().map(room => ({
+    ...room, seats: [
+      ...room.seats.filter(s => s !== seat), ...(room.id === destination ? [seat] : [])
+    ]
+  })));
 }
 function renderRooms() {
   $('rooms-panel').hidden = sessionMode !== 'coop' || !host;
@@ -3893,11 +4224,11 @@ function restoreComposerDraft() {
   try { draft = read(scope); } catch { return; }
   if (!draft || typeof draft.text !== 'string' || draft.text.length > limits.entry) return;
   if (!host && guest.pending && (draft.pendingId === guest.pending.id ||
-      (draft.text.trim() === guest.pending.text && Boolean(draft.audience) === guest.pending.private &&
-      (['speech','ooc'].includes(draft.mode) ? draft.mode : '') === guest.pending.style))) return;
+    (draft.text.trim() === guest.pending.text && Boolean(draft.audience) === guest.pending.private &&
+      (['speech', 'ooc'].includes(draft.mode) ? draft.mode : '') === guest.pending.style))) return;
   $('entry').value = draft.text;
   if (sessionMode === 'local') setMode(draft.mode === 'narration' ? 'narration' : 'action');
-  else if (!host) setMode(['speech','ooc'].includes(draft.mode) ? draft.mode : 'narration');
+  else if (!host) setMode(['speech', 'ooc'].includes(draft.mode) ? draft.mode : 'narration');
   if (!host && draft.roomId && draft.roomId !== guest.roomId) draft.audience = 'private';
   if (typeof draft.audience === 'string' && draft.audience && sessionMode !== 'local') {
     const value = host ? draft.audience : 'private';
@@ -3925,8 +4256,8 @@ function refreshJoinChoice() {
   const free = unclaimedSheets();
   $("approve-choice-help").textContent = assigning ? "The player opens the assigned sheet after joining. Storyteller notes stay private." :
     free.some(sheet => sheet.joinable === true) ? "The player chooses from the unclaimed sheets you made available." :
-    free.length ? "No sheets are offered to players yet. You can assign one here or make it available later." :
-      "No sheets are available yet. The player can join the chat and choose a sheet when one is ready.";
+      free.length ? "No sheets are offered to players yet. You can assign one here or make it available later." :
+        "No sheets are available yet. The player can join the chat and choose a sheet when one is ready.";
 }
 $("approve-player-choice").onchange = $("approve-storyteller-choice").onchange = refreshJoinChoice;
 function reviewJoin(peer) {
@@ -3986,7 +4317,7 @@ function moderateSeat(seatId, action) {
     if (!seat.sheetId) return;
     const peer = connectedSeat(seatId);
     if (peer && !peer.characterReset) throw Error('Ask this player to update ChronicleDesk before changing their character.');
-    const {sheetId, ...released} = seat;
+    const { sheetId, ...released } = seat;
     released.character = seat.name;
     setHost({ ...host, seats: host.seats.map(item => item === seat ? released : item) });
     rollRequests.delete(seat.id);
@@ -4072,8 +4403,10 @@ function syncGuestCharacters(selectFor = "") {
     else {
       send(peer, { type: "character-choices", reset: true, available: available.length > 0 });
       for (let i = 0; i < available.length; i += 50) {
-        send(peer, { type: "character-choices", choices: available.slice(i, i + 50).map(({id, name}) => ({id, name})),
-          last: i + 50 >= available.length });
+        send(peer, {
+          type: "character-choices", choices: available.slice(i, i + 50).map(({ id, name }) => ({ id, name })),
+          last: i + 50 >= available.length
+        });
       }
     }
   }
@@ -4097,7 +4430,7 @@ function renderGuestCharacters() {
   const choices = guest?.characterChoices ?? [];
   $("guest-character-help").textContent = choices.length ? "Choose an available sheet to open it and play as that character." :
     "No sheets are available yet. You can still chat while the Storyteller prepares one.";
-  for (const {id, name} of choices) {
+  for (const { id, name } of choices) {
     const row = element("li", "");
     const button = playerButton(name, () => {
       if (!guest?.admitted || guest.peer.closed) return status("Reconnect to choose a character.");
@@ -4120,12 +4453,21 @@ function admit(peer, seat, assignedNow = false) {
     if (existing !== peer && existing.seat === seat.id) drop(existing);
   }
   peer.seat = seat.id;
-  if (peer.metered?.link) { peer.metered.link.seatToken = seat.token; saveHostSession(); }
+  if (peer.metered?.link) {
+    const link = peer.metered.link;
+    link.seatToken = seat.token;
+    if (link.group) {
+      for (const old of meteredHost?.links.values() ?? []) {
+        if (old !== link && old.group && old.seatToken === seat.token) revokeMeteredLink(old);
+      }
+    }
+    saveHostSession();
+  }
   sendGuestSnapshot(peer, seat, assignedNow);
 }
 function sendGuestSnapshot(peer, seat, assignedNow = false, preview = false) {
   send(peer, { type: 'welcome', title: host.title, rules: rulesets[host.rules].label, character: seat.character, ...(peer.features ? { seatId: seat.id, editMessages: peer.editMessages === true, declineRoll: true, freeRoll: true, callOut: true, ...(peer.xp && supports(host, 'experience') ? { xp: true } : {}) } : {}), ...(peer.portraits ? { portraits: true } : {}) });
-  SceneSync.sync(peer,true);
+  SceneSync.sync(peer, true);
   sendPortraits(peer);
   sendStage(peer);
   // shortcut: replay visible history on reconnect, switch to cursors when journals grow large.
@@ -4143,7 +4485,7 @@ function sendGuestSnapshot(peer, seat, assignedNow = false, preview = false) {
   if (ChronicleTools.combat(host)) send(peer, { type: 'combat', combat: ChronicleTools.combatView(ChronicleTools.combat(host)) });
 }
 
-const canDeleteEntry = entry => !entry.turnId && !entry.deleted && ([ "action", "narration" ].includes(entry.kind) || (entry.kind === 'roll' && Boolean(host))) &&
+const canDeleteEntry = entry => !entry.turnId && !entry.deleted && (["action", "narration"].includes(entry.kind) || (entry.kind === 'roll' && Boolean(host))) &&
   (Boolean(host) || (guest?.seatId && entry.id.startsWith(guest.seatId + ":")));
 const canEditEntry = entry => entry.kind !== 'roll' && canDeleteEntry(entry) && (host ? !entry.id.includes(":") : guest?.canEdit);
 // A Willpower roll can go only while no later Willpower booking or turn spend of that character depends on it.
@@ -4281,7 +4623,7 @@ function publishEntry(entry) {
 
 function receiveHost(peer, packet) {
   if (peer.closed || peer.closing) return;
-  if (['layout-move','layout-refresh','layout-ping','layout-inspect'].includes(packet?.type)) return SceneSync.fromPlayer(peer,packet);
+  if (['layout-move', 'layout-refresh', 'layout-ping', 'layout-inspect'].includes(packet?.type)) return SceneSync.fromPlayer(peer, packet);
   if (packet?.type === 'join' && !peer.request && !peer.seat) {
     const name = clean(packet.name, 48);
     if (!name || !validId(packet.token)) throw Error('Invalid join request.');
@@ -4404,8 +4746,9 @@ function receiveHost(peer, packet) {
       throw Error('Your room changed. Review the recipient and resend.');
     }
     if (packet.private) target = { audience: seat.id };
-    commit({ id: entryId, request: packet.id, kind: 'action', style: ['speech','ooc'].includes(packet.style) ? packet.style : '', author: packet.style === 'ooc' ? seat.name : seat.character, text, ...target });
-    if (packet.private) { notify(seat.character + ' whispered to you.'); ChronicleAudio.play('message'); } }
+    commit({ id: entryId, request: packet.id, kind: 'action', style: ['speech', 'ooc'].includes(packet.style) ? packet.style : '', author: packet.style === 'ooc' ? seat.name : seat.character, text, ...target });
+    if (packet.private) { notify(seat.character + ' whispered to you.'); ChronicleAudio.play('message'); }
+  }
   catch (error) {
     status(seat.character + ': ' + error.message);
     send(peer, { type: 'table-feedback', rejected: packet.id, text: error.message });
@@ -4429,8 +4772,8 @@ function renderPresence(players) {
   $('guest-table-count').textContent = here + ' of ' + players.length + ' here';
 }
 function receiveGuest(peer, packet) {
-  if (guest?.admitted && peer === guest.peer && packet?.type === 'layout-frame') return SceneSync.incoming(peer,packet);
-  if (guest?.admitted && peer === guest.peer && packet?.type === 'layout-ping') return SceneEditor.ping(packet.x,packet.y);
+  if (guest?.admitted && peer === guest.peer && packet?.type === 'layout-frame') return SceneSync.incoming(peer, packet);
+  if (guest?.admitted && peer === guest.peer && packet?.type === 'layout-ping') return SceneEditor.ping(packet.x, packet.y);
   if (packet?.type === 'close') {
     const message = typeof packet.reason === 'string' && Object.hasOwn(seatCloseMessages, packet.reason)
       ? seatCloseMessages[packet.reason] : 'The Storyteller closed your seat.';
@@ -4510,6 +4853,7 @@ function receiveGuest(peer, packet) {
   }
   if (guest.admitted && packet?.type === 'character-choices') {
     $('character-shortcut').hidden = false;
+    refreshMobileTabs();
     if (packet.reset) {
       guest.characterChoices = [];
       if (!packet.available) renderGuestCharacters();
@@ -4559,7 +4903,7 @@ function receiveGuest(peer, packet) {
   if (guest.admitted && guest.portraits && packet?.type === 'portraits') { readPortraits(packet); return; }
   if (guest.admitted && guest.portraits && packet?.type === 'image-part') {
     const data = guest.assemble(packet.id, packet.index, packet.count, packet.part);
-    if (data) ChroniclePortraits.save(packet.id, data).catch(() => {}).finally(() => showImage(packet.id, ChroniclePortraits.cached(packet.id) ?? data));
+    if (data) ChroniclePortraits.save(packet.id, data).catch(() => { }).finally(() => showImage(packet.id, ChroniclePortraits.cached(packet.id) ?? data));
     return;
   }
   if (guest.admitted && packet?.type === 'presence') {
@@ -4575,8 +4919,10 @@ function receiveGuest(peer, packet) {
     if ($('audience').options?.[0]) $('audience').options[0].textContent = guest.room || 'Everyone';
     markAudience();
     if (!Array.isArray(packet.players) || packet.players.length > limits.seats * 2) throw Error('Invalid table presence.');
-    renderPresence(packet.players.map(item => ({ seat: clean(item?.seat, 80), character: clean(item?.character, 48), name: clean(item?.name, 48),
-      state: ['here', 'away', 'reconnecting'].includes(item?.state) ? item.state : 'away' })).filter(item => item.character));
+    renderPresence(packet.players.map(item => ({
+      seat: clean(item?.seat, 80), character: clean(item?.character, 48), name: clean(item?.name, 48),
+      state: ['here', 'away', 'reconnecting'].includes(item?.state) ? item.state : 'away'
+    })).filter(item => item.character));
     return;
   }
   if (guest.admitted && packet?.type === 'table-feedback') {
@@ -4616,7 +4962,7 @@ function receiveGuest(peer, packet) {
   const entry = packet?.entry;
   const updated = guest.canEdit && packet?.type === 'entry-edited';
   if (!guest.admitted || (packet?.type !== 'entry' && !updated) || !entry || !clean(entry.id, 80) ||
-      !clean(entry.author, 48) || !clean(entry.text, limits.entry) || !['action', 'narration', 'roll'].includes(entry.kind)) {
+    !clean(entry.author, 48) || !clean(entry.text, limits.entry) || !['action', 'narration', 'roll'].includes(entry.kind)) {
     throw Error('Invalid journal entry from the Storyteller.');
   }
   if (updated) {
@@ -4751,8 +5097,23 @@ $('new-chronicle').onclick = () => {
   $('create-feedback').textContent = '';
   $('create-setup').showModal();
 };
-$('nav-join').onclick = () => {
+function selectJoinMode(manual) {
+  $('manual-join').hidden = !manual;
+  $('code-join').hidden = manual;
+  $('switch-join').hidden = !pairingEnabled || !canShareMeteredLink();
+  $('switch-join').textContent = manual ? 'Use table code' : 'Use manual offer';
+  $('join-submit').textContent = manual ? 'Generate answer' : 'Request to join';
   $('join-feedback').textContent = '';
+}
+$('switch-join').onclick = () => selectJoinMode($('manual-join').hidden);
+$('join-setup').onclose = () => { if (!guest) cancelLobbySearch(); };
+$('nav-join').onclick = () => {
+  let saved;
+  try { saved = read('guest-metered-key'); } catch { /* Optional. */ }
+  $('join-key').value = validMeteredKey(saved) ? saved : networkSettings.meteredKey || '';
+  $('join-key-details').open = !$('join-key').value;
+  $('join-code').value = '';
+  selectJoinMode(!canShareMeteredLink());
   $('join-setup').showModal();
 };
 $('nav-settings').onclick = event => {
@@ -4779,7 +5140,7 @@ $('close-settings').onclick = () => {
   } catch (error) { $('settings-feedback').textContent = error.message; }
 };
 $('cancel-create').onclick = () => $('create-setup').close();
-$('cancel-join').onclick = () => $('join-setup').close();
+$('cancel-join').onclick = () => { cancelLobbySearch(); $('join-setup').close(); };
 
 submit($('create'), event => {
   const title = clean($('title').value, 80);
@@ -4802,8 +5163,10 @@ $('quick-playtest').onclick = async () => {
     const sheet = { ...normalizeSheet({ name: "Rowan Vale", generation: 10, resources: { blood: 6, bloodMax: 13, willpower: 4, willpowerMax: 4 }, attributes: { Dexterity: 2, Wits: 3 }, abilities: { Stealth: 3, Awareness: 2 } }), id: id(), revision: 1 };
     const table = {
       id: id(), title: 'The Ashglass Archive', rules: 'v20@1', playtest: true, sheets: [sheet], seats: [],
-      entries: [{ id: id(), kind: 'narration', style: 'scene', author: 'Storyteller', audience: '', at: Date.now(),
-        text: 'A light moves behind the archive door. A guard is approaching from the far end of the hall. Write what Rowan does, or use Roll for action to test Dexterity + Stealth (5d10).' }]
+      entries: [{
+        id: id(), kind: 'narration', style: 'scene', author: 'Storyteller', audience: '', at: Date.now(),
+        text: 'A light moves behind the archive door. A guard is approaching from the far end of the hall. Write what Rowan does, or use Roll for action to test Dexterity + Stealth (5d10).'
+      }]
     };
     await openHost(table, true, 'local');
     if (host?.id === table.id) write('v20-playtest', table.id);
@@ -4819,7 +5182,7 @@ async function createRelayInvite() {
     if (!relayConnection) {
       const { room } = await relayRequest({ op: 'open', table }, relayHostKey);
       if (currentScreen !== screen) {
-        void relayRequest({ op: 'leave', room }, relayHostKey, true).catch(() => {});
+        void relayRequest({ op: 'leave', room }, relayHostKey, true).catch(() => { });
         return;
       }
       startRelay({ room, token: relayHostKey }, true);
@@ -4841,15 +5204,49 @@ $('invite').onclick = () => {
   if (pairingEnabled) return createPairingInvite();
   $('nav-settings').onclick();
 };
+$('create-lobby').onclick = () => createMeteredInvite(true);
+$('lock-lobby').onclick = () => {
+  lockLobby(meteredHost);
+  inviteStatus('Table code locked. Approved players can still reconnect.');
+};
+$('copy-lobby').onclick = () => copyField($('lobby-code'), undefined, inviteStatus);
+$('lobby-link').onclick = async () => {
+  const field = $('lobby-url');
+  try { await navigator.clipboard.writeText(field.value); inviteStatus('Group link copied.'); }
+  catch { field.hidden = false; field.select(); inviteStatus('Copy the selected group link.'); }
+};
+$('lobby-scan').ontoggle = () => {
+  if (!$('lobby-scan').open || !$('lobby-url').value) return;
+  try {
+    const matrix = lobbyQrMatrix($('lobby-url').value);
+    const canvas = $('lobby-qr');
+    const size = (matrix.length + 8) * 6;
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = '#000';
+    matrix.forEach((row, y) => row.forEach((dark, x) => {
+      if (dark) ctx.fillRect((x + 4) * 6, (y + 4) * 6, 6, 6);
+    }));
+  } catch { inviteStatus('QR code unavailable. Copy the group link instead.'); }
+};
 $('pair-invite').onclick = createPairingInvite;
 $('revoke-metered').onclick = () => {
-  for (const link of meteredHost?.links.values() ?? []) revokeMeteredLink(link);
+  for (const link of meteredHost?.links.values() ?? []) if (!link.group) revokeMeteredLink(link);
   inviteStatus('Invite links revoked.');
 };
 $('rejoin-metered').onclick = () => {
   if (guest?.canResume && !guest.peer?.closing) {
     guest.failures = 0;
     scheduleMeteredGuest(guest, true);
+    return;
+  }
+  if (meteredInvite?.group) {
+    const name = guest?.name;
+    leaveTable();
+    $('nav-join').onclick();
+    $('name').value = name || '';
     return;
   }
   leaveTable();
@@ -4939,6 +5336,7 @@ submit($('answer-form'), async () => {
 
 submit($('join'), async () => {
   if (guest || host || openingHost) return;
+  if (!$('code-join').hidden && canShareMeteredLink()) return joinLobby();
   if (!$('offer').value.trim()) throw Error('Load an offer file or paste an offer code.');
   const offer = decode($('offer').value, 'offer');
   const { sdp, candidates } = splitOffer(offer.sdp);
@@ -4956,7 +5354,7 @@ submit($('join'), async () => {
   $('audience').replaceChildren();
   option($('audience'), '', 'Everyone');
   option($('audience'), 'private', 'Storyteller only');
-    markAudience();
+  markAudience();
   guestEntries.clear();
   status('Gathering addresses for the answer…');
   peer.pc.ondatachannel = event => {
@@ -5007,7 +5405,7 @@ $('start-connection').onclick = async () => {
 submit($('composer'), () => {
   const text = clean($('entry').value, limits.entry);
   if (!text) throw Error('Enter an action or narration.');
-  const style = ['speech','ooc'].includes(mode) ? mode : '';
+  const style = ['speech', 'ooc'].includes(mode) ? mode : '';
   if (handleNpcCommand($('entry'))) return;
   if (supports(host, 'turns') && sessionMode === 'local' && mode === 'action') {
     const scope = ChronicleTurns.actionScope(text);
@@ -5017,10 +5415,10 @@ submit($('composer'), () => {
     }
     const actor = activeCharacter();
     if (!actor && tableSheets().length > 1) throw Error('Choose who you are playing as next to the composer.');
-    setHost(ChronicleTurns.start(host,actor?.id,text,{turn:id(),action:id(),roll:id()},Date.now()));
+    setHost(ChronicleTurns.start(host, actor?.id, text, { turn: id(), action: id(), roll: id() }, Date.now()));
     showDice(false);
     refreshLocalJournal();
-    if (currentAI()?.automatic !== false && (currentAI()?.model || ArchiveScene.beat(host,text))) void runStoryteller();
+    if (currentAI()?.automatic !== false && (currentAI()?.model || ArchiveScene.beat(host, text))) void runStoryteller();
   } else if (host && sessionMode === 'local' && mode === 'action') {
     commit({ id: id(), kind: 'action', author: activeCharacter()?.name || 'Player', text, audience: '' });
   } else if (host) {
@@ -5052,8 +5450,8 @@ function executeManualV20Roll(requestId, values, stakes = "", audience = "") {
   if (!validId(requestId)) throw Error('Invalid roll request ID.');
   const { attribute, attributeDots, ability, abilityDots, difficulty, specialty } = values;
   if (!Object.values(rollTraits).flat().includes(attribute) ||
-      (ability !== '' && !Object.values(rollAbilities).flat().includes(ability)) ||
-      ![attributeDots, abilityDots].every(dots => Number.isInteger(dots) && dots >= 0 && dots <= 10)) {
+    (ability !== '' && !Object.values(rollAbilities).flat().includes(ability)) ||
+    ![attributeDots, abilityDots].every(dots => Number.isInteger(dots) && dots >= 0 && dots <= 10)) {
     throw Error('Invalid V20 trait or dot rating.');
   }
   if (typeof stakes !== 'string' || stakes.length > 80 || typeof audience !== 'string') throw Error('Invalid roll context.');
@@ -5206,7 +5604,7 @@ async function changePortrait(name, mood, data, imageId = id()) {
 async function uploadOwnPortrait(mood, data) {
   if (!guest?.admitted || guest.peer.closed || !guest.portraits) throw Error('Reconnect before changing your picture.');
   const imageId = id();
-  await ChroniclePortraits.save(imageId, data).catch(() => {});
+  await ChroniclePortraits.save(imageId, data).catch(() => { });
   const parts = ChroniclePortraits.split(data);
   parts.forEach((part, index) => send(guest.peer, { type: 'portrait-upload', id: imageId, mood, index, count: parts.length, part }));
 }
@@ -5311,7 +5709,7 @@ function renderNpcCards() {
     card.addEventListener('toggle', () => card.open ? npcOpen.add(npcKey(person.name)) : npcOpen.delete(npcKey(person.name)));
     const summary = element('summary', '');
     const detail = [person.lines ? person.lines + (person.lines === 1 ? ' line' : ' lines') : 'Scene list',
-      Number.isFinite(person.firstAt) ? 'first ' + new Date(person.firstAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''].filter(Boolean).join(' · ');
+    Number.isFinite(person.firstAt) ? 'first ' + new Date(person.firstAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''].filter(Boolean).join(' · ');
     summary.append(avatarInto(element('span', '', 'npc-card-face'), person.name), element('strong', person.name), element('span', detail, 'npc-card-meta'));
     card.append(summary);
     const saved = ChronicleNpcs.find(host, person.name);
@@ -5397,8 +5795,10 @@ $('scene-fill').onclick = async () => {
   try {
     const scenario = table.scenarioId ? await scenarioGuide(table).catch(() => null) : null;
     const actor = activeCharacter();
-    const note = await ChronicleStoryteller.summarizeScene({ endpoint: config.endpoint, provider: config.provider, model: config.model,
-      character: actor, entries: ChronicleTurns.visible(table), scenarioGuide: scenario?.guide, signal: run.signal });
+    const note = await ChronicleStoryteller.summarizeScene({
+      endpoint: config.endpoint, provider: config.provider, model: config.model,
+      character: actor, entries: ChronicleTurns.visible(table), scenarioGuide: scenario?.guide, signal: run.signal
+    });
     if (host !== table) throw Error('The chronicle changed while the summary was written. Nothing was saved.');
     const afterTurnId = [...(table.turns ?? [])].reverse().find(turn => turn.status === 'closed')?.id ?? null;
     setHost({ ...table, sceneBaseline: { note, at: Date.now(), afterTurnId } });
@@ -5455,7 +5855,7 @@ function refreshTurnUI() {
   $('turn-abort').textContent = manual ? 'Abort turn' : 'Cancel action';
   $('turn-abort').hidden = !turn;
   $('turn-undo').hidden = !manual || Boolean(turn) || !ChronicleTurns.latest(host);
-  renderStoryteller(turn,receipt,manualDiscipline);
+  renderStoryteller(turn, receipt, manualDiscipline);
 }
 function refreshLocalJournal() {
   $('journal').replaceChildren();
@@ -5468,7 +5868,7 @@ function refreshLocalJournal() {
 }
 function localTurnRoll(request, keepAI = false) {
   if (sessionMode !== 'local') throw Error('This turn flow is local only.');
-  const next = ChronicleTurns.roll(host,request,{ derivePool, roll:rollV20, resolve:resolveV20, format:formatOutcome },Date.now());
+  const next = ChronicleTurns.roll(host, request, { derivePool, roll: rollV20, resolve: resolveV20, format: formatOutcome }, Date.now());
   if (next.table !== host) setHost(next.table);
   if (!keepAI) cancelStoryteller();
   showDice(false);
@@ -5500,16 +5900,16 @@ $('turn-form').addEventListener('submit', event => {
     if (handleNpcCommand($('turn-consequence'))) return;
     const key = $('turn-resource').value;
     const spend = key ? { key, amount: $('turn-amount').valueAsNumber } : null;
-    setHost(ChronicleTurns.finish(host,$('turn-consequence').value,spend,id(),Date.now(),'script'));
+    setHost(ChronicleTurns.finish(host, $('turn-consequence').value, spend, id(), Date.now(), 'script'));
     $('turn-dialog').close();
     cancelStoryteller();
     showDice(false);
     refreshLocalJournal();
   } catch (error) { $('turn-feedback').textContent = error.message; }
 });
-for (const [button,abort] of [['turn-abort',true],['turn-undo',false]]) $(button).onclick = () => {
+for (const [button, abort] of [['turn-abort', true], ['turn-undo', false]]) $(button).onclick = () => {
   try {
-    setHost(ChronicleTurns.rollback(host,abort));
+    setHost(ChronicleTurns.rollback(host, abort));
     cancelStoryteller();
     showDice(false);
     refreshLocalJournal();
@@ -5548,7 +5948,7 @@ function canonPanel() {
 }
 function canonLink(packet, row) {
   const anchor = element('a', row.path + ':' + row.start + (row.end === row.start ? '' : '-' + row.end));
-  anchor.href = ChronicleCanon.link(packet,row);
+  anchor.href = ChronicleCanon.link(packet, row);
   anchor.target = '_blank';
   anchor.rel = 'noopener noreferrer';
   return anchor;
@@ -5562,9 +5962,11 @@ $('canon-tool').onclick = () => {
 $('canon-checkpoint-save').onclick = () => {
   if (!host || ChronicleTurns.active(host)) return;
   try {
-    const canonCheckpoint = ChronicleCanon.checkpoint({commit:host.canon?.commit ?? null,
-      scene:$('canon-scene').value.trim(), threads:$('canon-threads').value.trim()});
-    setHost({...host,canonCheckpoint});
+    const canonCheckpoint = ChronicleCanon.checkpoint({
+      commit: host.canon?.commit ?? null,
+      scene: $('canon-scene').value.trim(), threads: $('canon-threads').value.trim()
+    });
+    setHost({ ...host, canonCheckpoint });
     $('canon-checkpoint-status').textContent = 'Saved for this revision.';
   } catch (error) { $('canon-checkpoint-status').textContent = error.message; }
 };
@@ -5590,7 +5992,7 @@ $('canon-search-form').onsubmit = event => {
     : 'Unknown: no matching evidence in this snapshot. Try another name or spelling.';
   for (const row of packet.passages) {
     const item = element('li');
-    item.append(canonLink(packet,row), element('span', ' (' + row.role + ')', 'hint'), element('pre',row.text));
+    item.append(canonLink(packet, row), element('span', ' (' + row.role + ')', 'hint'), element('pre', row.text));
     list.append(item);
   }
 };
@@ -5609,7 +6011,7 @@ function showSourceStatus(statusId, listId, proposal, packet) {
   list.replaceChildren();
   for (const row of packet?.passages ?? []) if (proposal.sourceIds?.includes(row.id)) {
     const item = element('li');
-    const link = canonLink(packet,row);
+    const link = canonLink(packet, row);
     link.prepend(row.id + ': ');
     item.append(link);
     list.append(item);
@@ -5619,7 +6021,7 @@ function showSourceStatus(statusId, listId, proposal, packet) {
   status.textContent = list.hidden ? 'No canon source cited. Do not treat this draft as confirmed history.' :
     'Cited passages from the pinned revision. Check the claims against the sources.';
 }
-$('canon-query').addEventListener('input',clearCanonAnswer);
+$('canon-query').addEventListener('input', clearCanonAnswer);
 $('canon-ai-stop').onclick = clearCanonAnswer;
 $('canon-ask').onclick = async () => {
   if (sessionMode !== 'local' || !host?.canon || !aiSettings.model || !$('canon-dialog').open) return;
@@ -5633,18 +6035,20 @@ $('canon-ask').onclick = async () => {
   if (!query) { message.textContent = 'Enter a question about established history.'; return; }
   const run = new AbortController();
   canonAnswerRun = run;
-  const timeout = setTimeout(() => run.abort(),180000);
+  const timeout = setTimeout(() => run.abort(), 180000);
   try {
-    const packet = ChronicleCanon.lookup(ChronicleCanon.validate(table.canon),query,{forModel:true});
+    const packet = ChronicleCanon.lookup(ChronicleCanon.validate(table.canon), query, { forModel: true });
     if (!packet.queryMatched) { message.textContent = 'Unknown: no matching evidence in this snapshot. No question was sent to the model.'; return; }
     $('canon-ai-stop').hidden = false;
     message.textContent = 'Reading the snapshot with the local model...';
-    const proposal = await ChronicleStoryteller.requestProposal({endpoint:aiSettings.endpoint,provider:aiSettings.provider,model:aiSettings.model,
-      action:query,canon:packet,reference:true,signal:run.signal,
-      profile:aiSettings.profiles?.[modelProfileKey(aiSettings.endpoint ?? defaultStorytellerEndpoint(aiSettings.provider),aiSettings.model,aiSettings.provider)]});
+    const proposal = await ChronicleStoryteller.requestProposal({
+      endpoint: aiSettings.endpoint, provider: aiSettings.provider, model: aiSettings.model,
+      action: query, canon: packet, reference: true, signal: run.signal,
+      profile: aiSettings.profiles?.[modelProfileKey(aiSettings.endpoint ?? defaultStorytellerEndpoint(aiSettings.provider), aiSettings.model, aiSettings.provider)]
+    });
     if (canonAnswerRun !== run || host !== table || !$('canon-dialog').open) return;
     $('canon-ai-answer').textContent = proposal.text;
-    showSourceStatus('canon-ai-source-status','canon-ai-sources',proposal,packet);
+    showSourceStatus('canon-ai-source-status', 'canon-ai-sources', proposal, packet);
     message.textContent = 'Read-only answer. Nothing was added to the journal.';
   } catch (error) {
     if (canonAnswerRun === run && host === table) message.textContent = run.signal.aborted ? 'The canon answer timed out.' : error.message;
@@ -5667,7 +6071,7 @@ $('canon-file').onchange = async () => {
     if (table.canon && table.canon.repository.toLowerCase() !== candidate.repository.toLowerCase()) {
       throw Error('This chronicle is pinned to a different repository. Use a separate chronicle for this snapshot.');
     }
-    const previous = new Map((table.canon?.sources ?? []).map(row => [row.path,row]));
+    const previous = new Map((table.canon?.sources ?? []).map(row => [row.path, row]));
     if (table.canon?.commit === candidate.commit && candidate.sources.some(row => previous.has(row.path) && previous.get(row.path).text !== row.text)) {
       throw Error('A source changed without a new commit. Export it again from Git.');
     }
@@ -5678,10 +6082,10 @@ $('canon-file').onchange = async () => {
       const was = previous.get(row.path);
       const change = !was ? 'added' : was.text !== row.text || was.role !== row.role ? 'changed' : 'unchanged';
       const detail = element('details');
-      detail.append(element('summary',row.role + ' / ' + row.path + ' (' + change + ')'), element('pre',row.text));
+      detail.append(element('summary', row.role + ' / ' + row.path + ' (' + change + ')'), element('pre', row.text));
       $('canon-review-sources').append(detail);
     }
-    canonCandidate = {table, candidate};
+    canonCandidate = { table, candidate };
     $('canon-review').hidden = false;
   } catch (error) {
     if (host === table && $('canon-dialog').open) $('canon-feedback').textContent = error.message;
@@ -5690,7 +6094,7 @@ $('canon-file').onchange = async () => {
 $('canon-approve').onclick = () => {
   if (!canonCandidate || host !== canonCandidate.table || ChronicleTurns.active(host)) return;
   try {
-    setHost({...host,canon:canonCandidate.candidate});
+    setHost({ ...host, canon: canonCandidate.candidate });
     canonPanel();
     $('canon-feedback').textContent = 'Snapshot saved. New turns use this exact revision.';
   } catch (error) { $('canon-feedback').textContent = error.message; }
@@ -5706,7 +6110,7 @@ let aiRun = null, aiDraft = null, modelListRun = null, aiContextReport = null;
 let researchedTurn = null;
 const contextSettings = config => config?.compaction ?? ChronicleStoryteller.defaultCompaction;
 function showContextSettings(config) {
-  const {window,threshold} = contextSettings(config);
+  const { window, threshold } = contextSettings(config);
   $('storyteller-context-window').value = window;
   $('storyteller-compact-threshold').value = threshold;
 }
@@ -5735,7 +6139,7 @@ function renderStoryteller(turn, receipt, manualDiscipline) {
   const cloud = cloudChoice === currentAI() ? cloudChoice.provider : null;
   $('storyteller-cloud-active').hidden = !cloud;
   $('storyteller-cloud-active').textContent = cloud ? 'Cloud Storyteller: ' + cloudProviderName[cloud] + ' · Scene context sent to provider' : '';
-  $('storyteller-ask').hidden = !turn || manualDiscipline || Boolean(aiRun) || ['roll','research'].includes(aiDraft?.proposal.kind);
+  $('storyteller-ask').hidden = !turn || manualDiscipline || Boolean(aiRun) || ['roll', 'research'].includes(aiDraft?.proposal.kind);
   $('storyteller-ask').disabled = Boolean(aiRun);
   $('storyteller-ask').textContent = receipt ? 'Ask AI for consequence' : 'Ask AI Storyteller';
   $('turn-roll').hidden ||= Boolean(aiRun);
@@ -5751,35 +6155,35 @@ function renderStoryteller(turn, receipt, manualDiscipline) {
 function updateStorytellerModelPicker(models, selected = currentAI()?.model) {
   const picker = $('storyteller-model');
   picker.replaceChildren();
-  option(picker,'','Choose a model');
-  for (const model of models) option(picker,model,model);
+  option(picker, '', 'Choose a model');
+  for (const model of models) option(picker, model, model);
   picker.value = models.includes(selected) ? selected : '';
 }
-const modelProfileKey = (endpoint,model,provider) => JSON.stringify(provider === 'llamacpp' || provider === 'strata' ? [provider,endpoint,model] : [endpoint,model]);
+const modelProfileKey = (endpoint, model, provider) => JSON.stringify(provider === 'llamacpp' || provider === 'strata' ? [provider, endpoint, model] : [endpoint, model]);
 const profileValues = new Map();
 const profileGroup = $('storyteller-profile');
-for (const [key,label,min,max,step] of ChronicleStoryteller.profileFields) {
+for (const [key, label, min, max, step] of ChronicleStoryteller.profileFields) {
   const input = document.createElement('input');
-  Object.assign(input,{type:'number',min,max,step,placeholder:'Default'});
+  Object.assign(input, { type: 'number', min, max, step, placeholder: 'Default' });
   const field = document.createElement('label');
-  field.append(label,input);
+  field.append(label, input);
   profileGroup.append(field);
-  profileValues.set(key,input);
+  profileValues.set(key, input);
 }
 const thinkingChoice = document.createElement('select');
-for (const [value,name] of [['','Default'],['on','On'],['off','Off']]) option(thinkingChoice,value,name);
+for (const [value, name] of [['', 'Default'], ['on', 'On'], ['off', 'Off']]) option(thinkingChoice, value, name);
 const thinkingLabel = document.createElement('label');
-thinkingLabel.append('Thinking',thinkingChoice);
+thinkingLabel.append('Thinking', thinkingChoice);
 profileGroup.append(thinkingLabel);
 const presetPicker = $('storyteller-preset');
-option(presetPicker,'','Custom or saved');
-for (const name of Object.keys(ChronicleStoryteller.presets)) option(presetPicker,name,name);
+option(presetPicker, '', 'Custom or saved');
+for (const name of Object.keys(ChronicleStoryteller.presets)) option(presetPicker, name, name);
 function showProfile(profile = {}) {
-  for (const [key,input] of profileValues) input.value = profile[key] ?? '';
+  for (const [key, input] of profileValues) input.value = profile[key] ?? '';
   thinkingChoice.value = profile.thinking === true ? 'on' : profile.thinking === false ? 'off' : '';
 }
 function readProfile() {
-  const values = Object.fromEntries([...profileValues].filter(([,input])=>input.value !== '').map(([key,input])=>[key,input.valueAsNumber]));
+  const values = Object.fromEntries([...profileValues].filter(([, input]) => input.value !== '').map(([key, input]) => [key, input.valueAsNumber]));
   if (thinkingChoice.value) values.thinking = thinkingChoice.value === 'on';
   return ChronicleStoryteller.normalizeProfile(values);
 }
@@ -5787,7 +6191,7 @@ function loadProfileSelection() {
   presetPicker.value = '';
   try {
     const provider = selectedProvider();
-    const key = modelProfileKey(ChronicleStoryteller.normalizeEndpoint($('storyteller-endpoint').value,provider),$('storyteller-model').value,provider);
+    const key = modelProfileKey(ChronicleStoryteller.normalizeEndpoint($('storyteller-endpoint').value, provider), $('storyteller-model').value, provider);
     showProfile(aiSettings.profiles?.[key]);
   } catch { showProfile(); }
 }
@@ -5801,7 +6205,7 @@ $('storyteller-endpoint').onchange = () => {
 };
 presetPicker.onchange = () => { if (presetPicker.value) showProfile(ChronicleStoryteller.presets[presetPicker.value]); };
 profileGroup.addEventListener('input', () => { presetPicker.value = ''; });
-const cloudProviderName = {openai:'OpenAI',anthropic:'Claude'};
+const cloudProviderName = { openai: 'OpenAI', anthropic: 'Claude' };
 let bridgeStatus = null, bridgeProbe = null;
 const selectedProvider = () => $('storyteller-provider').value || 'local';
 const localChoice = provider => (aiSettings.provider || 'local') === provider ? aiSettings : aiSettings.localChoices?.[provider] ?? {};
@@ -5818,14 +6222,14 @@ function showProviderChoice({ reset = false } = {}) {
   $('storyteller-save').disabled = cloud && !bridgeStatus?.[provider];
   $('storyteller-provider-note').textContent = cloud
     ? 'Cloud: ' + cloudProviderName[provider] + ' receives the action, traits, recent public journal and relevant earlier public excerpts, selected canon, resume checkpoint and Storyteller instructions. API usage is billed separately. ' +
-      (bridgeStatus?.[provider] ? 'The key is configured in the desktop app.' : 'Add a key with API keys in the Windows tray (or k in the macOS/Linux terminal window), then reopen settings.')
+    (bridgeStatus?.[provider] ? 'The key is configured in the desktop app.' : 'Add a key with API keys in the Windows tray (or k in the macOS/Linux terminal window), then reopen settings.')
     : ChronicleStoryteller.pairedWifi
       ? 'This model runs on the paired Windows PC. To change the llama.cpp port, restart Full access on Wi-Fi from its tray.'
-    : provider === 'strata'
-      ? 'Run strata launch (or open the Strata app) on this computer, then load its model here. Strata serves one model at a time. ChronicleDesk connects only to loopback.'
-    : provider === 'llamacpp'
-      ? 'Start llama-server with a GGUF chat model on this computer, then load its models here. ChronicleDesk connects only to loopback.'
-      : 'Lemonade runs on this computer. Your scene context is sent only to the local model server.';
+      : provider === 'strata'
+        ? 'Run strata launch (or open the Strata app) on this computer, then load its model here. Strata serves one model at a time. ChronicleDesk connects only to loopback.'
+        : provider === 'llamacpp'
+          ? 'Start llama-server with a GGUF chat model on this computer, then load its models here. ChronicleDesk connects only to loopback.'
+          : 'Lemonade runs on this computer. Your scene context is sent only to the local model server.';
   if (reset) {
     $('storyteller-cloud-consent').checked = false;
     if (!cloud) $('storyteller-endpoint').value = ChronicleStoryteller.pairedWifi ? defaultStorytellerEndpoint(provider) : localChoice(provider).endpoint ?? defaultStorytellerEndpoint(provider);
@@ -5840,7 +6244,7 @@ $('storyteller-provider').onchange = () => {
   modelListRun?.abort();
   modelListRun = null;
   $('storyteller-settings-feedback').textContent = '';
-  showProviderChoice({reset:true});
+  showProviderChoice({ reset: true });
 };
 $('storyteller-settings').onclick = () => {
   $('table-more').hidePopover?.();
@@ -5868,8 +6272,8 @@ $('storyteller-settings').onclick = () => {
   bridgeProbe?.abort();
   const probe = new AbortController();
   bridgeProbe = probe;
-  const probeTimer = setTimeout(() => probe.abort(),3000);
-  void ChronicleStoryteller.cloudStatus({signal:probe.signal}).then(status => {
+  const probeTimer = setTimeout(() => probe.abort(), 3000);
+  void ChronicleStoryteller.cloudStatus({ signal: probe.signal }).then(status => {
     if (bridgeProbe === probe && $('storyteller-dialog').open) { bridgeStatus = status; showProviderChoice(); }
   }).catch(() => {
     if (bridgeProbe === probe && $('storyteller-dialog').open) { bridgeStatus = null; showProviderChoice(); }
@@ -5888,8 +6292,8 @@ $('storyteller-refresh').onclick = async () => {
   const timeout = setTimeout(() => run.abort(), 15000);
   try {
     const endpoint = $('storyteller-endpoint').value;
-    if (provider === 'strata') ChronicleStoryteller.setLocalApiKey(provider,$('storyteller-key').value);
-    const models = await ChronicleStoryteller.listModels({endpoint,provider,signal:run.signal});
+    if (provider === 'strata') ChronicleStoryteller.setLocalApiKey(provider, $('storyteller-key').value);
+    const models = await ChronicleStoryteller.listModels({ endpoint, provider, signal: run.signal });
     if (modelListRun !== run || (local && endpoint !== $('storyteller-endpoint').value)) return;
     updateStorytellerModelPicker(models, local ? localChoice(provider).model : (currentAI()?.provider === provider ? currentAI().model : ''));
     loadProfileSelection();
@@ -5901,13 +6305,13 @@ $('storyteller-save').onclick = async () => {
   try {
     const provider = selectedProvider();
     const cloud = !ChronicleStoryteller.isLocalProvider(provider);
-    const endpoint = cloud ? undefined : ChronicleStoryteller.normalizeEndpoint($('storyteller-endpoint').value,provider);
+    const endpoint = cloud ? undefined : ChronicleStoryteller.normalizeEndpoint($('storyteller-endpoint').value, provider);
     const model = $('storyteller-model').value;
     if (!model) throw Error('Load models and select a chat model first.');
     const apiKey = provider === 'strata' ? $('storyteller-key').value.trim() : '';
-    if (apiKey) ChronicleStoryteller.setLocalApiKey(provider,apiKey);
+    if (apiKey) ChronicleStoryteller.setLocalApiKey(provider, apiKey);
     if (cloud && (!bridgeStatus?.[provider] || !$('storyteller-cloud-consent').checked)) throw Error('Confirm cloud use for this solo game first.');
-    const compaction = ChronicleStoryteller.normalizeCompaction({window:$('storyteller-context-window').valueAsNumber,threshold:$('storyteller-compact-threshold').valueAsNumber});
+    const compaction = ChronicleStoryteller.normalizeCompaction({ window: $('storyteller-context-window').valueAsNumber, threshold: $('storyteller-compact-threshold').valueAsNumber });
     const prompt = $('storyteller-prompt').value.trim();
     if (prompt.length > 8000) throw Error('Custom system prompt exceeds 8000 characters.');
     const lorebook = $('storyteller-lorebook').value.trim();
@@ -5921,20 +6325,25 @@ $('storyteller-save').onclick = async () => {
       if (host?.id !== table.id || !$('storyteller-dialog').open) return;
     }
     if (!table || sessionMode !== 'local' || selectedProvider() !== provider) return;
-    const next = { endpoint, model, compaction, automatic: $('storyteller-auto').checked, rollMode: $('storyteller-roll-mode').value === 'ask' ? 'ask' : 'auto', narration: ChronicleStoryteller.normalizeNarration($('storyteller-narration').value),
+    const next = {
+      endpoint, model, compaction, automatic: $('storyteller-auto').checked, rollMode: $('storyteller-roll-mode').value === 'ask' ? 'ask' : 'auto', narration: ChronicleStoryteller.normalizeNarration($('storyteller-narration').value),
       agent: !cloud && $('storyteller-agent').checked,
-      profiles: cloud ? {} : { ...(aiSettings.profiles ?? {}), [modelProfileKey(endpoint,model,provider)]:readProfile() },
-      prompts: { ...(aiSettings.prompts ?? {}), ...(host ? {[host.id]:prompt} : {}) },
-      lorebooks: { ...(aiSettings.lorebooks ?? {}), ...(host ? {[host.id]:lorebook} : {}) },
-      notes: { ...(aiSettings.notes ?? {}), ...(host ? {[host.id]:authorsNote} : {}) } };
-    if (cloud) cloudChoice = {...next,provider,tableId:table.id};
+      profiles: cloud ? {} : { ...(aiSettings.profiles ?? {}), [modelProfileKey(endpoint, model, provider)]: readProfile() },
+      prompts: { ...(aiSettings.prompts ?? {}), ...(host ? { [host.id]: prompt } : {}) },
+      lorebooks: { ...(aiSettings.lorebooks ?? {}), ...(host ? { [host.id]: lorebook } : {}) },
+      notes: { ...(aiSettings.notes ?? {}), ...(host ? { [host.id]: authorsNote } : {}) }
+    };
+    if (cloud) cloudChoice = { ...next, provider, tableId: table.id };
     else {
       const previous = aiSettings.provider || 'local';
-      next.localChoices = { ...aiSettings.localChoices, [previous]:{endpoint:aiSettings.endpoint,model:aiSettings.model,...(aiSettings.apiKey ? {apiKey:aiSettings.apiKey} : {})},
-        [provider]:{endpoint,model,...(apiKey ? {apiKey} : {})} };
+      next.localChoices = {
+        ...aiSettings.localChoices,
+        [previous]: { endpoint: aiSettings.endpoint, model: aiSettings.model, ...(aiSettings.apiKey ? { apiKey: aiSettings.apiKey } : {}) },
+        [provider]: { endpoint, model, ...(apiKey ? { apiKey } : {}) }
+      };
       if (provider === 'llamacpp' || provider === 'strata') next.provider = provider;
       if (apiKey) next.apiKey = apiKey;
-      write('storyteller-local',next);
+      write('storyteller-local', next);
       aiSettings = next;
       cloudChoice = null;
     }
@@ -5982,7 +6391,7 @@ async function runStoryteller(_event, researchApproval) {
   const isCurrent = () => aiRun === run && !run.signal.aborted && ChronicleTurns.active(host)?.id === turn.id;
   function tableArchiveBeat() {
     try {
-      const next = ChronicleTurns.resolveArchiveBeat(host,id(),Date.now());
+      const next = ChronicleTurns.resolveArchiveBeat(host, id(), Date.now());
       if (!next) return false;
       setHost(next);
       aiDraft = null;
@@ -5998,7 +6407,7 @@ async function runStoryteller(_event, researchApproval) {
     const scenario = table.scenarioId ? await scenarioGuide(table) : null;
     const guide = scenario?.guide;
     if (!isCurrent()) return;
-    const canon = host.canon ? ChronicleCanon.lookup(ChronicleCanon.validate(host.canon),action.text,{forModel:true}) : null;
+    const canon = host.canon ? ChronicleCanon.lookup(ChronicleCanon.validate(host.canon), action.text, { forModel: true }) : null;
     const savedCheckpoint = host.canonCheckpoint && ChronicleCanon.checkpoint(host.canonCheckpoint);
     const checkpoint = savedCheckpoint?.commit === (canon?.commit ?? null) ? savedCheckpoint : null;
     const concludePlanned = () => {
@@ -6009,7 +6418,7 @@ async function runStoryteller(_event, researchApproval) {
       if (scope.deferredAttack) prose += scenario?.language !== 'en' && /\b(?:ich|wir)\b/i.test(action.text)
         ? '\n\nNur das Anschleichen wurde aufgelöst. Der Angriff bleibt offen.'
         : '\n\nOnly the approach was resolved. The attack remains unresolved.';
-      setHost(ChronicleTurns.finish(host,prose,null,id(),Date.now(),'script',true));
+      setHost(ChronicleTurns.finish(host, prose, null, id(), Date.now(), 'script', true));
       showDice(false);
       refreshLocalJournal();
       $('storyteller-status').textContent = '';
@@ -6021,13 +6430,13 @@ async function runStoryteller(_event, researchApproval) {
       ChronicleStoryteller.isLocalProvider(config.provider) ? ChronicleStoryteller.rulesLookup(action.text) : null;
     if (rulesQuery) {
       // Offer the local book first; nothing is searched until the player approves.
-      aiDraft = {turnId:turn.id,proposal:{kind:'research',source:'rules',query:rulesQuery}};
+      aiDraft = { turnId: turn.id, proposal: { kind: 'research', source: 'rules', query: rulesQuery } };
       $('storyteller-status').textContent = 'Rules question. Approve the local rulebook lookup, or discard it to ask the Storyteller directly.';
       return;
     }
     if (researchApproval) {
       $('storyteller-status').textContent = 'Looking up approved sources…';
-      const results = await ChronicleStoryteller.research({...researchApproval,signal:run.signal});
+      const results = await ChronicleStoryteller.research({ ...researchApproval, signal: run.signal });
       if (!isCurrent()) return;
       const list = $('research-links');
       list.replaceChildren();
@@ -6035,47 +6444,49 @@ async function runStoryteller(_event, researchApproval) {
         const li = document.createElement('li');
         if (hit.url) {
           const a = document.createElement('a');
-          Object.assign(a,{href:hit.url,textContent:hit.title,target:'_blank',rel:'noopener noreferrer'});
+          Object.assign(a, { href: hit.url, textContent: hit.title, target: '_blank', rel: 'noopener noreferrer' });
           li.append(a);
         } else li.textContent = hit.title;
         list.append(li);
       }
       $('research-sources').hidden = results.length === 0;
       if (!results.length) { $('storyteller-status').textContent = 'No matching sources. The turn is still open.'; return; }
-      reviewedResearch = {source:researchApproval.source,results};
+      reviewedResearch = { source: researchApproval.source, results };
     }
-    const propose = () => ChronicleStoryteller.requestProposal({ narration:ChronicleStoryteller.normalizeNarration(config.narration), allowResearch:ChronicleStoryteller.canResearch() && researchedTurn !== turn.id, reviewedResearch, endpoint:config.endpoint, provider:config.provider, model:config.model, action: action.text, character, canon, checkpoint, archiveScene:ArchiveScene.context(table), sceneState:SceneLog.state(table), sceneNotes:ChronicleTurns.sceneNotes(table), world:ChronicleWorld.storytellerView(table, turn.actorId), portraits:ChroniclePortraits.storytellerView(table.portraits), npcs:ChronicleNpcs.storytellerView(table, Array.isArray(table.sceneNpcs) ? table.sceneNpcs : []), lore:loreForTurn(table, turn.actorId, action.text), bookkeeping:supports(table, 'resources') ? { vampire: character?.kind !== 'mortal' } : null, graded:true,
-      profile:config.profiles?.[modelProfileKey(config.endpoint ?? defaultStorytellerEndpoint(config.provider),config.model,config.provider)], systemPrompt:config.prompts?.[table.id], scenarioGuide:guide, scenarioId:scenario?.scenarioId, responseLanguage:scenario?.language,
+    const propose = () => ChronicleStoryteller.requestProposal({
+      narration: ChronicleStoryteller.normalizeNarration(config.narration), allowResearch: ChronicleStoryteller.canResearch() && researchedTurn !== turn.id, reviewedResearch, endpoint: config.endpoint, provider: config.provider, model: config.model, action: action.text, character, canon, checkpoint, archiveScene: ArchiveScene.context(table), sceneState: SceneLog.state(table), sceneNotes: ChronicleTurns.sceneNotes(table), world: ChronicleWorld.storytellerView(table, turn.actorId), portraits: ChroniclePortraits.storytellerView(table.portraits), npcs: ChronicleNpcs.storytellerView(table, Array.isArray(table.sceneNpcs) ? table.sceneNpcs : []), lore: loreForTurn(table, turn.actorId, action.text), bookkeeping: supports(table, 'resources') ? { vampire: character?.kind !== 'mortal' } : null, graded: true,
+      profile: config.profiles?.[modelProfileKey(config.endpoint ?? defaultStorytellerEndpoint(config.provider), config.model, config.provider)], systemPrompt: config.prompts?.[table.id], scenarioGuide: guide, scenarioId: scenario?.scenarioId, responseLanguage: scenario?.language,
       ...(guide ? { historyLimit: 36 } : {}),
-      compaction:contextSettings(config),
+      compaction: contextSettings(config),
       agent: config.agent === true, knowledge: agentKnowledge(table, turn.actorId),
       lorebook: config.lorebooks?.[table.id], authorsNote: config.notes?.[table.id],
       onAgentStep: step => {
         if (aiRun === run) $('storyteller-status').textContent = step === 'lookup' ? 'The Storyteller is looking something up…' : step === 'narrate' ? 'The Storyteller is writing…' : 'The Storyteller is planning…';
       },
       onContext: report => {
-        if (isCurrent()) { aiContextReport = {table:table.id,report}; renderContextMeter(); }
+        if (isCurrent()) { aiContextReport = { table: table.id, report }; renderContextMeter(); }
       },
       entries: ChronicleTurns.visible(host).filter(entry => entry.turnId !== turn.id && ChronicleTurns.shared(entry)), receipt, signal: run.signal,
       onRetry: reason => {
         if (aiRun === run) $('storyteller-status').textContent = reason === 'length'
           ? 'The model hit its token limit. Retrying once with a larger budget.'
           : reason === 'tool' ? 'The model returned a tool call. Retrying once for plain JSON.'
-          : reason === 'continuity' ? 'The reply contradicted the saved scene. Retrying once.'
-          : 'The proposal did not match this turn. Retrying once.';
-      } });
+            : reason === 'continuity' ? 'The reply contradicted the saved scene. Retrying once.'
+              : 'The proposal did not match this turn. Retrying once.';
+      }
+    });
     let proposal = await propose();
     if (!isCurrent()) return;
     if (proposal.kind === 'research') {
-      aiDraft = {turnId:turn.id,proposal};
+      aiDraft = { turnId: turn.id, proposal };
       $('storyteller-status').textContent = 'The Storyteller asked to look something up. No search has run.';
       return;
     }
     if (reviewedResearch && reviewedResearch.source === 'rules' && ChronicleStoryteller.rulesLookup(action.text)) {
       // A pure rules question closes as a read-only OOC answer, so play can continue without aborting.
-      const cited = [...new Set(reviewedResearch.results.map(hit => hit.title))].slice(0,2);
+      const cited = [...new Set(reviewedResearch.results.map(hit => hit.title))].slice(0, 2);
       const prose = proposal.text + (cited.length ? '\n\nSource: ' + cited.join('; ') : '');
-      setHost(ChronicleTurns.finish(host,prose,null,id(),Date.now(),'script',true));
+      setHost(ChronicleTurns.finish(host, prose, null, id(), Date.now(), 'script', true));
       aiDraft = null;
       showDice(false);
       refreshLocalJournal();
@@ -6091,9 +6502,9 @@ async function runStoryteller(_event, researchApproval) {
       return;
     }
     if (proposal.kind === 'roll') {
-      derivePool(character,proposal.attribute,proposal.ability,proposal.difficulty);
+      derivePool(character, proposal.attribute, proposal.ability, proposal.difficulty);
       if (!receipt && config.rollMode !== 'ask') {
-        receipt = localTurnRoll(proposal,true);
+        receipt = localTurnRoll(proposal, true);
         if (concludePlanned()) return;
         $('storyteller-status').textContent = 'Storyteller check rolled. Waiting for the consequence...';
         proposal = await propose();
@@ -6102,7 +6513,7 @@ async function runStoryteller(_event, researchApproval) {
     }
     if (proposal.kind === 'narrate') {
       const prose = proposal.text + (scope.deferredAttack ? scenario?.language !== 'en' && /\b(?:ich|wir)\b/i.test(action.text) ? '\n\nNur das Anschleichen wurde aufgelöst. Der Angriff bleibt offen.' : '\n\nOnly the approach was resolved. The attack remains unresolved.' : '');
-      setHost(ChronicleTurns.finish(host,prose,null,id(),Date.now(),'script',true,ChronicleCanon.evidence(canon,proposal.sourceIds),proposal.sceneEvents,proposal.sceneNote));
+      setHost(ChronicleTurns.finish(host, prose, null, id(), Date.now(), 'script', true, ChronicleCanon.evidence(canon, proposal.sourceIds), proposal.sceneEvents, proposal.sceneNote));
       if (proposal.changes?.length) setHost(ChronicleChanges.propose(host, { id: id(), turnId: turn.id, actorId: turn.actorId, at: Date.now(), changes: proposal.changes }));
       renderAiChanges();
       aiDraft = null;
@@ -6208,7 +6619,8 @@ function runJournalFind(step = 0) {
   $('journal-find-count').textContent = !query.trim() ? '' : findHits.length ? (findIndex + 1) + ' of ' + findHits.length : 'No matches';
 }
 function openJournalFind() {
-  if (voicePage !== 'log' || !layout.journal) $('voice-log').click();
+  if (phoneLayout?.matches && !$('table-sidebar').hidden) setTableSidebar(false);
+  if (voicePage !== 'log' || !layout.journal || $('table').hasAttribute('data-mobile-stage')) $('voice-log').click();
   $('table-more').hidePopover?.();
   $('journal-find').hidden = false;
   $('journal-find-input').focus();
@@ -6286,8 +6698,10 @@ function quickWheelSections() {
   }
   const sound = ChronicleAudio.settings();
   const playing = ChronicleAudio.nowPlaying();
-  const toggle = { label: sound.on ? 'Sound off' : 'Sound on', hint: sound.on ? 'Mute this device' : 'Turn sound on for this device',
-    run: () => { ChronicleAudio.configure({ on: !sound.on }); if (!sound.on) ChronicleAudio.unlock(); saveSound(); status(sound.on ? 'Sound is off on this device.' : 'Sound is on.'); } };
+  const toggle = {
+    label: sound.on ? 'Sound off' : 'Sound on', hint: sound.on ? 'Mute this device' : 'Turn sound on for this device',
+    run: () => { ChronicleAudio.configure({ on: !sound.on }); if (!sound.on) ChronicleAudio.unlock(); saveSound(); status(sound.on ? 'Sound is off on this device.' : 'Sound is on.'); }
+  };
   sections.push({
     id: 'sound', label: 'Sound', icon: '♪', hint: playing ? 'Now playing: ' + ChronicleAudio.label(playing) : 'Sound and music',
     run: openSound,
@@ -6305,9 +6719,11 @@ function quickWheelSections() {
     for (const person of npcIndex(host)) add(person.name);
     sections.push({
       id: 'npcs', label: 'NPCs', icon: '☍', hint: 'NPC directory', run: () => openNpcs(),
-      items: people.map(person => ({ label: person.name, pressed: person.scene,
+      items: people.map(person => ({
+        label: person.name, pressed: person.scene,
         hint: [person.scene ? 'In this scene' : '', person.npc ? ChronicleNpcs.summary(person.npc) : 'Not in the directory yet'].filter(Boolean).join(' · '),
-        run: () => openNpcs(person.name) }))
+        run: () => openNpcs(person.name)
+      }))
     });
   }
   if (supports(host, 'world') || guest?.world) sections.push({ id: 'map', label: 'Map', icon: '⌖', hint: 'Open the map', run: openMaps, items: [] });
@@ -6358,8 +6774,10 @@ $('recap-refresh').onclick = async () => {
     const start = saved ? Math.max(0, visible.findIndex(entry => Number.isFinite(entry.at) && entry.at > saved.at) - 4) : 0;
     const entries = saved && start >= 0 ? visible.slice(start) : visible;
     const scenario = table.scenarioId ? await scenarioGuide(table).catch(() => null) : null;
-    const text = await ChronicleStoryteller.summarizeStory({ endpoint: config.endpoint, provider: config.provider, model: config.model,
-      character: activeCharacter(), entries, previous: saved?.text, scenarioGuide: scenario?.guide, signal: run.signal });
+    const text = await ChronicleStoryteller.summarizeStory({
+      endpoint: config.endpoint, provider: config.provider, model: config.model,
+      character: activeCharacter(), entries, previous: saved?.text, scenarioGuide: scenario?.guide, signal: run.signal
+    });
     if (host?.id !== table.id) throw Error('The chronicle changed while the recap was written. Nothing was saved.');
     write(recapKey(table.id), { text, at: Date.now() });
     showRecap();
@@ -6774,7 +7192,7 @@ function clockLine(before, after, note) {
   const minutes = before ? World.toMinutes(after.now) - World.toMinutes(before) : null;
   const reached = World.reached(after.table, before, after.now);
   return [minutes != null && minutes > 0 ? World.duration(minutes) + ' later.' : 'The date is set.', 'It is now ' + World.longWhen(after.now) + '.',
-    note ? note.endsWith('.') ? note : note + '.' : '', reached.length ? 'Reached: ' + reached.map(event => event.title).join(', ') + '.' : ''].filter(Boolean).join(' ');
+  note ? note.endsWith('.') ? note : note + '.' : '', reached.length ? 'Reached: ' + reached.map(event => event.title).join(', ') + '.' : ''].filter(Boolean).join(' ');
 }
 // The journal line needs the new time, so advancing builds the change first and then applies it.
 function moveClock(build, note = '') {
@@ -6798,7 +7216,8 @@ $('world-money-open').onclick = () => openWorld('money');
 $('reference-owner').onchange = $('world-money-focus').onchange = event => {
   moneyFocus = event?.currentTarget?.value ?? $('world-money-focus').value;
   if (host && !moneyFocus.startsWith('account:')) invOwner = moneyFocus === 'total' ? 'party' : moneyFocus;
-  saveFinancePreference(); };
+  saveFinancePreference();
+};
 $('tool-world').onclick = () => openWorld('clock');
 $('tool-calendar').onclick = () => openWorld('calendar');
 $('tool-money').onclick = () => openWorld('money');
@@ -6866,9 +7285,11 @@ function readGuestWorld(input) {
     calendar: (Array.isArray(input.calendar) ? input.calendar : []).slice(0, 40).filter(event => when(event?.at) && text(event?.title, 80))
       .map(event => ({ id: text(event.id, 80), at: event.at, title: text(event.title, 80), note: text(event.note, 160), done: event.done === true, hidden: false })),
     accounts: (Array.isArray(input.accounts) ? input.accounts : []).slice(0, 26).filter(item => text(item?.name, 40) && cents(item?.balance) != null)
-      .map(item => ({ id: text(item.id, 80), owner: item.owner === 'party' ? 'party' : 'own', ownerName: text(item.ownerName, 60) || null, name: text(item.name, 40), kind: ['money', 'debt', 'count'].includes(item.kind) ? item.kind : 'money',
+      .map(item => ({
+        id: text(item.id, 80), owner: item.owner === 'party' ? 'party' : 'own', ownerName: text(item.ownerName, 60) || null, name: text(item.name, 40), kind: ['money', 'debt', 'count'].includes(item.kind) ? item.kind : 'money',
         unit: item.kind === 'count' ? text(item.unit, 24) : '', balance: item.balance,
-        recent: (Array.isArray(item.recent) ? item.recent : []).slice(0, 8).filter(row => cents(row?.amount) && Number.isFinite(row?.at)).map(row => ({ amount: row.amount, note: text(row.note, 160), at: row.at })) })),
+        recent: (Array.isArray(item.recent) ? item.recent : []).slice(0, 8).filter(row => cents(row?.amount) && Number.isFinite(row?.at)).map(row => ({ amount: row.amount, note: text(row.note, 160), at: row.at }))
+      })),
     items: (Array.isArray(input.items) ? input.items : []).slice(0, 120).filter(item => text(item?.name, 60) && Number.isInteger(item?.qty) && item.qty >= 1 && item.qty <= World.limits.maxQuantity)
       .map(item => ({ id: text(item.id, 80), owner: item.owner === 'party' ? 'party' : 'own', ownerName: text(item.ownerName, 60) || null, name: text(item.name, 60), qty: item.qty, note: text(item.note, 120) })),
     phone: input.phone == null ? null : {
@@ -6876,8 +7297,10 @@ function readGuestWorld(input) {
       contacts: (Array.isArray(input.phone?.contacts) ? input.phone.contacts : []).slice(0, World.limits.contacts)
         .filter(item => text(item?.name, 48) && World.fictional(item?.number)).map(item => ({ id: text(item.id, 80), name: text(item.name, 48), number: item.number })),
       groups: (Array.isArray(input.phone?.groups) ? input.phone.groups : []).slice(0, World.limits.groups)
-        .filter(item => text(item?.name, 48) && !String(item.name).includes('·')).map(item => ({ id: text(item.id, 80), name: text(item.name, 48),
-          people: (Array.isArray(item.people) ? item.people : []).slice(0, World.limits.groupMembers).map(name => text(name, 48)).filter(Boolean) }))
+        .filter(item => text(item?.name, 48) && !String(item.name).includes('·')).map(item => ({
+          id: text(item.id, 80), name: text(item.name, 48),
+          people: (Array.isArray(item.people) ? item.people : []).slice(0, World.limits.groupMembers).map(name => text(name, 48)).filter(Boolean)
+        }))
     }
   };
 }
@@ -7318,8 +7741,8 @@ function healthJournalLine(sheet, before, after, kind) {
   const added = ChronicleSheets.health.types.filter(type => diff(type) > 0).map(type => diff(type) + ' ' + type);
   const what = kind === 'undo' ? sheet.name + ' reverses Blood healing.' :
     kind === 'classify' ? sheet.name + ' records existing wounds as ' + added.join(' and ') + '.' :
-    kind === 'clear' ? sheet.name + ' is free of injuries.' : kind === 'heal' ? sheet.name + ' heals.' :
-    sheet.name + ' takes ' + (added.length ? added.join(' and ') : 'more') + ' damage.';
+      kind === 'clear' ? sheet.name + ' is free of injuries.' : kind === 'heal' ? sheet.name + ' heals.' :
+        sheet.name + ' takes ' + (added.length ? added.join(' and ') : 'more') + ' damage.';
   const state = now.level ? now.label + ((penaltyText(now) ? ', ' + penaltyText(now) : '')) : 'Uninjured';
   return what + ' Health: ' + state + (now.note ? ' (' + now.note + ')' : '') + '.';
 }
@@ -7664,8 +8087,10 @@ function renderPresets() {
   }));
 }
 function savePreset() {
-  const draft = { id: editingPreset ?? undefined, name: $('preset-name').value, location: $('preset-location').value, time: $('preset-time').value, music: $('preset-music').value,
-    npcs: $('preset-npcs').value.split(',').map(name => name.trim()).filter(Boolean) };
+  const draft = {
+    id: editingPreset ?? undefined, name: $('preset-name').value, location: $('preset-location').value, time: $('preset-time').value, music: $('preset-music').value,
+    npcs: $('preset-npcs').value.split(',').map(name => name.trim()).filter(Boolean)
+  };
   if (changeDesk(table => ChronicleTools.savePreset(table, draft, id()), 'preset-feedback')) { fillPresetForm(null); renderPresets(); $('preset-feedback').textContent = 'Saved.'; }
 }
 // Starts a scene: music for everyone, the clock on to the preset's time, its NPCs, and a scene line in the journal.
@@ -7978,7 +8403,7 @@ function showNpcMenu(npc, anchor) {
   if (panel.matches?.(':popover-open')) panel.hidePopover();
   const close = action => () => { panel.hidePopover(); action(); };
   const items = [playerButton('Edit', close(() => editNpc(npc)), 'ghost'),
-    playerButton(ChroniclePortraits.figure(host.portraits, npc.name) ? 'Picture and moods' : 'Add picture', close(() => openPortraits(npc.name)), 'ghost')];
+  playerButton(ChroniclePortraits.figure(host.portraits, npc.name) ? 'Picture and moods' : 'Add picture', close(() => openPortraits(npc.name)), 'ghost')];
   if (hasAddon(host, 'phone')) {
     const contact = npcContact(npc.name);
     if (contact) items.push(element('p', 'In ' + (contact.owner === 'all' ? 'every phone' : npcPhoneLabel(contact.owner) + '\'s phone') + ' · ' + contact.number, 'npc-menu-note'),
@@ -8037,9 +8462,11 @@ function takeNpcNote(table, name) {
 }
 function saveNpc() {
   const before = editingNpc ? ChronicleNpcs.byId(host, editingNpc) : null;
-  const draft = { id: editingNpc ?? undefined, name: $('npc-name').value, role: $('npc-role').value, faction: $('npc-faction').value, place: $('npc-place').value,
+  const draft = {
+    id: editingNpc ?? undefined, name: $('npc-name').value, role: $('npc-role').value, faction: $('npc-faction').value, place: $('npc-place').value,
     attitude: $('npc-attitude').value, status: $('npc-status').value, note: $('npc-note').value,
-    central: $('npc-key').checked, motive: $('npc-motive').value, voice: $('npc-voice').value };
+    central: $('npc-key').checked, motive: $('npc-motive').value, voice: $('npc-voice').value
+  };
   let saved = null;
   const ok = changeDesk(table => {
     let next = ChronicleNpcs.save(table, draft, id());
@@ -8103,12 +8530,12 @@ const loreFields = {
   facts: [['text', 'Fact', 'area'], ['truth', 'Truth', 'choice', () => Object.entries(ChronicleLore.truths)], ['about', 'About', 'refs'], ['at', 'When (in-world)', 'text'], ['source', 'Source', 'text']],
   relationships: [['from', 'From', 'ref'], ['to', 'Towards', 'ref'], ...ChronicleLore.dimensions.map(name => [name, name === 'bond' ? 'Blood bond or other tie' : name[0].toUpperCase() + name.slice(1), 'text']), ['notes', 'Notes', 'area']],
   commitments: [['text', 'What was promised or is owed', 'area'], ['parties', 'Between', 'refs'], ['kind', 'Kind', 'choice', () => Object.entries(ChronicleLore.commitmentKinds)],
-    ['status', 'Status', 'choice', () => Object.entries(ChronicleLore.commitmentStatuses)], ['due', 'Due (in-world)', 'text']],
+  ['status', 'Status', 'choice', () => Object.entries(ChronicleLore.commitmentStatuses)], ['due', 'Due (in-world)', 'text']],
   permissions: [['grantor', 'Granted by', 'ref'], ['grantee', 'Granted to', 'ref'], ['right', 'Right (hunt, access, feed …)', 'text'], ['scope', 'Where or what', 'text'],
-    ['status', 'Status', 'choice', () => Object.entries(ChronicleLore.permissionStatuses)]],
+  ['status', 'Status', 'choice', () => Object.entries(ChronicleLore.permissionStatuses)]],
   custody: [['item', 'Item', 'text'], ['holder', 'Held by', 'ref'], ['owner', 'Owned by', 'ref', true], ['location', 'Kept where', 'text'], ['notes', 'Notes', 'area']],
   threads: [['title', 'Title', 'text'], ['status', 'Status', 'choice', () => Object.entries(ChronicleLore.threadStatuses)], ['premise', 'Premise: what it is about', 'area'],
-    ['next', 'Next step or trigger', 'area'], ['parties', 'Involves', 'refs'], ['notes', 'Preparation notes (only you and the AI see them)', 'area']]
+  ['next', 'Next step or trigger', 'area'], ['parties', 'Involves', 'refs'], ['notes', 'Preparation notes (only you and the AI see them)', 'area']]
 };
 // Longer limits for the bigger text fields; everything else takes 400 (areas) or 120 (lines).
 const loreLengths = { 'threads.premise': ChronicleLore.limits.premise, 'threads.notes': ChronicleLore.limits.prep, 'custody.notes': 600, 'relationships.notes': 600 };
@@ -8123,7 +8550,7 @@ function openLore() {
 }
 function loreSummary(kind, record) {
   if (kind === 'relationships') return [loreName(record.from) + ' → ' + loreName(record.to),
-    ChronicleLore.dimensions.filter(name => record[name]).map(name => name + ': ' + record[name]).join(' · ') + (record.notes ? ' — ' + record.notes : '')];
+  ChronicleLore.dimensions.filter(name => record[name]).map(name => name + ': ' + record[name]).join(' · ') + (record.notes ? ' — ' + record.notes : '')];
   if (kind === 'commitments') return [record.text, [ChronicleLore.commitmentKinds[record.kind], ChronicleLore.commitmentStatuses[record.status], record.parties.map(loreName).join(', '), record.due && 'due ' + record.due].filter(Boolean).join(' · ')];
   if (kind === 'permissions') return [loreName(record.grantor) + ' lets ' + loreName(record.grantee) + ' ' + record.right + (record.scope ? ' (' + record.scope + ')' : ''), ChronicleLore.permissionStatuses[record.status]];
   if (kind === 'custody') return [record.item, ['held by ' + loreName(record.holder), record.owner && 'owned by ' + loreName(record.owner), record.location].filter(Boolean).join(' · ')];
@@ -8142,8 +8569,10 @@ function renderLore() {
   let rows;
   if (kind === 'facts' && holder) {
     // What one character could act on: their own view of each fact.
-    rows = ChronicleLore.holderView(host, holder, { query }).map(view => ({ record: ChronicleLore.byId(host, 'facts', view.fact), lines: [view.text,
-      [ChronicleLore.stances[view.stance], view.perspective].filter(Boolean).join(': ')] }));
+    rows = ChronicleLore.holderView(host, holder, { query }).map(view => ({
+      record: ChronicleLore.byId(host, 'facts', view.fact), lines: [view.text,
+      [ChronicleLore.stances[view.stance], view.perspective].filter(Boolean).join(': ')]
+    }));
   } else {
     rows = ChronicleLore.list(host, kind).map(record => ({ record, lines: loreSummary(kind, record) }))
       .filter(row => !query || row.lines.join(' ').toLowerCase().includes(query));
@@ -8327,8 +8756,10 @@ function requestGroupRoll() {
       try { pool = derivePool(sheet, attribute, ability, difficulty); }
       catch (error) { group.members.push({ seatId: seat.id, character: seat.character, requestId: '', result: 'Cannot roll: ' + error.message }); continue; }
       const requestId = id();
-      rollRequests.set(seat.id, { id: requestId, sheetId: sheet.id, revision: sheet.revision, attribute, ability, difficulty, audience: '', stakes,
-        pool: ChronicleSheets.poolDice(pool), effectiveDifficulty: pool.difficulty, group: group.id });
+      rollRequests.set(seat.id, {
+        id: requestId, sheetId: sheet.id, revision: sheet.revision, attribute, ability, difficulty, audience: '', stakes,
+        pool: ChronicleSheets.poolDice(pool), effectiveDifficulty: pool.difficulty, group: group.id
+      });
       group.members.push({ seatId: seat.id, character: seat.character, requestId, result: '' });
       sendCheck(connectedSeat(seat.id));
     }
@@ -8625,6 +9056,10 @@ function applyJournalFilter() {
   }
 }
 $('journal-filter').onchange = () => {
+  if (phoneLayout?.matches && $('table').hasAttribute('data-voice')) {
+    $('table-more').hidePopover?.();
+    $('voice-log').onclick();
+  }
   journalFilter = ChronicleTools.filters.includes($('journal-filter').value) ? $('journal-filter').value : 'all';
   // Players' view also hides the Storyteller tools, so the table looks as it does from a player's seat.
   $('table').toggleAttribute('data-player-view', journalFilter === 'player');
@@ -8783,26 +9218,36 @@ function toggleMockDevice(owner) {
   changeWorld(table => {
     const items = World.itemsOf(table, owner);
     const linked = items.filter(item => item.phone);
-    if (linked.length) return linked.reduce((next, item) => World.updateItem(next, item.id, {phone:false}), table);
+    if (linked.length) return linked.reduce((next, item) => World.updateItem(next, item.id, { phone: false }), table);
     const existing = items.find(item => item.name === 'Dev phone');
     const device = existing?.id ?? id();
-    const next = existing ? table : World.addItem(table, {owner, name:'Dev phone', qty:1}, device);
-    return World.updateItem(next, device, {phone:true});
+    const next = existing ? table : World.addItem(table, { owner, name: 'Dev phone', qty: 1 }, device);
+    return World.updateItem(next, device, { phone: true });
   });
   renderMockPanel();
 }
 function mockTable() {
   const sheet = (draft, extra = {}) => ({ ...normalizeSheet(draft), id: id(), revision: 1, joinable: true, ...extra });
-  const ana = sheet({ name: 'Ana Kovač', kind: 'mortal', concept: 'Night-shift nursing student', humanity: 7, health: 'Uninjured', resources: { willpower: 5, willpowerMax: 5 },
-    attributes: { Strength: 2, Dexterity: 2, Stamina: 2, Charisma: 2, Manipulation: 2, Appearance: 2, Perception: 3, Intelligence: 3, Wits: 2 }, abilities: { Medicine: 3, Alertness: 2, Empathy: 2, Drive: 1 } });
-  const ben = sheet({ name: 'Ben Ruiz', clan: 'Brujah', generation: 12, concept: 'Bouncer with a grudge', humanity: 6, damage: { bashing: 2 }, resources: { blood: 8, bloodMax: 11, willpower: 4, willpowerMax: 4 },
-    attributes: { Strength: 3, Dexterity: 3, Stamina: 3, Charisma: 2, Manipulation: 2, Appearance: 2, Perception: 2, Intelligence: 2, Wits: 3 }, abilities: { Brawl: 3, Intimidation: 2, Streetwise: 2, Athletics: 2 } });
-  const cleo = sheet({ name: 'Cleo Hart', clan: 'Toreador', generation: 11, concept: 'Gallery owner', humanity: 7, damage: { lethal: 1, aggravated: 1 }, resources: { blood: 10, bloodMax: 12, willpower: 6, willpowerMax: 6 },
-    attributes: { Strength: 1, Dexterity: 3, Stamina: 2, Charisma: 3, Manipulation: 3, Appearance: 4, Perception: 3, Intelligence: 2, Wits: 2 }, abilities: { Expression: 3, Etiquette: 3, Subterfuge: 2, Empathy: 2 } });
+  const ana = sheet({
+    name: 'Ana Kovač', kind: 'mortal', concept: 'Night-shift nursing student', humanity: 7, health: 'Uninjured', resources: { willpower: 5, willpowerMax: 5 },
+    attributes: { Strength: 2, Dexterity: 2, Stamina: 2, Charisma: 2, Manipulation: 2, Appearance: 2, Perception: 3, Intelligence: 3, Wits: 2 }, abilities: { Medicine: 3, Alertness: 2, Empathy: 2, Drive: 1 }
+  });
+  const ben = sheet({
+    name: 'Ben Ruiz', clan: 'Brujah', generation: 12, concept: 'Bouncer with a grudge', humanity: 6, damage: { bashing: 2 }, resources: { blood: 8, bloodMax: 11, willpower: 4, willpowerMax: 4 },
+    attributes: { Strength: 3, Dexterity: 3, Stamina: 3, Charisma: 2, Manipulation: 2, Appearance: 2, Perception: 2, Intelligence: 2, Wits: 3 }, abilities: { Brawl: 3, Intimidation: 2, Streetwise: 2, Athletics: 2 }
+  });
+  const cleo = sheet({
+    name: 'Cleo Hart', clan: 'Toreador', generation: 11, concept: 'Gallery owner', humanity: 7, damage: { lethal: 1, aggravated: 1 }, resources: { blood: 10, bloodMax: 12, willpower: 6, willpowerMax: 6 },
+    attributes: { Strength: 1, Dexterity: 3, Stamina: 2, Charisma: 3, Manipulation: 3, Appearance: 4, Perception: 3, Intelligence: 2, Wits: 2 }, abilities: { Expression: 3, Etiquette: 3, Subterfuge: 2, Empathy: 2 }
+  });
   const sheets = [ana, ben, cleo];
   const seats = sheets.map((item, n) => ({ id: id(), token: id(), name: 'Mock player ' + (n + 1), character: item.name, sheetId: item.id }));
-  let table = { id: id(), title: 'Mock co-op table', rules: 'v20@1', sheets, seats, entries: [{ id: id(), kind: 'narration', style: 'scene', author: 'Storyteller', audience: '', at: Date.now(),
-    text: 'Development table. Three mock players sit here; act as them in the Mock players panel. Try Health, Phone, calls and roll requests.' }] };
+  let table = {
+    id: id(), title: 'Mock co-op table', rules: 'v20@1', sheets, seats, entries: [{
+      id: id(), kind: 'narration', style: 'scene', author: 'Storyteller', audience: '', at: Date.now(),
+      text: 'Development table. Three mock players sit here; act as them in the Mock players panel. Try Health, Phone, calls and roll requests.'
+    }]
+  };
   table = World.setClock(table, '1999-03-12T22:30', 'Mock night', id(), Date.now());
   table = World.addContact(table, { name: 'Iona' }, id());
   table = World.addContact(table, { name: 'Landlord', owner: ana.id }, id());
@@ -8828,8 +9273,10 @@ async function openMockTable() {
 function startMockPlayers() {
   stopMockPlayers();
   for (const seat of host.seats.filter(item => item.sheetId && !item.banned)) {
-    const peer = { mock: true, features: true, xp: true, presence: true, stage: true, layout: true, editMessages: true, portraits: true, characterReset: false, closed: false, closing: false, relayId: 'mock-' + seat.id,
-      log: [], check: null, call: null, sheet: null };
+    const peer = {
+      mock: true, features: true, xp: true, presence: true, stage: true, layout: true, editMessages: true, portraits: true, characterReset: false, closed: false, closing: false, relayId: 'mock-' + seat.id,
+      log: [], check: null, call: null, sheet: null
+    };
     peer.relay = { active: true, asHost: true, players: new Map(), rejected: new Set(), outbox: { push: ({ packet }) => { try { mockReceive(peer, packet); } catch (error) { console.warn(error); } } } };
     peers.add(peer);
     mockPlayers.add(peer);
@@ -8854,9 +9301,9 @@ function mockReceive(peer, packet) {
   if (!packet || typeof packet !== 'object') return;
   const short = packet.type === 'entry' ? 'entry: ' + String(packet.entry?.text ?? '').slice(0, 60) :
     packet.type === 'call' ? 'call: ' + packet.call?.state + (packet.call?.name ? ' from ' + packet.call.name : '') :
-    packet.type === 'roll-request' ? 'roll request: ' + (packet.check?.label ?? 'cancelled') :
-    packet.type === 'your-sheet' ? 'sheet: ' + (packet.sheet?.name ?? '') :
-    packet.type === 'audio' ? (packet.cue?.kind === 'music' ? 'music: ' + (ChronicleAudio.label(packet.cue.id) || 'silence') : 'sound: ' + ChronicleAudio.label(packet.cue?.id)) : packet.type;
+      packet.type === 'roll-request' ? 'roll request: ' + (packet.check?.label ?? 'cancelled') :
+        packet.type === 'your-sheet' ? 'sheet: ' + (packet.sheet?.name ?? '') :
+          packet.type === 'audio' ? (packet.cue?.kind === 'music' ? 'music: ' + (ChronicleAudio.label(packet.cue.id) || 'silence') : 'sound: ' + ChronicleAudio.label(packet.cue?.id)) : packet.type;
   // Repeated packets (world updates) collapse into one line with a count.
   const last = peer.log[0]?.match(/^(.*?)(?: ×(\d+))?$/u);
   if (last && last[1] === short) peer.log[0] = short + ' ×' + (Number(last[2] ?? 1) + 1);
@@ -8930,7 +9377,7 @@ $('storyteller-apply').onclick = () => {
   try {
     if (draft.proposal.kind === 'research') {
       researchedTurn = draft.turnId;
-      void runStoryteller(null,{source:draft.proposal.source,query:draft.proposal.query});
+      void runStoryteller(null, { source: draft.proposal.source, query: draft.proposal.query });
     } else if (draft.proposal.kind === 'roll') {
       localTurnRoll(draft.proposal);
       $('storyteller-status').textContent = 'Roll saved. Waiting for the consequence...';
@@ -8988,14 +9435,16 @@ async function swipeReply(entryId) {
   replaceJournalEntry(table.entries.find(row => row.id === entryId));
   $('storyteller-status').textContent = 'The Storyteller is writing another version…';
   try {
-    const proposal = await ChronicleStoryteller.requestProposal({ narration:ChronicleStoryteller.normalizeNarration(config.narration), endpoint:config.endpoint, provider:config.provider, model:config.model,
-      action:action.text, character, receipt, signal:run.signal, variantOf:ChronicleTurns.swipes(table, entryId).texts,
-      sceneNotes:ChronicleTurns.sceneNotes(table), world:ChronicleWorld.storytellerView(table, turn.actorId), portraits:ChroniclePortraits.storytellerView(table.portraits),
-      npcs:ChronicleNpcs.storytellerView(table, Array.isArray(table.sceneNpcs) ? table.sceneNpcs : []), lore:loreForTurn(table, turn.actorId, action.text),
-      profile:config.profiles?.[modelProfileKey(config.endpoint ?? defaultStorytellerEndpoint(config.provider),config.model,config.provider)], systemPrompt:config.prompts?.[table.id],
-      compaction:contextSettings(config), agent:config.agent === true, knowledge:agentKnowledge(table, turn.actorId),
-      lorebook:config.lorebooks?.[table.id], authorsNote:config.notes?.[table.id],
-      entries:ChronicleTurns.visible(table).filter(row => row.turnId !== turn.id && ChronicleTurns.shared(row)) });
+    const proposal = await ChronicleStoryteller.requestProposal({
+      narration: ChronicleStoryteller.normalizeNarration(config.narration), endpoint: config.endpoint, provider: config.provider, model: config.model,
+      action: action.text, character, receipt, signal: run.signal, variantOf: ChronicleTurns.swipes(table, entryId).texts,
+      sceneNotes: ChronicleTurns.sceneNotes(table), world: ChronicleWorld.storytellerView(table, turn.actorId), portraits: ChroniclePortraits.storytellerView(table.portraits),
+      npcs: ChronicleNpcs.storytellerView(table, Array.isArray(table.sceneNpcs) ? table.sceneNpcs : []), lore: loreForTurn(table, turn.actorId, action.text),
+      profile: config.profiles?.[modelProfileKey(config.endpoint ?? defaultStorytellerEndpoint(config.provider), config.model, config.provider)], systemPrompt: config.prompts?.[table.id],
+      compaction: contextSettings(config), agent: config.agent === true, knowledge: agentKnowledge(table, turn.actorId),
+      lorebook: config.lorebooks?.[table.id], authorsNote: config.notes?.[table.id],
+      entries: ChronicleTurns.visible(table).filter(row => row.turnId !== turn.id && ChronicleTurns.shared(row))
+    });
     if (swipeRun !== run) return;
     if (host !== table) throw Error('The table changed while the Storyteller was writing. Nothing was replaced.');
     const next = ChronicleTurns.addSwipe(table, entryId, proposal.text, Date.now());
@@ -9015,12 +9464,12 @@ async function swipeReply(entryId) {
 
 let gmRun = null;
 function openGmFlag(entryId) {
-  const turn = ChronicleTurns.gmTurn(host,entryId);
+  const turn = ChronicleTurns.gmTurn(host, entryId);
   if (!turn || sessionMode !== 'local' || $('gm-flag-dialog').open) return;
-  gmReview = {tableId:host.id,entryId};
+  gmReview = { tableId: host.id, entryId };
   $('gm-flag-category').value = turn.gmFlag?.category ?? 'rules';
   $('gm-flag-note').value = turn.gmFlag?.note ?? '';
-  const revise = Boolean(currentAI()?.model && !aiRun && ChronicleTurns.canCorrect(host,entryId));
+  const revise = Boolean(currentAI()?.model && !aiRun && ChronicleTurns.canCorrect(host, entryId));
   $('gm-flag-submit').disabled = false;
   $('gm-flag-submit').textContent = revise ? 'Flag & ask GM to correct' : 'Save flag';
   $('gm-flag-help').textContent = revise
@@ -9037,27 +9486,27 @@ function cancelGmFlag() {
 }
 $('gm-flag-close').onclick = cancelGmFlag;
 $('gm-flag-dialog').addEventListener('close', () => { if (!$('gm-flag-dialog').open) cancelGmFlag(); });
-$('gm-flag-form').addEventListener('submit',async event => {
+$('gm-flag-form').addEventListener('submit', async event => {
   event.preventDefault();
   const review = gmReview;
   if (gmRun || !review || host?.id !== review.tableId) return;
   const feedback = $('gm-flag-status');
-  const {entryId} = review;
+  const { entryId } = review;
   let run, timeout;
   try {
-    setHost(ChronicleTurns.flagGm(host,entryId,$('gm-flag-category').value,$('gm-flag-note').value,Date.now()));
+    setHost(ChronicleTurns.flagGm(host, entryId, $('gm-flag-category').value, $('gm-flag-note').value, Date.now()));
     const table = host;
-    const turn = ChronicleTurns.gmTurn(table,entryId);
+    const turn = ChronicleTurns.gmTurn(table, entryId);
     const prior = table.entries.find(row => row.id === entryId);
     replaceJournalEntry(prior);
     const config = currentAI();
-    if (!config?.model || aiRun || !ChronicleTurns.canCorrect(table,entryId)) {
+    if (!config?.model || aiRun || !ChronicleTurns.canCorrect(table, entryId)) {
       feedback.textContent = 'Flag saved. The journal and rolls were not changed.';
       return;
     }
     run = new AbortController();
     gmRun = run;
-    timeout = setTimeout(() => run.abort(),180000);
+    timeout = setTimeout(() => run.abort(), 180000);
     $('gm-flag-submit').disabled = true;
     feedback.textContent = 'Flag saved. The Storyteller is revisiting the reply...';
     const action = table.entries.find(row => row.id === turn.actionId);
@@ -9065,25 +9514,27 @@ $('gm-flag-form').addEventListener('submit',async event => {
     const scenario = table.scenarioId ? await scenarioGuide(table) : null;
     const guide = scenario?.guide;
     if (gmRun !== run || gmReview !== review || host !== table) return;
-    const query = [action.text,turn.gmFlag.note,prior.text].filter(Boolean).join(' ');
-    const canon = table.canon ? ChronicleCanon.lookup(ChronicleCanon.validate(table.canon),query,{forModel:true}) : null;
+    const query = [action.text, turn.gmFlag.note, prior.text].filter(Boolean).join(' ');
+    const canon = table.canon ? ChronicleCanon.lookup(ChronicleCanon.validate(table.canon), query, { forModel: true }) : null;
     const checkpoint = table.canonCheckpoint?.commit === (canon?.commit ?? null) ? table.canonCheckpoint : null;
-    const proposal = await ChronicleStoryteller.requestProposal({endpoint:config.endpoint,provider:config.provider,model:config.model,action:action.text,
-      narration:ChronicleStoryteller.normalizeNarration(config.narration),
-      character:tableSheets().find(sheet => sheet.id === turn.actorId),canon,checkpoint,receipt,signal:run.signal,
-      correction:{category:turn.gmFlag.category,note:turn.gmFlag.note,previous:prior.text},
-      archiveScene:ArchiveScene.context(table,turn.id), sceneState:SceneLog.state(table),
-      profile:config.profiles?.[modelProfileKey(config.endpoint ?? defaultStorytellerEndpoint(config.provider),config.model,config.provider)],
-      systemPrompt:config.prompts?.[table.id], scenarioGuide:guide, scenarioId:scenario?.scenarioId, responseLanguage:scenario?.language,
+    const proposal = await ChronicleStoryteller.requestProposal({
+      endpoint: config.endpoint, provider: config.provider, model: config.model, action: action.text,
+      narration: ChronicleStoryteller.normalizeNarration(config.narration),
+      character: tableSheets().find(sheet => sheet.id === turn.actorId), canon, checkpoint, receipt, signal: run.signal,
+      correction: { category: turn.gmFlag.category, note: turn.gmFlag.note, previous: prior.text },
+      archiveScene: ArchiveScene.context(table, turn.id), sceneState: SceneLog.state(table),
+      profile: config.profiles?.[modelProfileKey(config.endpoint ?? defaultStorytellerEndpoint(config.provider), config.model, config.provider)],
+      systemPrompt: config.prompts?.[table.id], scenarioGuide: guide, scenarioId: scenario?.scenarioId, responseLanguage: scenario?.language,
       ...(guide ? { historyLimit: 36 } : {}),
-      compaction:contextSettings(config),
+      compaction: contextSettings(config),
       onContext: report => {
-        if (gmRun === run && gmReview === review && host === table) { aiContextReport = {table:table.id,report}; renderContextMeter(); }
+        if (gmRun === run && gmReview === review && host === table) { aiContextReport = { table: table.id, report }; renderContextMeter(); }
       },
-      entries:ChronicleTurns.visible(table).filter(row => row.turnId !== turn.id && ChronicleTurns.shared(row))});
+      entries: ChronicleTurns.visible(table).filter(row => row.turnId !== turn.id && ChronicleTurns.shared(row))
+    });
     if (gmRun !== run || gmReview !== review || !$('gm-flag-dialog').open) return;
     if (host !== table) throw Error('The table changed while the GM was reviewing. The original reply was kept.');
-    const next = ChronicleTurns.correctGm(table,entryId,proposal.text,Date.now(),ChronicleCanon.evidence(canon,proposal.sourceIds));
+    const next = ChronicleTurns.correctGm(table, entryId, proposal.text, Date.now(), ChronicleCanon.evidence(canon, proposal.sourceIds));
     setHost(next.table);
     replaceJournalEntry(next.entry);
     feedback.textContent = 'Reply corrected. Recorded rolls and resources are unchanged.';
@@ -9173,9 +9624,11 @@ $('roll').addEventListener('submit', event => {
     if (isV20(host)) {
       const sheet = selectedSheet();
       const args = [values, clean($('stakes').value, 80), $('audience').value];
-      if (sessionMode === 'local' && ChronicleTurns.active(host)) localTurnRoll({...values, stakes:args[1],
+      if (sessionMode === 'local' && ChronicleTurns.active(host)) localTurnRoll({
+        ...values, stakes: args[1],
         specialty: !$('roll').elements.namedItem('specialty').disabled && values.specialty === true,
-        willpower: !$('roll-willpower').disabled && $('roll-willpower').checked === true });
+        willpower: !$('roll-willpower').disabled && $('roll-willpower').checked === true
+      });
       else {
         const contest = readRollContest();
         const rollId = id();
@@ -9228,12 +9681,14 @@ function requestRoll() {
       rollRequests.delete(seat.id);
       status("Roll request cancelled.");
     } else {
-      const {attribute, ability, difficulty} = rollValues();
+      const { attribute, ability, difficulty } = rollValues();
       const audience = $("audience").value;
       if (audience && audience !== seat.id && roomOf(seat.id)?.id !== audience) throw Error("A private roll must use this player as its audience.");
       const pool = derivePool(sheet, attribute, ability, difficulty);
-      rollRequests.set(seat.id, { id: id(), sheetId: sheet.id, revision: sheet.revision, attribute, ability, difficulty, audience,
-        stakes: clean($("stakes").value, 80), pool: ChronicleSheets.poolDice(pool), effectiveDifficulty: pool.difficulty });
+      rollRequests.set(seat.id, {
+        id: id(), sheetId: sheet.id, revision: sheet.revision, attribute, ability, difficulty, audience,
+        stakes: clean($("stakes").value, 80), pool: ChronicleSheets.poolDice(pool), effectiveDifficulty: pool.difficulty
+      });
       status("Roll requested from " + seat.character + ".");
       $("stakes").value = "";
     }
@@ -9439,8 +9894,10 @@ function sendPlayerRoll() {
     derivePool(guest.sheet, values.attribute, values.ability, values.difficulty);
     const rollId = id();
     guest.awaitRoll = rollId;
-    send(guest.peer, { type: 'free-roll', id: rollId, ...values, stakes: clean($('player-roll-stakes').value, 80),
-      ...(!$('player-roll-wp-row').hidden && $('player-roll-willpower').checked ? { willpower: true } : {}) });
+    send(guest.peer, {
+      type: 'free-roll', id: rollId, ...values, stakes: clean($('player-roll-stakes').value, 80),
+      ...(!$('player-roll-wp-row').hidden && $('player-roll-willpower').checked ? { willpower: true } : {})
+    });
     rememberRoll(guest.sheet, values);
     $('player-roll-stakes').value = '';
     $('player-roll-dialog').close();
@@ -9461,11 +9918,13 @@ function executeSystemRoll(requestId, sheetId, request, stakes = '', audience = 
   const system = sheetSystem(sheet);
   if (!system) throw Error('Choose a character before you roll.');
   checkAudience(audience);
-  const asked = Object.fromEntries(Object.entries(request).filter(([key, value]) => ['kind','skill','ability','attack','damage','mode','dc','bonus','critical'].includes(key) &&
-    ['string','number','boolean'].includes(typeof value)).map(([key, value]) => [key, typeof value === 'string' ? value.slice(0, 40) : value]));
+  const asked = Object.fromEntries(Object.entries(request).filter(([key, value]) => ['kind', 'skill', 'ability', 'attack', 'damage', 'mode', 'dc', 'bonus', 'critical'].includes(key) &&
+    ['string', 'number', 'boolean'].includes(typeof value)).map(([key, value]) => [key, typeof value === 'string' ? value.slice(0, 40) : value]));
   const result = system.sheets.roll(sheet, asked);
-  const receipt = Object.freeze({ type: system.receipts[0], requestId, rng: 'Web Crypto getRandomValues', request: Object.freeze(asked),
-    character: Object.freeze({ id: sheet.id, name: sheet.name, revision: sheet.revision }), result: Object.freeze(result) });
+  const receipt = Object.freeze({
+    type: system.receipts[0], requestId, rng: 'Web Crypto getRandomValues', request: Object.freeze(asked),
+    character: Object.freeze({ id: sheet.id, name: sheet.name, revision: sheet.revision }), result: Object.freeze(result)
+  });
   const text = [sheet.name, result.label, stakes].filter(Boolean).join(': ') + '\n' + system.sheets.format(result);
   const entry = { id: requestId, kind: 'roll', author: 'Storyteller', text, audience, receipt };
   commit(entry);
@@ -9586,23 +10045,23 @@ $('rules-search-local').onclick = async () => {
   const box = $('rules-local-results');
   const controller = new AbortController();
   ruleLookup?.abort();
-  ruleLookup=controller;
-  box.replaceChildren(element('p','Searching the local V20 book…','hint'));
+  ruleLookup = controller;
+  box.replaceChildren(element('p', 'Searching the local V20 book…', 'hint'));
   try {
-    const hits=await ChronicleStoryteller.research({source:'rules',query:$('rules-query').value.trim(),signal:controller.signal});
-    if (ruleLookup!==controller) return;
+    const hits = await ChronicleStoryteller.research({ source: 'rules', query: $('rules-query').value.trim(), signal: controller.signal });
+    if (ruleLookup !== controller) return;
     box.replaceChildren();
-    if (!hits.length) box.append(element('p','No local passage found. Try the exact name of the rule.','hint'));
+    if (!hits.length) box.append(element('p', 'No local passage found. Try the exact name of the rule.', 'hint'));
     for (const hit of hits) {
-      const row=element('article','','rule-reference');
-      row.append(element('h3',hit.title),element('p',hit.snippet));
+      const row = element('article', '', 'rule-reference');
+      row.append(element('h3', hit.title), element('p', hit.snippet));
       box.append(row);
     }
   } catch (error) {
-    if (ruleLookup===controller) box.replaceChildren(element('p',error.message,'hint'));
-  } finally { if(ruleLookup===controller) ruleLookup=null; }
+    if (ruleLookup === controller) box.replaceChildren(element('p', error.message, 'hint'));
+  } finally { if (ruleLookup === controller) ruleLookup = null; }
 };
-$('rules-dialog').addEventListener('close',()=>{ruleLookup?.abort();ruleLookup=null;});
+$('rules-dialog').addEventListener('close', () => { ruleLookup?.abort(); ruleLookup = null; });
 $('close-rules').onclick = () => $('rules-dialog').close();
 $('local-transcript').onclick = $('table-transcript').onclick = () => {
   if (!host) return;
@@ -9629,8 +10088,8 @@ $('chronicle-file').onchange = async () => {
     const raw = await file.text();
     if (host || guest || openingHost) return;
     const { table, images } = ChronicleBackup.restoreWithImages(raw, id(), id);
-    for (const [imageId, data] of Object.entries(images)) await ChroniclePortraits.save(imageId, data).catch(() => {});
-    await openHost(table,true,'local');
+    for (const [imageId, data] of Object.entries(images)) await ChroniclePortraits.save(imageId, data).catch(() => { });
+    await openHost(table, true, 'local');
     if (host?.id === table.id) status('Imported as a separate chronicle. Existing saves were not changed.');
   } catch (error) { status(error.message); }
 };
@@ -9848,7 +10307,7 @@ function leaveTable() {
   cancelStoryteller();
   cloudChoice = null;
   cancelGmFlag();
-  if ($('table').hasAttribute('data-voice') || $('table').hasAttribute('data-solo')) setupVoice(false);
+  setupVoice(false);
   document.body.classList.remove('at-table');
   void applyScenarioTheme(null);
   $('recap-offer').hidden = true;
@@ -9872,6 +10331,7 @@ function leaveTable() {
   host = null;
   clearTimeout(guest?.retryTimer);
   if (guest?.peer?.metered || guest?.canResume) rememberMeteredGuest(null);
+  if (meteredInvite?.group) meteredInvite = null;
   guest = null;
   sessionMode = 'guest';
   for (const peer of peers) drop(peer);
@@ -9900,6 +10360,10 @@ function leaveTable() {
 };
 
 function wakeMetered() {
+  if (meteredHost?.room?.expires <= Date.now()) {
+    lockLobby(meteredHost);
+    inviteStatus('Table code expired. Create a new code to invite more players.');
+  }
   if (meteredHost && !meteredHost.socket && !meteredHost.ready) {
     const session = meteredHost;
     clearTimeout(session.retryTimer);
@@ -9916,6 +10380,23 @@ window.addEventListener('pageshow', event => { if (event.persisted) wakeMetered(
 document.addEventListener?.('visibilitychange', () => { if (!document.hidden) wakeMetered(); });
 
 const embeddedMock = globalThis.location?.hash === '#dev-player' && window.frameElement?.parentElement?.id === 'mock-screen';
+if (canShareMeteredLink() && !meteredInvite && !relayInvite && !embeddedMock) {
+  const fragment = new URLSearchParams(location.hash.slice(1));
+  const code = LobbyCode.normalize(fragment.get('pair'));
+  if (code && validMeteredKey(fragment.get('key'))) {
+    $('nav-join').onclick();
+    $('join-code').value = code;
+    $('join-key').value = fragment.get('key');
+    $('join-key-details').open = false;
+    globalThis.history?.replaceState(null, '', location.pathname + location.search);
+  } else if (!location.hash) {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(key + 'paired'));
+      if (saved?.group && validMeteredKey(saved.key) && validMeteredPeer(saved.by) && validId(saved.table) &&
+        validId(saved.secret) && validId(saved.id) && sessionStorage.getItem(key + 'resume:' + saved.id)) meteredInvite = saved;
+    } catch { /* Optional tab recovery. */ }
+  }
+}
 if (embeddedMock) {
   $('lobby').hidden = true;
 } else if (meteredInvite) {

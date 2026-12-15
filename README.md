@@ -28,7 +28,7 @@ ChronicleDesk keeps the journal, the character sheets, the dice and the city aro
 - An offline V20 rules reference with page numbers.
 
 **Play together**
-- Invite players with a link. Each player gets their own seat, sheet and private messages, and the Storyteller can ask a single player for a roll.
+- Share one eight-character table code with your group or send individual links. Each player gets their own seat, sheet and private messages, and the Storyteller can ask a single player for a roll.
 - Players can roll on their own, text and call your NPCs, and decline a requested roll.
 - The connection is direct between browsers, and a short drop reconnects on its own.
 

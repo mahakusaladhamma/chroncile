@@ -9,7 +9,7 @@ const html = readFileSync(join(__dirname, '..', 'index.html'), 'utf8');
 const assets = [...html.matchAll(/<script src="([^"]+)" defer><\/script>/g)].map(match => match[1].split('?')[0]);
 const script = assets.map(asset => readFileSync(join(__dirname, '..', asset), 'utf8')).join('\n\n');
 test('GitHub Pages root loads only relative source assets from a project subpath', () => {
-  assert.deepEqual(assets, ['./src/systems.js','./src/v20-dice.js','./src/v20-sheets.js','./src/narration-audit.js','./src/archive-scene.js', './src/scene-log.js','./src/chronicle-turns.js','./src/chronicle-map.js','./src/chronicle-world.js','./src/beepbox-synth.js','./src/chronicle-songs.js','./src/chronicle-audio.js','./src/chronicle-tools.js','./src/chronicle-npcs.js','./src/chronicle-lore.js','./src/chronicle-changes.js','./src/chronicle-import.js','./src/chronicle-canon.js','./src/chronicle-portraits.js','./src/chronicle-storage.js','./src/chronicle-backup.js','./src/chronicle-wheel.js','./src/storyteller-provider.js','./src/storyteller-agent.js','./src/v20-reference.js','./src/v20-system.js','./src/v20-mechanics.js','./src/freeform-system.js','./src/dnd5e-rules.js','./src/dnd5e-system.js','./src/addon-phone.js','./src/v20-creation.js','./src/dnd5e-ui.js','./src/scene-layout.js','./src/scene-assets.js','./src/scene-sync.js','./src/scene-editor.js','./src/desk.js','./src/llm-lab.js']);
+  assert.deepEqual(assets, ['./src/systems.js','./src/v20-dice.js','./src/v20-sheets.js','./src/narration-audit.js','./src/archive-scene.js', './src/scene-log.js','./src/chronicle-turns.js','./src/chronicle-map.js','./src/chronicle-world.js','./src/beepbox-synth.js','./src/chronicle-songs.js','./src/chronicle-audio.js','./src/chronicle-tools.js','./src/chronicle-npcs.js','./src/chronicle-lore.js','./src/chronicle-changes.js','./src/chronicle-import.js','./src/chronicle-canon.js','./src/chronicle-portraits.js','./src/chronicle-storage.js','./src/chronicle-backup.js','./src/chronicle-wheel.js','./src/storyteller-provider.js','./src/storyteller-agent.js','./src/v20-reference.js','./src/v20-system.js','./src/v20-mechanics.js','./src/freeform-system.js','./src/dnd5e-rules.js','./src/dnd5e-system.js','./src/addon-phone.js','./src/v20-creation.js','./src/dnd5e-ui.js','./src/scene-layout.js','./src/scene-assets.js','./src/scene-sync.js','./src/scene-editor.js','./src/lobby-code.js','./src/lobby-qr.js','./src/desk.js','./src/llm-lab.js']);
   const css = html.match(/<link rel="stylesheet" href="([^"]+)">/)[1].split('?')[0];
   assert.equal(css, './src/desk.css');
   for (const asset of [...assets, css]) {
@@ -29,7 +29,7 @@ const sdp = [
   ''
 ].join('\r\n');
 
-function browser({ page, WebSocket, saved, tabStorage = new Map() } = {}) {
+function browser({ page, WebSocket, saved, tabStorage = new Map(), mobile } = {}) {
   const elements = new Map();
   const storage = { ...saved };
   Object.defineProperties(storage, {
@@ -60,6 +60,7 @@ function browser({ page, WebSocket, saved, tabStorage = new Map() } = {}) {
     close() { this.open = false; this.onclose?.(); }
   });
   const context = vm.createContext({
+    matchMedia: mobile && (query => query.includes('max-width') ? mobile : { matches: false }),
     sdp, crypto, btoa, atob, URL, URLSearchParams, AbortSignal, AbortController, TextDecoder, TextEncoder, File, Option: class {},
     navigator: { locks: { request: async (_name, _opts, action) => action({}) } },
     setTimeout: (callback, delay) => ({ callback, delay, cancelled: false }), clearTimeout: timer => { if (timer) timer.cancelled = true; },
@@ -107,6 +108,34 @@ function browser({ page, WebSocket, saved, tabStorage = new Map() } = {}) {
   return { run, storage, set: (name, value) => { context[name] = value; } };
 }
 
+test('Storyteller settings load Strata models with the supplied key and retain the provider on reload', async () => {
+  const { run, set, storage } = browser();
+  let authorization;
+  set('fetch', async (_url, options) => {
+    authorization = options.headers.Authorization;
+    return Response.json({ data: [{ id: 'local-model', object: 'model', owned_by: 'strata' }] });
+  });
+  await run("openHost({ id: id(), rules: 'v20@1', title: 'Glasgow', seats: [], entries: [] }, true, 'local')");
+  await run(`
+    $('storyteller-provider').value = 'strata';
+    $('storyteller-endpoint').value = 'http://127.0.0.1:8080/v1';
+    $('storyteller-key').value = 'test-strata-key';
+    $('storyteller-refresh').onclick()
+  `);
+  assert.equal(authorization, 'Bearer test-strata-key');
+  await run(`
+    $('storyteller-model').value = 'local-model';
+    $('storyteller-context-window').valueAsNumber = 32768;
+    $('storyteller-compact-threshold').valueAsNumber = 80;
+    $('storyteller-save').onclick()
+  `);
+  const restored = browser({ saved: storage }).run;
+  assert.equal(restored('aiSettings.provider'), 'strata', run("$('storyteller-settings-feedback').textContent"));
+  assert.equal(restored("localChoice('strata').apiKey"), 'test-strata-key');
+  assert.equal(restored("localChoice('strata').model"), 'local-model');
+  assert.notEqual(restored("modelProfileKey('url', 'model', 'strata')"), restored("modelProfileKey('url', 'model', 'local')"));
+});
+
 test('TURN is saved once, restored on reload, and applied to manual and managed peers', () => {
   const { run, storage } = browser({ page: 'https://example.github.io/desk/' });
   run(`
@@ -130,7 +159,7 @@ test('TURN is saved once, restored on reload, and applied to manual and managed 
   assert.equal(reopened('newPeer(id()).pc.config.iceServers.length'), 1);
 });
 
-test('a static invite uses Metered only for negotiation and rejoins an approved seat', async () => {
+function mockMetered({ sendOnly = false } = {}) {
   const sockets = new Map();
   const frames = [];
   const emit = (socket, frame) => queueMicrotask(() => socket.onmessage?.({ data: JSON.stringify(frame) }));
@@ -150,6 +179,7 @@ test('a static invite uses Metered only for negotiation and rejoins an approved 
       const frame = JSON.parse(json);
       frames.push(frame);
       if (frame.type === 'subscribe' || frame.type === 'unsubscribe' || frame.type === 'publish') {
+        if (sendOnly) return emit(this, { type: 'error', requestId: frame.requestId, code: 'channel_not_authorized' });
         this.channels ??= new Set();
         if (frame.type === 'subscribe') this.channels.add(frame.channel);
         if (frame.type === 'unsubscribe') this.channels.delete(frame.channel);
@@ -170,6 +200,121 @@ test('a static invite uses Metered only for negotiation and rejoins an approved 
     close() { sockets.delete(this.peerId); }
   }
 
+  return { sockets, frames, MeteredSocket };
+}
+
+test('one table code pairs multiple guests, isolates seats, and keeps approved reconnects when locked', async () => {
+  const { sockets, frames, MeteredSocket } = mockMetered();
+  const page = 'https://example.github.io/desk/';
+  const make = options => browser({ page, WebSocket: MeteredSocket, ...options });
+  const story = make();
+  const h = story.run;
+  h(`networkSettings.meteredKey = 'pk_live_test';
+    host = { id: id(), rules: 'freeform@1', title: 'Glasgow', seats: [], entries: [] };
+    sessionMode = 'coop'; updateInviteControls();`);
+  await h('$("create-lobby").onclick()');
+  const code = h('$("lobby-code").value');
+  assert.match(code, /^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+  const groupUrl = h('$("lobby-url").value');
+  assert.ok(groupUrl.startsWith(page + '#pair=' + code));
+  assert.ok(h('lobbyQrMatrix($("lobby-url").value).length') > 21);
+  const tabStorage = new Map();
+  const alice = make({ page: groupUrl, tabStorage });
+  assert.equal(alice.run('$("join-code").value'), code);
+  const bob = make();
+  bob.run(`$('nav-join').onclick(); $('join-code').value = '${code.toLowerCase().replace('-', ' ')}';
+    $('name').value = 'Bob';`);
+  await assert.rejects(bob.run('joinLobby()'), /group link/);
+  bob.run('$("join-key").value = "pk_live_test"');
+  alice.run('$("name").value = "Alice"');
+  await Promise.all([alice.run('joinLobby()'), bob.run('joinLobby()')]);
+  await setImmediate();
+  assert.equal(sockets.size, 3);
+  assert.equal(h('meteredHost.links.size'), 2);
+  assert.notEqual(alice.run('meteredInvite.id'), bob.run('meteredInvite.id'));
+  const pairFrames = frames.filter(f => ['pair', 'paired'].includes(f.data?.kind));
+  assert.equal(pairFrames.length, 4);
+  for (const secret of [code, h('host.id'), alice.run('meteredInvite.secret'), bob.run('meteredInvite.id')]) {
+    assert.ok(!JSON.stringify(pairFrames).includes(secret));
+  }
+  const channel = h('meteredHost.room.channel');
+  const link = h('meteredHost.links.get("' + alice.run('meteredInvite.id') + '")');
+  const hostChannel = link.peer.channel;
+  const playerChannel = { label: 'chronicle', readyState: 'open', bufferedAmount: 0, send(data) { hostChannel.onmessage({ data }); } };
+  alice.run('guest.peer.pc').ondatachannel({ channel: playerChannel });
+  hostChannel.send = data => playerChannel.onmessage({ data });
+  hostChannel.readyState = 'open';
+  hostChannel.onopen();
+  playerChannel.onopen();
+  assert.equal(link.peer.request.name, 'Alice');
+  assert.equal(alice.run('guest.admitted'), false);
+  story.set('alicePeer', link.peer);
+  h("approveJoin(alicePeer, 'Nyx')");
+  assert.equal(alice.run('guest.admitted'), true);
+  const returning = make({ saved: alice.storage });
+  returning.run('$("nav-join").onclick()');
+  assert.equal(returning.run('$("join-key").value'), 'pk_live_test');
+  h('$("lock-lobby").onclick()');
+  assert.equal(h('meteredHost.links.size'), 1);
+  assert.equal(h('meteredHost.room'), null);
+  assert.ok(![...sockets.values()][0].channels.has(channel));
+  const reloaded = make({ saved: alice.storage, tabStorage });
+  assert.equal(reloaded.run('guest.canResume'), true);
+  assert.equal(reloaded.run('meteredInvite.id'), link.id);
+  h('drop(alicePeer)');
+  await reloaded.run('guest.retryTimer.callback()');
+  await setImmediate();
+  assert.equal(link.peer.pc.remoteDescription.type, 'answer');
+  reloaded.run('leaveTable()');
+  assert.equal(tabStorage.size, 0);
+  assert.equal(reloaded.run('$("nav-join").hidden'), false);
+  await h('$("create-lobby").onclick()');
+  const previous = h('meteredHost.room');
+  await h('$("create-lobby").onclick()');
+  assert.equal(previous.timer.cancelled, true);
+  assert.notEqual(h('meteredHost.room.channel'), previous.channel);
+  const saved = h('readHostSession(host.id)');
+  assert.equal(saved.lobby.code, h('meteredHost.room.code'));
+  const restored = make({ saved: story.storage });
+  restored.set('hostCopy', h('host'));
+  await restored.run("host = hostCopy; sessionMode = 'coop'; networkSettings.meteredKey = 'pk_live_test'; restoreMeteredHost()");
+  assert.equal(restored.run('meteredHost.room.code'), saved.lobby.code);
+  restored.run('meteredHost.room.timer.callback()');
+  assert.equal(restored.run('meteredHost.room'), null);
+  assert.equal(restored.run('meteredHost.links.size'), 1);
+});
+
+test('table code rejects tampering, malformed input, and cancelled joins', async () => {
+  const { MeteredSocket, sockets } = mockMetered();
+  const { run } = browser({ page: 'https://example.github.io/desk/', WebSocket: MeteredSocket });
+  assert.equal(run("LobbyCode.normalize('aBcD 29Xp')"), 'ABCD-29XP');
+  assert.equal(run("LobbyCode.normalize('abcd-01!x')"), '');
+  await run("LobbyCode.derive('ABCD-29XP').then(room => globalThis.room = room)");
+  await run("room.seal(['pair','peer','nonce'],true).then(data => globalThis.proof = data)");
+  assert.equal(await run("room.open(['pair','other','nonce'],proof)"), null);
+  assert.equal(await run("room.open(['pair','peer','nonce'],proof)"), true);
+  run(`$('nav-join').onclick(); $('join-key').value = 'pk_live_test'; $('join-code').value = 'ABCD-29XP'; $('name').value = 'Guest';`);
+  const attempt = run('joinLobby()');
+  run('$("cancel-join").onclick()');
+  await attempt;
+  assert.equal(sockets.size, 0);
+  assert.equal(run('meteredInvite'), undefined);
+});
+
+test('a Send-only Metered key still creates individual links without advertising a working code', async () => {
+  const { MeteredSocket } = mockMetered({ sendOnly: true });
+  const { run } = browser({ page: 'https://example.github.io/desk/', WebSocket: MeteredSocket });
+  run("host = { id: id(), seats: [] }; networkSettings.meteredKey = 'pk_live_test'; sessionMode = 'coop'");
+  await run('$("create-lobby").onclick()');
+  assert.match(run('$("invite-status").textContent'), /Publish and Subscribe/);
+  assert.equal(run('$("lobby-share").hidden'), true);
+  await run('$("invite").onclick()');
+  assert.match(run('$("relay-link").value'), /#table=/);
+  assert.doesNotMatch(run('$("relay-link").value'), /resume=/);
+});
+
+test('a static invite uses Metered only for negotiation and rejoins an approved seat', async () => {
+  const { sockets, frames, MeteredSocket } = mockMetered();
   const hostBrowser = browser({ page: 'https://example.github.io/desk/index.html', WebSocket: MeteredSocket });
   const host = hostBrowser.run;
   host(`
@@ -1907,6 +2052,47 @@ test('changing kind keeps the seat, restores booked Blood after backup and never
   assert.equal(run("guestSheet(assigned).disciplines"), 'Potence 1');
   assert.equal(run("host.sheets[1].revision"), run("original.revision + 3"));
   assert.equal(run("changeKind('ghoul').clan"), 'Ventrue');
+});
+
+test('mobile co-op switches panes without losing drafts or changing the desktop split', () => {
+  const mobile = { matches: true };
+  const { run } = browser({ mobile });
+  run(`guest = { admitted:true, freeRoll:false, sheet:{ name:'Ana', attributes:{}, abilities:{} } };
+    $('table').hidden = false;
+    $('entry').value = 'Unsent';
+    setupVoice(true);
+    refreshPlayerRoll()`);
+  assert.equal(run("$('table').hasAttribute('data-stage-off')"), true);
+  assert.equal(run("$('tab-stage').hidden || $('tab-sheet').hidden"), false);
+  assert.equal(run("$('tab-dice').hidden"), true);
+  run("guest.freeRoll = true; refreshPlayerRoll()");
+  assert.equal(run("$('tab-dice').hidden"), false);
+  run("$('table').toggleAttribute('data-writing', true); $('tab-stage').onclick()");
+  assert.equal(run("$('table').hasAttribute('data-writing')"), false);
+  assert.equal(run("$('table').hasAttribute('data-side-off')"), true);
+  assert.equal(run("$('table').hasAttribute('data-stage-off')"), false);
+  run("$('tab-journal').onclick()");
+  assert.equal(run("$('table').hasAttribute('data-side-off')"), false);
+  assert.equal(run("$('entry').value"), 'Unsent');
+  mobile.matches = false;
+  run('renderLayout()');
+  assert.equal(run("$('table').hasAttribute('data-stage-off') || $('table').hasAttribute('data-side-off')"), false);
+});
+
+test('mobile solo keeps NPCs available and separates the Table page from desktop preferences', () => {
+  const mobile = { matches: true };
+  const { run } = browser({ mobile });
+  run(`host = { seats:[] }; sessionMode = 'local'; $('table').hidden = false;
+    write('table-sidebar', true); setupVoice(false); mountSoloControls()`);
+  assert.equal(run("$('mobile-actions').children.includes($('st-npcs'))"), true);
+  assert.equal(run("$('tab-stage').hidden"), true);
+  assert.equal(run('initialSidebarOpen()'), false);
+  run("$('tab-scene').onclick()");
+  assert.equal(run("$('table-sidebar').hidden"), false);
+  run("$('close-sidebar').onclick()");
+  assert.equal(run("$('table-sidebar').hidden"), true);
+  mobile.matches = false;
+  assert.equal(run('initialSidebarOpen()'), true);
 });
 
 test('voice play preserves drafts and uses the current seat for traits, rolls and inventory',()=>{

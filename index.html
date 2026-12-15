@@ -11,7 +11,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ChronicleDesk">
-<link rel="stylesheet" href="./src/desk.css?v=0.1.22">
+<meta name="chronicledesk-metered-key" content="">
+<link rel="stylesheet" href="./src/desk.css?v=0.1.25">
 </head>
 <body>
 <header class="masthead">
@@ -38,6 +39,7 @@
       <h1 id="heading" tabindex="-1">Chronicles</h1>
       <p id="subtitle" class="muted">Saved on this device</p>
     </div>
+    <span id="mobile-invite"></span>
     <button id="new-chronicle" class="primary" aria-haspopup="dialog"><span aria-hidden="true">＋</span> New chronicle</button>
   </div>
   <p id="status" class="notice" role="status"></p>
@@ -107,6 +109,7 @@
   </section>
   <section id="table" class="grid table-grid" aria-label="Chronicle table" hidden>
     <div class="panel journal-panel">
+      <div id="mobile-actions" role="group" aria-label="Quick actions"></div>
       <div class="journal-heading table-journal-heading">
         <h2>Journal</h2>
         <div id="st-bar" class="st-bar" role="toolbar" aria-label="Storyteller tools" hidden>
@@ -128,7 +131,7 @@
           <button type="button" id="tool-dice" class="table-tool" aria-haspopup="dialog" aria-controls="mechanics" aria-label="Roll dice" title="Roll dice"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 8.5h.01M15.5 15.5h.01M12 12h.01M15.5 8.5h.01M8.5 15.5h.01"/></svg><span>Roll dice</span></button>
           <button id="character-shortcut" type="button" class="table-tool" aria-haspopup="dialog" aria-controls="character-panel guest-character-dialog sheet-dialog" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 19v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m1-14a3 3 0 0 1 0 6m5 8v-2a4 4 0 0 0-3-4"/></svg><span>Characters</span></button>
           <button id="scene-open" type="button" class="table-tool" aria-haspopup="dialog" aria-controls="scene-builder" title="Scene layout" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 3H22V21H2ZM11 3V11M11 16V21M11 10H16M20 10H22"/></svg><span>Layout</span></button>
-          <button id="player-phone" type="button" class="table-tool" aria-haspopup="dialog" aria-controls="phone-dialog" title="Your character's phone: text or call your contacts" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></svg><span>Phone</span></button>
+          <button id="player-phone" aria-label="Phone" type="button" class="table-tool" aria-haspopup="dialog" aria-controls="phone-dialog" title="Your character's phone: text or call your contacts" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></svg><span>Phone</span></button>
           <button id="invite-toggle" type="button" class="table-tool" popovertarget="invite-popover" aria-haspopup="dialog" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 19v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m4-12v8m-4-4h8"/></svg><span>Invite</span></button>
           <select id="scene-jump" class="table-tool scene-jump" aria-label="Jump to a place in the journal" hidden></select>
           <select id="journal-filter" class="table-tool journal-filter" aria-label="Show in the journal">
@@ -139,7 +142,7 @@
             <option value="rolls">Rolls</option>
             <option value="private">Private</option>
           </select>
-          <button id="reading-mode" type="button" class="table-tool" aria-pressed="false" title="Reading mode: hide tools and widen the journal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h6a3 3 0 0 1 3 3v12a3 3 0 0 0-3-2H3zM21 5h-6a3 3 0 0 0-3 3v12a3 3 0 0 1 3-2h6z"/></svg><span>Read</span></button>
+          <button id="reading-mode" aria-label="Reading mode" type="button" class="table-tool" aria-pressed="false" title="Reading mode: hide tools and widen the journal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h6a3 3 0 0 1 3 3v12a3 3 0 0 0-3-2H3zM21 5h-6a3 3 0 0 0-3 3v12a3 3 0 0 1 3-2h6z"/></svg><span>Read</span></button>
           <button id="table-more-toggle" type="button" class="table-tool" popovertarget="table-more" aria-haspopup="dialog" hidden>More</button>
           <button id="sidebar-toggle" type="button" class="table-tool" aria-label="Toggle table sidebar" aria-controls="table-sidebar" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M15 5v14"/></svg><span id="sidebar-label">Table</span></button>
         </div>
@@ -362,6 +365,7 @@
     </div>
     <aside id="table-sidebar" class="panel" aria-label="Table sidebar" hidden>
       <div class="sidebar-head"><span>Table controls</span><button type="button" class="ghost" id="close-sidebar" aria-label="Collapse sidebar" title="Collapse sidebar">&times;</button></div>
+      <div id="mobile-world"></div>
       <h2 id="side-heading" tabindex="-1">Players</h2>
       <div id="host-controls" hidden>
         <section id="join-requests-panel" aria-labelledby="join-requests-heading" hidden>
@@ -421,9 +425,11 @@
     </aside>
     <nav id="mobile-tabs" class="mobile-tabs" aria-label="Table views">
       <button type="button" id="tab-journal" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h6a3 3 0 0 1 3 3v12a3 3 0 0 0-3-2H3zM21 5h-6a3 3 0 0 0-3 3v12a3 3 0 0 1 3-2h6z"/></svg><span>Journal</span></button>
-      <button type="button" id="tab-scene" aria-controls="table-sidebar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span>Scene</span></button>
+      <button type="button" id="tab-stage" aria-controls="voice-stage" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8M8 9v4m4-6v8m4-6v4"/></svg><span>Stage</span></button>
+      <button type="button" id="tab-scene" aria-controls="table-sidebar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span>Table</span></button>
       <button type="button" id="tab-sheet" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20v-1.5A4.5 4.5 0 0 1 9.5 14h5a4.5 4.5 0 0 1 4.5 4.5V20"/></svg><span>Sheet</span></button>
       <button type="button" id="tab-dice" aria-haspopup="dialog" aria-controls="mechanics"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 8.5h.01M15.5 15.5h.01M12 12h.01M15.5 8.5h.01M8.5 15.5h.01"/></svg><span>Dice</span></button>
+      <button type="button" id="tab-more" popovertarget="table-more" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.1m6.9 0h.1m6.9 0h.1" stroke-width="3"/></svg><span>More</span></button>
     </nav>
   </section>
   <section class="desk-pop" id="cast-list" popover aria-label="Scene cast"></section>
@@ -438,6 +444,11 @@
     <button id="reset-view" type="button">Reset layout</button>
   </section>
   <section id="table-more" role="dialog" aria-label="More table tools" popover>
+    <header id="mobile-menu-head"><h2>Table tools</h2><button type="button" popovertarget="table-more" popovertargetaction="hide" aria-label="Close tools">&times;</button></header>
+    <section id="mobile-journal"><h3>Journal</h3></section>
+    <section id="mobile-play"><h3>Characters &amp; world</h3></section>
+    <section id="mobile-story"><h3>Storyteller</h3></section>
+    <section id="mobile-settings"><h3>Session</h3></section>
     <button id="tool-rules" type="button" aria-haspopup="dialog" aria-controls="rules-dialog" hidden>V20 rules</button>
     <button id="canon-tool" type="button" aria-haspopup="dialog" aria-controls="canon-dialog" hidden>Chronicle canon</button>
     <button id="storyteller-settings" data-ai type="button" aria-haspopup="dialog" hidden>AI settings</button>
@@ -487,15 +498,31 @@
       <button type="button" class="dialog-close" popovertarget="invite-popover" popovertargetaction="hide" aria-label="Close invite popover">&times;</button>
     </header>
         <div class="button-row">
-          <button id="invite" class="primary">Create invite link</button>
-          <button id="pair-invite" class="ghost" hidden>Pairing code</button>
+          <button id="create-lobby" class="primary" hidden>Create table code</button>
+          <button id="invite" class="ghost">Create invite link</button>
+          <button id="pair-invite" class="ghost" hidden>Manual exchange</button>
         </div>
-        <p id="invite-help" class="hint" hidden>Set up Metered signaling to create invite links.</p>
+        <p id="invite-help" class="hint" hidden>Set up Metered signaling for table codes and invite links.</p>
         <button id="invite-settings" type="button" class="ghost small" hidden>Open settings</button>
+        <div id="lobby-share" hidden>
+          <label for="lobby-code">Table code for your group</label>
+          <div class="link-row"><input id="lobby-code" class="table-code" readonly><button id="copy-lobby">Copy</button></div>
+          <p id="lobby-expiry" class="hint"></p>
+          <div class="button-row">
+            <button type="button" id="lobby-link" class="small">Copy group link</button>
+            <button type="button" id="lock-lobby" class="ghost small">Lock code</button>
+          </div>
+          <input id="lobby-url" aria-label="Group link" readonly hidden>
+          <details id="lobby-scan">
+            <summary>QR code for new devices</summary>
+            <canvas id="lobby-qr" role="img" aria-label="Scan to join this table"></canvas>
+            <p class="hint">Scan or use the group link once to set up this browser for future codes.</p>
+          </details>
+        </div>
         <div id="relay-share" hidden>
           <label for="relay-link">Player link, send it privately</label>
           <div class="link-row"><input id="relay-link" readonly><button id="copy-relay">Copy</button><button id="share-relay" type="button" hidden>Share</button></div>
-          <button id="revoke-metered" class="ghost small" hidden>Revoke all links</button>
+          <button id="revoke-metered" class="ghost small" hidden>Revoke individual links</button>
         </div>
     <div id="host-pairing">
       <div id="outgoing" class="section-divider" hidden>
@@ -678,16 +705,29 @@
     <form id="join">
       <label for="name">Your display name</label>
       <input id="name" maxlength="48" required autofocus autocomplete="nickname">
+      <div id="code-join" hidden>
+        <label for="join-code">Table code</label>
+        <input id="join-code" class="table-code" placeholder="K7NF-42XP" maxlength="16" spellcheck="false" autocapitalize="characters" autocomplete="off">
+        <details id="join-key-details">
+          <summary>Connection setup</summary>
+          <p class="hint">First time here? Scan the host’s QR code or open their group link. You can also paste their Metered publishable key below.</p>
+          <label for="join-key">Metered publishable key</label>
+          <input id="join-key" maxlength="256" placeholder="pk_live_…" spellcheck="false" autocomplete="off">
+        </details>
+      </div>
+      <div id="manual-join">
       <input id="offer-file" class="file-input" type="file" accept=".txt,.cdpair,text/plain">
       <label id="offer-file-label" class="file-picker" for="offer-file">Choose offer file</label>
       <details id="offer-paste" class="paste-code">
         <summary>Paste offer code</summary>
         <textarea id="offer" aria-label="Storyteller's offer code" maxlength="32000" spellcheck="false" rows="3"></textarea>
       </details>
+      </div>
+      <button type="button" id="switch-join" class="ghost small" hidden>Use manual offer</button>
       <p id="join-feedback" class="notice" role="status"></p>
       <div class="button-row dialog-actions">
         <button id="cancel-join" type="button" class="ghost">Cancel</button>
-        <button class="primary">Generate answer</button>
+        <button id="join-submit" class="primary">Generate answer</button>
       </div>
     </form>
   </dialog>
@@ -725,7 +765,7 @@
     <div id="metered-settings">
       <label for="metered-key">Metered Realtime Messaging publishable key</label>
       <input id="metered-key" maxlength="256" placeholder="pk_live_…" spellcheck="false" autocomplete="off">
-      <p class="hint">Enable Send for invite links. Also enable Publish and Subscribe for reconnect after the Storyteller loses their connection (channel pattern: chronicledesk-*).</p>
+      <p class="hint">Enable Send for links. Table codes and automatic host rediscovery also require Publish and Subscribe on chronicledesk-*.</p>
     </div>
     <label class="check"><input id="pairing-fallback" type="checkbox"> Manual pairing codes (fallback)</label>
     <p class="hint">Exchange offer and answer files by hand when invite links are not available.</p>
@@ -1611,7 +1651,9 @@
 <script src="./src/scene-assets.js?v=1" defer></script>
 <script src="./src/scene-sync.js?v=1" defer></script>
 <script src="./src/scene-editor.js?v=2" defer></script>
-<script src="./src/desk.js?v=0.1.22" defer></script>
+<script src="./src/lobby-code.js?v=1" defer></script>
+<script src="./src/lobby-qr.js?v=1" defer></script>
+<script src="./src/desk.js?v=0.1.25" defer></script>
 <script src="./src/llm-lab.js?v=0.1.8" defer></script>
 </body>
 </html>

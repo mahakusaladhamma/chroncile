@@ -132,7 +132,7 @@ test('the table has the time, calendar and money UI and shares it with co-op pla
   for (const id of ['world-card', 'world-dialog', 'world-advance', 'world-event', 'world-book', 'world-time-open', 'world-calendar-open', 'world-money-open', 'tool-world', 'tool-calendar', 'tool-money']) assert.match(html, new RegExp('id="' + id + '"'));
   assert.match(desk, /send\(peer, \{ type: 'world', world: worldFor\(peer\.seat\) \}\)/);
   assert.match(desk, /packet\?\.type === 'world'/);
-  assert.match(desk, /world:ChronicleWorld\.storytellerView\(table, turn\.actorId\)/);
+  assert.match(desk, /world:\s*ChronicleWorld\.storytellerView\(table, turn\.actorId\)/);
 });
 
 const ANA = '00000000-0000-4000-8000-00000000000a';

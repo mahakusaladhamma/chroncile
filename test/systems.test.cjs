@@ -78,7 +78,7 @@ test('saved V20 and Freeform chronicles still pass the backup check; an unknown 
 
 test('the core names V20 only where the V20 dice and receipts are meant', () => {
   const desk = src('desk.js');
-  const named = desk.split('\n').filter(line => /rules\s*[!=]==\s*['"]v20@1['"]/.test(line));
+  const named = desk.split(/\r?\n/).filter(line => /rules\s*[!=]==\s*['"]v20@1['"]/.test(line));
   assert.deepEqual(named, ["const isV20 = table => table?.rules === 'v20@1';"]);
   assert.doesNotMatch(src('chronicle-turns.js'), /rules\s*[!=]==\s*'v20@1'/);
   assert.doesNotMatch(src('chronicle-backup.js'), /rules\s*[!=]==\s*'v20@1'/);
