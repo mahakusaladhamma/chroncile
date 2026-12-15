@@ -432,6 +432,7 @@ function renderMortalStep(keepFocus = false) {
   $('mortal-body').replaceChildren(pages[mortalStep]());
   $('mortal-feedback').textContent = '';
   $('mortal-back').hidden = mortalStep === 0;
+  $('mortal-debug').hidden = false;
   $('mortal-next').textContent = mortalStep === creationSteps.length - 1 ? 'Create character' : 'Next';
   if (focused) $('mortal-body').querySelector?.('[aria-label="' + focused.replace(/["\\]/gu, '') + '"]')?.focus();
   else if (!keepFocus) $('mortal-body').scrollTop = 0;
@@ -472,6 +473,7 @@ function renderFreebieSpend(keepFocus = false) {
   $('mortal-body').replaceChildren(page);
   $('mortal-feedback').textContent = '';
   $('mortal-back').hidden = true;
+  $('mortal-debug').hidden = true;
   $('mortal-next').textContent = 'Save';
   if (focused) $('mortal-body').querySelector?.('[aria-label="' + focused.replace(/["\\]/gu, '') + '"]')?.focus();
 }
@@ -600,6 +602,7 @@ function renderXpSpend(keepFocus = false) {
   }
   $('mortal-body').replaceChildren(page);
   $('mortal-back').hidden = true;
+  $('mortal-debug').hidden = true;
   $('mortal-next').textContent = host ? 'Spend' : 'Spend and tell the Storyteller';
   if (focused) $('mortal-body').querySelector?.('[aria-label="' + focused.replace(/["\\]/gu, '') + '"]')?.focus();
 }
@@ -667,6 +670,19 @@ function receiveXpSpend(peer, packet) {
 function wireCreation() {
   $('mortal-dialog').onclose = () => { freebieSpend = null; xpSpend = null; };
   $('mortal-back').onclick = () => { if (mortalDraft && mortalStep > 0) { mortalStep--; renderMortalStep(); } };
+  // Debug Generate (like the sheet editor's): a legal test character of the chosen kind in one click.
+  $('mortal-debug').onclick = () => {
+    if (!host || !supports(host, 'creation') || !mortalDraft) return;
+    let suffix = 1;
+    while (tableSheets().some(sheet => sheet.name === 'Debug Character ' + suffix)) suffix++;
+    const clan = mortalDraft.kind === 'ghoul' ? mortalDraft.domitorClan || '' : mortalDraft.clan || 'Brujah';
+    try {
+      const sheet = saveHostSheet(null, creationKind().build(ChronicleSheets.debugDraft(creationRules(), 'Debug Character ' + suffix, clan)));
+      mortalDraft = null;
+      $('mortal-dialog').close();
+      finishCreated(sheet);
+    } catch (error) { $('mortal-feedback').textContent = error.message; }
+  };
   $('mortal-next').onclick = () => {
     if (freebieSpend) {
       try { saveFreebieSpend(); } catch (error) { $('mortal-feedback').textContent = error.message; }
@@ -693,13 +709,17 @@ function wireCreation() {
       const sheet = saveHostSheet(null, creationKind().build(mortalDraft));
       mortalDraft = null;
       $('mortal-dialog').close();
-      actorChoices.set(host.id, sheet.id);
-      try { write(actorKey(), sheet.id); } catch { /* The in-memory choice is enough. */ }
-      refreshActiveCharacter();
-      refreshRollSheets(sheet.id);
-      renderCharacterRoster();
-      updateRoll();
-      openSheetEditor(sheet, true);
+      finishCreated(sheet);
     } catch (error) { $('mortal-feedback').textContent = error.message; }
   };
+}
+// A created character becomes the active one and opens in the sheet editor.
+function finishCreated(sheet) {
+  actorChoices.set(host.id, sheet.id);
+  try { write(actorKey(), sheet.id); } catch { /* The in-memory choice is enough. */ }
+  refreshActiveCharacter();
+  refreshRollSheets(sheet.id);
+  renderCharacterRoster();
+  updateRoll();
+  openSheetEditor(sheet, true);
 }
