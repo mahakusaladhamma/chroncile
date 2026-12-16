@@ -1,8 +1,9 @@
 // The table's in-world clock, calendar, resources and phone. Pure functions: the caller persists the returned table.
-// table.world = { clock: { now, log }, calendar: [...], currency, accounts: [...], money: [...], phone: { region, contacts, numbers, groups } }
+// table.world = { clock: { now, log }, calendar: [...], currency, accounts: [...], money: [...], phone: { region, contacts, numbers, groups, socials } }
 // A time is "YYYY-MM-DDTHH:MM" in the story's own calendar (Gregorian, no time zones).
 const ChronicleWorld = (() => {
-  const limits = Object.freeze({ clockLog: 500, events: 200, money: 2000, note: 160, title: 80, maxMinutes: 10 * 366 * 24 * 60, maxCents: 100_000_000_00, accounts: 100, accountsPerOwner: 12, contacts: 120, groups: 30, groupMembers: 16, items: 400, itemsPerOwner: 60, maxQuantity: 99999 });
+  const limits = Object.freeze({ clockLog: 500, events: 200, money: 2000, note: 160, title: 80, maxMinutes: 10 * 366 * 24 * 60, maxCents: 100_000_000_00, accounts: 100, accountsPerOwner: 12, contacts: 120, groups: 30, groupMembers: 16, items: 400, itemsPerOwner: 60, maxQuantity: 99999,
+    socials: 80, socialsPerOwner: 10, socialHistory: 30, socialCount: 999_999_999_999 });
   const pattern = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/u;
   const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -354,6 +355,55 @@ const ChronicleWorld = (() => {
     return fail('No free fictional number is left in this range. Try another region.');
   }
   const withPhone = (table, patch) => withWorld(table, { phone: { ...phone(table), ...patch } });
+  // Fictional accounts stay with the character when a handset changes hands.
+  const socials = table => Array.isArray(phone(table).socials) ? phone(table).socials : [];
+  const socialsOf = (table, owner) => socials(table).filter(item => item.owner === owner);
+  const socialMetrics = Object.freeze(['followers', 'views', 'clicks', 'likes']);
+  const socialLabel = (key, platform) => key === 'followers' && platform.toLowerCase() === 'youtube'
+    ? 'Subscribers' : key[0].toUpperCase() + key.slice(1);
+  const validCount = (value, signed = false) => Number.isInteger(value) &&
+    (signed || value >= 0) && Math.abs(value) <= limits.socialCount;
+  const socialSummary = ({ platform, handle, followers, views, clicks, likes }) =>
+    ({ platform, handle, followers, views, clicks, likes });
+  function validSummary(item) {
+    return typeof item?.platform === 'string' && item.platform.trim() && item.platform.length <= 32 &&
+      typeof item.handle === 'string' && item.handle.trim() && item.handle.length <= 48 &&
+      socialMetrics.every(key => validCount(item[key]));
+  }
+  const readSocials = items => Array.isArray(items) ? items.slice(0, limits.socialsPerOwner).filter(validSummary).map(socialSummary) : [];
+  const sameSocial = (a, b) => a.owner === b.owner && a.platform.toLowerCase() === b.platform.toLowerCase() &&
+    a.handle.toLowerCase() === b.handle.toLowerCase();
+  // Provide totals when creating or editing a profile, or signed increments for a new update.
+  function saveSocial(table, input, id, relative = false) {
+    if (typeof id !== 'string' || !id.trim() || id.length > 80) fail('Invalid social account ID.');
+    const list = socials(table);
+    const old = list.find(item => item.id === id);
+    if (!old && relative) fail('Choose an existing social account.');
+    const owner = old?.owner ?? input.owner;
+    if (!table.sheets?.some(sheet => sheet.id === owner)) fail('Choose a character.');
+    if (!old && (list.length >= limits.socials || socialsOf(table, owner).length >= limits.socialsPerOwner)) fail('Too many social accounts.');
+    const platform = text(input.platform ?? old?.platform, 32, 'Platform');
+    const handle = text(input.handle ?? old?.handle, 48, 'Account name').replace(/^@+\s*/u, '');
+    if (!handle) fail('Enter an account name.');
+    const account = { id, owner, platform, handle, history: old?.history ?? [] };
+    if (list.some(item => item !== old && sameSocial(item, account))) fail('This character already has that account.');
+    const changes = {};
+    for (const key of socialMetrics) {
+      const before = old?.[key] ?? 0;
+      const value = input[key] ?? (relative ? 0 : before);
+      if (!validCount(value, relative)) fail('Enter whole numbers up to 999,999,999,999.');
+      const after = relative ? before + value : value;
+      if (!validCount(after)) fail(socialLabel(key, platform) + ' must be between 0 and 999,999,999,999.');
+      account[key] = after;
+      changes[key] = after - before;
+    }
+    if (socialMetrics.some(key => changes[key])) {
+      const entry = { when: now(table), note: text(input.note, limits.note, 'Note', false), ...changes };
+      account.history = [...account.history, entry].slice(-limits.socialHistory);
+    } else if (relative || input.note?.trim()) fail('Enter a change to at least one counter.');
+    return withPhone(table, { socials: old ? list.map(item => item === old ? account : item) : [...list, account] });
+  }
+  const removeSocial = (table, id) => withPhone(table, { socials: socials(table).filter(item => item.id !== id) });
   // Switching the region gives every contact and character a new number from that region's fictional range.
   function setPhoneRegion(table, region, random) {
     if (!Object.hasOwn(regions, region)) fail('Choose a region for phone numbers.');
@@ -449,6 +499,7 @@ const ChronicleWorld = (() => {
   const accountVisible = (table, id) => !world(table).hiddenAccounts?.includes(id);
   function publicView(table, actorId) {
     const clock = now(table);
+    const profiles = actorId ? socialsOf(table, actorId).map(socialSummary) : [];
     const owners = ['party', ...(actorId ? [actorId] : [])];
     const accounts = world(table).financeOff ? [] : owners.flatMap(owner => accountsOf(table, owner)).filter(item => accountVisible(table, item.id)).filter(item => balance(table, item.id) != null || item.id !== item.owner)
       .map(item => ({ id: item.id, owner: item.owner === 'party' ? 'party' : 'own', ownerName: ownerName(table, item.owner), name: item.name, kind: item.kind, unit: item.unit,
@@ -457,6 +508,7 @@ const ChronicleWorld = (() => {
     return { now: clock, currency: currency(table), items, calendar: agenda(table).map(({ id, at, title, note, done }) => ({ id, at, title, note, done })), accounts,
       ...(world(table).financeOff ? { financeOff: true } : {}),
       phone: !hasPhone(table, actorId) ? null : { own: actorId ? ownNumbers(table)[actorId] ?? null : null, contacts: visibleContacts(table, actorId).map(({ id, name, number }) => ({ id, name, number })),
+        ...(profiles.length ? { socials: profiles } : {}),
         groups: actorId ? visibleGroups(table, actorId).map(group => ({ id: group.id, name: group.name, people: groupPeople(table, group) })) : [] },
       ...(mapAPI().hasMap(table) ? { map: mapAPI().publicView(table, actorId ?? null) } : {}) };
   }
@@ -471,10 +523,12 @@ const ChronicleWorld = (() => {
     const chats = actorId != null ? visibleGroups(table, actorId).map(group => group.name + ': ' + groupPeople(table, group).join(', ')) : [];
     const own = actorId != null ? ownNumbers(table)[actorId] : null;
     const place = mapAPI().storytellerView(table, actorId);
-    if (!clock && !upcoming.length && !resources.length && !carried.length && !phoneBook.length && !chats.length && !place) return null;
+    const profiles = actorId && hasPhone(table, actorId) ? socialsOf(table, actorId).map(item =>
+      item.platform + ' @' + item.handle + ': ' + socialMetrics.map(key => item[key] + ' ' + socialLabel(key, item.platform).toLowerCase()).join(', ')) : [];
+    if (!clock && !upcoming.length && !resources.length && !carried.length && !phoneBook.length && !chats.length && !place && !profiles.length) return null;
     return { ...(place ? { map: place } : {}), ...(clock ? { now: longWhen(clock), daylight: phase(clock) } : {}), ...(upcoming.length ? { calendar: upcoming } : {}),
       ...(resources.length ? { characterResources: resources } : {}), ...(carried.length ? { characterItems: carried } : {}), ...(phoneBook.length ? { phoneContacts: phoneBook, ...(own ? { phoneNumber: own } : {}) } : {}),
-      ...(chats.length ? { phoneGroups: chats } : {}) };
+      ...(profiles.length ? { socials: profiles } : {}), ...(chats.length ? { phoneGroups: chats } : {}) };
   }
   // Checks a world object from a backup against the sheets it may refer to.
   function validate(value, sheetIds = new Set()) {
@@ -546,7 +600,19 @@ const ChronicleWorld = (() => {
     }
     if (value.phone !== undefined) {
       const p = value.phone;
-      ok(p && typeof p === 'object' && Object.keys(p).every(key => ['region', 'contacts', 'numbers', 'groups'].includes(key)) && (p.region === undefined || Object.hasOwn(regions, p.region)), 'Invalid phone data.');
+      ok(p && typeof p === 'object' && Object.keys(p).every(key => ['region', 'contacts', 'numbers', 'groups', 'socials'].includes(key)) && (p.region === undefined || Object.hasOwn(regions, p.region)), 'Invalid phone data.');
+      if (p.socials !== undefined) {
+        ok(Array.isArray(p.socials) && p.socials.length <= limits.socials, 'Invalid social accounts.');
+        const seen = [];
+        for (const item of p.socials) {
+          ok(validSummary(item) && typeof item.id === 'string' && item.id.trim() && item.id.length <= 80 && sheetIds.has(item.owner) &&
+            !seen.some(other => other.id === item.id || sameSocial(other, item)) && seen.filter(other => other.owner === item.owner).length < limits.socialsPerOwner, 'Invalid social account.');
+          ok(Array.isArray(item.history) && item.history.length <= limits.socialHistory && item.history.every(row =>
+            row && (row.when === null || typeof row.when === 'string' && normalizeWhen(row.when) === row.when) && typeof row.note === 'string' &&
+            row.note.length <= limits.note && socialMetrics.every(key => validCount(row[key], true))), 'Invalid social history.');
+          seen.push(item);
+        }
+      }
       ok(p.contacts === undefined || (Array.isArray(p.contacts) && p.contacts.length <= limits.contacts && p.contacts.every(item => item && typeof item.id === 'string' &&
         typeof item.name === 'string' && item.name.trim() && item.name.length <= 48 && fictional(item.number) && (item.owner === 'all' || sheetIds.has(item.owner)))), 'Invalid phone contact.');
       ok(p.groups === undefined || (Array.isArray(p.groups) && p.groups.length <= limits.groups && p.groups.every(item => item && typeof item.id === 'string' &&
@@ -559,6 +625,7 @@ const ChronicleWorld = (() => {
     calendar, addEvent, updateEvent, removeEvent, agenda, reached, currency, setCurrency, parseAmount, formatMoney, formatAmount, account, accountsOf, allAccounts, accountName, ownerName,
     addAccount, removeAccount, balance, book, transferMoney, undoMoney, history, resourceLines,
     regions, fictional, phoneRegion, contacts, visibleContacts, ownNumbers, newNumber, setPhoneRegion, addContact, renumberContact, removeContact, groups, addGroup, removeGroup, visibleGroups, groupPeople, parseGroup, groupText, ensureOwnNumber, parseText, textTo, textFrom, parseCall, callText, callClock,
+    socials, socialsOf, socialMetrics, socialLabel, saveSocial, removeSocial, readSocials,
     hasPhone, accountVisible, publicView, storytellerView, validate });
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ChronicleWorld;

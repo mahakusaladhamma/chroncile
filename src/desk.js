@@ -6801,6 +6801,9 @@ const worldPeers = () => [...peers].filter(peer => peer.features && peer.seat &&
 function worldFor(seatId) {
   const seat = host?.seats.find(item => item.id === seatId);
   const view = World.publicView(host, seatSheet(seat)?.id);
+  // Fit social summaries into the remaining space without displacing calendar or map data.
+  const profiles = view.phone?.socials;
+  if (profiles) delete view.phone.socials;
   // Keep the packet within the pairing transport: nearest open entries first, then trim notes.
   view.calendar = view.calendar.filter(event => !event.done).slice(0, 20);
   while (JSON.stringify(view).length > limits.packet - 1500 && view.calendar.length) view.calendar.pop();
@@ -6811,6 +6814,13 @@ function worldFor(seatId) {
     const far = view.map.places.reduce((a, b) => b.id !== here.id && Math.hypot(b.x - here.x, b.y - here.y) >= Math.hypot(a.x - here.x, a.y - here.y) ? b : a, here);
     view.map.places = view.map.places.filter(place => place.id !== far.id);
     view.map.routes = view.map.routes.filter(route => route.a !== far.id && route.b !== far.id);
+  }
+  if (profiles) {
+    view.phone.socials = profiles;
+    while (profiles.length && JSON.stringify(view).length > limits.packet - 100) {
+      profiles.pop();
+      view.phone.socialsTruncated = true;
+    }
   }
   return view;
 }
@@ -6851,7 +6861,7 @@ function refreshWorld() {
   refreshVoiceReference();
   const v20 = supports(host, 'world') || Boolean(guest?.world);
   const card = $('world-card');
-  const hasPhone = Boolean(view?.phone?.own || view?.phone?.contacts?.length || view?.map);
+  const hasPhone = Boolean(view?.phone?.own || view?.phone?.contacts?.length || view?.phone?.socials?.length || view?.map);
   // Without the phone add-on the map still opens in the phone's frame, from the map shortcut and the quick wheel.
   const hasAnything = view && (view.now || view.calendar.length || view.accounts.length || view.items?.length || hasPhone);
   card.hidden = !v20 || (!view?.host && !hasAnything);
@@ -7294,6 +7304,8 @@ function readGuestWorld(input) {
       .map(item => ({ id: text(item.id, 80), owner: item.owner === 'party' ? 'party' : 'own', ownerName: text(item.ownerName, 60) || null, name: text(item.name, 60), qty: item.qty, note: text(item.note, 120) })),
     phone: input.phone == null ? null : {
       own: World.fictional(input.phone?.own) ? input.phone.own : null,
+      socials: World.readSocials(input.phone?.socials),
+      socialsTruncated: input.phone?.socialsTruncated === true,
       contacts: (Array.isArray(input.phone?.contacts) ? input.phone.contacts : []).slice(0, World.limits.contacts)
         .filter(item => text(item?.name, 48) && World.fictional(item?.number)).map(item => ({ id: text(item.id, 80), name: text(item.name, 48), number: item.number })),
       groups: (Array.isArray(input.phone?.groups) ? input.phone.groups : []).slice(0, World.limits.groups)

@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ChronicleDesk">
 <meta name="chronicledesk-metered-key" content="">
-<link rel="stylesheet" href="./src/desk.css?v=0.1.25">
+<link rel="stylesheet" href="./src/desk.css?v=0.1.26">
 </head>
 <body>
 <header class="masthead">
@@ -1321,6 +1321,31 @@
             </form>
             <p id="phone-send-hint" class="phone-note" hidden></p>
           </section>
+          <section id="phone-socials-view" class="phone-list" aria-label="Socials" hidden>
+            <p class="phone-app-title" aria-hidden="true">Socials</p>
+            <p class="phone-own" id="social-owner-name"></p>
+            <div id="social-list"></div>
+            <button type="button" class="phone-pill" id="social-new">+ Add account</button>
+            <form class="phone-group" id="social-form" hidden>
+              <h3 id="social-title">Add account</h3>
+              <label id="social-owner-field">Character<select id="social-owner" required></select></label>
+              <label id="social-platform-field">Platform
+                <input id="social-platform" list="social-platforms" maxlength="32" required autocomplete="off">
+                <datalist id="social-platforms">
+                  <option value="YouTube"></option><option value="Instagram"></option><option value="TikTok"></option>
+                  <option value="Twitch"></option><option value="Bluesky"></option><option value="X"></option>
+                </datalist>
+              </label>
+              <label id="social-handle-field">Account name<input id="social-handle" maxlength="48" placeholder="@handle" required autocomplete="off"></label>
+              <p class="phone-note" id="social-hint"></p>
+              <div class="social-grid" id="social-inputs"></div>
+              <label>Note (optional)<input id="social-note" maxlength="160" placeholder="e.g. New video went viral"></label>
+              <div class="social-actions">
+                <button class="phone-pill" id="social-save">Save</button>
+                <button type="button" class="phone-pill ghost-pill" id="social-cancel">Cancel</button>
+              </div>
+            </form>
+          </section>
           <section id="phone-map-view" class="phone-map" aria-label="Maps" hidden>
             <p class="phone-app-title" aria-hidden="true">Maps</p>
             <p id="map-here" class="phone-own"></p>
@@ -1349,6 +1374,7 @@
           <p id="phone-feedback" class="phone-feedback" role="status"></p>
           <nav class="phone-dock" aria-label="Phone apps">
             <button type="button" id="phone-app-messages" class="phone-dock-app" aria-pressed="true"><span class="phone-dock-icon messages" aria-hidden="true">&#9993;</span>Messages</button>
+            <button type="button" id="phone-app-socials" class="phone-dock-app" aria-pressed="false"><span class="phone-dock-icon socials" aria-hidden="true">@</span>Socials</button>
             <button type="button" id="phone-app-maps" class="phone-dock-app" title="Maps (M)" aria-pressed="false"><span class="phone-dock-icon maps" aria-hidden="true">&#10148;</span>Maps</button>
           </nav>
         </div>
@@ -1623,7 +1649,7 @@
 <script src="./src/scene-log.js?v=0.1.8" defer></script>
 <script src="./src/chronicle-turns.js?v=0.1.13" defer></script>
 <script src="./src/chronicle-map.js?v=0.1.8" defer></script>
-<script src="./src/chronicle-world.js?v=0.1.8" defer></script>
+<script src="./src/chronicle-world.js?v=0.1.9" defer></script>
 <script src="./src/beepbox-synth.js?v=4.2.0" defer></script>
 <script src="./src/chronicle-songs.js?v=0.1.8" defer></script>
 <script src="./src/chronicle-audio.js?v=0.1.8" defer></script>
@@ -1645,7 +1671,7 @@
 <script src="./src/freeform-system.js?v=0.1.8" defer></script>
 <script src="./src/dnd5e-rules.js?v=0.1.8" defer></script>
 <script src="./src/dnd5e-system.js?v=0.1.8" defer></script>
-<script src="./src/addon-phone.js?v=0.1.8" defer></script>
+<script src="./src/addon-phone.js?v=0.1.9" defer></script>
 <script src="./src/v20-creation.js?v=0.1.9" defer></script>
 <script src="./src/dnd5e-ui.js?v=0.1.8" defer></script>
 <script src="./src/scene-layout.js?v=1" defer></script>
@@ -1654,7 +1680,7 @@
 <script src="./src/scene-editor.js?v=2" defer></script>
 <script src="./src/lobby-code.js?v=1" defer></script>
 <script src="./src/lobby-qr.js?v=1" defer></script>
-<script src="./src/desk.js?v=0.1.25" defer></script>
+<script src="./src/desk.js?v=0.1.26" defer></script>
 <script src="./src/llm-lab.js?v=0.1.8" defer></script>
 </body>
 </html>

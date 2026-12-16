@@ -137,6 +137,64 @@ test('the table has the time, calendar and money UI and shares it with co-op pla
 
 const ANA = '00000000-0000-4000-8000-00000000000a';
 const BEN = '00000000-0000-4000-8000-00000000000b';
+
+test('social accounts track totals, signed activity and the in-world time across backups', () => {
+  const start = World.setClock(table(), '2026-03-03T19:00', '', 'c1', 1);
+  const before = World.saveSocial(start, { owner: ANA, platform: ' YouTube ', handle: '@ana', followers: 42, clicks: 30 }, 'channel');
+  let t = World.saveSocial(before, { followers: -2, views: 230, clicks: 11, likes: 7, note: 'New short' }, 'channel', true);
+  assert.equal(World.socials(before)[0].followers, 42);
+  assert.deepEqual(World.publicView(t, ANA).phone.socials, [
+    { platform: 'YouTube', handle: 'ana', followers: 40, views: 230, clicks: 41, likes: 7 }
+  ]);
+  assert.deepEqual(World.socials(t)[0].history.at(-1), {
+    when: '2026-03-03T19:00', note: 'New short', followers: -2, views: 230, clicks: 11, likes: 7
+  });
+  assert.match(World.storytellerView(t, ANA).socials[0], /40 subscribers/);
+  t = World.saveSocial(t, { handle: 'ana2', likes: 5 }, 'channel');
+  assert.equal(World.socials(t)[0].history.at(-1).likes, -2);
+  assert.equal(World.socials(t)[0].views, 230);
+  const restored = Backup.restore(Backup.serialize(t), '00000000-0000-4000-8000-000000000002');
+  assert.deepEqual(restored.world.phone, t.world.phone);
+  assert.deepEqual(World.socials(World.removeSocial(t, 'channel')), []);
+});
+
+test('socials follow the character and phone access, keeping history out of guest and model views', () => {
+  const input = { owner: ANA, platform: 'NightFeed', handle: 'moon', followers: 50, note: 'Private' };
+  let t = World.saveSocial(table(), input, 'first');
+  assert.equal(World.publicView(t, BEN).phone.socials, undefined);
+  assert.equal(World.publicView(t, null).phone.socials, undefined);
+  assert.equal(World.storytellerView(t, BEN)?.socials, undefined);
+  assert.doesNotMatch(JSON.stringify(World.storytellerView(t, ANA)), /Private/);
+  assert.match(World.storytellerView(t, ANA).socials[0], /50 followers/);
+  assert.throws(() => World.saveSocial(t, { ...input, handle: '@MOON' }, 'dup'), /already/);
+  t = World.saveSocial(t, { ...input, owner: BEN, followers: 7 }, 'second');
+  t.world.requirePhone = true;
+  assert.equal(World.publicView(t, ANA).phone, null);
+  assert.equal(World.storytellerView(t, ANA)?.socials, undefined);
+  t = World.updateItem(World.addItem(t, { owner: ANA, name: 'Phone', qty: 1 }, 'device'), 'device', { phone: true });
+  assert.equal(World.publicView(t, ANA).phone.socials[0].followers, 50);
+  t = World.updateItem(t, 'device', { owner: BEN });
+  assert.equal(World.publicView(t, BEN).phone.socials[0].followers, 7);
+  assert.equal(World.publicView(t, ANA).phone, null);
+});
+
+test('invalid social accounts, counts and history are rejected and activity stays bounded', () => {
+  const input = { owner: ANA, platform: 'YouTube', handle: 'art' };
+  let t = World.saveSocial(table(), input, 'a');
+  for (const clicks of [-1, 0.1, NaN, Infinity, '5', World.limits.socialCount + 1]) {
+    assert.throws(() => World.saveSocial(t, { clicks }, 'a', true));
+  }
+  assert.throws(() => World.saveSocial(t, { ...input, owner: 'party' }, 'b'));
+  assert.throws(() => World.saveSocial(t, { ...input, handle: '@' }, 'b'));
+  for (let i = 0; i <= World.limits.socialHistory; i++) t = World.saveSocial(t, { clicks: 1 }, 'a', true);
+  const [profile] = World.socials(t);
+  assert.equal(profile.history.length, World.limits.socialHistory);
+  assert.equal(profile.clicks, World.limits.socialHistory + 1);
+  for (const patch of [{ likes: -5 }, { owner: BEN }, { history: [{}] }]) {
+    assert.throws(() => World.validate({ phone: { socials: [{ ...profile, ...patch }] } }, new Set([ANA])), /social/);
+  }
+  assert.deepEqual(World.readSocials([null, { ...profile, views: -1 }, profile]), World.publicView(t, ANA).phone.socials);
+});
 const sheetIds = new Set([ANA, BEN]);
 
 test('characters hold several resources: debts go below zero, counted things keep their unit', () => {

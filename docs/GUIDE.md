@@ -164,6 +164,14 @@ New blank V20 tables require an inventory phone. Existing tables can opt in unde
 
 Select a character, the total or one account in the status bar. The browser remembers the choice and bar visibility per chronicle and player character. Use **Finances** to bring the bar back. The Storyteller can disable finances for the table or archive individual accounts. Archived accounts retain their history and disappear from player balances and totals. Choose **Restore** to show them again. **Remove** is available for unused custom accounts.
 
+## Socials on the phone
+
+Open **Phone → Socials → Add account**. Pick a platform or type your own, enter the character's handle and set the starting totals. YouTube tracks subscribers, other platforms track followers. Each account also tracks views, clicks and likes. All numbers are fictional and entered manually. No connection to a social network is required.
+
+Use **Log change** for gains or losses, such as +120 subscribers and +3500 clicks after a video release. Leave untouched counters blank. **Edit** sets exact totals or renames the account. **Activity** retains the last 30 changes with optional notes and the in-game date when the clock is set.
+
+In solo play, select the active character first. In co-op, the Storyteller manages accounts and players see only their own totals while they have phone access. The AI Storyteller receives the acting character's totals while they have access. Activity notes stay with the host. Accounts and history are included in chronicle backups.
+
 ## Group chats on the phone
 
 In the Storyteller phone, **New group chat** takes a name and the people in it: characters and contacts from the phone book. Group chats sit at the top of the Messages list. Every character in a group sees it on their own phone and writes in it as themselves. The Storyteller writes as one of the group's contacts (in solo play the chips under the messages switch between your character and those contacts). Messages are ordinary journal lines, `[Group Coterie] On my way.` from a character and `[Group Coterie · Iona] Hurry.` from a contact, so they reach backups and the AI Storyteller like texts. In co-op, new group messages reach only the participating seats with phone access and the Storyteller. Existing journal entries keep their original audience. A player's phone opens on its own when someone else writes in one of their groups. Removing a contact takes them out of every group.

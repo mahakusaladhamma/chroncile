@@ -89,6 +89,7 @@ function openMockPhone(peer) {
   openPhone(null, { asPlayer: true, app: 'messages' });
 }
 function openPhone(contactId = null, { asPlayer = false, app = contactId ? 'messages' : phoneApp } = {}) {
+  socialEditor = null;
   phoneAsPlayer = asPlayer || !host;
   // Without the add-on the frame only shows the map.
   if (!phoneEnabled()) { app = 'maps'; contactId = null; }
@@ -118,8 +119,16 @@ function renderPhone() {
   $('phone-own').hidden = !$('phone-own').textContent;
   if (!phoneEnabled()) phoneApp = 'maps';
   $('phone-app-messages').hidden = !phoneEnabled();
-  for (const [name, button] of [['messages', $('phone-app-messages')], ['maps', $('phone-app-maps')]]) button.setAttribute('aria-pressed', String(phoneApp === name));
+  $('phone-app-socials').hidden = !phoneEnabled();
+  for (const name of ['messages', 'maps', 'socials']) $('phone-app-' + name).setAttribute('aria-pressed', String(phoneApp === name));
   $('phone-map-view').hidden = phoneApp !== 'maps';
+  $('phone-socials-view').hidden = phoneApp !== 'socials';
+  if (phoneApp === 'socials') {
+    $('phone-list-view').hidden = true;
+    $('phone-thread-view').hidden = true;
+    renderSocials(owner);
+    return;
+  }
   if (phoneApp === 'maps') { $('phone-list-view').hidden = true; $('phone-thread-view').hidden = true; renderMap(); return; }
   const chats = phoneGroups();
   const current = contacts.find(item => item.id === phoneContact);
@@ -654,6 +663,114 @@ function notePhoneEntry(entry) {
   openPhone(phoneGroups().some(group => group.id === name) ? name : phoneContacts().find(contact => contact.name === name)?.id ?? null);
 }
 
+// Socials uses the active character in solo play, including the player's phone shortcut.
+let socialEditor = null;
+const canEditSocials = () => Boolean(host) && (sessionMode === 'local' ? Boolean(phoneOwner()) : !phoneAsPlayer) && phoneEnabled();
+const socialNumber = number => number.toLocaleString('en-US');
+function renderSocials(owner) {
+  const editable = canEditSocials();
+  const profiles = !host ? guest?.world?.phone?.socials ?? [] : owner ? World.socialsOf(host, owner.id)
+    : editable ? World.socials(host) : [];
+  const hasCharacter = owner || (editable && tableSheets().length);
+  if (!editable || socialEditor?.owner !== owner?.id) socialEditor = null;
+  $('social-owner-name').textContent = owner?.name ?? (hasCharacter ? 'All characters' : 'Choose a character to see their accounts.');
+  $('social-form').hidden = !socialEditor;
+  $('social-new').hidden = !editable || !hasCharacter || Boolean(socialEditor);
+  const list = $('social-list');
+  list.hidden = Boolean(socialEditor);
+  if (socialEditor) return; // A world refresh must not replace an unfinished edit.
+  list.replaceChildren();
+  if (!host && guest?.world?.phone?.socialsTruncated) list.append(element('p', 'Some accounts could not fit in this update. Ask the Storyteller for their totals.', 'phone-note'));
+  else if (!profiles.length && hasCharacter) list.append(element('p', editable
+    ? 'Track a fictional channel or profile. No sign-in needed.' : 'No accounts yet. The Storyteller can add one.', 'phone-note'));
+  for (const item of profiles) {
+    const card = element('article', '', 'phone-group social-card');
+    const name = owner ? '' : ' · ' + World.ownerName(host, item.owner);
+    card.append(element('h3', item.platform + name), element('strong', '@' + item.handle));
+    const stats = element('dl', '', 'social-grid');
+    for (const key of World.socialMetrics) {
+      const metric = element('div', '');
+      metric.append(element('dt', World.socialLabel(key, item.platform)), element('dd', socialNumber(item[key])));
+      stats.append(metric);
+    }
+    card.append(stats);
+    if (editable) {
+      const actions = element('div', '', 'social-actions');
+      const remove = playerButton('Remove', () => {
+        if (confirm('Remove ' + item.platform + ' @' + item.handle + ' and its history?')) socialChange(table => World.removeSocial(table, item.id));
+      }, 'phone-pill danger-pill');
+      actions.append(playerButton('Log change', () => editSocial(item, true), 'phone-pill'),
+        playerButton('Edit', () => editSocial(item), 'phone-pill ghost-pill'), remove);
+      card.append(actions);
+      if (item.history.length) {
+        const history = element('details', '', 'social-history');
+        history.append(element('summary', 'Activity (' + item.history.length + ')'));
+        for (const row of [...item.history].reverse()) {
+          const entry = element('div', '');
+          const title = [row.when && World.shortWhen(row.when), row.note].filter(Boolean).join(' · ');
+          if (title) entry.append(element('strong', title));
+          entry.append(element('p', World.socialMetrics.filter(key => row[key]).map(key =>
+            (row[key] > 0 ? '+' : '') + socialNumber(row[key]) + ' ' + World.socialLabel(key, item.platform).toLowerCase()).join(' · ')));
+          history.append(entry);
+        }
+        card.append(history);
+      }
+    }
+    list.append(card);
+  }
+}
+function editSocial(item, relative = false) {
+  if (!canEditSocials()) return;
+  const owner = phoneOwner();
+  socialEditor = { owner: owner?.id, item, relative, inputs: {} };
+  $('phone-feedback').textContent = '';
+  $('social-title').textContent = relative ? item.platform + ' @' + item.handle : item ? 'Edit account' : 'Add account';
+  const select = $('social-owner');
+  select.replaceChildren();
+  for (const sheet of tableSheets()) select.add(new Option(sheet.name, sheet.id));
+  select.value = item?.owner ?? owner?.id ?? tableSheets()[0]?.id;
+  $('social-owner-field').hidden = Boolean(owner || item);
+  $('social-platform-field').hidden = $('social-handle-field').hidden = relative;
+  $('social-platform').value = item?.platform ?? 'YouTube';
+  $('social-handle').value = item?.handle ?? '';
+  $('social-note').value = '';
+  $('social-hint').textContent = relative ? 'Enter gains or losses, e.g. +120 or -5. Leave unchanged counts blank.' : 'Enter current totals. You can type any platform name.';
+  $('social-save').textContent = relative ? 'Log change' : 'Save account';
+  const grid = $('social-inputs');
+  grid.replaceChildren();
+  for (const key of World.socialMetrics) {
+    const label = element('label', '');
+    const caption = element('span', '');
+    const input = element('input', '');
+    input.type = 'text';
+    input.inputMode = relative ? 'text' : 'numeric';
+    input.pattern = relative ? '(?:[+]|-)?[0-9]+' : '[0-9]+';
+    input.maxLength = relative ? 13 : 12;
+    input.placeholder = relative ? 'Now ' + socialNumber(item[key]) : '0';
+    input.value = !relative && item ? String(item[key]) : '';
+    socialEditor.inputs[key] = input;
+    label.append(caption, input);
+    grid.append(label);
+    if (key === 'followers') {
+      $('social-platform').oninput = () => { caption.textContent = World.socialLabel(key, $('social-platform').value.trim()); };
+      $('social-platform').oninput();
+    } else caption.textContent = World.socialLabel(key, $('social-platform').value);
+  }
+  renderSocials(owner);
+  $('phone-socials-view').scrollTop = 0;
+  (relative ? socialEditor.inputs.followers : item ? $('social-handle') : $('social-platform')).focus();
+}
+function socialChange(change) {
+  if (!canEditSocials()) return;
+  if (!changeWorld(change)) { $('phone-feedback').textContent = $('world-feedback').textContent; return; }
+  closeSocialEditor();
+}
+function closeSocialEditor() {
+  socialEditor = null;
+  $('phone-feedback').textContent = '';
+  renderSocials(phoneOwner());
+}
+
 // Buttons and forms of the phone dialog and the call panel.
 function wirePhone() {
   $('phone-send').addEventListener('submit', event => {
@@ -696,6 +813,18 @@ function wirePhone() {
   };
   $('phone-back').onclick = () => { phoneContact = null; renderPhone(); };
   $('phone-app-messages').onclick = () => { phoneApp = 'messages'; $('phone-feedback').textContent = ''; renderPhone(); };
+  $('phone-app-socials').onclick = () => { phoneApp = 'socials'; $('phone-feedback').textContent = ''; renderPhone(); };
+  $('social-new').onclick = () => editSocial(null);
+  $('social-cancel').onclick = closeSocialEditor;
+  $('social-form').addEventListener('submit', event => {
+    event.preventDefault();
+    if (!socialEditor || phoneApp !== 'socials' || socialEditor.owner !== phoneOwner()?.id) return;
+    const { owner, item, relative, inputs } = socialEditor;
+    const data = { owner: owner ?? $('social-owner').value, platform: $('social-platform').value,
+      handle: $('social-handle').value, note: $('social-note').value };
+    for (const key of World.socialMetrics) data[key] = Number(inputs[key].value);
+    socialChange(table => World.saveSocial(table, data, item?.id ?? id(), relative));
+  });
   $('phone-app-maps').onclick = () => { phoneApp = 'maps'; $('phone-feedback').textContent = ''; renderPhone(); };
   $('phone-call').onclick = () => {
     if (!host) return startPlayerCall();

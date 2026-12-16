@@ -1334,6 +1334,82 @@ test('in solo play the call rings on the same screen and the player can decline 
   assert.equal(run('call === null && playerCall === null'), true);
 });
 
+test('Socials lets the solo player add a channel, log gains and correct totals from the phone', () => {
+  const { run } = browser();
+  run(`
+    host = { id: id(), rules: 'v20@1', title: 'Socials', seats: [], entries: [] };
+    sessionMode = 'local';
+    const me = saveHostSheet(null, { name: 'Ana', attributes: {}, abilities: {} });
+    $('active-character').value = me.id;
+    $('player-phone').onclick();
+    $('phone-app-socials').onclick();
+    $('social-new').onclick();
+    $('social-handle').value = '@ana';
+    socialEditor.inputs.followers.value = '120';
+    renderPhone();
+    const saveProfile = () => $('social-form').submit({ preventDefault() {} });
+    saveProfile();
+  `);
+  assert.equal(run("$('phone-socials-view').hidden"), false);
+  assert.equal(run("World.socialsOf(host, me.id)[0].followers"), 120);
+  run("editSocial(World.socials(host)[0], true); socialEditor.inputs.clicks.value = '+500'; saveProfile()");
+  assert.equal(run('World.socials(host)[0].clicks'), 500);
+  run("editSocial(World.socials(host)[0], true); socialEditor.inputs.clicks.value = '-501'; saveProfile()");
+  assert.match(run("$('phone-feedback').textContent"), /Clicks/);
+  assert.equal(run("$('social-form').hidden"), false);
+  run("$('social-cancel').onclick(); editSocial(World.socials(host)[0]); socialEditor.inputs.clicks.value = '18'; saveProfile()");
+  assert.equal(run('World.socials(host)[0].clicks'), 18);
+  run("$('phone-app-messages').onclick()");
+  assert.equal(run("$('phone-socials-view').hidden"), true);
+});
+
+test('Socials sends only owned totals to a read-only guest and hides with the phone', () => {
+  const { run } = browser();
+  run(`
+    host = { id: id(), rules: 'v20@1', title: 'Socials', seats: [], entries: [] };
+    sessionMode = 'coop';
+    const me = saveHostSheet(null, { name: 'Ana', attributes: {}, abilities: {} });
+    const other = saveHostSheet(null, { name: 'Ben', attributes: {}, abilities: {} });
+    host.seats.push({ id: 'guest', sheetId: me.id });
+    host = World.saveSocial(host, { owner: me.id, platform: 'YouTube', handle: 'art', likes: 23, note: 'Private' }, id());
+    host = World.saveSocial(host, { owner: other.id, platform: 'Twitch', handle: 'hidden' }, id());
+    const packet = worldFor('guest');
+    host = null;
+    guest = { admitted: true, sheet: me, world: readGuestWorld(packet) };
+    openPhone(null, { app: 'socials' });
+  `);
+  assert.doesNotMatch(run('JSON.stringify(packet)'), /Private|hidden|history/);
+  assert.equal(run('guest.world.phone.socials[0].likes'), 23);
+  assert.equal(run("$('social-list').children.length"), 1);
+  assert.equal(run("$('social-new').hidden"), true);
+  run("renderMap = () => {}; guest.world.phone = null; renderPhone()");
+  assert.equal(run("$('phone-app-socials').hidden && $('phone-socials-view').hidden"), true);
+});
+
+test('social summaries respect the co-op packet budget without dropping calendar entries', () => {
+  const { run } = browser();
+  run(`
+    host = { id: id(), rules: 'v20@1', title: 'Socials', seats: [], entries: [] };
+    sessionMode = 'coop';
+    const me = saveHostSheet(null, { name: 'Ana', attributes: {}, abilities: {} });
+    host.seats.push({ id: 'guest', sheetId: me.id });
+    for (let i = 0; i < 20; i++) host = World.addEvent(host, {
+      title: 'Party ' + i, at: '2026-03-03T19:00', note: 'x'.repeat(160)
+    }, id());
+    for (let i = 0; i < 54; i++) host = World.addContact(host, { name: 'Contact ' + i }, id());
+    const before = worldFor('guest');
+    for (let i = 0; i < World.limits.socialsPerOwner; i++) host = World.saveSocial(host, {
+      owner: me.id, platform: 'YouTube', handle: 'artist' + i + 'a'.repeat(40),
+      likes: 123456789012, followers: 123456789012, views: 123456789012, clicks: 123456789012
+    }, id());
+    const after = worldFor('guest');
+  `);
+  assert.equal(run("JSON.stringify({ type: 'world', world: after }).length < limits.packet"), true);
+  assert.equal(run('after.calendar.length'), run('before.calendar.length'));
+  assert.equal(run('readGuestWorld(after).phone.socialsTruncated'), true);
+  assert.equal(run('World.socials(host).length'), 10);
+});
+
 test('in solo play the player\'s own phone texts and calls only as their character', () => {
   const { run } = browser();
   run("host = { id: id(), rules: 'v20@1', title: 'Player phone', seats: [], entries: [] }; sessionMode = 'local';" +

@@ -1199,6 +1199,24 @@ dialog .notice:empty { margin: 0; padding: 0; border: 0; }
 .phone-dock-app[aria-pressed="true"] { color: #f2f2f7; }
 .phone-dock-icon { display: grid; place-items: center; width: 2.3rem; height: 2.3rem; border-radius: .7rem; color: #fff; font-size: 1.1rem; }
 .phone-dock-icon.messages { background: linear-gradient(180deg, #5ef27a, #29c34b); }
+.phone-dock-icon.socials { background: linear-gradient(145deg, #7255ee, #e0458a 68%, #ffad50); font-size: 1.4rem; font-weight: 750; }
+#phone-socials-view { min-width: 0; overflow-wrap: anywhere; }
+#phone-socials-view .phone-pill { min-height: 2.45rem; padding: .35rem .7rem; font-size: .82rem; }
+#social-new { width: 100%; margin-top: .85rem; background: #282237; color: #d3baff; }
+#phone-socials-view h3 { color: #cbb4ff; }
+.social-card > strong { font-size: 1.15rem; }
+.social-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; margin: .25rem 0; }
+.social-grid > div { background: #29292d; border-radius: .65rem; padding: .5rem; }
+.social-grid dt, #social-form label, #phone-socials-view .phone-note { color: #b6b6bf; font-size: .8rem; }
+.social-grid dd { font-weight: 650; font-variant-numeric: tabular-nums; margin: .1rem 0 0; }
+#social-form :is(input, select) { width: 100%; min-width: 0; min-height: 2.55rem; font-size: 1rem; }
+#social-form label { min-width: 0; }
+.social-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
+.social-actions .danger-pill { margin-inline-start: auto; background: transparent; color: #ff847d; }
+.social-history { font-size: .8rem; color: #c7c7cc; }
+.social-history summary { cursor: pointer; padding: .45rem 0; }
+.social-history div { border-top: 1px solid #39393e; padding: .5rem 0; }
+.social-history p { margin: .2rem 0 0; color: #ddd0fc; font-variant-numeric: tabular-nums; }
 .phone-dock-icon.maps { background: linear-gradient(160deg, #8fd3ff 0 45%, #6cc070 45% 70%, #f5d76e 70%); color: #0a84ff; transform: rotate(-45deg); }
 .phone-dock-app[aria-pressed="false"] .phone-dock-icon { opacity: .7; }
 /* Maps app. */
