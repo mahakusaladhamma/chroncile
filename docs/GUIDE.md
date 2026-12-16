@@ -131,6 +131,8 @@ Use a Metered publishable key with **Send**, **Publish**, and **Subscribe** (cha
 
 **Music.** The Storyteller picks a mood: Elysium (a waltz of strings and harp), Haven (quiet piano and cello), Gothic (organ, choir and bell), Noir (late-night jazz), Club (a groove through the wall), Tension (low strings and a timpani heartbeat), Chase (taiko, strings and horns), or the soundscapes Night streets and Rain. Each composed mood has five songs played in shuffled order with a crossfade, so a long scene does not loop one tune. Each player's device plays its own shuffle, so players in co-op hear the same mood but not always the same song at the same moment. The songs are written by `music/compose.mjs` and played with the BeepBox synthesizer (MIT license).
 
+For a single looping track, choose **A Place to Rest** or **Still Human** in the sound panel, quick wheel or a scene preset. Each follows its own BeepBox loop. Scene imports use `a_place_to_rest` and `still_human`. The original BeepBox JSON files live in `music/`. Run `node music/compose.mjs --tracks-only` after editing them to update the offline catalog and keep the existing playlists.
+
 When the Storyteller plays music or an effect and your sound is off, a bar above the journal asks whether to turn it on. **Turn on sound** starts what is playing; **Not now** keeps it off and does not ask again in this tab.
 
 ## Local play

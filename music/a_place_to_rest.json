@@ -1,0 +1,1916 @@
+{
+  "name": "A Place to Rest",
+  "format": "BeepBox",
+  "version": 9,
+  "scale": "expert",
+  "key": "C",
+  "introBars": 0,
+  "loopBars": 8,
+  "beatsPerBar": 4,
+  "ticksPerBeat": 4,
+  "beatsPerMinute": 68,
+  "reverb": 25,
+  "channels": [
+    {
+      "type": "pitch",
+      "octaveScrollBar": 3,
+      "instruments": [
+        {
+          "type": "chip",
+          "volume": -3,
+          "wave": "triangle",
+          "transition": "soft",
+          "effects": "none",
+          "filterCutoff": 8,
+          "filterResonance": 0,
+          "chord": "harmony",
+          "vibrato": "none",
+          "interval": "none"
+        }
+      ],
+      "patterns": [
+        {
+          "instrument": 1,
+          "notes": [
+            {
+              "pitches": [
+                60
+              ],
+              "points": [
+                {
+                  "tick": 0,
+                  "pitchBend": 0,
+                  "volume": 65
+                },
+                {
+                  "tick": 3,
+                  "pitchBend": 0,
+                  "volume": 65
+                }
+              ]
+            },
+            {
+              "pitches": [
+                59
+              ],
+              "points": [
+                {
+                  "tick": 4,
+                  "pitchBend": 0,
+                  "volume": 48
+                },
+                {
+                  "tick": 7,
+                  "pitchBend": 0,
+                  "volume": 48
+                }
+              ]
+            },
+            {
+              "pitches": [
+                55
+              ],
+              "points": [
+                {
+                  "tick": 8,
+                  "pitchBend": 0,
+                  "volume": 65
+                },
+                {
+                  "tick": 11,
+                  "pitchBend": 0,
+                  "volume": 65
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "instrument": 1,
+          "notes": [
+            {
+              "pitches": [
+                57
+              ],
+              "points": [
+                {
+                  "tick": 0,
+                  "pitchBend": 0,
+                  "volume": 65
+                },
+                {
+                  "tick": 3,
+                  "pitchBend": 0,
+                  "volume": 65
+                }
+              ]
+            },
+            {
+              "pitches": [
+                55
+              ],
+              "points": [
+                {
+                  "tick": 4,
+                  "pitchBend": 0,
+                  "volume": 48
+                },
+                {
+                  "tick": 7,
+                  "pitchBend": 0,
+                  "volume": 48
+                }
+              ]
+            },
+            {
+              "pitches": [
+                50
+              ],
+              "points": [
+                {
+                  "tick": 12,
+                  "pitchBend": 0,
+                  "volume": 48
+                },
+                {
+                  "tick": 16,
+                  "pitchBend": 0,
+                  "volume": 48
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "instrument": 1,
+          "notes": [
+            {
+              "pitches": [
+                53
+              ],
+              "points": [
+                {
+                  "tick": 0,
+                  "pitchBend": 0,
+                  "volume": 65
+                },
+                {
+                  "tick": 3,
+                  "pitchBend": 0,
+                  "volume": 65
+                }
+              ]
+            },
+            {
+              "pitches": [
+                57
+              ],
+              "points": [
+                {
+                  "tick": 8,
+                  "pitchBend": 0,
+                  "volume": 65
+                },
+                {
+                  "tick": 11,
+                  "pitchBend": 0,
+                  "volume": 65
+                }
+              ]
+            },
+            {
+              "pitches": [
+                60
+              ],
+              "points": [
+                {
+                  "tick": 12,
+                  "pitchBend": 0,
+                  "volume": 48
+                },
+                {
+                  "tick": 16,
+                  "pitchBend": 0,
+                  "volume": 48
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "instrument": 1,
+          "notes": [
+            {
+              "pitches": [
+                55
+              ],
+              "points": [
+                {
+                  "tick": 4,
+                  "pitchBend": 0,
+                  "volume": 48
+                },
+                {
+                  "tick": 7,
+                  "pitchBend": 0,
+                  "volume": 48
+                }
+              ]
+            },
+            {
+              "pitches": [
+                50
+              ],
+              "points": [
+                {
+                  "tick": 8,
+                  "pitchBend": 0,
+                  "volume": 65
+                },
+                {
+                  "tick": 11,
+                  "pitchBend": 0,
+                  "volume": 65
+                }
+              ]
+            },
+            {
+              "pitches": [
+                55
+              ],
+              "points": [
+                {
+                  "tick": 12,
+                  "pitchBend": 0,
+                  "volume": 48
+                },
+                {
+                  "tick": 16,
+                  "pitchBend": 0,
+                  "volume": 48
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "instrument": 1,
+          "notes": [
+            {
+              "pitches": [
+                60
+              ],
+              "points": [
+                {
+                  "tick": 0,
+                  "pitchBend": 0,
+                  "volume": 65
+                },
+                {
+                  "tick": 3,
+                  "pitchBend": 0,
+                  "volume": 65
+                }
+              ]
+            },
+            {
+              "pitches": [
+                59
+              ],
+              "points": [
+                {
+                  "tick": 4,
+                  "pitchBend": 0,
+                  "volume": 48
+                },
+                {
+                  "tick": 7,
+                  "pitchBend": 0,
+                  "volume": 48
+                }
+              ]
+            },
+            {
+              "pitches": [
+                55
+              ],
+              "points": [
+                {
+                  "tick": 8,
+                  "pitchBend": 0,
+                  "volume": 65
+                },
+                {
+                  "tick": 11,
+                  "pitchBend": 0,
+                  "volume": 65
+                }
+              ]
+            },
+            {
+              "pitches": [
+                52
+              ],
+              "points": [
+                {
+                  "tick": 12,
+                  "pitchBend": 0,
+                  "volume": 48
+                },
+                {
+                  "tick": 16,
+                  "pitchBend": 0,
+                  "volume": 48
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "instrument": 1,
+          "notes": [
+            {
+              "pitches": [
+                57
+              ],
+              "points": [
+                {
+                  "tick": 0,
+                  "pitchBend": 0,
+                  "volume": 65
+                },
+                {
+                  "tick": 3,
+                  "pitchBend": 0,
+                  "volume": 65
+                }
+              ]
+            },
+            {
+              "pitches": [
+                55
+              ],
+              "points": [
+                {
+                  "tick": 4,
+                  "pitchBend": 0,
+                  "volume": 48
+                },
+                {
+                  "tick": 7,
+                  "pitchBend": 0,
+                  "volume": 48
+                }
+              ]
+            },
+            {
+              "pitches": [
+                52
+              ],
+              "points": [
+                {
+                  "tick": 8,
+                  "pitchBend": 0,
+                  "volume": 65
+                },
+                {
+                  "tick": 11,
+                  "pitchBend": 0,
+                  "volume": 65
+                }
+              ]
+            },
+            {
+              "pitches": [
+                50
+              ],
+              "points": [
+                {
+                  "tick": 12,
+                  "pitchBend": 0,
+                  "volume": 48
+                },
+                {
+                  "tick": 16,
+                  "pitchBend": 0,
+                  "volume": 48
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "instrument": 1,
+          "notes": [
+            {
+              "pitches": [
+                53
+              ],
+              "points": [
+                {
+                  "tick": 0,
+                  "pitchBend": 0,
+                  "volume": 65
+                },
+                {
+                  "tick": 3,
+                  "pitchBend": 0,
+                  "volume": 65
+                }
+              ]
+            },
+            {
+              "pitches": [
+                55
+              ],
+              "points": [
+                {
+                  "tick": 4,
+                  "pitchBend": 0,
+                  "volume": 48
+                },
+                {
+                  "tick": 7,
+                  "pitchBend": 0,
+                  "volume": 48
+                }
+              ]
+            },
+            {
+              "pitches": [
+                48
+              ],
+              "points": [
+                {
+                  "tick": 8,
+                  "pitchBend": 0,
+                  "volume": 65
+                },
+                {
+                  "tick": 11,
+                  "pitchBend": 0,
+                  "volume": 65
+                }
+              ]
+            },
+            {
+              "pitches": [
+                60
+              ],
+              "points": [
+                {
+                  "tick": 12,
+                  "pitchBend": 0,
+                  "volume": 48
+                },
+                {
+                  "tick": 16,
+                  "pitchBend": 0,
+                  "volume": 48
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "instrument": 1,
+          "notes": [
+            {
+              "pitches": [
+                59
+              ],
+              "points": [
+                {
+                  "tick": 0,
+                  "pitchBend": 0,
+                  "volume": 65
+                },
+                {
+                  "tick": 3,
+                  "pitchBend": 0,
+                  "volume": 65
+                }
+              ]
+            },
+            {
+              "pitches": [
+                55
+              ],
+              "points": [
+                {
+                  "tick": 4,
+                  "pitchBend": 0,
+                  "volume": 48
+                },
+                {
+                  "tick": 7,
+                  "pitchBend": 0,
+                  "volume": 48
+                }
+              ]
+            },
+            {
+              "pitches": [
+                50
+              ],
+              "points": [
+                {
+                  "tick": 8,
+                  "pitchBend": 0,
+                  "volume": 65
+                },
+                {
+                  "tick": 11,
+                  "pitchBend": 0,
+                  "volume": 65
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "sequence": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ]
+    },
+    {
+      "type": "pitch",
+      "octaveScrollBar": 3,
+      "instruments": [
+        {
+          "type": "chip",
+          "volume": -5,
+          "wave": "triangle",
+          "transition": "soft",
+          "effects": "none",
+          "filterCutoff": 8,
+          "filterResonance": 0,
+          "chord": "harmony",
+          "vibrato": "none",
+          "interval": "none"
+        }
+      ],
+      "patterns": [
+        {
+          "instrument": 1,
+          "notes": [
+            {
+              "pitches": [
+                48
+              ],
+              "points": [
+                {
+                  "tick": 0,
+                  "pitchBend": 0,
+                  "volume": 38
+                },
+                {
+                  "tick": 2,
+                  "pitchBend": 0,
+                  "volume": 38
+                }
+              ]
+            },
+            {
+              "pitches": [
+                55
+              ],
+              "points": [
+                {
+                  "tick": 2,
+                  "pitchBend": 0,
+                  "volume": 25
+                },
+                {
+                  "tick": 4,
+                  "pitchBend": 0,
+                  "volume": 25
+                }
+              ]
+            },
+            {
+              "pitches": [
+                52
+              ],
+              "points": [
+                {
+                  "tick": 4,
+                  "pitchBend": 0,
+                  "volume": 38
+                },
+                {
+                  "tick": 6,
+                  "pitchBend": 0,
+                  "volume": 38
+                }
+              ]
+            },
+            {
+              "pitches": [
+                59
+              ],
+              "points": [
+                {
+                  "tick": 6,
+                  "pitchBend": 0,
+                  "volume": 25
+                },
+                {
+                  "tick": 8,
+                  "pitchBend": 0,
+                  "volume": 25
+                }
+              ]
+            },
+            {
+              "pitches": [
+                55
+              ],
+              "points": [
+                {
+                  "tick": 8,
+                  "pitchBend": 0,
+                  "volume": 38
+                },
+                {
+                  "tick": 10,
+                  "pitchBend": 0,
+                  "volume": 38
+                }
+              ]
+            },
+            {
+              "pitches": [
+                52
+              ],
+              "points": [
+                {
+                  "tick": 10,
+                  "pitchBend": 0,
+                  "volume": 25
+                },
+                {
+                  "tick": 12,
+                  "pitchBend": 0,
+                  "volume": 25
+                }
+              ]
+            },
+            {
+              "pitches": [
+                59
+              ],
+              "points": [
+                {
+                  "tick": 12,
+                  "pitchBend": 0,
+                  "volume": 38
+                },
+                {
+                  "tick": 14,
+                  "pitchBend": 0,
+                  "volume": 38
+                }
+              ]
+            },
+            {
+              "pitches": [
+                55
+              ],
+              "points": [
+                {
+                  "tick": 14,
+                  "pitchBend": 0,
+                  "volume": 25
+                },
+                {
+                  "tick": 16,
+                  "pitchBend": 0,
+                  "volume": 25
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "instrument": 1,
+          "notes": [
+            {
+              "pitches": [
+                45
+              ],
+              "points": [
+                {
+                  "tick": 0,
+                  "pitchBend": 0,
+                  "volume": 38
+                },
+                {
+                  "tick": 2,
+                  "pitchBend": 0,
+                  "volume": 38
+                }
+              ]
+            },
+            {
+              "pitches": [
+                52
+              ],
+              "points": [
+                {
+                  "tick": 2,
+                  "pitchBend": 0,
+                  "volume": 25
+                },
+                {
+                  "tick": 4,
+                  "pitchBend": 0,
+                  "volume": 25
+                }
+              ]
+            },
+            {
+              "pitches": [
+                48
+              ],
+              "points": [
+                {
+                  "tick": 4,
+                  "pitchBend": 0,
+                  "volume": 38
+                },
+                {
+                  "tick": 6,
+                  "pitchBend": 0,
+                  "volume": 38
+                }
+              ]
+            },
+            {
+              "pitches": [
+                55
+              ],
+              "points": [
+                {
+                  "tick": 6,
+                  "pitchBend": 0,
+                  "volume": 25
+                },
+                {
+                  "tick": 8,
+                  "pitchBend": 0,
+                  "volume": 25
+                }
+              ]
+            },
+            {
+              "pitches": [
+                52
+              ],
+              "points": [
+                {
+                  "tick": 8,
+                  "pitchBend": 0,
+                  "volume": 38
+                },
+                {
+                  "tick": 10,
+                  "pitchBend": 0,
+                  "volume": 38
+                }
+              ]
+            },
+            {
+              "pitches": [
+                48
+              ],
+              "points": [
+                {
+                  "tick": 10,
+                  "pitchBend": 0,
+                  "volume": 25
+                },
+                {
+                  "tick": 12,
+                  "pitchBend": 0,
+                  "volume": 25
+                }
+              ]
+            },
+            {
+              "pitches": [
+                55
+              ],
+              "points": [
+                {
+                  "tick": 12,
+                  "pitchBend": 0,
+                  "volume": 38
+                },
+                {
+                  "tick": 14,
+                  "pitchBend": 0,
+                  "volume": 38
+                }
+              ]
+            },
+            {
+              "pitches": [
+                52
+              ],
+              "points": [
+                {
+                  "tick": 14,
+                  "pitchBend": 0,
+                  "volume": 25
+                },
+                {
+                  "tick": 16,
+                  "pitchBend": 0,
+                  "volume": 25
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "instrument": 1,
+          "notes": [
+            {
+              "pitches": [
+                41
+              ],
+              "points": [
+                {
+                  "tick": 0,
+                  "pitchBend": 0,
+                  "volume": 38
+                },
+                {
+                  "tick": 2,
+                  "pitchBend": 0,
+                  "volume": 38
+                }
+              ]
+            },
+            {
+              "pitches": [
+                48
+              ],
+              "points": [
+                {
+                  "tick": 2,
+                  "pitchBend": 0,
+                  "volume": 25
+                },
+                {
+                  "tick": 4,
+                  "pitchBend": 0,
+                  "volume": 25
+                }
+              ]
+            },
+            {
+              "pitches": [
+                45
+              ],
+              "points": [
+                {
+                  "tick": 4,
+                  "pitchBend": 0,
+                  "volume": 38
+                },
+                {
+                  "tick": 6,
+                  "pitchBend": 0,
+                  "volume": 38
+                }
+              ]
+            },
+            {
+              "pitches": [
+                52
+              ],
+              "points": [
+                {
+                  "tick": 6,
+                  "pitchBend": 0,
+                  "volume": 25
+                },
+                {
+                  "tick": 8,
+                  "pitchBend": 0,
+                  "volume": 25
+                }
+              ]
+            },
+            {
+              "pitches": [
+                48
+              ],
+              "points": [
+                {
+                  "tick": 8,
+                  "pitchBend": 0,
+                  "volume": 38
+                },
+                {
+                  "tick": 10,
+                  "pitchBend": 0,
+                  "volume": 38
+                }
+              ]
+            },
+            {
+              "pitches": [
+                45
+              ],
+              "points": [
+                {
+                  "tick": 10,
+                  "pitchBend": 0,
+                  "volume": 25
+                },
+                {
+                  "tick": 12,
+                  "pitchBend": 0,
+                  "volume": 25
+                }
+              ]
+            },
+            {
+              "pitches": [
+                52
+              ],
+              "points": [
+                {
+                  "tick": 12,
+                  "pitchBend": 0,
+                  "volume": 38
+                },
+                {
+                  "tick": 14,
+                  "pitchBend": 0,
+                  "volume": 38
+                }
+              ]
+            },
+            {
+              "pitches": [
+                48
+              ],
+              "points": [
+                {
+                  "tick": 14,
+                  "pitchBend": 0,
+                  "volume": 25
+                },
+                {
+                  "tick": 16,
+                  "pitchBend": 0,
+                  "volume": 25
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "instrument": 1,
+          "notes": [
+            {
+              "pitches": [
+                43
+              ],
+              "points": [
+                {
+                  "tick": 0,
+                  "pitchBend": 0,
+                  "volume": 38
+                },
+                {
+                  "tick": 2,
+                  "pitchBend": 0,
+                  "volume": 38
+                }
+              ]
+            },
+            {
+              "pitches": [
+                50
+              ],
+              "points": [
+                {
+                  "tick": 2,
+                  "pitchBend": 0,
+                  "volume": 25
+                },
+                {
+                  "tick": 4,
+                  "pitchBend": 0,
+                  "volume": 25
+                }
+              ]
+            },
+            {
+              "pitches": [
+                47
+              ],
+              "points": [
+                {
+                  "tick": 4,
+                  "pitchBend": 0,
+                  "volume": 38
+                },
+                {
+                  "tick": 6,
+                  "pitchBend": 0,
+                  "volume": 38
+                }
+              ]
+            },
+            {
+              "pitches": [
+                55
+              ],
+              "points": [
+                {
+                  "tick": 6,
+                  "pitchBend": 0,
+                  "volume": 25
+                },
+                {
+                  "tick": 8,
+                  "pitchBend": 0,
+                  "volume": 25
+                }
+              ]
+            },
+            {
+              "pitches": [
+                50
+              ],
+              "points": [
+                {
+                  "tick": 8,
+                  "pitchBend": 0,
+                  "volume": 38
+                },
+                {
+                  "tick": 10,
+                  "pitchBend": 0,
+                  "volume": 38
+                }
+              ]
+            },
+            {
+              "pitches": [
+                47
+              ],
+              "points": [
+                {
+                  "tick": 10,
+                  "pitchBend": 0,
+                  "volume": 25
+                },
+                {
+                  "tick": 12,
+                  "pitchBend": 0,
+                  "volume": 25
+                }
+              ]
+            },
+            {
+              "pitches": [
+                55
+              ],
+              "points": [
+                {
+                  "tick": 12,
+                  "pitchBend": 0,
+                  "volume": 38
+                },
+                {
+                  "tick": 14,
+                  "pitchBend": 0,
+                  "volume": 38
+                }
+              ]
+            },
+            {
+              "pitches": [
+                50
+              ],
+              "points": [
+                {
+                  "tick": 14,
+                  "pitchBend": 0,
+                  "volume": 25
+                },
+                {
+                  "tick": 16,
+                  "pitchBend": 0,
+                  "volume": 25
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "instrument": 1,
+          "notes": [
+            {
+              "pitches": [
+                48
+              ],
+              "points": [
+                {
+                  "tick": 0,
+                  "pitchBend": 0,
+                  "volume": 38
+                },
+                {
+                  "tick": 2,
+                  "pitchBend": 0,
+                  "volume": 38
+                }
+              ]
+            },
+            {
+              "pitches": [
+                55
+              ],
+              "points": [
+                {
+                  "tick": 2,
+                  "pitchBend": 0,
+                  "volume": 25
+                },
+                {
+                  "tick": 4,
+                  "pitchBend": 0,
+                  "volume": 25
+                }
+              ]
+            },
+            {
+              "pitches": [
+                52
+              ],
+              "points": [
+                {
+                  "tick": 4,
+                  "pitchBend": 0,
+                  "volume": 38
+                },
+                {
+                  "tick": 6,
+                  "pitchBend": 0,
+                  "volume": 38
+                }
+              ]
+            },
+            {
+              "pitches": [
+                59
+              ],
+              "points": [
+                {
+                  "tick": 6,
+                  "pitchBend": 0,
+                  "volume": 25
+                },
+                {
+                  "tick": 8,
+                  "pitchBend": 0,
+                  "volume": 25
+                }
+              ]
+            },
+            {
+              "pitches": [
+                55
+              ],
+              "points": [
+                {
+                  "tick": 8,
+                  "pitchBend": 0,
+                  "volume": 38
+                },
+                {
+                  "tick": 10,
+                  "pitchBend": 0,
+                  "volume": 38
+                }
+              ]
+            },
+            {
+              "pitches": [
+                52
+              ],
+              "points": [
+                {
+                  "tick": 10,
+                  "pitchBend": 0,
+                  "volume": 25
+                },
+                {
+                  "tick": 12,
+                  "pitchBend": 0,
+                  "volume": 25
+                }
+              ]
+            },
+            {
+              "pitches": [
+                59
+              ],
+              "points": [
+                {
+                  "tick": 12,
+                  "pitchBend": 0,
+                  "volume": 38
+                },
+                {
+                  "tick": 14,
+                  "pitchBend": 0,
+                  "volume": 38
+                }
+              ]
+            },
+            {
+              "pitches": [
+                55
+              ],
+              "points": [
+                {
+                  "tick": 14,
+                  "pitchBend": 0,
+                  "volume": 25
+                },
+                {
+                  "tick": 16,
+                  "pitchBend": 0,
+                  "volume": 25
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "instrument": 1,
+          "notes": [
+            {
+              "pitches": [
+                45
+              ],
+              "points": [
+                {
+                  "tick": 0,
+                  "pitchBend": 0,
+                  "volume": 38
+                },
+                {
+                  "tick": 2,
+                  "pitchBend": 0,
+                  "volume": 38
+                }
+              ]
+            },
+            {
+              "pitches": [
+                52
+              ],
+              "points": [
+                {
+                  "tick": 2,
+                  "pitchBend": 0,
+                  "volume": 25
+                },
+                {
+                  "tick": 4,
+                  "pitchBend": 0,
+                  "volume": 25
+                }
+              ]
+            },
+            {
+              "pitches": [
+                48
+              ],
+              "points": [
+                {
+                  "tick": 4,
+                  "pitchBend": 0,
+                  "volume": 38
+                },
+                {
+                  "tick": 6,
+                  "pitchBend": 0,
+                  "volume": 38
+                }
+              ]
+            },
+            {
+              "pitches": [
+                55
+              ],
+              "points": [
+                {
+                  "tick": 6,
+                  "pitchBend": 0,
+                  "volume": 25
+                },
+                {
+                  "tick": 8,
+                  "pitchBend": 0,
+                  "volume": 25
+                }
+              ]
+            },
+            {
+              "pitches": [
+                52
+              ],
+              "points": [
+                {
+                  "tick": 8,
+                  "pitchBend": 0,
+                  "volume": 38
+                },
+                {
+                  "tick": 10,
+                  "pitchBend": 0,
+                  "volume": 38
+                }
+              ]
+            },
+            {
+              "pitches": [
+                48
+              ],
+              "points": [
+                {
+                  "tick": 10,
+                  "pitchBend": 0,
+                  "volume": 25
+                },
+                {
+                  "tick": 12,
+                  "pitchBend": 0,
+                  "volume": 25
+                }
+              ]
+            },
+            {
+              "pitches": [
+                55
+              ],
+              "points": [
+                {
+                  "tick": 12,
+                  "pitchBend": 0,
+                  "volume": 38
+                },
+                {
+                  "tick": 14,
+                  "pitchBend": 0,
+                  "volume": 38
+                }
+              ]
+            },
+            {
+              "pitches": [
+                52
+              ],
+              "points": [
+                {
+                  "tick": 14,
+                  "pitchBend": 0,
+                  "volume": 25
+                },
+                {
+                  "tick": 16,
+                  "pitchBend": 0,
+                  "volume": 25
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "instrument": 1,
+          "notes": [
+            {
+              "pitches": [
+                41
+              ],
+              "points": [
+                {
+                  "tick": 0,
+                  "pitchBend": 0,
+                  "volume": 38
+                },
+                {
+                  "tick": 2,
+                  "pitchBend": 0,
+                  "volume": 38
+                }
+              ]
+            },
+            {
+              "pitches": [
+                48
+              ],
+              "points": [
+                {
+                  "tick": 2,
+                  "pitchBend": 0,
+                  "volume": 25
+                },
+                {
+                  "tick": 4,
+                  "pitchBend": 0,
+                  "volume": 25
+                }
+              ]
+            },
+            {
+              "pitches": [
+                45
+              ],
+              "points": [
+                {
+                  "tick": 4,
+                  "pitchBend": 0,
+                  "volume": 38
+                },
+                {
+                  "tick": 6,
+                  "pitchBend": 0,
+                  "volume": 38
+                }
+              ]
+            },
+            {
+              "pitches": [
+                52
+              ],
+              "points": [
+                {
+                  "tick": 6,
+                  "pitchBend": 0,
+                  "volume": 25
+                },
+                {
+                  "tick": 8,
+                  "pitchBend": 0,
+                  "volume": 25
+                }
+              ]
+            },
+            {
+              "pitches": [
+                48
+              ],
+              "points": [
+                {
+                  "tick": 8,
+                  "pitchBend": 0,
+                  "volume": 38
+                },
+                {
+                  "tick": 10,
+                  "pitchBend": 0,
+                  "volume": 38
+                }
+              ]
+            },
+            {
+              "pitches": [
+                45
+              ],
+              "points": [
+                {
+                  "tick": 10,
+                  "pitchBend": 0,
+                  "volume": 25
+                },
+                {
+                  "tick": 12,
+                  "pitchBend": 0,
+                  "volume": 25
+                }
+              ]
+            },
+            {
+              "pitches": [
+                52
+              ],
+              "points": [
+                {
+                  "tick": 12,
+                  "pitchBend": 0,
+                  "volume": 38
+                },
+                {
+                  "tick": 14,
+                  "pitchBend": 0,
+                  "volume": 38
+                }
+              ]
+            },
+            {
+              "pitches": [
+                48
+              ],
+              "points": [
+                {
+                  "tick": 14,
+                  "pitchBend": 0,
+                  "volume": 25
+                },
+                {
+                  "tick": 16,
+                  "pitchBend": 0,
+                  "volume": 25
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "instrument": 1,
+          "notes": [
+            {
+              "pitches": [
+                43
+              ],
+              "points": [
+                {
+                  "tick": 0,
+                  "pitchBend": 0,
+                  "volume": 38
+                },
+                {
+                  "tick": 2,
+                  "pitchBend": 0,
+                  "volume": 38
+                }
+              ]
+            },
+            {
+              "pitches": [
+                50
+              ],
+              "points": [
+                {
+                  "tick": 2,
+                  "pitchBend": 0,
+                  "volume": 25
+                },
+                {
+                  "tick": 4,
+                  "pitchBend": 0,
+                  "volume": 25
+                }
+              ]
+            },
+            {
+              "pitches": [
+                47
+              ],
+              "points": [
+                {
+                  "tick": 4,
+                  "pitchBend": 0,
+                  "volume": 38
+                },
+                {
+                  "tick": 6,
+                  "pitchBend": 0,
+                  "volume": 38
+                }
+              ]
+            },
+            {
+              "pitches": [
+                55
+              ],
+              "points": [
+                {
+                  "tick": 6,
+                  "pitchBend": 0,
+                  "volume": 25
+                },
+                {
+                  "tick": 8,
+                  "pitchBend": 0,
+                  "volume": 25
+                }
+              ]
+            },
+            {
+              "pitches": [
+                50
+              ],
+              "points": [
+                {
+                  "tick": 8,
+                  "pitchBend": 0,
+                  "volume": 38
+                },
+                {
+                  "tick": 10,
+                  "pitchBend": 0,
+                  "volume": 38
+                }
+              ]
+            },
+            {
+              "pitches": [
+                47
+              ],
+              "points": [
+                {
+                  "tick": 10,
+                  "pitchBend": 0,
+                  "volume": 25
+                },
+                {
+                  "tick": 12,
+                  "pitchBend": 0,
+                  "volume": 25
+                }
+              ]
+            },
+            {
+              "pitches": [
+                55
+              ],
+              "points": [
+                {
+                  "tick": 12,
+                  "pitchBend": 0,
+                  "volume": 38
+                },
+                {
+                  "tick": 14,
+                  "pitchBend": 0,
+                  "volume": 38
+                }
+              ]
+            },
+            {
+              "pitches": [
+                50
+              ],
+              "points": [
+                {
+                  "tick": 14,
+                  "pitchBend": 0,
+                  "volume": 25
+                },
+                {
+                  "tick": 16,
+                  "pitchBend": 0,
+                  "volume": 25
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "sequence": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ]
+    },
+    {
+      "type": "pitch",
+      "octaveScrollBar": 3,
+      "instruments": [
+        {
+          "type": "chip",
+          "volume": -5,
+          "wave": "triangle",
+          "transition": "soft",
+          "effects": "none",
+          "filterCutoff": 8,
+          "filterResonance": 0,
+          "chord": "harmony",
+          "vibrato": "none",
+          "interval": "none"
+        }
+      ],
+      "patterns": [
+        {
+          "instrument": 1,
+          "notes": [
+            {
+              "pitches": [
+                24,
+                43
+              ],
+              "points": [
+                {
+                  "tick": 0,
+                  "pitchBend": 0,
+                  "volume": 30
+                },
+                {
+                  "tick": 16,
+                  "pitchBend": 0,
+                  "volume": 30
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "instrument": 1,
+          "notes": [
+            {
+              "pitches": [
+                21,
+                40
+              ],
+              "points": [
+                {
+                  "tick": 0,
+                  "pitchBend": 0,
+                  "volume": 30
+                },
+                {
+                  "tick": 16,
+                  "pitchBend": 0,
+                  "volume": 30
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "instrument": 1,
+          "notes": [
+            {
+              "pitches": [
+                17,
+                36
+              ],
+              "points": [
+                {
+                  "tick": 0,
+                  "pitchBend": 0,
+                  "volume": 30
+                },
+                {
+                  "tick": 16,
+                  "pitchBend": 0,
+                  "volume": 30
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "instrument": 1,
+          "notes": [
+            {
+              "pitches": [
+                19,
+                38
+              ],
+              "points": [
+                {
+                  "tick": 0,
+                  "pitchBend": 0,
+                  "volume": 30
+                },
+                {
+                  "tick": 16,
+                  "pitchBend": 0,
+                  "volume": 30
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "instrument": 1,
+          "notes": [
+            {
+              "pitches": [
+                24,
+                43
+              ],
+              "points": [
+                {
+                  "tick": 0,
+                  "pitchBend": 0,
+                  "volume": 30
+                },
+                {
+                  "tick": 16,
+                  "pitchBend": 0,
+                  "volume": 30
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "instrument": 1,
+          "notes": [
+            {
+              "pitches": [
+                21,
+                40
+              ],
+              "points": [
+                {
+                  "tick": 0,
+                  "pitchBend": 0,
+                  "volume": 30
+                },
+                {
+                  "tick": 16,
+                  "pitchBend": 0,
+                  "volume": 30
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "instrument": 1,
+          "notes": [
+            {
+              "pitches": [
+                17,
+                36
+              ],
+              "points": [
+                {
+                  "tick": 0,
+                  "pitchBend": 0,
+                  "volume": 30
+                },
+                {
+                  "tick": 16,
+                  "pitchBend": 0,
+                  "volume": 30
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "instrument": 1,
+          "notes": [
+            {
+              "pitches": [
+                19,
+                38
+              ],
+              "points": [
+                {
+                  "tick": 0,
+                  "pitchBend": 0,
+                  "volume": 30
+                },
+                {
+                  "tick": 16,
+                  "pitchBend": 0,
+                  "volume": 30
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "sequence": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ]
+    }
+  ]
+}

@@ -72,12 +72,17 @@ function browser({ page, WebSocket, saved, tabStorage = new Map(), mobile } = {}
     document: {
       documentElement: {dataset:{}},
       createElement: element,
+      createElementNS: element,
       createDocumentFragment: element,
       querySelectorAll: () => [],
       querySelector: element,
       body: element(),
       getElementById(id) {
-        if (!elements.has(id)) elements.set(id, element());
+        if (!elements.has(id)) {
+          const node = element();
+          if (id === 'summary-sky') node.content = { cloneNode: element };
+          elements.set(id, node);
+        }
         return elements.get(id);
       }
     },
@@ -1554,7 +1559,7 @@ test('the Storyteller plays music and effects for the table; players get the cue
     "host.seats.push({ id: id(), token: id(), name: 'Guest', character: 'Ana' }, { id: id(), token: id(), name: 'Late', character: 'Ben' });" +
     "var guestPeer = { seat: host.seats[0].id, features: true, relay: { active: true, outbox: capture }, relayId: 'guest' }; peers.add(guestPeer); openSound();");
   assert.equal(author.run("$('sound-host').hidden"), false);
-  assert.equal(author.run("$('sound-music').children.map(button => button.children[0].textContent).join('|')"), 'Silence|Elysium|Haven|Gothic|Night streets|Noir|Club|Tension|Chase|Rain');
+  assert.equal(author.run("$('sound-music').children.map(button => button.children[0].textContent).join('|')"), 'Silence|Elysium|Haven|Gothic|Night streets|Noir|Club|Tension|Chase|Rain|A Place to Rest|Still Human');
   author.run("$('sound-music').children[9].onclick()");
   assert.equal(JSON.stringify(packets.at(-1).packet), '{"type":"audio","cue":{"kind":"music","id":"rain"}}');
   assert.equal(author.run("tableMusic + '|' + ChronicleAudio.nowPlaying()"), 'rain|rain');
@@ -1575,6 +1580,11 @@ test('the Storyteller plays music and effects for the table; players get the cue
   visitor.run('openSound()');
   assert.equal(visitor.run("$('sound-host').hidden"), true);
   assert.equal(visitor.run("$('sound-now').textContent"), 'Now playing: Rain (sound is off on this device).');
+  author.run("const loops = ChronicleWheel.clean(quickWheelSections()).find(section => section.id === 'tracks').items");
+  assert.equal(author.run("loops.map(item => item.label).join('|')"), 'Night streets|Rain|A Place to Rest|Still Human');
+  author.run("loops.find(item => item.label === 'Still Human').run()");
+  assert.equal(packets.at(-1).packet.cue.id, 'still_human');
+  assert.equal(visitor.run("quickWheelSections().some(section => section.id === 'tracks')"), false);
   // Silence stops it everywhere; leaving the table ends the music.
   author.run("$('sound-music').children[0].onclick()");
   assert.equal(JSON.stringify(packets.at(-1).packet.cue), '{"kind":"music","id":null}');
@@ -1666,6 +1676,34 @@ test('a scene preset starts music, time, NPCs and a scene line; notes and the se
   assert.equal(run('tableSheets()[0].xp'), 2);
   assert.equal(run('Number.isFinite(host.desk.lastSummaryAt)'), true);
   assert.equal(run('ChronicleTools.sessionSummary(host).entries'), 0);
+});
+
+test('the preview and guest journal render the same session card without changing the saved text', () => {
+  const { run } = browser();
+  run(`
+    host = { id: id(), rules: 'v20@1', title: 'Glasgow', seats: [], entries: [] };
+    sessionMode = 'local';
+    const actor = saveHostSheet(null, { name: 'Ana', attributes: {}, abilities: {} });
+    openSummary();
+    summaryAwards[0].inputs[1].checked = true;
+    $('summary-threads').value = 'Check <the ledger>.';
+    $('summary-threads').oninput();
+    const preview = $('summary-facts').children[0];
+    const content = node => [node.textContent, ...node.children.map(content)].join(' ');
+    $('summary-post').onclick();
+    const entry = entryForPlayer(host.entries.at(-1));
+    host = null;
+    guest = { admitted: true, peer: { closed: false }, character: 'Ana' };
+    const render = patch => makeEntry({ ...entry, ...patch }).children[1].children[0];
+  `);
+  assert.equal(run('render().className'), 'session-card');
+  assert.equal(run('content(preview)'), run('content(render())'));
+  assert.match(run('content(preview)'), /Ana.*\+2 XP.*Check <the ledger>\./);
+  assert.match(run('entry.text'), /Experience: Ana 2 XP\./);
+  for (const patch of ['{ deleted: true }', "{ style: 'speech' }", "{ author: 'Health' }", "{ text: entry.text + '\\nExtra note' }"]) {
+    assert.notEqual(run('render(' + patch + ').className'), 'session-card');
+  }
+  assert.equal(run("render({ text: entry.text + '\\nExtra note' }).textContent"), run("entry.text + '\\nExtra note'"));
 });
 
 test('the player sees their vitals, gets roll ideas while writing, filters the journal and a last-time card', () => {

@@ -243,6 +243,31 @@ const ChronicleTools = (() => {
     if (open) parts.push('Open threads: ' + open);
     return parts.join('\n');
   }
+  // Keep the journal, exports and older peers on the same plain-text format.
+  // If a line has been edited beyond recognition, show the entire original entry.
+  function readSummary(text) {
+    if (typeof text !== 'string' || !text.startsWith('Session summary.')) return null;
+    const [title, ...lines] = text.split(/\r?\n/u);
+    if (title !== 'Session summary.') return null;
+    const result = {};
+    for (const line of lines) {
+      const field = /^(Scenes|Rolls|Wounds|Phone|Experience|Open threads): (.+)$/u.exec(line);
+      if (!field || Object.hasOwn(result, field[1])) return null;
+      const [, key, value] = field;
+      if (key === 'Rolls') {
+        const counts = /^(\d+) \((\d+) successful, (\d+) failed, (\d+) botched\)\.$/u.exec(value);
+        if (!counts) return null;
+        const numbers = counts.slice(1).map(Number);
+        if (!numbers.every(Number.isSafeInteger) || !numbers[0] || numbers[0] !== numbers[1] + numbers[2] + numbers[3]) return null;
+        result.Rolls = numbers;
+      } else if (key === 'Experience') {
+        const awards = value.split(/(?<= XP), /u).map(part => /^(.+) (\d+) XP\.?$/u.exec(part));
+        if (awards.some(award => !award)) return null;
+        result.Experience = awards.map(([, name, points]) => ({ name, points }));
+      } else result[key] = value;
+    }
+    return result;
+  }
   const markSummary = (table, at) => withDesk(table, { lastSummaryAt: at });
 
   // Saved data check (backups and imports).
@@ -268,6 +293,6 @@ const ChronicleTools = (() => {
   }
 
   return Object.freeze({ limits, notes, setNotes, presets, savePreset, removePreset, presetLine, rating, startCombat, combat, addCombatant, removeCombatant, nextTurn, endCombat,
-    initiativeLine, combatView, readCombatView, suggestPools, filters, shows, recap, firstSentence, awaiting, xpCriteria, sessionSummary, summaryText, markSummary, validate });
+    initiativeLine, combatView, readCombatView, suggestPools, filters, shows, recap, firstSentence, awaiting, xpCriteria, sessionSummary, summaryText, readSummary, markSummary, validate });
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ChronicleTools;

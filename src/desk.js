@@ -2205,6 +2205,8 @@ function proseParagraph(text) {
 }
 function makeEntry(entry) {
   const item = document.createElement('li');
+  const summary = !entry.deleted && entry.kind === 'narration' && entry.style === 'scene' &&
+    entry.author === 'Storyteller' && ChronicleTools.readSummary(entry.text);
   item.dataset.kind = entry.kind;
   item.dataset.entryId = entry.id;
   const eventType = entry.kind === 'roll' ? 'Dice' : entry.style === 'time'
@@ -2216,7 +2218,8 @@ function makeEntry(entry) {
   if (!entry.deleted && !entry.audience && !entry.private && ChronicleTurns.shared(entry) &&
     ['scene', 'speech', 'script'].includes(entry.style)) item.publicLine = entry.text.slice(0, 320);
   const mark = host ? sceneTimeline(host).get(entry.id) : null;
-  const divider = mark?.divider || (entry.style === 'scene' && !(host && sceneTimeline(host).size) ? 'Scene' : '');
+  const divider = mark?.divider || (entry.style === 'scene' && !(host && sceneTimeline(host).size) ? (summary ? 'Session summary' : 'Scene') : '');
+  if (summary) item.dataset.summary = '';
   if (divider) item.dataset.sceneMark = divider;
   if (entry.style === 'scene' || entry.style === 'speech' || entry.style === 'ooc' || (entry.kind === 'narration' && ['script', 'time'].includes(entry.style))) item.dataset.style = entry.style;
   const margin = element('div', '', 'entry-margin');
@@ -2227,7 +2230,7 @@ function makeEntry(entry) {
   margin.append(author);
   if (entry.kind === 'roll') margin.append(element('small', 'Dice roll'));
   if (!ChronicleTurns.shared(entry)) margin.append(element('small', 'Storyteller only', 'private-mark'));
-  if (item.dataset.style) margin.append(element('small', entry.style === 'ooc' ? 'OOC' : entry.style === 'speech' ? 'Says' : 'Scene'));
+  if (item.dataset.style && !summary) margin.append(element('small', entry.style === 'ooc' ? 'OOC' : entry.style === 'speech' ? 'Says' : 'Scene'));
   if (entry.audience) {
     item.dataset.private = '';
     const seat = host?.seats.find(candidate => candidate.id === entry.audience) ?? host?.archivedSeats?.find(candidate => candidate.id === entry.audience);
@@ -2241,9 +2244,9 @@ function makeEntry(entry) {
     margin.append(time);
   }
   const body = element('div', '', 'entry-body');
-  const texts = entry.kind !== 'roll' && !entry.deleted && phoneLines(entry.text);
+  const texts = !summary && entry.kind !== 'roll' && !entry.deleted && phoneLines(entry.text);
   if (texts) item.dataset.texts = '';
-  body.append(texts ? textsView(entry, texts) : item.dataset.style === 'script' ? scriptView(entry.text) : entry.style === 'speech' && !entry.deleted ? speechView(entry) :
+  body.append(summary ? summaryCard(summary) : texts ? textsView(entry, texts) : item.dataset.style === 'script' ? scriptView(entry.text) : entry.style === 'speech' && !entry.deleted ? speechView(entry) :
     (entry.kind === 'roll' && rollView(entry.text, Number.isFinite(entry.at) && Date.now() - entry.at < 8000)) || proseParagraph(entry.text));
   if (entry.kind === 'roll' && $('table').hasAttribute('data-voice')) {
     const outcome = body.querySelector('.outcome');
@@ -6702,12 +6705,20 @@ function quickWheelSections() {
     label: sound.on ? 'Sound off' : 'Sound on', hint: sound.on ? 'Mute this device' : 'Turn sound on for this device',
     run: () => { ChronicleAudio.configure({ on: !sound.on }); if (!sound.on) ChronicleAudio.unlock(); saveSound(); status(sound.on ? 'Sound is off on this device.' : 'Sound is on.'); }
   };
+  // Keep the quick wheel's ten-item limit from hiding individual songs.
+  const musicItem = track => ({
+    label: track.label, hint: track.mood, pressed: playing === track.id, run: () => tableCue({ kind: 'music', id: track.id })
+  });
+  const soundItems = [toggle];
+  if (host) soundItems.push(musicItem({ id: null, label: 'Silence', mood: 'Fade the music out' }),
+    ...ChronicleAudio.music.filter(track => track.playlist).map(musicItem));
   sections.push({
-    id: 'sound', label: 'Sound', icon: '♪', hint: playing ? 'Now playing: ' + ChronicleAudio.label(playing) : 'Sound and music',
-    run: openSound,
-    items: [toggle, ...(host ? [{ id: null, label: 'Silence', mood: 'Fade the music out' }, ...ChronicleAudio.music].map(track => ({
-      label: track.label, hint: track.mood, pressed: track.id ? playing === track.id : !playing, run: () => tableCue({ kind: 'music', id: track.id })
-    })) : [])]
+    id: 'sound', label: 'Sound', icon: '♫', hint: playing ? 'Now playing: ' + ChronicleAudio.label(playing) : 'Sound and music',
+    run: openSound, items: soundItems
+  });
+  if (host) sections.push({
+    id: 'tracks', label: 'Tracks', icon: '♪', hint: 'Looping tracks and soundscapes', run: openSound,
+    items: ChronicleAudio.music.filter(track => !track.playlist).map(musicItem)
   });
   if (supports(host, 'world')) {
     // The NPC directory: who is in this scene first, then active NPCs, then people met who have no entry yet.
@@ -9080,7 +9091,58 @@ $('journal-filter').onchange = () => {
 };
 
 // End of session: what happened, experience per character, and a summary in the journal.
+function summaryCard(summary) {
+  const card = element('article', '', 'session-card');
+  const banner = element('div', '', 'session-banner');
+  banner.append($('summary-sky').content.cloneNode(true), element('h3', 'Session summary'));
+  card.append(banner);
+  if (summary.Rolls) {
+    const stats = element('div', '', 'session-rolls');
+    const bar = element('div', '', 'session-bar');
+    bar.setAttribute('aria-hidden', 'true');
+    const labels = [summary.Rolls[0] === 1 ? 'Roll' : 'Rolls', 'Successful', 'Failed', 'Botched'];
+    summary.Rolls.forEach((value, i) => {
+      const metric = element('div', '');
+      metric.append(element('strong', String(value)), element('span', labels[i]));
+      stats.append(metric);
+      if (i) {
+        const segment = element('span', '');
+        segment.style.flexGrow = String(value);
+        bar.append(segment);
+      }
+    });
+    stats.append(bar);
+    card.append(stats);
+  }
+  const row = (title, path, style = '') => {
+    const block = element('div', '', 'session-row ' + style);
+    const label = element('div', '', 'session-label');
+    const icon = svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' });
+    icon.append(svg('path', { d: path }));
+    label.append(icon, element('span', title));
+    const value = element('div', '', 'session-value');
+    block.append(label, value);
+    card.append(block);
+    return value;
+  };
+  if (summary.Scenes) row('Scenes', 'M3 5h18v14H3zM3 10h18M8 5l-3 5m10-5-3 5m9-5-3 5').textContent = summary.Scenes;
+  if (summary.Wounds) row('Wounds', 'M2 12h5l3-9 4 18 3-9h5').textContent = summary.Wounds;
+  if (summary.Phone) row('Phone', 'M6 4q0-2 2-2h8q2 0 2 2v16q0 2-2 2H8q-2 0-2-2zM10 18h4').textContent =
+    summary.Phone.replace(/^1 texts\b/u, '1 text').replace(/\b1 calls\b/u, '1 call').replace(/\.$/u, '').replace(', ', '  ·  ');
+  if (summary.Experience) {
+    const awards = row('Experience', 'M12 2c1 7 3 9 10 10-7 1-9 3-10 10-1-7-3-9-10-10 7-1 9-3 10-10z', 'session-xp');
+    for (const { name, points } of summary.Experience) {
+      const award = element('div', '');
+      award.append(element('span', name), element('strong', '+' + points + ' XP'));
+      awards.append(award);
+    }
+  }
+  if (summary['Open threads']) row('Open threads', 'M6 3h12v18l-6-5-6 5z', 'session-threads').textContent = summary['Open threads'];
+  return card;
+}
+
 let summaryAwards = [];
+let summaryPreview = null;
 function summarySheets() {
   if (sessionMode === 'local') return tableSheets();
   const seated = new Set(host.seats.filter(seat => !seat.banned).map(seat => seat.sheetId));
@@ -9088,17 +9150,10 @@ function summarySheets() {
 }
 function openSummary() {
   if (!host) return;
-  const summary = ChronicleTools.sessionSummary(host);
-  const facts = [
-    ['Entries', String(summary.entries)],
-    ['Rolls', summary.rolls ? summary.rolls + ' (' + summary.successes + ' successful, ' + summary.failures + ' failed, ' + summary.botches + ' botched)' : 'None'],
-    ['Scenes', summary.scenes.join('; ') || 'None marked'],
-    ['Wounds', summary.wounds.join(' ') || 'None'],
-    ['Phone', summary.texts || summary.calls ? summary.texts + ' texts, ' + summary.calls + ' calls' : 'None'],
-    ['Took part', summary.actors.join(', ') || 'Nobody acted yet']
-  ];
-  $('summary-since').textContent = summary.since ? 'Since the last summary on ' + shortDate(summary.since) + '.' : 'Since the chronicle began.';
-  $('summary-facts').replaceChildren(...facts.flatMap(([label, value]) => [element('dt', label), element('dd', value)]));
+  summaryPreview = ChronicleTools.sessionSummary(host);
+  const { entries, since, actors } = summaryPreview;
+  $('summary-since').textContent = entries + (entries === 1 ? ' entry' : ' entries') +
+    (since ? ' since ' + shortDate(since) : ' since the chronicle began') + (actors.length ? ' · ' + actors.join(', ') : '');
   summaryAwards = [];
   $('summary-xp').replaceChildren(...summarySheets().map(sheet => {
     const row = element('fieldset', '', 'summary-xp-row');
@@ -9126,13 +9181,19 @@ function openSummary() {
   if (!$('summary-dialog').open) $('summary-dialog').showModal();
 }
 const awardPoints = award => award.inputs.filter(input => input.checked).length;
+const selectedAwards = () => summaryAwards.map(award => ({ sheetId: award.sheetId, name: award.name, points: awardPoints(award) }));
 function renderSummaryTotals() {
   for (const award of summaryAwards) award.total.textContent = awardPoints(award) + ' XP';
+  if (!summaryPreview) return;
+  const text = ChronicleTools.summaryText(summaryPreview, selectedAwards(), $('summary-threads').value);
+  const parsed = ChronicleTools.readSummary(text);
+  $('summary-facts').replaceChildren(parsed ? summaryCard(parsed) : proseParagraph(text));
 }
+$('summary-threads').oninput = renderSummaryTotals;
 $('summary-post').onclick = () => {
   try {
     if (sessionMode === 'local' && ChronicleTurns.active(host)) throw Error('Resolve the open turn first.');
-    const awards = summaryAwards.map(award => ({ sheetId: award.sheetId, name: award.name, points: awardPoints(award) }));
+    const awards = selectedAwards();
     const text = ChronicleTools.summaryText(ChronicleTools.sessionSummary(host), awards, $('summary-threads').value);
     if ($('summary-apply-xp').checked && supports(host, 'experience')) {
       for (const award of awards) {

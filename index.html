@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ChronicleDesk">
 <meta name="chronicledesk-metered-key" content="">
-<link rel="stylesheet" href="./src/desk.css?v=0.1.26">
+<link rel="stylesheet" href="./src/desk.css?v=0.1.27">
 </head>
 <body>
 <header class="masthead">
@@ -1210,13 +1210,30 @@
     </section>
     <p id="combat-feedback" class="hint" role="status"></p>
   </dialog>
+  <template id="summary-sky">
+    <svg class="summary-sky" viewBox="0 0 400 112" aria-hidden="true" focusable="false">
+      <g fill="#f3cf95">
+        <circle cx="276" cy="50" r="31" fill="#efb887"/>
+        <circle cx="276" cy="50" r="36" fill="none" stroke="#f8d49f" stroke-opacity=".38" stroke-width=".7"/>
+        <path d="M183 21l1 4 4 1-4 1-1 4-1-4-4-1 4-1zM326 28l.8 3.2 3.2.8-3.2.8-.8 3.2-.8-3.2-3.2-.8 3.2-.8z"/>
+        <path d="M124 38h2v2h-2zM208 11h1v1h-1zM218 30h2v2h-2zM151 13h1v1h-1zM350 19h2v2h-2zM372 32h1v1h-1zM298 10h1v1h-1z"/>
+      </g>
+      <path fill="#9e4b54" opacity=".55" d="M60 53l134-5 24-4 58 2-36 3 55 2-131 5zM207 63l70-3 42-7 81-3v10l-126 5zM256 26l78-5 43 2-68 1z"/>
+      <path fill="#4a2638" d="M0 104l84-18h43V70l8-6 10 5v8h21V65h8V53l2-13 3 14v10h18v6l10-7 15 9h12v-8l9-10 12 13 13 6 13-9 13 9V56l3-12 3 13v13h19V54h9V42h13v23l17-12 15 8V48h22v64H0z"/>
+      <path fill="#261b2b" d="M42 110l107-24h23V74l7-7 9 6v11h13V56l2-10 2 10h3l6-31 6 31h3l2-10 2 10v19l20 5V68h6v12l15 5h16V69h19V52l6-17 5 17v21h8l14-10 17 10h38v39z"/>
+      <path fill="#16141e" d="M0 112V98l119-1 23-8h14v8h13V83h10v13h22l14-9 20 9h15v-7l10-7 13 7v7h6V77l3-10 2 10v4l24-12 23 10V49l2-11 3 11h2V35l6-29 6 29v14h3l2-12 2 12v29l17-12 15 9V57l4-16 4 16h3v55z"/>
+      <path d="M344 2v14m-3-9h6M214 19v13m-3-9h6" stroke="#231824"/>
+      <path fill="#eaba80" d="M211 61h2v7h-2zM216 61h2v7h-2zM339 54h2v9h-2zM344 54h2v9h-2zM349 54h2v9h-2zM292 85h2v4h-2zM299 85h2v4h-2zM365 84h2v5h-2zM369 84h2v5h-2zM187 89h2v3h-2z"/>
+      <path fill="#251928" d="M240 30q6-2 10 2 2-5 9-6-5 3-7 8l-1 2q-4-5-11-6M222 38q6-1 8 2 2-3 7-3-5 2-7 6-2-3-8-5"/>
+    </svg>
+  </template>
   <dialog id="summary-dialog" class="table-dialog summary-dialog" aria-labelledby="summary-title">
     <header class="dialog-header">
       <div><p class="dialog-kicker">Storyteller</p><h2 id="summary-title">End session</h2></div>
       <button type="button" class="dialog-close" data-dismiss aria-label="Close end session" title="Close (Esc)">&times;</button>
     </header>
     <p id="summary-since" class="hint"></p>
-    <dl id="summary-facts" class="summary-facts"></dl>
+    <div id="summary-facts" aria-label="Journal preview"></div>
     <h3>Experience</h3>
     <div id="summary-xp" class="summary-xp"></div>
     <p id="summary-xp-empty" class="hint" hidden>No characters at the table.</p>
@@ -1245,7 +1262,7 @@
       <h3 id="sound-effects-title">Effects</h3>
       <div id="sound-effects" class="sound-grid" role="group" aria-labelledby="sound-effects-title"></div>
     </section>
-    <p class="hint sound-credits">Every sound is synthesized live in your browser by ChronicleDesk. There are no audio files, and the sounds are free to use (CC0).</p>
+    <p class="hint sound-credits">All music plays locally in your browser. Generated playlists and effects are CC0. A Place to Rest and Still Human are imported BeepBox tracks.</p>
   </dialog>
   <dialog id="health-dialog" class="table-dialog health-dialog" aria-labelledby="health-title">
     <header class="dialog-header">
@@ -1651,9 +1668,9 @@
 <script src="./src/chronicle-map.js?v=0.1.8" defer></script>
 <script src="./src/chronicle-world.js?v=0.1.9" defer></script>
 <script src="./src/beepbox-synth.js?v=4.2.0" defer></script>
-<script src="./src/chronicle-songs.js?v=0.1.8" defer></script>
-<script src="./src/chronicle-audio.js?v=0.1.8" defer></script>
-<script src="./src/chronicle-tools.js?v=0.1.8" defer></script>
+<script src="./src/chronicle-songs.js?v=0.1.9" defer></script>
+<script src="./src/chronicle-audio.js?v=0.1.9" defer></script>
+<script src="./src/chronicle-tools.js?v=0.1.9" defer></script>
 <script src="./src/chronicle-npcs.js?v=0.1.14" defer></script>
 <script src="./src/chronicle-lore.js?v=0.1.14" defer></script>
 <script src="./src/chronicle-changes.js?v=0.1.14" defer></script>
@@ -1680,7 +1697,7 @@
 <script src="./src/scene-editor.js?v=2" defer></script>
 <script src="./src/lobby-code.js?v=1" defer></script>
 <script src="./src/lobby-qr.js?v=1" defer></script>
-<script src="./src/desk.js?v=0.1.26" defer></script>
+<script src="./src/desk.js?v=0.1.27" defer></script>
 <script src="./src/llm-lab.js?v=0.1.8" defer></script>
 </body>
 </html>

@@ -126,6 +126,23 @@ test('the session summary counts what happened since the last one', () => {
   assert.equal(Tools.sessionSummary(Tools.markSummary(t, 30)).entries, 0);
 });
 
+test('session cards read old journal text and retain names, numbers and free text', () => {
+  const text = Tools.summaryText({
+    scenes: ['The docks', 'The flat'], rolls: 6, successes: 3, failures: 3, botches: 0,
+    wounds: ['Joshua heals.'], texts: 7, calls: 6
+  }, [{ name: 'Joshua Jones', points: 4 }, { name: 'Vale, Ana', points: 1 }], 'Who knows? <em>Check!</em>');
+  assert.deepEqual(Tools.readSummary(text), {
+    Scenes: 'The docks; The flat.', Rolls: [6, 3, 3, 0], Wounds: 'Joshua heals.', Phone: '7 texts, 6 calls.',
+    Experience: [{ name: 'Joshua Jones', points: '4' }, { name: 'Vale, Ana', points: '1' }],
+    'Open threads': 'Who knows? <em>Check!</em>'
+  });
+  assert.deepEqual(Tools.readSummary('Session summary.'), {});
+  for (const edited of [text + '\nHandwritten line', text + '\nWounds: Extra', text.replace('6 (', '9 ('),
+    'Session summary. Here is a story.', 'Session summary.\nExperience: pending']) {
+    assert.equal(Tools.readSummary(edited), null);
+  }
+});
+
 test('notes, presets and a running fight survive a backup; bad tool data is refused', () => {
   const sheet = { id: '00000000-0000-4000-8000-0000000000a1', name: 'Ana', revision: 1, attributes: { Dexterity: 2, Wits: 3 }, abilities: {} };
   let t = { ...table(), sheets: [sheet] };

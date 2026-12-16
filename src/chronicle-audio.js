@@ -1,7 +1,5 @@
 // Sound and music for the table. Every sound here is synthesized live in the browser with the Web Audio API:
-// no audio files, no downloads, nothing to license from anyone else. The sounds are part of this project and
-// are dedicated to the public domain (CC0 1.0), as each catalog entry records. A recorded file added later
-// must carry its own license and source the same way.
+// no audio files or downloads. Generated music and effects are CC0. Imported tracks keep their own credits.
 //
 // Browsers only start audio after a click or key press, so sound stays off until the person turns it on.
 // Without Web Audio (old browsers, Node tests) every call is a quiet no-op.
@@ -39,10 +37,12 @@ const ChronicleAudio = (() => {
     { id: 'club', label: 'Club', mood: 'A dark club groove heard through the wall' },
     { id: 'tension', label: 'Tension', mood: 'A low string ostinato, a slow heartbeat on the timpani and distant bells' },
     { id: 'chase', label: 'Chase' },
-    { id: 'rain', label: 'Rain', mood: 'Steady rain with far thunder' }
+    { id: 'rain', label: 'Rain', mood: 'Steady rain with far thunder' },
+    ...songs.filter(item => item.file).map(({ id, label }) => ({ id, label }))
   ].filter(item => !fallback[item.id] || songFor(item.id)).map(item => {
     const song = songFor(item.id);
-    return Object.freeze({ ...item, mood: item.mood ?? song?.mood, ...(song ? composed : own) });
+    const credits = song?.file ? { license: 'NOASSERTION', source: 'ChronicleDesk music/' + song.file + ' (BeepBox JSON)' } : song ? composed : own;
+    return Object.freeze({ ...item, mood: item.mood ?? song?.mood, playlist: (song?.songs.length ?? 0) > 1, ...credits });
   }));
   const effectIds = new Set(effects.map(item => item.id));
   const musicIds = new Set(music.map(item => item.id));
@@ -448,6 +448,7 @@ const ChronicleAudio = (() => {
     const start = () => {
       const song = next();
       const synth = new player(song.song);
+      if (entry.songs.length === 1) synth.loopRepeatCount = -1;
       synth.audioCtx = ctx;
       const gain = ctx.createGain();
       const level = 0.6 * (Number.isFinite(song.gain) ? song.gain : 1);
@@ -470,7 +471,8 @@ const ChronicleAudio = (() => {
       }
     };
     start();
-    track.timers.push(setInterval(() => { if (ctx.currentTime >= playing.until) start(); }, 500));
+    // Let a single piece loop in the synth, without overlapping the end with a second copy.
+    if (entry.songs.length > 1) track.timers.push(setInterval(() => { if (ctx.currentTime >= playing.until) start(); }, 500));
     return true;
   }
   function startMusic(id) {
@@ -481,7 +483,8 @@ const ChronicleAudio = (() => {
     track.out.gain.exponentialRampToValueAtTime(1, ctx.currentTime + 2.5);
     track.out.connect(musicBus);
     let composedSong = false;
-    try { composedSong = songTrack(track, songFor(id), { muffle: id === 'club' ? 1100 : 0 }); } catch {
+    const entry = songFor(id);
+    try { composedSong = songTrack(track, entry, { muffle: id === 'club' ? 1100 : 0 }); } catch {
       // The BeepBox player failed in this browser: drop what it started and synthesize instead.
       for (const timer of track.timers) clearInterval(timer);
       for (const cleanup of track.cleanups) cleanup();
@@ -489,7 +492,7 @@ const ChronicleAudio = (() => {
       track.cleanups = [];
     }
     try {
-      if (!composedSong) tracks[fallback[id] ?? id](track);
+      if (!composedSong) tracks[entry?.file ? 'elysium' : fallback[id] ?? id](track);
       current = track;
     } catch { endTrack(track); }
   }
