@@ -8,7 +8,7 @@ const ChronicleChanges = (() => {
   const lore = () => typeof ChronicleLore !== 'undefined' ? ChronicleLore : require('./chronicle-lore.js');
   const turns = () => typeof ChronicleTurns !== 'undefined' ? ChronicleTurns : require('./chronicle-turns.js');
   const world = () => typeof ChronicleWorld !== 'undefined' ? ChronicleWorld : require('./chronicle-world.js');
-  const types = Object.freeze(['blood', 'willpower', 'damage', 'time', 'item', 'money', 'fact', 'promise', 'feeling', 'thread']);
+  const types = Object.freeze(['blood', 'willpower', 'damage', 'time', 'item', 'money', 'fact', 'promise', 'feeling', 'thread', 'agenda']);
   const damageKinds = Object.freeze(['bashing', 'lethal', 'aggravated']);
   const limits = Object.freeze({ changes: 6, kept: 12 });
   const obj = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -61,6 +61,10 @@ const ChronicleChanges = (() => {
         const value = text(raw.value, 120);
         return who && dimension && value ? out({ who, dimension, value }) : null;
       }
+      case 'agenda': {
+        const who = text(raw.who,48), next = text(raw.next,400);
+        return who && next ? out({who,next}) : null;
+      }
       case 'thread': {
         // A story thread moves on: it starts, goes quiet or ends, or its next step changes. Only threads the Storyteller recorded.
         const title = text(raw.title, 120);
@@ -96,6 +100,7 @@ const ChronicleChanges = (() => {
       case 'fact': return (change.knownBy === 'character' ? actor : change.knownBy === 'party' ? 'The group' : change.knownBy) + ' ' + change.stance + ': ' + change.text;
       case 'promise': return lore().commitmentKinds[change.kind] + ' with ' + change.with + ': ' + change.text;
       case 'feeling': return change.who + ' towards ' + actor + ', ' + change.dimension + ': ' + change.value;
+      case 'agenda': return change.who + ' plans to ' + change.next + why;
       case 'thread': return 'Story thread ' + change.title + (change.status ? ': ' + lore().threadStatuses[change.status].toLowerCase() : '') + (change.next ? (change.status ? '; next: ' : ', next: ') + change.next : '') + why;
     }
     return '';
@@ -139,8 +144,12 @@ const ChronicleChanges = (() => {
       case 'feeling': {
         const Lore = lore();
         const from = holderRef(table, change.who, actorId, findNpc), to = 'sheet:' + actorId;
-        const existing = Lore.list(table, 'relationships').find(item => item.from === from && item.to === to);
+        const existing = Lore.list(table, 'relationships').find(item => item.from === from && item.to === to && !item.label);
         return Lore.save(table, 'relationships', { ...(existing ? { id: existing.id } : { from, to }), [change.dimension]: change.value }, newId()).table;
+      }
+      case 'agenda': {
+        const Npcs = typeof ChronicleNpcs !== 'undefined' ? ChronicleNpcs : require('./chronicle-npcs.js');
+        return Npcs.advance(table,Npcs.find(table,change.who),change.next,change.why,at);
       }
       case 'thread': {
         const Lore = lore();

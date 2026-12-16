@@ -5,7 +5,7 @@ const ChronicleNpcs = (() => {
   const limits = Object.freeze({ npcs: 300, name: 48, role: 60, faction: 48, place: 80, note: 1000, motive: 400, voice: 200 });
   const attitudes = Object.freeze({ '': 'Unknown', ally: 'Ally', friendly: 'Friendly', neutral: 'Neutral', wary: 'Wary', hostile: 'Hostile' });
   const statuses = Object.freeze({ active: 'Active', missing: 'Missing', torpor: 'Torpor', dead: 'Dead', gone: 'Gone' });
-  const fields = Object.freeze(['id', 'name', 'role', 'faction', 'place', 'attitude', 'status', 'note', 'central', 'motive', 'voice']);
+  const fields = Object.freeze(['id', 'name', 'role', 'faction', 'place', 'attitude', 'status', 'note', 'central', 'motive', 'voice', 'profile', 'sheet', 'agendaLog']);
   const fail = message => { throw Error(message); };
   const obj = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
   const key = name => String(name ?? '').normalize('NFKC').trim().toLowerCase();
@@ -32,13 +32,52 @@ const ChronicleNpcs = (() => {
     return fail('Unknown status ' + value + '. Use one of: ' + Object.keys(statuses).join(', ') + '.');
   }
 
+  const kinds = Object.freeze({ '': 'Unknown', mortal: 'Mortal', ghoul: 'Ghoul', vampire: 'Kindred', hunter: 'Hunter', other: 'Other' });
+  const profileFields = Object.freeze({ alias: 48, publicNote: 240, age: 48, pronouns: 48, clan: 48, generation: 24,
+    sire: 80, embrace: 60, rank: 80, groups: 240, background: 1600, nature: 80, demeanor: 80, manner: 400,
+    goal: 400, next: 400, due: 40, obstacles: 400, activity: 400, pools: 400, assets: 600, history: 1600 });
+  function details(raw, name) {
+    const out = {};
+    if (raw.agendaLog != null) {
+      if (!Array.isArray(raw.agendaLog) || raw.agendaLog.length > 50) fail('Invalid NPC history.');
+      out.agendaLog = raw.agendaLog.map(entry => {
+        if (!obj(entry) || !Number.isSafeInteger(entry.at)) fail('Invalid agenda timestamp.');
+        return { at:entry.at, previous:line(entry.previous,400,'Previous action'), next:line(entry.next,400,'Next action'),
+          reason:line(entry.reason,120,'Reason') };
+      });
+    }
+    if (raw.sheet != null) {
+      if (!obj(raw.sheet)) fail('Invalid NPC sheet.');
+      const sheets = typeof ChronicleSheets !== 'undefined' ? ChronicleSheets : require('./v20-sheets.js');
+      out.sheet = sheets.normalizeSheet({ ...raw.sheet, name });
+    }
+    const input = raw.profile ?? {};
+    if (!obj(input)) fail('Invalid NPC profile.');
+    const profile = {};
+    for (const [field, max] of Object.entries(profileFields)) {
+      const value = String(input[field] ?? '').trim();
+      if (value.length > max) fail(field + ' is longer than ' + max + ' characters.');
+      if (value) profile[field] = value;
+    }
+    if (input.kind && !Object.hasOwn(kinds, input.kind)) fail('Unknown NPC type.');
+    if (input.kind) profile.kind = input.kind;
+    for (const field of ['knownTo', 'met']) {
+      if (!input[field]) continue;
+      const lore = typeof ChronicleLore !== 'undefined' ? ChronicleLore : require('./chronicle-lore.js');
+      const people = lore.audience(input[field]);
+      if (people) profile[field] = people;
+    }
+    if (Object.keys(profile).length) out.profile = profile;
+    return out;
+  }
+
   function clean(raw, id) {
     if (!obj(raw)) fail('An NPC needs at least a name.');
     const name = line(raw.name, limits.name, 'Name');
     if (!name) fail('Give the NPC a name.');
     const note = String(raw.note ?? '').replace(/\r\n?/gu, '\n').trim();
     if (note.length > limits.note) fail('Notes are longer than ' + limits.note + ' characters.');
-    return { id, name, role: line(raw.role, limits.role, 'Role'), faction: line(raw.faction, limits.faction, 'Faction'), place: line(raw.place, limits.place, 'Place'),
+    return { id, name, ...details(raw, name), role: line(raw.role, limits.role, 'Role'), faction: line(raw.faction, limits.faction, 'Faction'), place: line(raw.place, limits.place, 'Place'),
       attitude: attitudeOf(raw.attitude ?? ''), status: statusOf(raw.status ?? ''), note,
       // A key NPC carries the story: the AI Storyteller gets more of what they know, and their motive and voice.
       // Stored as "central": a field named "key" would be scrubbed from backups as a credential.
@@ -66,6 +105,19 @@ const ChronicleNpcs = (() => {
     const next = existing ? npcs.map(item => item.id === npc.id ? npc : item) : [...npcs, npc];
     return { ...table, npcs: next };
   }
+  function advance(table, npc, next, reason, at) {
+    if (!npc || !byId(table,npc.id)) fail('Choose an existing NPC.');
+    const previous = npc.profile?.next || '';
+    const action = line(next,400,'Next action');
+    if (!action || action === previous) fail('Choose a new action.');
+    const agendaLog = [...(npc.agendaLog ?? []),{previous,next:action,reason,at}].slice(-50);
+    return save(table,{id:npc.id,profile:{...npc.profile,next:action},agendaLog});
+  }
+  function undoAgenda(table, id) {
+    const npc = byId(table,id), last = npc?.agendaLog?.at(-1);
+    if (!last || npc.profile?.next !== last.next) fail('The agenda has changed. Check the current plan first.');
+    return save(table,{id,profile:{...npc.profile,next:last.previous},agendaLog:npc.agendaLog.slice(0,-1)});
+  }
   function remove(table, id) {
     const next = list(table).filter(npc => npc.id !== id);
     const { npcs: _old, ...rest } = table;
@@ -79,7 +131,7 @@ const ChronicleNpcs = (() => {
   function matches(npc, query) {
     const words = key(query).split(/\s+/u).filter(Boolean);
     if (!words.length) return true;
-    const text = key([npc.name, npc.role, npc.faction, npc.place, attitudes[npc.attitude], statuses[npc.status], npc.note, npc.motive, npc.voice, npc.central ? 'key' : ''].join(' '));
+    const text = key([npc.name, npc.role, npc.faction, npc.place, attitudes[npc.attitude], statuses[npc.status], npc.note, npc.motive, npc.voice, ...Object.values(npc.profile ?? {}), npc.sheet?.clan, npc.central ? 'key' : ''].join(' '));
     return words.every(word => text.includes(word));
   }
   // One short line for lists: "Brujah, bartender · The Iron Lantern · Anarchs".
@@ -111,8 +163,11 @@ const ChronicleNpcs = (() => {
       ...(npc.attitude ? { attitude: npc.attitude } : {}), ...(npc.status !== 'active' ? { status: npc.status } : {}),
       ...(npc.central ? { key: true } : {}), ...(npc.motive && (npc.central || here.has(key(npc.name))) ? { motive: npc.motive } : {}),
       ...(npc.voice && (npc.central || here.has(key(npc.name))) ? { voice: npc.voice } : {}),
+      ...(npc.profile && (npc.central || here.has(key(npc.name))) ? { dossier: Object.fromEntries(
+        ['kind', 'alias', 'clan', 'rank', 'nature', 'demeanor', 'manner', 'goal', 'next', 'due', 'obstacles', 'activity', 'pools']
+          .filter(field => npc.profile[field]).map(field => [field, npc.profile[field].slice(0, 180)])) } : {}),
       ...(npc.note ? { note: npc.note.slice(0, npc.central && here.has(key(npc.name)) ? 1000 : 300) } : {}) }));
   }
-  return Object.freeze({ limits, attitudes, statuses, key, attitudeOf, statusOf, list, find, byId, save, remove, sorted, matches, summary, validate, storytellerView });
+  return Object.freeze({ limits, attitudes, statuses, kinds, profileFields, key, attitudeOf, statusOf, list, find, byId, save, advance, undoAgenda, remove, sorted, matches, summary, validate, storytellerView });
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ChronicleNpcs;

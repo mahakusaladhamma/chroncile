@@ -11,7 +11,7 @@ const ChronicleLore = (() => {
   const truths = Object.freeze({ established: 'Established', rumor: 'Rumour', false: 'False', erased: 'Erased' });
   const stances = Object.freeze({ knows: 'Knows', believes: 'Believes', suspects: 'Suspects', disbelieves: 'Disbelieves', unaware: 'Explicitly unaware', forgotten: 'Forgotten' });
   const routes = Object.freeze({ '': 'Unrecorded', witness: 'Witnessed', participant: 'Took part', told: 'Was told', inference: 'Worked it out', document: 'Read it', effect: 'Supernatural effect', other: 'Other' });
-  const dimensions = Object.freeze(['affection', 'attraction', 'trust', 'respect', 'loyalty', 'consent', 'bond']);
+  const dimensions = Object.freeze(['affection', 'attraction', 'trust', 'respect', 'loyalty', 'consent', 'bond', 'fear', 'dependence']);
   const commitmentKinds = Object.freeze({ promise: 'Promise', debt: 'Debt', favor: 'Favour', deal: 'Deal', other: 'Other' });
   const commitmentStatuses = Object.freeze({ open: 'Open', kept: 'Kept', broken: 'Broken', released: 'Released' });
   const permissionStatuses = Object.freeze({ granted: 'Granted', pending: 'Pending', revoked: 'Revoked' });
@@ -49,6 +49,12 @@ const ChronicleLore = (() => {
   const when = value => optional(value, 40, 'Time');
   const strip = record => Object.fromEntries(Object.entries(record).filter(([, value]) => value !== undefined));
 
+  function audience(value) {
+    if (value == null) return undefined;
+    if (!Array.isArray(value) || value.length > 500) fail('Invalid list of people.');
+    return value.length ? [...new Set(value.map(person => ref(person)))] : undefined;
+  }
+  const linkStyles = Object.freeze({ normal: 'Regular', hidden: 'Secret', hostile: 'Hostile', covert: 'Secret & hostile' });
   const cleaners = {
     facts(raw) {
       const about = Array.isArray(raw.about) ? raw.about.map(item => ref(item, 'Subject')) : [];
@@ -66,7 +72,10 @@ const ChronicleLore = (() => {
     relationships(raw) {
       const from = ref(raw.from, 'From'), to = ref(raw.to, 'To');
       if (from === to) fail('A relationship needs two different people.');
-      const record = { id: raw.id, from, to, at: when(raw.at), notes: optional(raw.notes, limits.note, 'Notes') };
+      const style = choice(raw.style, linkStyles, 'line style', 'normal');
+      const record = { id: raw.id, from, to, label: optional(raw.label, 60, 'Relationship'),
+        style: style === 'normal' ? undefined : style, knownTo: audience(raw.knownTo),
+        source: optional(raw.source, 120, 'Source'), ended: when(raw.ended), at: when(raw.at), notes: optional(raw.notes, limits.note, 'Notes') };
       for (const dimension of dimensions) record[dimension] = optional(raw[dimension], limits.short, dimension[0].toUpperCase() + dimension.slice(1));
       return strip(record);
     },
@@ -118,11 +127,11 @@ const ChronicleLore = (() => {
     const factIds = new Set(kind === 'knowledge' ? list(table, 'facts').map(item => item.id) : []);
     const record = cleaners[kind]({ ...(existing ?? {}), ...Object.fromEntries(Object.entries(raw).filter(([, value]) => value !== undefined)), id: existing?.id ?? newId }, factIds);
     if (typeof record.id !== 'string' || !uuid.test(record.id)) fail('A record needs an id.');
-    // One record per holder and fact, and per pair of people: a second one replaces the first.
+    // Keep one record per fact and holder, or per directed pair and relationship label.
     const same = kind === 'knowledge' ? item => item.holder === record.holder && item.fact === record.fact
-      : kind === 'relationships' ? item => item.from === record.from && item.to === record.to : () => false;
+      : kind === 'relationships' ? item => item.from === record.from && item.to === record.to && (item.label ?? '').toLowerCase() === (record.label ?? '').toLowerCase() : () => false;
     const clash = items.find(item => item.id !== record.id && same(item));
-    if (clash) fail(kind === 'knowledge' ? 'This holder already has a record for that fact.' : 'These two already have a relationship record.');
+    if (clash) fail(kind === 'knowledge' ? 'This holder already has a record for that fact.' : 'This relationship already exists. Give the new connection a different label.');
     return { table: withList(table, kind, existing ? items.map(item => item.id === record.id ? record : item) : [...items, record]), record };
   }
   // Removing a fact also removes everyone's knowledge of it.
@@ -160,7 +169,7 @@ const ChronicleLore = (() => {
         if (!obj(raw) || typeof raw.id !== 'string' || !uuid.test(raw.id) || seen.has(raw.id)) fail('Invalid or duplicate ' + kind + ' record.');
         seen.add(raw.id);
         const record = cleaners[kind](raw, factIds);
-        const pair = kind === 'knowledge' ? record.holder + '|' + record.fact : kind === 'relationships' ? record.from + '|' + record.to : null;
+        const pair = kind === 'knowledge' ? record.holder + '|' + record.fact : kind === 'relationships' ? JSON.stringify([record.from, record.to, (record.label ?? '').toLowerCase()]) : null;
         if (pair && pairs.has(pair)) fail('Duplicate ' + kind + ' record.');
         if (pair) pairs.add(pair);
         return record;
@@ -226,7 +235,8 @@ const ChronicleLore = (() => {
     const keys = new Set(key);
     const involved = [...new Set([...scene, ...mentioned])].filter(item => item.startsWith('npc:'));
     const keyHere = involved.some(item => keys.has(item));
-    const own = actor ? pick(knownBy(new Set([actor, 'party'])).map(factRow), budget * (keyHere ? 0.45 : 0.55)) : { chosen: [], used: 0, dropped: 0 };
+    const npcView = actor?.startsWith('npc:');
+    const own = actor ? pick(knownBy(new Set(npcView ? [actor] : [actor,'party'])).map(factRow), budget * (keyHere ? 0.45 : 0.55)) : { chosen: [], used: 0, dropped: 0 };
     if (own.chosen.length) result.character = own.chosen.sort((a, b) => facts.get(a.id).index - facts.get(b.id).index).map(row => row.value);
     omitted += own.dropped;
     const ownFacts = new Set(own.chosen.map(row => row.id));
@@ -239,10 +249,10 @@ const ChronicleLore = (() => {
     for (const row of theirs.chosen) byHolder.set(row.holder, [...(byHolder.get(row.holder) ?? []), row.value]);
     if (byHolder.size) result.npcs = [...byHolder].map(([holder, knows]) => ({ name: name(holder), knows }));
     // 3. Ties, open promises, permissions and possessions of the people present: the rest.
-    const touches = refs => refs.some(item => people.has(item) || mentioned.has(item));
+    const touches = refs => npcView ? refs.includes(actor) : refs.some(item => people.has(item) || mentioned.has(item));
     const ties = [
-      ...list(table, 'relationships').filter(item => touches([item.from, item.to])).map((item, index, rows) => ({ kind: 'relationships', score: score(wordsOf(item.notes), [item.from, item.to], index, rows.length),
-        value: strip({ from: name(item.from), to: name(item.to), ...Object.fromEntries(dimensions.filter(key => item[key]).map(key => [key, item[key]])), notes: item.notes }) })),
+      ...list(table, 'relationships').filter(item => !item.ended && (npcView ? item.knownTo?.includes(actor) || (!item.style && !item.label && item.from === actor) : touches([item.from,item.to]))).map((item, index, rows) => ({ kind: 'relationships', score: score(wordsOf(item.notes), [item.from, item.to], index, rows.length),
+        value: npcView && item.label ? { from:name(item.from),to:name(item.to),label:item.label } : strip({ from: name(item.from), to: name(item.to), label: item.label, style: item.style, knownTo: item.knownTo?.map(name), ...Object.fromEntries(dimensions.filter(key => item[key]).map(key => [key, item[key]])), notes: item.notes }) })),
       ...list(table, 'commitments').filter(item => item.status === 'open' && touches(item.parties)).map((item, index, rows) => ({ kind: 'commitments', score: 2 + score(wordsOf(item.text), item.parties, index, rows.length),
         value: strip({ text: item.text, kind: item.kind, between: item.parties.map(name), due: item.due }) })),
       ...list(table, 'permissions').filter(item => item.status !== 'revoked' && touches([item.grantor, item.grantee])).map((item, index, rows) => ({ kind: 'permissions', score: score(wordsOf(item.right + ' ' + (item.scope ?? '')), [item.grantor, item.grantee], index, rows.length),
@@ -271,6 +281,6 @@ const ChronicleLore = (() => {
   }
 
   return Object.freeze({ limits, truths, stances, routes, dimensions, commitmentKinds, commitmentStatuses, permissionStatuses, threadStatuses, kinds,
-    ref, list, byId, save, remove, holderView, relationshipsOf, openCommitments, validate, counts, contextFor, memoryOf });
+    ref, audience, linkStyles, list, byId, save, remove, holderView, relationshipsOf, openCommitments, validate, counts, contextFor, memoryOf });
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ChronicleLore;

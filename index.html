@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ChronicleDesk">
 <meta name="chronicledesk-metered-key" content="">
-<link rel="stylesheet" href="./src/desk.css?v=0.1.27">
+<link rel="stylesheet" href="./src/desk.css?v=0.1.28">
 </head>
 <body>
 <header class="masthead">
@@ -118,7 +118,7 @@
           <button type="button" id="st-health" class="ghost small st-tool" aria-label="Health" title="Health"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg><span class="st-label">Health</span></button>
           <button type="button" id="st-phone" class="ghost small st-tool" aria-label="Phone" title="Phone"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></svg><span class="st-label">Phone</span></button>
           <button type="button" id="st-sound" class="ghost small st-tool" aria-label="Sound" title="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h3l5 4V6L7 10zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg><span class="st-label">Sound</span></button>
-          <button type="button" id="st-npcs" class="ghost small st-tool" aria-label="NPCs" title="NPCs" aria-haspopup="dialog" aria-controls="npcs-dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v2M15 4.5a3 3 0 0 1 0 7M18 13.5a5 5 0 0 1 3 4.5v2"/></svg><span class="st-label">NPCs</span></button>
+          <button type="button" id="st-npcs" class="ghost small st-tool" aria-label="NPCs" title="People &amp; relationships" aria-haspopup="dialog" aria-controls="cast-dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v2M15 4.5a3 3 0 0 1 0 7M18 13.5a5 5 0 0 1 3 4.5v2"/></svg><span class="st-label">NPCs</span></button>
           <button type="button" id="st-lore" class="ghost small st-tool" aria-label="World knowledge" title="World knowledge" aria-haspopup="dialog" aria-controls="lore-dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h10a4 4 0 0 1 4 4v12H9a4 4 0 0 1-4-4zM5 16a4 4 0 0 1 4-4h10M9 8h6"/></svg><span class="st-label">Lore</span></button>
           <button type="button" id="st-presets" class="ghost small st-tool" aria-label="Scenes" title="Scenes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h16v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM4 9l1.5-4.5 15 1.5L20 9M9 5l-1 4M14 5.5 13 9"/></svg><span class="st-label">Scenes</span></button>
           <button type="button" id="st-notes" class="ghost small st-tool" aria-label="Notes" title="Notes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l3 3v15H6zM9 9h6M9 13h6M9 17h4"/></svg><span class="st-label">Notes</span></button>
@@ -453,6 +453,7 @@
     <button id="canon-tool" type="button" aria-haspopup="dialog" aria-controls="canon-dialog" hidden>Chronicle canon</button>
     <button id="storyteller-settings" data-ai type="button" aria-haspopup="dialog" hidden>AI settings</button>
     <button id="tool-intro" type="button" aria-haspopup="dialog" aria-controls="intro-dialog" hidden>Your character</button>
+    <button id="guest-network" type="button" aria-haspopup="dialog" aria-controls="cast-dialog" hidden>People &amp; relationships</button>
     <button id="tool-world" type="button" aria-haspopup="dialog" aria-controls="world-dialog">Time</button>
     <button id="tool-calendar" type="button" aria-haspopup="dialog" aria-controls="world-dialog">Calendar</button>
     <button id="tool-money" type="button" aria-haspopup="dialog" aria-controls="world-dialog">Finances</button>
@@ -1074,6 +1075,50 @@
     <p id="import-state" class="hint" role="status"></p>
     <ul id="import-report" class="import-report"></ul>
   </dialog>
+  <dialog id="cast-dialog" class="table-dialog" aria-labelledby="net-title">
+    <header class="dialog-header">
+      <div><p class="dialog-kicker" id="net-kicker">Storyteller</p><h2 id="net-title">People &amp; relationships</h2></div>
+      <button type="button" class="dialog-close" id="net-close" aria-label="Close relationship map">&times;</button>
+    </header>
+    <div class="net-tools">
+      <input id="net-search" type="search" placeholder="Find people or groups" aria-label="Search people">
+      <select id="net-view" aria-label="Perspective"></select>
+      <select id="net-filter" aria-label="Filter people"></select>
+      <select id="net-mode" aria-label="Display"><option value="map">Map + cards</option><option value="grid">Cards</option><option value="table">Table</option></select>
+      <button id="net-manage" type="button" class="ghost">Directory</button>
+      <button id="net-add" type="button" class="primary">+ NPC</button>
+    </div>
+    <div id="net-body">
+      <div class="net-main">
+        <section id="net-map" aria-label="Relationship map">
+          <div id="net-window" tabindex="0" aria-label="Drag to pan. Use plus and minus to zoom, arrow keys to pan.">
+            <div id="net-plane"></div>
+            <p id="net-empty" hidden></p>
+          </div>
+          <div class="net-map-tools">
+            <button type="button" id="net-out" aria-label="Zoom out">−</button>
+            <button type="button" id="net-fit">Fit</button>
+            <button type="button" id="net-in" aria-label="Zoom in">+</button>
+            <button type="button" id="net-reset">Auto layout</button>
+            <button type="button" id="net-faces" aria-pressed="false">Portraits</button>
+          </div>
+        </section>
+        <div id="net-key"><span>● Kindred</span><span>◉ Ghoul</span><span>○ Mortal</span><span>◇ Hunter</span><span>◌ Not met</span><span>┄ Secret</span><span class="net-hostile">→ Hostile</span></div>
+        <div class="net-list-head"><h3 id="net-count">All people</h3><button type="button" id="net-group" class="ghost small">Manage groups</button></div>
+        <div id="net-list"></div>
+      </div>
+      <aside id="net-info" aria-label="Selected person"></aside>
+    </div>
+    <p id="net-feedback" role="status"></p>
+  </dialog>
+  <dialog id="net-editor" class="table-dialog" aria-labelledby="net-editor-title">
+    <header class="dialog-header"><h2 id="net-editor-title">Edit group</h2><button type="button" class="dialog-close" id="net-dismiss" aria-label="Cancel">&times;</button></header>
+    <form id="net-form">
+      <div id="net-fields"></div>
+      <p class="hint" id="net-error" role="alert"></p>
+      <div class="button-row"><button type="button" class="ghost" id="net-cancel">Cancel</button><button class="primary" id="net-save">Save</button></div>
+    </form>
+  </dialog>
   <dialog id="npcs-dialog" class="table-dialog npcs-dialog" aria-labelledby="npcs-title">
     <header class="dialog-header">
       <div><p class="dialog-kicker">Storyteller</p><h2 id="npcs-title">NPCs</h2></div>
@@ -1095,7 +1140,7 @@
     <form id="npc-form" class="npc-form" hidden>
       <label>Name<input id="npc-name" maxlength="48" required placeholder="Vanessa Hartley"></label>
       <label>Role<input id="npc-role" maxlength="60" placeholder="Toreador, gallery owner"></label>
-      <label>Faction<input id="npc-faction" maxlength="48" placeholder="Camarilla"></label>
+      <label>Faction<input id="npc-faction" maxlength="48" list="net-factions" placeholder="Camarilla"></label>
       <label>Where to find<input id="npc-place" maxlength="80" list="npc-places" placeholder="Rack Gallery"></label>
       <label>Attitude<select id="npc-attitude"></select></label>
       <label>Status<select id="npc-status"></select></label>
@@ -1103,6 +1148,8 @@
       <label class="npc-wide check"><input id="npc-key" type="checkbox"> Key NPC: carries the story; the AI Storyteller gets more of what they know</label>
       <label class="npc-wide">Motive<textarea id="npc-motive" rows="2" maxlength="400" placeholder="What they want, now and in the long run"></textarea></label>
       <label class="npc-wide">Voice<input id="npc-voice" maxlength="200" placeholder="How they talk: dry, warm, clipped, a pet name for someone"></label>
+      <datalist id="net-factions"></datalist>
+      <div id="net-profile" class="npc-wide"></div>
       <div id="npc-memory" class="npc-wide npc-memory" hidden>
         <strong>Memory</strong>
         <p id="npc-memory-text" class="hint"></p>
@@ -1671,16 +1718,18 @@
 <script src="./src/chronicle-songs.js?v=0.1.9" defer></script>
 <script src="./src/chronicle-audio.js?v=0.1.9" defer></script>
 <script src="./src/chronicle-tools.js?v=0.1.9" defer></script>
-<script src="./src/chronicle-npcs.js?v=0.1.14" defer></script>
-<script src="./src/chronicle-lore.js?v=0.1.14" defer></script>
-<script src="./src/chronicle-changes.js?v=0.1.14" defer></script>
-<script src="./src/chronicle-import.js?v=0.1.14" defer></script>
+<script src="./src/chronicle-npcs.js?v=0.1.28" defer></script>
+<script src="./src/chronicle-lore.js?v=0.1.28" defer></script>
+<script src="./src/chronicle-cast.js?v=0.1.1" defer></script>
+<script src="./src/cast-ui.js?v=0.1.1" defer></script>
+<script src="./src/chronicle-changes.js?v=0.1.28" defer></script>
+<script src="./src/chronicle-import.js?v=0.1.28" defer></script>
 <script src="./src/chronicle-canon.js?v=0.1.8" defer></script>
 <script src="./src/chronicle-portraits.js?v=0.1.8" defer></script>
 <script src="./src/chronicle-storage.js?v=0.1.9" defer></script>
-<script src="./src/chronicle-backup.js?v=0.1.13" defer></script>
+<script src="./src/chronicle-backup.js?v=0.1.28" defer></script>
 <script src="./src/chronicle-wheel.js?v=0.1.8" defer></script>
-<script src="./src/storyteller-provider.js?v=0.1.15" defer></script>
+<script src="./src/storyteller-provider.js?v=0.1.28" defer></script>
 <script src="./src/storyteller-agent.js?v=0.1.15" defer></script>
 <script src="./src/v20-reference.js?v=0.1.8" defer></script>
 <script src="./src/v20-system.js?v=0.1.13" defer></script>
@@ -1697,7 +1746,7 @@
 <script src="./src/scene-editor.js?v=2" defer></script>
 <script src="./src/lobby-code.js?v=1" defer></script>
 <script src="./src/lobby-qr.js?v=1" defer></script>
-<script src="./src/desk.js?v=0.1.27" defer></script>
+<script src="./src/desk.js?v=0.1.28" defer></script>
 <script src="./src/llm-lab.js?v=0.1.8" defer></script>
 </body>
 </html>

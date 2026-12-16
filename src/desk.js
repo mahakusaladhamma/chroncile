@@ -1270,7 +1270,7 @@ async function startMeteredGuest(name, resume = null, signal = null) {
         if (resume) peer.timer = setTimeout(() => {
           if (peer === guest?.peer && !guest.admitted) drop(peer, 'The Storyteller did not confirm your seat.');
         }, 12000);
-        send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true, presence: true, portraits: true, xp: true, stage: true, layout: true });
+        send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true, presence: true, portraits: true, xp: true, stage: true, castMap: true, layout: true });
       });
     };
     watchPairing(peer);
@@ -1540,7 +1540,7 @@ function mountMobileControls() {
   move('mobile-play', 'character-shortcut');
   if ($('table').hasAttribute('data-solo')) move('mobile-play', 'actor-resources');
   if (voice) move('mobile-play', 'voice-stats', 'voice-items');
-  move('mobile-play', 'tool-inventory', 'tool-money', 'tool-world', 'tool-calendar', 'tool-rules', 'tool-sound');
+  move('mobile-play', 'guest-network', 'tool-inventory', 'tool-money', 'tool-world', 'tool-calendar', 'tool-rules', 'tool-sound');
   if (host) move('mobile-story', 'scene-open', 'st-presets', 'st-group', 'st-fight', 'st-health',
     'st-sound', 'st-lore', 'st-notes', 'st-import', 'st-summary', 'canon-tool');
   if (voice) move('mobile-settings', 'view-toggle');
@@ -2587,6 +2587,8 @@ function agentKnowledge(table, actorId) {
       if (!npc) return null;
       const ref = 'npc:' + npc.id;
       const profile = ChronicleNpcs.storytellerView(table, [npc.name]).find(row => row.name === npc.name) ?? { name: npc.name };
+      // The reaction tool speaks as this NPC. Keep private preparation out of their answer.
+      delete profile.note;
       const memory = table.lore ? ChronicleLore.contextFor(table, { actor: ref, present: [ref], text: npc.name, names, key: [ref], budget: 2200 }) : null;
       return {
         ...profile, ...(memory?.character ? { knows: memory.character } : {}),
@@ -2607,7 +2609,9 @@ function resumeChronicle(table) {
 function setHost(next) {
   try { void tableStore.put(next); }
   catch { throw Error('Could not save in this browser. Storage may be full or blocked. Export your journal, then free up space.'); }
+  const changedCast = host && (host.npcs !== next.npcs || host.lore !== next.lore || host.seats !== next.seats || host.sheets !== next.sheets);
   host = next;
+  if (changedCast) for (const peer of peers) sendCastMap(peer);
   watchStorage();
 }
 
@@ -3238,13 +3242,21 @@ $('resource-form').addEventListener('submit', event => {
 $('close-resources').onclick = () => $('resources-dialog').close();
 $('resources-dialog').onclose = () => { if (!$('resources-dialog').open) resourceActor = null; };
 
-function openSheetEditor(sheet, viewing = false, targetKind = null) {
+let editingNpcSheet = null;
+function openNpcSheet(npc) {
+  const kind = npc.profile?.kind;
+  const sheet = npc.sheet ?? { name:npc.name, kind:kind === 'ghoul' ? 'ghoul' : ['mortal','hunter'].includes(kind) ? 'mortal' : 'vampire',
+    attributes:{}, abilities:{}, ...(npc.profile?.clan && kind === 'vampire' ? { clan:npc.profile.clan } : {}) };
+  openSheetEditor(sheet, false, null, npc.id);
+}
+function openSheetEditor(sheet, viewing = false, targetKind = null, npcId = null) {
+  editingNpcSheet = npcId;
   // A system with its own sheets draws them itself (dnd5e-ui.js).
   const screens = systemUI();
   if (screens?.openSheet && (!sheet || sheetSystem(sheet))) { screens.openSheet(sheet, { viewing: !host || viewing }); return; }
   const readOnly = !host || viewing;
   if ((!host && (!sheet || !guest?.admitted)) || (host && !supports(host, 'sheets'))) return;
-  $('sheet-host-tools').hidden = readOnly;
+  $('sheet-host-tools').hidden = readOnly || !!npcId;
   $('sheet-save').hidden = readOnly;
   $('sheet-read').hidden = !readOnly;
   $('sheet-fields').hidden = readOnly;
@@ -3265,11 +3277,12 @@ function openSheetEditor(sheet, viewing = false, targetKind = null) {
   $('cancel-sheet').textContent = readOnly ? 'Close' : 'Cancel';
   $('sheet-debug').hidden = Boolean(sheet);
   $('sheet-joinable').checked = Boolean(sheet?.joinable);
-  $('sheet-name').readOnly = readOnly;
+  $('sheet-name').readOnly = readOnly || !!npcId;
   if ($('sheet-dialog').open) $('sheet-dialog').close();
   editingSheet = sheet?.id ?? null;
   editingRevision = sheet?.revision ?? null;
   $('sheet-kicker').textContent = readOnly ? (isGhoul(sheet) ? 'V20 / Ghoul' : isMortal(sheet) ? 'V20 / Mortal' : 'V20 / Vampire') : sheet ? 'V20 / Editing character' : 'V20 / New character';
+  if (npcId) $('sheet-kicker').textContent = 'Storyteller / Private NPC sheet';
   $('sheet-title').textContent = sheet?.name || 'New character';
   const subtitle = readOnly ? [sheet.pronouns, sheetLine(sheet)].filter(Boolean).join(' · ') : '';
   $('sheet-subtitle').textContent = subtitle;
@@ -3658,6 +3671,14 @@ $('sheet-form').addEventListener('submit', event => {
       const value = field.type === 'integer' ? input.valueAsNumber : input.value;
       if (key) (draft[section] ??= {})[key] = value;
       else draft[section] = value;
+    }
+    if (editingNpcSheet) {
+      const npc = ChronicleNpcs.byId(host, editingNpcSheet);
+      if (!npc) throw Error('This NPC no longer exists.');
+      const profile = { ...npc.profile, kind:kind === 'mortal' && npc.profile?.kind === 'hunter' ? 'hunter' : kind || 'vampire' };
+      setHost(ChronicleNpcs.save(host, { id:npc.id, profile, sheet:draft }));
+      $('sheet-dialog').close();
+      return;
     }
     if (editingSheet && editingRevision !== (tableSheets().find(item => item.id === editingSheet)?.revision ?? null))
       throw Error('This character changed during editing. Reopen the sheet to review the latest values.');
@@ -4468,9 +4489,21 @@ function admit(peer, seat, assignedNow = false) {
   }
   sendGuestSnapshot(peer, seat, assignedNow);
 }
+function sendCastMap(peer, force = false) {
+  if (!host || !peer.castMap || !peer.seat || peer.closed || peer.closing) return;
+  const seat = host.seats.find(item => item.id === peer.seat && !item.banned);
+  if (!seat) return;
+  const sheet = seatSheet(seat);
+  const projected = ChronicleCast.project(host, sheet ? 'sheet:' + sheet.id : 'party');
+  const digest = JSON.stringify(projected);
+  if (!force && peer.lastCast === digest) return;
+  for (const packet of ChronicleCast.chunks(projected)) send(peer, packet);
+  peer.lastCast = digest;
+}
 function sendGuestSnapshot(peer, seat, assignedNow = false, preview = false) {
   send(peer, { type: 'welcome', title: host.title, rules: rulesets[host.rules].label, character: seat.character, ...(peer.features ? { seatId: seat.id, editMessages: peer.editMessages === true, declineRoll: true, freeRoll: true, callOut: true, ...(peer.xp && supports(host, 'experience') ? { xp: true } : {}) } : {}), ...(peer.portraits ? { portraits: true } : {}) });
   SceneSync.sync(peer, true);
+  sendCastMap(peer, true);
   sendPortraits(peer);
   sendStage(peer);
   // shortcut: replay visible history on reconnect, switch to cursors when journals grow large.
@@ -4644,6 +4677,7 @@ function receiveHost(peer, packet) {
     peer.presence = packet.presence === true;
     peer.portraits = packet.portraits === true;
     peer.stage = packet.stage === true;
+    peer.castMap = packet.castMap === true;
     peer.layout = packet.layout === true;
     peer.xp = peer.features && packet.xp === true;
     if (seat) return admit(peer, seat);
@@ -4786,6 +4820,8 @@ function receiveGuest(peer, packet) {
   }
   if (packet?.type === 'welcome' && !guest.admitted) {
     if (!clean(packet.title, 80) || !clean(packet.rules, 80) || !clean(packet.character, 48)) throw Error('Invalid table invitation.');
+    delete guest.castView;
+    $('guest-network').hidden = true;
     guest.admitted = true;
     guest.since = Date.now();
     if (typeof setTimeout === 'function') setTimeout(showRecapCard, 1500);
@@ -4954,6 +4990,13 @@ function receiveGuest(peer, packet) {
   if (guest.admitted && packet?.type === 'audio') {
     const cue = ChronicleAudio.readCue(packet.cue);
     if (cue) playCue(cue);
+    return;
+  }
+  if (guest.admitted && peer === guest.peer && packet?.type === 'cast-map') {
+    if (ChronicleCast.receive(guest, packet)) {
+      $('guest-network').hidden = false;
+      if (!host && $('cast-dialog').open) CastUI.render(true);
+    }
     return;
   }
   if (guest.admitted && packet?.type === 'stage') { readGuestStage(packet); return; }
@@ -5277,7 +5320,7 @@ submit($('join-relay'), async () => {
     markAudience();
     guestEntries.clear();
     startRelay(session, false, peer);
-    send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true, presence: true, portraits: true, xp: true, stage: true, layout: true });
+    send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true, presence: true, portraits: true, xp: true, stage: true, castMap: true, layout: true });
     $('guest-connection').textContent = 'Join request sent. Waiting for the Storyteller.';
     status('');
   } finally { button.disabled = false; }
@@ -5363,7 +5406,7 @@ submit($('join'), async () => {
   peer.pc.ondatachannel = event => {
     if (event.channel.label !== 'chronicle' || peer.channel) return event.channel.close();
     wire(peer, event.channel, receiveGuest, () => {
-      send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true, presence: true, portraits: true, xp: true, stage: true, layout: true });
+      send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true, presence: true, portraits: true, xp: true, stage: true, castMap: true, layout: true });
       $('guest-connection').textContent = 'Connected. Waiting for the Storyteller to approve your seat.';
       status('');
     });
@@ -5719,7 +5762,7 @@ function renderNpcCards() {
     if (saved && (ChronicleNpcs.summary(saved) || saved.attitude)) card.append(element('p', [ChronicleNpcs.summary(saved), saved.attitude && ChronicleNpcs.attitudes[saved.attitude]].filter(Boolean).join(' · '), 'npc-card-role'));
     const tools = element('div', '', 'button-row npc-card-tools');
     const faces = playerButton(ChroniclePortraits.figure(host.portraits, person.name) ? 'Picture and moods' : 'Add picture', () => openPortraits(person.name), 'ghost small npc-card-faces');
-    const directory = playerButton(saved ? 'Edit NPC' : 'Save as NPC', () => openNpcs(person.name), 'ghost small');
+    const directory = playerButton(saved ? 'Edit NPC' : 'Save as NPC', () => openNpcDirectory(person.name), 'ghost small');
     directory.setAttribute('aria-label', (saved ? 'Edit ' : 'Save as NPC: ') + person.name);
     tools.append(faces, directory);
     card.append(tools);
@@ -6583,7 +6626,7 @@ function settleAiChanges(applyTicked) {
       applyAiChange(row, change);
       setHost(ChronicleChanges.mark(host, row.id, index, 'applied'));
       // Blood and Willpower bookings write their own journal line.
-      if (!['blood', 'willpower'].includes(change.type)) done.push(ChronicleChanges.describe(change, { actor, currency: World.currency(host) }));
+      if (!['blood', 'willpower', 'agenda', 'feeling'].includes(change.type) && !(change.type === 'fact' && !['party','character'].includes(change.knownBy))) done.push(ChronicleChanges.describe(change, { actor, currency: World.currency(host) }));
     } catch (error) { failed.push(ChronicleChanges.describe(change, { actor }) + ': ' + error.message); }
   }
   if (done.length && !ChronicleTurns.active(host)) commit({ id: id(), kind: 'narration', style: 'time', author: 'Bookkeeping', text: done.join('. ') + '.', audience: '' });
@@ -8293,6 +8336,11 @@ const inScene = name => npcNames().some(item => npcKey(item) === npcKey(name));
 const npcsUnsaved = () => host ? npcIndex(host).filter(person => !ChronicleNpcs.find(host, person.name)) : [];
 function openNpcs(name = null) {
   if (!host) return;
+  if (name && !ChronicleNpcs.find(host, name)) return openNpcDirectory(name);
+  CastUI.open(name);
+}
+function openNpcDirectory(name = null) {
+  if (!host) return;
   $('npc-feedback').textContent = '';
   const npc = name ? ChronicleNpcs.find(host, name) : null;
   if (name) fillNpcForm(npc ?? { name, note: host.npcNotes?.[name] ?? '' }, true); else closeNpcForm();
@@ -8315,6 +8363,7 @@ function fillNpcForm(npc, show = true) {
   $('npc-key').checked = npc?.central === true;
   $('npc-motive').value = npc?.motive ?? '';
   $('npc-voice').value = npc?.voice ?? '';
+  CastUI.profile(npc);
   renderNpcMemory(npc);
   $('npc-delete').hidden = !editingNpc;
   $('npc-face').hidden = !npc?.name;
@@ -8485,10 +8534,14 @@ function takeNpcNote(table, name) {
 }
 function saveNpc() {
   const before = editingNpc ? ChronicleNpcs.byId(host, editingNpc) : null;
+  if (!before && ChronicleNpcs.find(host, $('npc-name').value)) {
+    $('npc-feedback').textContent = 'This name is already in the directory. Edit the existing NPC instead.';
+    return;
+  }
   const draft = {
     id: editingNpc ?? undefined, name: $('npc-name').value, role: $('npc-role').value, faction: $('npc-faction').value, place: $('npc-place').value,
     attitude: $('npc-attitude').value, status: $('npc-status').value, note: $('npc-note').value,
-    central: $('npc-key').checked, motive: $('npc-motive').value, voice: $('npc-voice').value
+    profile: CastUI.readProfile(), central: $('npc-key').checked, motive: $('npc-motive').value, voice: $('npc-voice').value
   };
   let saved = null;
   const ok = changeDesk(table => {
@@ -8503,6 +8556,7 @@ function saveNpc() {
   closeNpcForm();
   renderNpcs();
   renderNpcCards();
+  if ($('cast-dialog').open) { $('npcs-dialog').close(); CastUI.open(saved.name); }
   $('npc-feedback').textContent = (before ? 'Saved ' : 'Added ') + saved.name + '.';
 }
 $('npc-form').addEventListener('submit', event => { event.preventDefault(); saveNpc(); });
@@ -8529,6 +8583,7 @@ $('npc-met-add').onclick = () => {
   }, 'npc-feedback');
   if (ok) { renderNpcs(); renderNpcCards(); $('npc-feedback').textContent = 'Added ' + added + (added === 1 ? ' NPC.' : ' NPCs.') + ' Fill in roles with Edit.'; }
 };
+CastUI.bind();
 $('st-npcs').onclick = () => openNpcs();
 // World knowledge (src/chronicle-lore.js): facts, who knows or believes them, relationships, promises and debts,
 // permissions and who holds what. The Storyteller's private record; one dialog with a list and a form per kind.
@@ -8551,7 +8606,10 @@ function fillSelect(select, pairs, selected = '') {
 // The form fields of each kind: [field, label, type, options]. Types: text, area, choice, ref, refs.
 const loreFields = {
   facts: [['text', 'Fact', 'area'], ['truth', 'Truth', 'choice', () => Object.entries(ChronicleLore.truths)], ['about', 'About', 'refs'], ['at', 'When (in-world)', 'text'], ['source', 'Source', 'text']],
-  relationships: [['from', 'From', 'ref'], ['to', 'Towards', 'ref'], ...ChronicleLore.dimensions.map(name => [name, name === 'bond' ? 'Blood bond or other tie' : name[0].toUpperCase() + name.slice(1), 'text']), ['notes', 'Notes', 'area']],
+  relationships: [['from', 'From', 'ref'], ['to', 'Towards', 'ref'],
+    ['label', 'Connection label (shared when revealed)', 'text'], ['style', 'Map line', 'choice', () => Object.entries(ChronicleLore.linkStyles)],
+    ['knownTo', 'Reveal label to (both people must be visible)', 'refs'], ['source', 'Source', 'text'],
+    ['at', 'Since', 'text'], ['ended', 'Ended (removes from map)', 'text'], ...ChronicleLore.dimensions.map(name => [name, name === 'bond' ? 'Blood bond or other tie' : name[0].toUpperCase() + name.slice(1), 'text']), ['notes', 'Notes', 'area']],
   commitments: [['text', 'What was promised or is owed', 'area'], ['parties', 'Between', 'refs'], ['kind', 'Kind', 'choice', () => Object.entries(ChronicleLore.commitmentKinds)],
   ['status', 'Status', 'choice', () => Object.entries(ChronicleLore.commitmentStatuses)], ['due', 'Due (in-world)', 'text']],
   permissions: [['grantor', 'Granted by', 'ref'], ['grantee', 'Granted to', 'ref'], ['right', 'Right (hunt, access, feed …)', 'text'], ['scope', 'Where or what', 'text'],
@@ -8573,7 +8631,7 @@ function openLore() {
 }
 function loreSummary(kind, record) {
   if (kind === 'relationships') return [loreName(record.from) + ' → ' + loreName(record.to),
-  ChronicleLore.dimensions.filter(name => record[name]).map(name => name + ': ' + record[name]).join(' · ') + (record.notes ? ' — ' + record.notes : '')];
+  [record.label, record.ended && 'Ended ' + record.ended].filter(Boolean).join(' · ') + ' ' + ChronicleLore.dimensions.filter(name => record[name]).map(name => name + ': ' + record[name]).join(' · ') + (record.notes ? ' — ' + record.notes : '')];
   if (kind === 'commitments') return [record.text, [ChronicleLore.commitmentKinds[record.kind], ChronicleLore.commitmentStatuses[record.status], record.parties.map(loreName).join(', '), record.due && 'due ' + record.due].filter(Boolean).join(' · ')];
   if (kind === 'permissions') return [loreName(record.grantor) + ' lets ' + loreName(record.grantee) + ' ' + record.right + (record.scope ? ' (' + record.scope + ')' : ''), ChronicleLore.permissionStatuses[record.status]];
   if (kind === 'custody') return [record.item, ['held by ' + loreName(record.holder), record.owner && 'owned by ' + loreName(record.owner), record.location].filter(Boolean).join(' · ')];
@@ -8631,7 +8689,7 @@ function fillLoreForm(kind, record = null) {
     else if (type === 'refs') {
       input = document.createElement('select'); input.multiple = true; fillSelect(input, refs, undefined);
       for (const item of input.options) item.selected = (record?.[name] ?? []).includes(item.value);
-    } else { input = document.createElement('input'); input.maxLength = 120; input.value = record?.[name] ?? ''; }
+    } else { input = document.createElement('input'); input.maxLength = name === 'label' ? 60 : ['at','ended','due'].includes(name) ? 40 : 120; input.value = record?.[name] ?? ''; }
     input.dataset.field = name;
     input.dataset.type = type;
     wrap.append(input);
@@ -9347,7 +9405,7 @@ function startMockPlayers() {
   stopMockPlayers();
   for (const seat of host.seats.filter(item => item.sheetId && !item.banned)) {
     const peer = {
-      mock: true, features: true, xp: true, presence: true, stage: true, layout: true, editMessages: true, portraits: true, characterReset: false, closed: false, closing: false, relayId: 'mock-' + seat.id,
+      mock: true, features: true, xp: true, presence: true, stage: true, castMap: true, layout: true, editMessages: true, portraits: true, characterReset: false, closed: false, closing: false, relayId: 'mock-' + seat.id,
       log: [], check: null, call: null, sheet: null
     };
     peer.relay = { active: true, asHost: true, players: new Map(), rejected: new Set(), outbox: { push: ({ packet }) => { try { mockReceive(peer, packet); } catch (error) { console.warn(error); } } } };
@@ -10339,6 +10397,8 @@ for (const editor of [$('entry'), $('turn-consequence')]) {
 }
 
 function leaveTable() {
+  $('guest-network').hidden = true;
+  if ($('cast-dialog').open) $('cast-dialog').close();
   SceneSync.reset();
   SceneEditor.reset();
   screen++;

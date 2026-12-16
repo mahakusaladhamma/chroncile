@@ -9,7 +9,7 @@ const html = readFileSync(join(__dirname, '..', 'index.html'), 'utf8');
 const assets = [...html.matchAll(/<script src="([^"]+)" defer><\/script>/g)].map(match => match[1].split('?')[0]);
 const script = assets.map(asset => readFileSync(join(__dirname, '..', asset), 'utf8')).join('\n\n');
 test('GitHub Pages root loads only relative source assets from a project subpath', () => {
-  assert.deepEqual(assets, ['./src/systems.js','./src/v20-dice.js','./src/v20-sheets.js','./src/narration-audit.js','./src/archive-scene.js', './src/scene-log.js','./src/chronicle-turns.js','./src/chronicle-map.js','./src/chronicle-world.js','./src/beepbox-synth.js','./src/chronicle-songs.js','./src/chronicle-audio.js','./src/chronicle-tools.js','./src/chronicle-npcs.js','./src/chronicle-lore.js','./src/chronicle-changes.js','./src/chronicle-import.js','./src/chronicle-canon.js','./src/chronicle-portraits.js','./src/chronicle-storage.js','./src/chronicle-backup.js','./src/chronicle-wheel.js','./src/storyteller-provider.js','./src/storyteller-agent.js','./src/v20-reference.js','./src/v20-system.js','./src/v20-mechanics.js','./src/freeform-system.js','./src/dnd5e-rules.js','./src/dnd5e-system.js','./src/addon-phone.js','./src/v20-creation.js','./src/dnd5e-ui.js','./src/scene-layout.js','./src/scene-assets.js','./src/scene-sync.js','./src/scene-editor.js','./src/lobby-code.js','./src/lobby-qr.js','./src/desk.js','./src/llm-lab.js']);
+  assert.deepEqual(assets, ['./src/systems.js','./src/v20-dice.js','./src/v20-sheets.js','./src/narration-audit.js','./src/archive-scene.js', './src/scene-log.js','./src/chronicle-turns.js','./src/chronicle-map.js','./src/chronicle-world.js','./src/beepbox-synth.js','./src/chronicle-songs.js','./src/chronicle-audio.js','./src/chronicle-tools.js','./src/chronicle-npcs.js','./src/chronicle-lore.js','./src/chronicle-cast.js','./src/cast-ui.js','./src/chronicle-changes.js','./src/chronicle-import.js','./src/chronicle-canon.js','./src/chronicle-portraits.js','./src/chronicle-storage.js','./src/chronicle-backup.js','./src/chronicle-wheel.js','./src/storyteller-provider.js','./src/storyteller-agent.js','./src/v20-reference.js','./src/v20-system.js','./src/v20-mechanics.js','./src/freeform-system.js','./src/dnd5e-rules.js','./src/dnd5e-system.js','./src/addon-phone.js','./src/v20-creation.js','./src/dnd5e-ui.js','./src/scene-layout.js','./src/scene-assets.js','./src/scene-sync.js','./src/scene-editor.js','./src/lobby-code.js','./src/lobby-qr.js','./src/desk.js','./src/llm-lab.js']);
   const css = html.match(/<link rel="stylesheet" href="([^"]+)">/)[1].split('?')[0];
   assert.equal(css, './src/desk.css');
   for (const asset of [...assets, css]) {
@@ -1016,6 +1016,25 @@ test('Storyteller sends one mixed scene; the guest and backup keep the same dial
   assert.equal(visitor.run('parts[4].textContent'), 'Vanessa: is written on the card.\nThe sign says: <em>Closed</em>');
   visitor.run("appendEntry({kind:'narration',style:'scene',author:'Storyteller',text:'Vanessa: legacy text'})");
   assert.equal(visitor.run("$('journal').children[1].children[1].children[0].textContent"), 'Vanessa: legacy text');
+});
+
+test('co-op sends the seat perspective and revokes it on reassignment', () => {
+  const author = browser(), visitor = browser(), packets = [];
+  author.set('capture',packets);
+  author.run(`const pcId=id(), seatId=id();
+    host={id:id(),title:'Cast',rules:'v20@1',entries:[],sheets:[{id:pcId,name:'Josh'}],seats:[{id:seatId,sheetId:pcId}]};
+    peers.add({seat:seatId,castMap:true,relay:{active:true,outbox:capture}});
+    setHost(ChronicleNpcs.save(host,{name:'Priya',note:'Do not share',profile:{met:['sheet:'+pcId]}},id()));`);
+  visitor.run("guest={admitted:true,peer:{}}");
+  function deliver() {
+    visitor.set('updates',packets.splice(0).map(p=>p.packet));
+    visitor.run('for(const packet of updates) receiveGuest(guest.peer,packet)');
+    return visitor.run('JSON.stringify(guest.castView)');
+  }
+  assert.doesNotMatch(JSON.stringify(packets),/Do not share/);
+  assert.match(deliver(),/Priya/);
+  author.run("setHost({...host,seats:[{id:seatId}]})");
+  assert.doesNotMatch(deliver(),/Priya|Josh/);
 });
 
 test('the stage puts a scene NPC in focus for every player, and a plain post is spoken by them', async () => {
