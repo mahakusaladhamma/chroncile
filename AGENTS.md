@@ -57,6 +57,7 @@ icons/, manifest.webmanifest, sw.js   PWA (Service Worker cacht nur die Shell �
 | **KI-Storyteller-Harness** | `src/storyteller-provider.js` (Provider, Kontext, Prompt), `src/storyteller-agent.js` (Agenten-Modus mit Tool-Calls), `narration-audit.js`, `scene-log.js`, `archive-scene.js` |
 | LLM-Testlabor | `src/llm-lab.js` |
 | Koop/Pairing (WebRTC) | in `src/desk.js`; Tests `test/pairing.test.cjs` |
+| **Verbindungs-Log**, Verbindungs-/Bann-Verwaltung | `src/chronicle-netlog.js` (rein), UI und Hooks in `desk.js` (`netEvent`, `renderConnectionsDialog`); Paket `netlog-request`/`netlog` nur bei `join.netlog` |
 | Desktop-Server, Storyteller-Bridge, Regelkorpus | `desktop/ChronicleServer.cs`, `StorytellerBridge.cs`, `RuleCorpus.cs`, `ResearchBridge.cs` |
 | **Website** | `downloads.html`, `features.html`, `faq.html`, `site/site.js` (Release-Download-Logik), `site/theme.js` |
 
@@ -87,7 +88,7 @@ Logik-Module sind möglichst rein (Tabelle rein, neue Tabelle raus); `desk.js` s
 - Fantasy 5e heißt „Fantasy 5e (SRD)“, Markenname bewusst vermieden; CC-BY-Hinweis beibehalten.
   Keine urheberrechtlich geschützten V20-Buchtexte ins Repo (Regelkorpus bleibt lokal).
 - Website-Farbpaletten in `site/site.css` spiegeln `src/desk.css`; ändert sich eine, die andere mitziehen.
-- Vor jedem Commit `node --test test/*.test.cjs` laufen lassen (309 Tests, alle grün).
+- Vor jedem Commit `node --test test/*.test.cjs` laufen lassen (373 Tests, alle grün).
 
 ## Desktop und Release
 

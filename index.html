@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ChronicleDesk">
 <meta name="chronicledesk-metered-key" content="">
-<link rel="stylesheet" href="./src/desk.css?v=0.1.28">
+<link rel="stylesheet" href="./src/desk.css?v=0.1.29">
 </head>
 <body>
 <header class="masthead">
@@ -382,6 +382,7 @@
         <p id="players-empty" class="hint">No player seats yet.</p>
         <ul id="seats" class="player-list" aria-label="Player seats"></ul>
         <button id="table-transcript" type="button" class="ghost small">Public transcript</button>
+        <button id="open-connections" type="button" class="ghost small" aria-haspopup="dialog" aria-controls="connections-dialog">Connections &amp; bans</button>
         <button id="backup" class="ghost small" title="The backup includes private journal entries and sheets">Export chronicle</button>
       </div>
       <div id="guest-pairing"></div>
@@ -421,6 +422,13 @@
       <details id="connection-details" class="section-divider" hidden>
         <summary>Connection details</summary>
         <p id="network" class="muted">Waiting for pairing.</p>
+        <h3 class="net-events-heading">Connection log <small>newest first</small></h3>
+        <ol id="net-events" class="net-events" aria-label="Recent connection events"></ol>
+        <p id="net-events-empty" class="hint">Nothing recorded yet.</p>
+        <div class="button-row">
+          <button id="net-export" type="button" class="ghost small" title="Text file without IP addresses, ports or passwords">Export log</button>
+          <button id="net-manage" type="button" class="ghost small" aria-haspopup="dialog" aria-controls="connections-dialog" hidden>Manage connections</button>
+        </div>
       </details>
     </aside>
     <nav id="mobile-tabs" class="mobile-tabs" aria-label="Table views">
@@ -836,6 +844,29 @@
     <div class="button-row">
       <button id="cancel-moderation" autofocus>Cancel</button>
       <button id="confirm-moderation" class="danger"></button>
+    </div>
+  </dialog>
+  <dialog id="connections-dialog" class="table-dialog connections-dialog" aria-labelledby="connections-title">
+    <header class="dialog-header">
+      <div><p class="dialog-kicker">Storyteller</p><h2 id="connections-title">Connections &amp; bans</h2></div>
+      <button type="button" class="dialog-close" data-dismiss aria-label="Close connections" title="Close (Esc)">&times;</button>
+    </header>
+    <p class="hint">Every connection keeps a log of its ICE states, address kinds, chosen route and errors. Ask a player for their side to compare both ends. Logs stay in this browser until you reload and never contain IP addresses, ports or passwords.</p>
+    <h3>Players</h3>
+    <ul id="connections-seats" class="connections-list"></ul>
+    <p id="connections-seats-empty" class="hint">No player seats yet.</p>
+    <h3>Bans</h3>
+    <ul id="connections-bans" class="connections-list"></ul>
+    <p id="connections-bans-empty" class="hint">No banned seats.</p>
+    <h3>Other connections</h3>
+    <ul id="connections-other" class="connections-list"></ul>
+    <p id="connections-other-empty" class="hint">No other connection attempts or signaling sessions.</p>
+    <h3 id="connections-log-title">Log</h3>
+    <pre id="connections-log" class="net-log" tabindex="0">Choose Show log on a player or connection.</pre>
+    <p id="connections-feedback" class="hint" role="status"></p>
+    <div class="button-row dialog-actions">
+      <button type="button" id="connections-export-one" class="ghost" disabled>Export shown log</button>
+      <button type="button" id="connections-export" class="primary">Export all logs</button>
     </div>
   </dialog>
   <dialog id="guest-character-dialog" class="table-dialog" aria-labelledby="guest-character-title">
@@ -1729,6 +1760,7 @@
 <script src="./src/chronicle-storage.js?v=0.1.9" defer></script>
 <script src="./src/chronicle-backup.js?v=0.1.28" defer></script>
 <script src="./src/chronicle-wheel.js?v=0.1.8" defer></script>
+<script src="./src/chronicle-netlog.js?v=0.1.8" defer></script>
 <script src="./src/storyteller-provider.js?v=0.1.28" defer></script>
 <script src="./src/storyteller-agent.js?v=0.1.15" defer></script>
 <script src="./src/v20-reference.js?v=0.1.8" defer></script>
@@ -1746,7 +1778,7 @@
 <script src="./src/scene-editor.js?v=2" defer></script>
 <script src="./src/lobby-code.js?v=1" defer></script>
 <script src="./src/lobby-qr.js?v=1" defer></script>
-<script src="./src/desk.js?v=0.1.28" defer></script>
+<script src="./src/desk.js?v=0.1.29" defer></script>
 <script src="./src/llm-lab.js?v=0.1.8" defer></script>
 </body>
 </html>

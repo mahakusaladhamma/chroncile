@@ -130,6 +130,15 @@ Each line of NPC dialogue shows in a dialogue box with the speaker's nameplate. 
 
 Pictures are cut to a small square (about 20 KB) and kept in the browser's picture store, not in the chronicle's 5 MB space. **Export backup** includes them.
 
+## Connection log and bans
+
+Every co-op connection keeps a log: ICE and connection states, which kinds of addresses were found on each side (local network, public address found by STUN, relay), the chosen route with its round-trip time, TURN and STUN errors, data channel events, reconnect attempts and why a connection closed. The log records address kinds only, never IP addresses, ports or passwords, so it is safe to paste into a chat.
+
+- **Connection details** in the sidebar shows the newest events on both sides. **Export log** saves a text file.
+- The Storyteller opens **Connections & bans** under the player list (or **Manage → Connection log** on a seat). It lists every seat with its state, route, round-trip time and last error, all banned seats with **Lift ban**, and other connection attempts (unanswered invites, Metered signaling).
+- **Ask for player log** fetches the player's own view of the same connection and shows it under the Storyteller's, so both ends can be compared. **Export shown log** and **Export all logs** save text files.
+- Logs live in the browser tab and are gone after a reload.
+
 ## Co-op reconnect
 
 A brief disconnect leaves the WebRTC connection open for up to 12 seconds. If it does not recover, an admitted Metered guest retries automatically and keeps their seat, journal, and last unconfirmed action. Admission links still expire after 30 minutes for new guests. Rejoin remains available if automatic attempts stop. Leaving voluntarily, getting kicked or banned, or having the invite revoked prevents automatic return through that invite.

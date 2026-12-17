@@ -3152,3 +3152,19 @@ body.at-table:has(#table[data-solo]) #heading:focus:not(:focus-visible) { outlin
   #cast-dialog .net-table .net-row { grid-template-columns:1fr 1fr }
   #cast-dialog .net-map-tools button { padding:.3rem .44rem }
 }
+
+/* Connection details log and the Storyteller's connection manager. */
+.net-events-heading { margin: .9rem 0 .35rem; font-size: .85rem; }
+.net-events { margin: 0 0 .6rem; padding: 0; list-style: none; max-height: 14rem; overflow-y: auto; font-size: .78rem; }
+.net-events li { display: grid; grid-template-columns: auto 1fr; gap: .5rem; padding: .2rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.net-events time { color: var(--muted); font-variant-numeric: tabular-nums; }
+.net-events li[data-kind="error"] span { color: var(--danger, #e08a7a); }
+.net-events li[data-kind="route"] span { font-weight: 600; }
+.connections-dialog { width: min(46rem, calc(100vw - 1.5rem)); }
+.connections-dialog h3 { margin: 1.1rem 0 .3rem; font-size: .95rem; }
+.connections-list { margin: 0; padding: 0; list-style: none; }
+.connection-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem 1rem; padding: .65rem 0; border-top: 1px solid var(--line); }
+.connection-row > div:first-child { display: grid; gap: .15rem; min-width: 0; flex: 1 1 16rem; overflow-wrap: anywhere; }
+.connection-row .button-row { margin: 0; }
+.connection-row .button-row button { min-height: 2.1rem; font-size: .82rem; padding-block: .2rem; }
+.net-log { max-height: 18rem; overflow: auto; margin: .3rem 0 .6rem; padding: .7rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--surface); font: .76rem/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
