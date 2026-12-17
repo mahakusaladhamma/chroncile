@@ -471,18 +471,26 @@ function newPeer(invite, managedIce = []) {
   const relayConfigured = iceServers.some(server => [server.urls].flat().some(url => /^turns?:/i.test(url)));
   const peer = { invite, pc: new RTCPeerConnection({ iceServers }), queue: [], candidates: new Set(), relayConfigured, relayErrors: new Set() };
   peers.add(peer);
+  netEvent(peer, 'setup', `New connection as ${host ? 'Storyteller' : 'player'}. ICE servers: ${ChronicleNetLog.describeServers(iceServers)}. ` +
+    (networkSettings.turn ? 'Own TURN relay from Settings.' : managedIce.length ? 'Managed TURN relay.' : 'No TURN relay.'));
   peer.pc.onicecandidate = event => {
     if (event.candidate?.type) peer.candidates.add(event.candidate.type);
+    if (event.candidate) netEvent(peer, 'candidate', 'Local ' + ChronicleNetLog.candidateLabel(ChronicleNetLog.describeCandidate(event.candidate)));
     showNetwork(peer);
   };
   peer.pc.onicecandidateerror = event => {
+    if (Number.isInteger(event.errorCode)) {
+      netEvent(peer, 'error', `ICE server ${ChronicleNetLog.serverLabel(event.url) || 'unknown'} answered ${event.errorCode}${event.errorText ? ' ' + event.errorText : ''}`);
+    }
     if (!/^turns?:/i.test(event.url) || !Number.isInteger(event.errorCode)) return;
     peer.relayErrors.add(event.errorCode);
     showNetwork(peer);
   };
-  peer.pc.onicegatheringstatechange = () => showNetwork(peer);
-  peer.pc.oniceconnectionstatechange = () => showNetwork(peer);
+  peer.pc.onicegatheringstatechange = () => { netEvent(peer, 'state', 'Address discovery: ' + peer.pc.iceGatheringState); showNetwork(peer); };
+  peer.pc.oniceconnectionstatechange = () => { netEvent(peer, 'state', 'ICE: ' + peer.pc.iceConnectionState); showNetwork(peer); };
+  peer.pc.onsignalingstatechange = () => netEvent(peer, 'state', 'Signaling: ' + peer.pc.signalingState);
   peer.pc.onconnectionstatechange = () => {
+    netEvent(peer, 'state', 'Connection: ' + peer.pc.connectionState);
     showNetwork(peer);
     if (peer.closed || peer.closing) return;
     if (peer.pc.connectionState === 'failed' && !peer.deferredCandidates) drop(peer, pairingFailure(peer));
@@ -525,14 +533,68 @@ function showNetwork(peer) {
 
 async function describeRoute(peer) {
   try {
-    const stats = await peer.pc.getStats();
-    const transport = [...stats.values()].find(item => item.type === 'transport' && item.selectedCandidatePairId);
-    const pair = stats.get(transport?.selectedCandidatePairId);
-    if (!pair) return;
-    const types = [pair.localCandidateId, pair.remoteCandidateId].map(candidate => stats.get(candidate)?.candidateType);
-    peer.route = types.includes('relay') ? 'TURN relay' : 'direct';
+    const route = ChronicleNetLog.routeFromStats(await peer.pc.getStats());
+    if (!route) return;
+    peer.route = route.route;
+    noteRoute(peer, route, true);
+    watchRoute(peer);
     showNetwork(peer);
   } catch { /* ICE diagnostics are still available. */ }
+}
+
+// Connection details log: every connection in this browser keeps its own event list (see chronicle-netlog.js).
+const connectionLogs = [];
+const connectionLogLimit = 40;
+let netRenderQueued = false;
+function peerLog(peer, transport) {
+  if (!peer.netLog) {
+    peer.netLog = ChronicleNetLog.create({ role: host ? 'host' : 'guest', transport: transport || (peer.relay ? 'relay server' : 'webrtc') });
+    connectionLogs.push(peer.netLog);
+    if (connectionLogs.length > connectionLogLimit) connectionLogs.splice(0, connectionLogs.length - connectionLogLimit);
+  }
+  return peer.netLog;
+}
+function netEvent(peer, kind, text) {
+  if (!peer) return;
+  const log = peerLog(peer);
+  if (peer.metered && log.transport === 'webrtc') log.transport = 'webrtc, Metered signaling';
+  ChronicleNetLog.record(log, kind, text);
+  if (netRenderQueued) return;
+  netRenderQueued = true;
+  setTimeout(() => { netRenderQueued = false; renderConnectionLogs(); }, 250);
+}
+function setRemoteCandidates(peer, sdp) {
+  const list = ChronicleNetLog.sdpCandidates(sdp);
+  peer.remoteCandidates = candidateSummary(sdp);
+  netEvent(peer, 'remote', 'Remote candidates: ' + ChronicleNetLog.summarizeCandidates(list));
+}
+function noteRoute(peer, route, force = false) {
+  const log = peerLog(peer);
+  const changed = route.key !== peer.routeKey;
+  log.route = ChronicleNetLog.routeText({ ...route, rtt: null });
+  log.rtt = route.rtt;
+  peer.routeSamples = (peer.routeSamples ?? 0) + 1;
+  if (changed) {
+    peer.routeKey = route.key;
+    netEvent(peer, 'route', (peer.routeSamples > 1 ? 'Route changed to ' : 'Selected route ') + ChronicleNetLog.routeText(route));
+  } else if (force || peer.routeSamples % 8 === 0) {
+    netEvent(peer, 'stats', `Round trip ${route.rtt ?? '?'} ms, sent ${ChronicleNetLog.bytes(route.bytesSent)}, received ${ChronicleNetLog.bytes(route.bytesReceived)}`);
+  }
+}
+// Samples the selected route every 15 seconds while connected, so a later route switch or lag shows up in the log.
+function watchRoute(peer) {
+  if (peer.routeTimer || peer.closed || !peer.pc) return;
+  peer.routeTimer = setTimeout(async () => {
+    peer.routeTimer = null;
+    if (peer.closed) return;
+    if (peer.pc.connectionState === 'connected') {
+      try {
+        const route = ChronicleNetLog.routeFromStats(await peer.pc.getStats());
+        if (route) { peer.route = route.route; noteRoute(peer, route); }
+      } catch { /* Keep the last known route. */ }
+    }
+    watchRoute(peer);
+  }, 15000);
 }
 
 function pairingFailure(peer) {
@@ -555,6 +617,7 @@ function watchPairing(peer) {
 
 function watchMeteredDisconnect(peer) {
   if (peer.disconnectTimer) return;
+  netEvent(peer, 'note', `Connection interrupted. Waiting ${meteredGrace / 1000} s for it to recover.`);
   if (peer === guest?.peer && guest.admitted) {
     $('guest-connection').textContent = 'Connection interrupted. Checking whether it returns…';
     $('post').disabled = true;
@@ -567,6 +630,9 @@ function watchMeteredDisconnect(peer) {
 
 function drop(peer, message, notifyRelay = true) {
   if (!peer || peer.closed) return;
+  netEvent(peer, peer.closing ? 'close' : message ? 'error' : 'close', message || 'Connection closed.');
+  if (peer.netLog) peer.netLog.endedAt = Date.now();
+  clearTimeout(peer.routeTimer);
   peer.closed = true;
   clearTimeout(peer.timer);
   clearTimeout(peer.disconnectTimer);
@@ -630,6 +696,7 @@ function send(peer, packet) {
 function closePlayer(peer, reason) {
   if (!peer || peer.closed || peer.closing) return;
   peer.closing = true;
+  netEvent(peer, 'close', 'Storyteller closed this seat' + (reason ? ': ' + reason : '') + '.');
   if (peer.metered?.link) revokeMeteredLink(peer.metered.link);
   const packet = { type: 'close', reason };
   if (peer.relay) {
@@ -686,9 +753,14 @@ function openMetered(apiKey, onDirect, onLost, onChannel) {
   let rejectReady;
   const connection = { close: () => finish('Metered signaling was closed.', false) };
   const timeout = setTimeout(() => finish('Metered signaling timed out.'), 12000);
+  const signal = {};
+  peerLog(signal, 'Metered signaling');
+  netEvent(signal, 'setup', 'Connecting to Metered signaling.');
 
   function finish(message, notify = true) {
     if (closed) return;
+    netEvent(signal, notify ? 'error' : 'close', message);
+    signal.netLog.endedAt = Date.now();
     closed = true;
     clearTimeout(timeout);
     for (const request of pending.values()) request.fail(Error(message));
@@ -732,6 +804,7 @@ function openMetered(apiKey, onDirect, onLost, onChannel) {
         connection.peerId = frame.peerId;
         const servers = frame.iceServers ?? frame.metadata?.iceServers;
         connection.iceServers = Array.isArray(servers) ? servers : [];
+        netEvent(signal, 'state', `Signaling connected. Metered offered ${connection.iceServers.length} ICE server entr${connection.iceServers.length === 1 ? 'y' : 'ies'}.`);
         resolve(connection);
       } else if (frame?.type === 'ack') {
         pending.get(frame.requestId)?.ok();
@@ -742,6 +815,7 @@ function openMetered(apiKey, onDirect, onLost, onChannel) {
           channel_not_authorized: 'For table codes, enable Publish and Subscribe on chronicledesk-* and Send in Metered. You can also use an individual link with Send.',
           over_message_quota: 'Metered signaling has reached its message quota.'
         }[frame.code] || 'Metered could not deliver a signaling message.';
+        netEvent(signal, 'error', 'Metered: ' + (typeof frame.code === 'string' ? frame.code.slice(0, 40) + '. ' : '') + message);
         pending.get(frame.requestId)?.fail(Object.assign(Error(message), { code: frame.code }));
       } else if (welcomed && frame?.type === 'direct' && frame.data?.app === meteredApp && validMeteredPeer(frame.from)) {
         onDirect(frame.from, frame.data);
@@ -883,7 +957,7 @@ async function receiveMeteredHost(session, from, signal, discovered = false) {
       peer.pc.signalingState !== 'have-local-offer' || peer.metered.answered) return;
     peer.metered.answered = true;
     try {
-      peer.remoteCandidates = candidateSummary(signal.sdp);
+      setRemoteCandidates(peer, signal.sdp);
       await peer.pc.setRemoteDescription({ type: 'answer', sdp: signal.sdp });
     } catch (error) { drop(peer, error.message); }
   }
@@ -1193,6 +1267,7 @@ function scheduleMeteredGuest(state, immediate = false) {
     if (guest !== state || (state.peer && !state.peer.closed)) return;
     state.failures++;
     state.retrying = true;
+    if (state.peer) netEvent(state.peer, 'note', 'Reconnect attempt ' + state.failures + ' of ' + guestRetryLimit + '.');
     try { await startMeteredGuest(state.name, state); }
     catch (error) {
       if (guest === state) $('guest-connection').textContent = error.message;
@@ -1229,7 +1304,7 @@ async function startMeteredGuest(name, resume = null, signal = null) {
         if (offered || peer.closed) return;
         offered = true;
         invite.by = from;
-        peer.remoteCandidates = candidateSummary(signal.sdp);
+        setRemoteCandidates(peer, signal.sdp);
         await peer.pc.setRemoteDescription({ type: 'offer', sdp: signal.sdp });
         await peer.pc.setLocalDescription(await peer.pc.createAnswer());
         await gather(peer.pc);
@@ -1270,7 +1345,7 @@ async function startMeteredGuest(name, resume = null, signal = null) {
         if (resume) peer.timer = setTimeout(() => {
           if (peer === guest?.peer && !guest.admitted) drop(peer, 'The Storyteller did not confirm your seat.');
         }, 12000);
-        send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true, presence: true, portraits: true, xp: true, stage: true, castMap: true, layout: true });
+        send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true, presence: true, portraits: true, xp: true, stage: true, castMap: true, layout: true, netlog: true });
       });
     };
     watchPairing(peer);
@@ -1337,6 +1412,7 @@ function receiveRelay(connection, { from, packet }) {
     if (!peer && packet.type === 'join') {
       peer = { relay: connection, relayId: from };
       peers.add(peer);
+      netEvent(peer, 'setup', 'Player arrived through the relay server.');
       connection.players.set(from, peer);
     }
     if (!peer) return;
@@ -1402,12 +1478,17 @@ function wire(peer, channel, receive, opened) {
   channel.bufferedAmountLowThreshold = 16384;
   channel.onbufferedamountlow = () => flush(peer);
   channel.onopen = () => {
+    netEvent(peer, 'channel', 'Data channel open.');
     clearTimeout(peer.timer);
     if (peer === guest?.peer) {
       $('start-checks').hidden = true;
       $('outgoing').hidden = true;
     }
     try { opened?.(); } catch (error) { drop(peer, error.message); }
+  };
+  channel.onerror = event => {
+    // Closing a channel ourselves also fires an abort error; only unexpected errors belong in the log.
+    if (!peer.closing && !peer.closed) netEvent(peer, 'error', 'Data channel error: ' + (event?.error?.message || 'unknown'));
   };
   channel.onclose = () => drop(peer, peer.closing ? null : peer.metered
     ? 'Disconnected from the table.' : 'Disconnected. Ask the Storyteller for a fresh invite.');
@@ -1872,6 +1953,7 @@ function showTable(title, caption, asHost) {
   $('local-controls').hidden = !local;
   $('enable-coop').hidden = Boolean(asHost && host?.scenarioId);
   $('connection-details').hidden = local;
+  renderConnectionLogs();
   $('solo-action').hidden = !local;
   $('recap-card-full').hidden = !local || !supports(host, 'storyteller');
   $('tool-private').hidden = local;
@@ -3099,6 +3181,7 @@ $('enable-coop').onclick = () => {
   setupVoice(true);
   $('local-controls').hidden = true;
   $('connection-details').hidden = false;
+  renderConnectionLogs();
   refreshTurnUI();
   $('solo-action').hidden = true;
   $('storyteller-settings').hidden = true;
@@ -4182,6 +4265,7 @@ function renderSeats() {
     if (seat.sheetId && (!connected || connected.characterReset)) {
       actions.append(playerButton('Release character', () => reviewModeration(seat, 'release-character'), 'ghost'));
     }
+    actions.append(playerButton('Connection log', () => openConnections(seat.id), 'ghost'));
     actions.append(playerButton('Remove seat', () => reviewModeration(seat, 'remove'), 'ghost'));
     for (const button of actions.children) button.dataset.focusKey = seat.id + button.textContent;
     line.append(dot, identity, toggle, actions);
@@ -4205,6 +4289,7 @@ function renderSeats() {
   if (!pendingJoin(joinNoticePeer)) dismissJoinNotice();
   if (reviewPeer && !pendingJoin(reviewPeer)) closeJoinReview();
   updateInviteControls();
+  if ($('connections-dialog').open) renderConnectionsDialog();
   if (focused) document.querySelector(`[data-focus-key="${CSS.escape(focused)}"]`)?.focus();
 }
 
@@ -4477,6 +4562,10 @@ function admit(peer, seat, assignedNow = false) {
     if (existing !== peer && existing.seat === seat.id) drop(existing);
   }
   peer.seat = seat.id;
+  const log = peerLog(peer);
+  log.seat = seat.id;
+  log.label = seat.character === seat.name ? seat.name : seat.character + ' (' + seat.name + ')';
+  netEvent(peer, 'note', 'Seated as ' + seat.character + '.');
   if (peer.metered?.link) {
     const link = peer.metered.link;
     link.seatToken = seat.token;
@@ -4680,6 +4769,8 @@ function receiveHost(peer, packet) {
     peer.castMap = packet.castMap === true;
     peer.layout = packet.layout === true;
     peer.xp = peer.features && packet.xp === true;
+    peer.netlog = packet.netlog === true;
+    netEvent(peer, 'note', 'Join request from ' + name + '.');
     if (seat) return admit(peer, seat);
     if ([...peers].some(item => pendingJoin(item) && item.request.token === packet.token)) {
       throw Error('Another join request is already open.');
@@ -4689,6 +4780,17 @@ function receiveHost(peer, packet) {
     renderSeats();
     $('join-notice-text').textContent = `${name} is waiting for approval.`;
     $('join-notice').hidden = false;
+    return;
+  }
+  if (peer.seat && peer.netlog && packet?.type === 'netlog') {
+    const remote = ChronicleNetLog.readPacket(packet.log);
+    if (!remote) throw Error('Invalid connection log.');
+    const log = peerLog(peer);
+    remote.label = log.label;
+    log.remote = remote;
+    log.remoteAt = Date.now();
+    renderConnectionLogs();
+    status((host.seats.find(item => item.id === peer.seat)?.name ?? 'A player') + ' sent their connection log.');
     return;
   }
   if (peer.seat && peer.portraits && ['image-get', 'portrait-upload', 'portrait-clear'].includes(packet?.type)) {
@@ -4811,6 +4913,12 @@ function renderPresence(players) {
 function receiveGuest(peer, packet) {
   if (guest?.admitted && peer === guest.peer && packet?.type === 'layout-frame') return SceneSync.incoming(peer, packet);
   if (guest?.admitted && peer === guest.peer && packet?.type === 'layout-ping') return SceneEditor.ping(packet.x, packet.y);
+  if (packet?.type === 'netlog-request' && peer === guest?.peer) {
+    netEvent(peer, 'note', 'The Storyteller asked for this log.');
+    send(peer, { type: 'netlog', log: ChronicleNetLog.forPacket(peerLog(peer)) });
+    status('The Storyteller asked for your connection log. It was sent.');
+    return;
+  }
   if (packet?.type === 'close') {
     const message = typeof packet.reason === 'string' && Object.hasOwn(seatCloseMessages, packet.reason)
       ? seatCloseMessages[packet.reason] : 'The Storyteller closed your seat.';
@@ -4824,6 +4932,8 @@ function receiveGuest(peer, packet) {
     $('guest-network').hidden = true;
     guest.admitted = true;
     guest.since = Date.now();
+    peerLog(peer).label = clean(packet.character, 48) + ' at ' + clean(packet.title, 80);
+    netEvent(peer, 'note', 'Seat approved by the Storyteller.');
     if (typeof setTimeout === 'function') setTimeout(showRecapCard, 1500);
     guest.seatId = validId(packet.seatId) ? packet.seatId : '';
     guest.canEdit = packet.editMessages === true && Boolean(guest.seatId);
@@ -5313,6 +5423,7 @@ submit($('join-relay'), async () => {
     const peer = {};
     guest = { table: session.table, peer, pending: read('pending:' + session.table), admitted: false };
     peers.add(peer);
+    netEvent(peer, 'setup', 'Joining through the relay server.');
     showTable('Join the table', 'Waiting for the Storyteller to approve your seat.', false);
     $('audience').replaceChildren();
     option($('audience'), '', 'Everyone');
@@ -5320,7 +5431,7 @@ submit($('join-relay'), async () => {
     markAudience();
     guestEntries.clear();
     startRelay(session, false, peer);
-    send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true, presence: true, portraits: true, xp: true, stage: true, castMap: true, layout: true });
+    send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true, presence: true, portraits: true, xp: true, stage: true, castMap: true, layout: true, netlog: true });
     $('guest-connection').textContent = 'Join request sent. Waiting for the Storyteller.';
     status('');
   } finally { button.disabled = false; }
@@ -5364,7 +5475,7 @@ submit($('answer-form'), async () => {
   catch (error) { return inviteStatus(error.message); }
   peer.applying = true;
   try {
-    peer.remoteCandidates = candidateSummary(answer.sdp);
+    setRemoteCandidates(peer, answer.sdp);
     await peer.pc.setRemoteDescription({ type: 'answer', sdp: answer.sdp });
     if (peer.closed) return;
     clearTimeout(peer.timer);
@@ -5393,7 +5504,7 @@ submit($('join'), async () => {
   const pending = read('pending:' + offer.table);
   const currentScreen = screen;
   const peer = newPeer(offer.invite);
-  peer.remoteCandidates = candidateSummary(offer.sdp);
+  setRemoteCandidates(peer, offer.sdp);
   peer.deferredCandidates = candidates;
   guest = { table: offer.table, peer, pending, admitted: false };
   showTable('Join the table', 'Send the answer to your Storyteller.', false);
@@ -5406,7 +5517,7 @@ submit($('join'), async () => {
   peer.pc.ondatachannel = event => {
     if (event.channel.label !== 'chronicle' || peer.channel) return event.channel.close();
     wire(peer, event.channel, receiveGuest, () => {
-      send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true, presence: true, portraits: true, xp: true, stage: true, castMap: true, layout: true });
+      send(peer, { type: 'join', name, token, features: coopTools, characterReset: true, editMessages: true, presence: true, portraits: true, xp: true, stage: true, castMap: true, layout: true, netlog: true });
       $('guest-connection').textContent = 'Connected. Waiting for the Storyteller to approve your seat.';
       status('');
     });
@@ -10200,6 +10311,134 @@ $('local-transcript').onclick = $('table-transcript').onclick = () => {
   downloadFile(transcript, 'ChronicleDesk-transcript-' + host.id + '.txt');
   status('Public transcript downloaded. Private entries are not included.');
 };
+// Connection details log UI: the sidebar shows the latest events, the Storyteller gets a full manager with bans.
+let connectionsView = null;
+const netTime = at => new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+function currentNetLog() {
+  if (guest?.peer?.netLog) return guest.peer.netLog;
+  return connectionLogs.filter(log => log.transport !== 'Metered signaling').at(-1) ?? connectionLogs.at(-1);
+}
+function renderConnectionLogs() {
+  const log = currentNetLog();
+  const events = log ? log.events.slice(-12).reverse() : [];
+  $('net-events').replaceChildren(...events.map(event => {
+    const row = element('li', '');
+    row.dataset.kind = event.kind;
+    row.append(element('time', netTime(event.at)), element('span', event.text + (event.repeat ? ` (×${event.repeat})` : '')));
+    return row;
+  }));
+  $('net-events-empty').hidden = events.length > 0;
+  $('net-manage').hidden = !host || sessionMode === 'local';
+  if ($('connections-dialog').open) renderConnectionsDialog();
+}
+function connectionRow(title, details, buttons) {
+  const row = element('li', '', 'connection-row');
+  const text = element('div', '');
+  text.append(element('strong', title));
+  for (const line of details.filter(Boolean)) text.append(element('small', line));
+  const actions = element('div', '', 'button-row');
+  actions.append(...buttons.filter(Boolean));
+  row.append(text, actions);
+  return row;
+}
+function showLogButton(log) {
+  if (!log) return null;
+  const button = playerButton(connectionsView === log.id ? 'Showing log' : 'Show log', () => {
+    connectionsView = log.id;
+    renderConnectionsDialog();
+    $('connections-log').focus();
+  }, 'ghost small');
+  button.setAttribute('aria-pressed', String(connectionsView === log.id));
+  return button;
+}
+function seatConnectionDetails(seat, peer, log, count) {
+  const state = peer ? (peer.pc?.connectionState === 'disconnected' ? 'reconnecting' : peer.relay ? 'connected through the relay server' : 'connected') : 'not connected';
+  return [
+    seat.name + ' · ' + state + (peer?.pc ? ` · ICE ${peer.pc.iceConnectionState}` : ''),
+    log?.route ? 'Route: ' + log.route + (Number.isFinite(log.rtt) ? ` · ${log.rtt} ms` : '') : log ? 'No route chosen yet.' : 'No connection recorded since this page loaded.',
+    log?.lastError ? 'Last error: ' + log.lastError : '',
+    count > 1 ? count + ' connections this session' : '',
+    log?.remote ? 'Player log received at ' + netTime(log.remoteAt) : ''
+  ];
+}
+function renderConnectionsDialog() {
+  if (!host) return;
+  const logsFor = seatId => connectionLogs.filter(log => log.seat === seatId);
+  const seats = host.seats.filter(seat => !seat.banned);
+  $('connections-seats').replaceChildren(...seats.map(seat => {
+    const peer = connectedSeat(seat.id);
+    const logs = logsFor(seat.id);
+    const log = peer?.netLog ?? logs.at(-1);
+    const ask = peer && !peer.relay && peer.netlog ? playerButton('Ask for player log', () => {
+      send(peer, { type: 'netlog-request' });
+      $('connections-feedback').textContent = 'Asked ' + seat.name + ' for their side of the log.';
+    }, 'ghost small') : null;
+    if (ask && log) ask.title = "Shows the player's own view next to yours";
+    return connectionRow(seat.character, seatConnectionDetails(seat, peer, log, logs.length), [
+      showLogButton(log), ask,
+      peer ? playerButton('Kick', () => reviewModeration(seat, 'kick'), 'ghost small') : null,
+      playerButton('Ban', () => reviewModeration(seat, 'ban'), 'danger small')
+    ]);
+  }));
+  $('connections-seats-empty').hidden = seats.length > 0;
+  const banned = host.seats.filter(seat => seat.banned);
+  $('connections-bans').replaceChildren(...banned.map(seat => connectionRow(seat.character, [seat.name + ' · banned'], [
+    showLogButton(logsFor(seat.id).at(-1)),
+    playerButton('Lift ban', () => {
+      try { moderateSeat(seat.id, 'unban'); renderConnectionsDialog(); }
+      catch (error) { $('connections-feedback').textContent = error.message; }
+    }),
+    playerButton('Remove seat', () => reviewModeration(seat, 'remove'), 'ghost small')
+  ])));
+  $('connections-bans-empty').hidden = banned.length > 0;
+  const seatIds = new Set(host.seats.map(seat => seat.id));
+  const other = connectionLogs.filter(log => !seatIds.has(log.seat)).reverse();
+  $('connections-other').replaceChildren(...other.map(log => connectionRow(log.label || (log.transport === 'Metered signaling' ? 'Metered signaling' : 'Connection attempt'), [
+    `Started ${netTime(log.startedAt)}${log.endedAt ? ', ended ' + netTime(log.endedAt) : ''} · ${ChronicleNetLog.status(log)}`,
+    log.lastError ? 'Last error: ' + log.lastError : ''
+  ], [showLogButton(log)])));
+  $('connections-other-empty').hidden = other.length > 0;
+  const shown = connectionLogs.find(log => log.id === connectionsView);
+  $('connections-export-one').disabled = !shown;
+  $('connections-log-title').textContent = shown ? 'Log · ' + (shown.label || 'connection') : 'Log';
+  $('connections-log').textContent = shown ? netLogSections([shown]).map(section => ChronicleNetLog.formatLog(section.log, section.heading)).join('\n\n')
+    : 'Choose Show log on a player or connection.';
+}
+function netLogSections(logs) {
+  return logs.flatMap(log => [{ log }, ...(log.remote ? [{ log: log.remote, heading: 'Player side' + (log.label ? ' · ' + log.label : '') + ', received ' + netTime(log.remoteAt) }] : [])]);
+}
+function exportConnectionLogs(logs) {
+  const text = ChronicleNetLog.exportText(netLogSections(logs), {
+    side: host ? 'Storyteller' : 'player', table: host?.title ?? '', agent: navigator.userAgent
+  });
+  const stamp = new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-');
+  downloadFile(new Blob([text], { type: 'text/plain;charset=utf-8' }), `ChronicleDesk-connection-log-${stamp}.txt`);
+}
+function openConnections(seatId = '') {
+  if (!host) return;
+  const log = seatId && (connectedSeat(seatId)?.netLog ?? connectionLogs.filter(item => item.seat === seatId).at(-1));
+  if (log) connectionsView = log.id;
+  $('connections-feedback').textContent = '';
+  renderConnectionsDialog();
+  if (!$('connections-dialog').open) $('connections-dialog').showModal();
+}
+$('open-connections').onclick = $('net-manage').onclick = () => openConnections();
+$('net-export').onclick = () => {
+  const logs = guest ? connectionLogs.filter(log => log.role === 'guest') : connectionLogs;
+  exportConnectionLogs(logs);
+  status(logs.length ? 'Connection log downloaded. It contains no IP addresses, ports or passwords.' : 'Nothing recorded yet. The file says so.');
+};
+$('connections-export').onclick = () => {
+  exportConnectionLogs(connectionLogs);
+  $('connections-feedback').textContent = 'All logs downloaded.';
+};
+$('connections-export-one').onclick = () => {
+  const shown = connectionLogs.find(log => log.id === connectionsView);
+  if (!shown) return;
+  exportConnectionLogs(shown.seat ? connectionLogs.filter(log => log.seat === shown.seat) : [shown]);
+  $('connections-feedback').textContent = 'Log downloaded.';
+};
+
 $('local-backup').onclick = $('backup').onclick = () => {
   try {
     if (!host) return;
