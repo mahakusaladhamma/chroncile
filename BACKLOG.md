@@ -49,6 +49,8 @@ Verified with the Node regression suite, a three-browser WebRTC smoke run, and t
 - [ ] Validate an end-to-end migration with a reviewed campaign selection and real local models. Add source authority/knowledge handling and safe checkpoint promotion separately.
 - [ ] Real WAN/Metered soak test of host recovery after reload (the recovery itself is in place). Keep claims about background hosting and session resumption separate.
 - [x] NPC directory: reusable NPC profiles (role, faction, place, attitude, status, notes), one-click scene list, Tab completion, People met link, import, backup, AI Storyteller context.
+- [x] NPC quick rolls: one-click attack, damage, dodge, soak, initiative and saves for NPCs (V20 and Fantasy 5e), stat blocks or V20 sheet pools, own quick rolls, hidden rolls, from the stage, NPC menu, quick wheel and Roll dice.
+- [ ] NPC health tracking in the quick-roll panel (apply damage, wound levels / hit points per fight).
 - [ ] Structured scenes, recap/scene checkpoints and relationship notes between NPCs.
 - [ ] Complete a cross-device playtest (mobile + desktop), old-save backup round trip and Windows packaging before the next release.
 
