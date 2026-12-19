@@ -2666,20 +2666,21 @@ const vaultRecords = () => {
 const vaultGet = recordId => { try { return vaultStore?.get(recordId) ?? null; } catch { return null; } };
 const vaultLinked = tableId => recordId => { const record = vaultGet(recordId); return record && ChronicleVault.isLinked(record, tableId) ? record : null; };
 const rulesLabel = rules => rulesets[rules]?.label ?? rules;
-// Current Blood and Willpower after this chronicle's bookings: the starting balance when the character joins another chronicle.
-function vaultCarry(table, sheet) {
-  const carry = {};
+// Current Blood and Willpower after this chronicle's bookings: part of the character's timestamped state here.
+function vaultPools(table, sheet) {
+  const pools = {};
   for (const pool of ChronicleVault.bookedPools) {
     const value = ChronicleTurns.balance(table, sheet.id, pool);
-    if (Number.isInteger(value)) carry[pool] = Math.max(0, value);
+    if (Number.isInteger(value)) pools[pool] = Math.max(0, value);
   }
-  return Object.keys(carry).length ? carry : null;
+  return Object.keys(pools).length ? pools : null;
 }
+const worldNow = table => { try { return World.now(table) ?? null; } catch { return null; } };
 function syncVault(before, next) {
   if (!vaultStore || !next?.id) return;
   try {
     const updates = ChronicleVault.push(before?.id === next.id ? before : null, next, vaultLinked(next.id), {
-      carryOf: sheet => vaultCarry(next, sheet), portraitOf: name => ChroniclePortraits.figure(next.portraits, name)
+      poolsOf: sheet => vaultPools(next, sheet), world: worldNow(next), portraitOf: name => ChroniclePortraits.figure(next.portraits, name)
     });
     for (const record of updates) void vaultStore.put(record);
   } catch (error) { status('Vault: ' + error.message); }
@@ -2713,7 +2714,7 @@ function saveToVault(kind, item) {
   if (!host || !vaultStore) throw Error('This browser cannot keep a vault.');
   if (!vaultGet(item.id) && vaultRecords().length >= ChronicleVault.limits.records) throw Error('The vault holds at most ' + ChronicleVault.limits.records + ' entries.');
   const record = ChronicleVault.capture(kind, host, item, {
-    carry: kind === 'character' ? vaultCarry(host, item) : null, portrait: ChroniclePortraits.figure(host.portraits, item.name)
+    pools: kind === 'character' ? vaultPools(host, item) : null, world: worldNow(host), portrait: ChroniclePortraits.figure(host.portraits, item.name)
   }, vaultGet(item.id));
   void vaultStore.put(record);
   return record;
@@ -2783,6 +2784,15 @@ function vaultDetail(record) {
     : [data.role, data.faction, ChronicleNpcs.statuses[data.status] && data.status !== 'active' ? ChronicleNpcs.statuses[data.status] : ''].filter(Boolean).join(' · ');
   return [ChronicleVault.kinds[record.kind], rulesLabel(record.rules), what].filter(Boolean).join(' · ');
 }
+// "Blood 4 · Willpower 3 · Hurt" or "HP 7" for the newest state of a vault character.
+function vaultStateLine(values = {}) {
+  const parts = [];
+  if (Number.isInteger(values.blood)) parts.push('Blood ' + values.blood);
+  if (Number.isInteger(values.willpower)) parts.push('Willpower ' + values.willpower);
+  if (values.damage) { try { const wound = ChronicleSheets.woundOf?.({ damage: values.damage }); if (wound?.label) parts.push(wound.label); } catch { /* Shown without wounds. */ } }
+  if (Number.isInteger(values.hp?.current)) parts.push('HP ' + values.hp.current);
+  return parts.join(' · ');
+}
 function renderVault() {
   const all = ChronicleVault.sorted(vaultRecords().map(record => ChronicleVault.prune(record, savedChronicles.concat(host ? [host] : []).concat(featuredChronicle ?? []))));
   const kind = $('vault-kind').value, rules = $('vault-rules').value, query = $('vault-search').value;
@@ -2803,6 +2813,9 @@ function renderVault() {
     text.append(title, element('small', vaultDetail(record)));
     const titles = Object.values(record.links ?? {});
     text.append(element('p', titles.length ? 'In ' + titles.join(', ') : 'Not in any chronicle on this device', 'npc-row-note'));
+    const newest = ChronicleVault.latestState(record);
+    if (newest) text.append(element('p', 'Latest state: ' + (record.links?.[newest.tableId] ?? 'another chronicle') + (newest.world ? ' · ' + newest.world.replace('T', ' ') : '') +
+      ' · saved ' + new Date(newest.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) + (vaultStateLine(newest.values) ? ' · ' + vaultStateLine(newest.values) : ''), 'npc-row-note'));
     const tools = element('div', '', 'button-row npc-row-tools');
     if (vaultPick) {
       const here = record.kind === 'character' ? tableSheets().some(sheet => sheet.id === record.id) : Boolean(ChronicleNpcs.byId(host, record.id));
