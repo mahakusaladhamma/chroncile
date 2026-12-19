@@ -134,6 +134,16 @@ function openTableStore() {
   });
 }
 try { tableStore = openTableStore(); } catch { tableStore = null; }
+// The vault (src/chronicle-vault.js): characters and NPCs outside any chronicle, in their own store beside the chronicles.
+let vaultStore;
+try {
+  vaultStore = ChronicleStorage.tableStore({
+    key: key + 'vault-', local: localStorage, backend: ChronicleStorage.indexedBackend(globalThis.indexedDB, 'chronicledesk-vault'),
+    channel: typeof BroadcastChannel === 'function' ? new BroadcastChannel(key + 'vault') : null,
+    onError: error => notify('Could not save the vault in this browser: ' + (error?.message || 'storage error') + ' Export the vault now.', 'failure'),
+    onChange: () => { try { if ($('vault-dialog').open) renderVault(); } catch { /* Shown on the next visit. */ } }
+  });
+} catch { vaultStore = null; }
 function readTable(tableId) {
   try {
     const table = tableStore.get(tableId);
@@ -2636,11 +2646,268 @@ async function deleteChronicle(table) {
     actorChoices.delete(table.id);
   });
   // Its pictures go too, unless another saved chronicle still shows the same one.
-  const kept = new Set(savedChronicles.filter(item => item.id !== table.id).flatMap(item => ChroniclePortraits.ids(item.portraits)));
+  const kept = new Set([...savedChronicles.filter(item => item.id !== table.id).flatMap(item => ChroniclePortraits.ids(item.portraits)),
+    ...ChronicleVault.imageIds(vaultRecords(), ChroniclePortraits.ids)]);
+  for (const record of vaultRecords()) if (ChronicleVault.isLinked(record, table.id)) void vaultStore.put(ChronicleVault.unlink(record, table.id));
   ChroniclePortraits.remove(ChroniclePortraits.ids(table.portraits).filter(imageId => !kept.has(imageId)));
   refreshSaved();
   status(`${table.title} was deleted.`);
 }
+
+// ── Vault ───────────────────────────────────────────────────────────────────────────────────────────────
+// Characters and NPCs that outlive one chronicle (src/chronicle-vault.js). A linked copy in a chronicle has the
+// entry's id; saving the chronicle updates the entry, opening a chronicle pulls the newest version in.
+const vaultRecords = () => {
+  if (!vaultStore) return [];
+  const out = [];
+  for (const recordId of vaultStore.ids()) { try { const record = vaultStore.get(recordId); if (record?.kind) out.push(record); } catch { /* A damaged entry stays unlisted. */ } }
+  return out;
+};
+const vaultGet = recordId => { try { return vaultStore?.get(recordId) ?? null; } catch { return null; } };
+const vaultLinked = tableId => recordId => { const record = vaultGet(recordId); return record && ChronicleVault.isLinked(record, tableId) ? record : null; };
+const rulesLabel = rules => rulesets[rules]?.label ?? rules;
+// Current Blood and Willpower after this chronicle's bookings: part of the character's timestamped state here.
+function vaultPools(table, sheet) {
+  const pools = {};
+  for (const pool of ChronicleVault.bookedPools) {
+    const value = ChronicleTurns.balance(table, sheet.id, pool);
+    if (Number.isInteger(value)) pools[pool] = Math.max(0, value);
+  }
+  return Object.keys(pools).length ? pools : null;
+}
+const worldNow = table => { try { return World.now(table) ?? null; } catch { return null; } };
+function syncVault(before, next) {
+  if (!vaultStore || !next?.id) return;
+  try {
+    const updates = ChronicleVault.push(before?.id === next.id ? before : null, next, vaultLinked(next.id), {
+      poolsOf: sheet => vaultPools(next, sheet), world: worldNow(next), portraitOf: name => ChroniclePortraits.figure(next.portraits, name)
+    });
+    for (const record of updates) void vaultStore.put(record);
+  } catch (error) { status('Vault: ' + error.message); }
+}
+// A renamed character keeps their seat label and picture; a renamed NPC also keeps their scene place.
+function renameSheetData(table, sheetId, from, to) {
+  const next = movePortrait(table, from, to);
+  return { ...next, seats: next.seats.map(seat => seat.sheetId === sheetId ? { ...seat, character: to } : seat) };
+}
+// A vault picture shows in a chronicle that has none for that name yet.
+function withVaultPortraits(table, records) {
+  let portraits = table.portraits;
+  for (const record of records) {
+    if (!record.portrait || ChroniclePortraits.figure(portraits, record.name)) continue;
+    const present = record.kind === 'character' ? (table.sheets ?? []).some(sheet => sheet.id === record.id) : Boolean(ChronicleNpcs.byId(table, record.id));
+    if (present) portraits = { ...portraits, [ChroniclePortraits.key(record.name)]: { ...record.portrait, name: record.name } };
+  }
+  return portraits === table.portraits ? table : { ...table, portraits };
+}
+function pullVault(table) {
+  const records = vaultRecords().filter(record => ChronicleVault.isLinked(record, table.id));
+  if (!records.length) return table;
+  try {
+    let { table: next, renames } = ChronicleVault.pull(table, records);
+    for (const { kind, id: itemId, from, to } of renames) next = kind === 'npc' ? renameNpcData(next, from, to) : renameSheetData(next, itemId, from, to);
+    return withVaultPortraits(next, records);
+  } catch (error) { status('Vault: ' + error.message); return table; }
+}
+// Save a chronicle's character or NPC into the vault, linked to that chronicle.
+function saveToVault(kind, item) {
+  if (!host || !vaultStore) throw Error('This browser cannot keep a vault.');
+  if (!vaultGet(item.id) && vaultRecords().length >= ChronicleVault.limits.records) throw Error('The vault holds at most ' + ChronicleVault.limits.records + ' entries.');
+  const record = ChronicleVault.capture(kind, host, item, {
+    pools: kind === 'character' ? vaultPools(host, item) : null, world: worldNow(host), portrait: ChroniclePortraits.figure(host.portraits, item.name)
+  }, vaultGet(item.id));
+  void vaultStore.put(record);
+  return record;
+}
+function unlinkFromVault(item) {
+  const record = vaultGet(item.id);
+  if (record && host) void vaultStore.put(ChronicleVault.unlink(record, host.id));
+}
+// A chronicle's entry is in sync with the vault when the entry exists and lists this chronicle.
+const inVault = item => Boolean(host && item && vaultLinked(host.id)(item.id));
+const vaultLinkCount = item => Object.keys(vaultGet(item.id)?.links ?? {}).length;
+// The roster's vault button: save a sheet, or stop syncing it.
+function vaultToggle(kind, item, rerender) {
+  const linked = inVault(item);
+  const count = linked ? vaultLinkCount(item) : 0;
+  const button = playerButton(linked ? 'Vault ✓' : 'Save to vault', () => {
+    try {
+      if (!linked) { saveToVault(kind, item); status(item.name + ' is in the vault now and can join other ' + rulesLabel(host.rules) + ' chronicles.'); }
+      else if (confirm('Stop syncing ' + item.name + ' with the vault? This chronicle keeps its copy; the vault keeps its own.')) { unlinkFromVault(item); status(item.name + ' no longer syncs with the vault.'); }
+    } catch (error) { status(error.message); }
+    rerender();
+  }, linked ? 'small npc-in-scene' : 'ghost small');
+  button.title = linked ? 'In the vault' + (count > 1 ? ', in ' + count + ' chronicles' : '') + '. Click to stop syncing.' : 'Keep this ' + (kind === 'npc' ? 'NPC' : 'character') + ' outside the chronicle, for other chronicles';
+  return button;
+}
+// Add a vault entry to a chronicle: the open one, or a saved one from the library (only when no tab has it open).
+function addVaultRecordTo(table, record) {
+  let next = withVaultPortraits(ChronicleVault.addTo(table, record), [record]);
+  void vaultStore.put(ChronicleVault.link(record, next));
+  return next;
+}
+async function addVaultToSaved(record, tableId) {
+  if (!navigator.locks) throw Error('This browser cannot safely change a saved chronicle here.');
+  await navigator.locks.request(key + tableId, { ifAvailable: true }, lock => {
+    if (!lock) throw Error('This chronicle is open in another tab. Add ' + record.name + ' there instead.');
+    const table = readTable(tableId);
+    if (!table) throw Error('That chronicle is missing or damaged.');
+    void tableStore.put(addVaultRecordTo(table, record));
+  });
+}
+
+// The vault dialog: the library's view of everything, or a picker from inside a chronicle (pick = 'character' | 'npc').
+let vaultPick = null;
+function openVault(pick = null) {
+  vaultPick = pick;
+  $('vault-feedback').textContent = '';
+  $('vault-search').value = '';
+  const rules = $('vault-rules');
+  rules.replaceChildren();
+  option(rules, 'all', 'All rulesets');
+  for (const [rulesId, ruleset] of Object.entries(rulesets)) option(rules, rulesId, ruleset.label);
+  rules.value = pick && host ? host.rules : 'all';
+  rules.disabled = Boolean(pick);
+  $('vault-kind').value = pick ?? 'all';
+  $('vault-kind').disabled = Boolean(pick);
+  $('vault-kicker').textContent = pick ? 'Add to ' + host.title : 'Across chronicles';
+  $('vault-title').textContent = pick === 'character' ? 'Characters in the vault' : pick === 'npc' ? 'NPCs in the vault' : 'Vault';
+  $('vault-actions').hidden = Boolean(pick);
+  renderVault();
+  if (!$('vault-dialog').open) $('vault-dialog').showModal();
+  $('vault-search').focus();
+}
+function vaultDetail(record) {
+  const data = record.data ?? {};
+  const what = record.kind === 'character'
+    ? [data.kind === 'dnd5e' ? [data.race, data.class, data.level ? 'level ' + data.level : ''].filter(Boolean).join(' ') : data.clan || ({ mortal: 'Mortal', ghoul: 'Ghoul' })[data.kind] || '', data.concept].filter(Boolean).join(', ')
+    : [data.role, data.faction, ChronicleNpcs.statuses[data.status] && data.status !== 'active' ? ChronicleNpcs.statuses[data.status] : ''].filter(Boolean).join(' · ');
+  return [ChronicleVault.kinds[record.kind], rulesLabel(record.rules), what].filter(Boolean).join(' · ');
+}
+// "Blood 4 · Willpower 3 · Hurt" or "HP 7" for the newest state of a vault character.
+function vaultStateLine(values = {}) {
+  const parts = [];
+  if (Number.isInteger(values.blood)) parts.push('Blood ' + values.blood);
+  if (Number.isInteger(values.willpower)) parts.push('Willpower ' + values.willpower);
+  if (values.damage) { try { const wound = ChronicleSheets.woundOf?.({ damage: values.damage }); if (wound?.label) parts.push(wound.label); } catch { /* Shown without wounds. */ } }
+  if (Number.isInteger(values.hp?.current)) parts.push('HP ' + values.hp.current);
+  return parts.join(' · ');
+}
+function renderVault() {
+  const all = ChronicleVault.sorted(vaultRecords().map(record => ChronicleVault.prune(record, savedChronicles.concat(host ? [host] : []).concat(featuredChronicle ?? []))));
+  const kind = $('vault-kind').value, rules = $('vault-rules').value, query = $('vault-search').value;
+  const shown = all.filter(record => (kind === 'all' || record.kind === kind) && (rules === 'all' || record.rules === rules) && ChronicleVault.matches(record, query));
+  $('vault-empty').hidden = shown.length > 0;
+  $('vault-empty').textContent = all.length ? (query ? 'Nothing matches.' : vaultPick ? 'Nothing in the vault plays by ' + rulesLabel(host.rules) + ' yet.' : 'Nothing here for this filter.')
+    : 'The vault is empty. Open a chronicle and choose Save to vault on a character, or in an NPC’s ⋯ menu.';
+  $('vault-list').replaceChildren(...shown.map(record => {
+    const row = element('li', '', 'npc-row vault-row');
+    row.dataset.kind = record.kind;
+    const face = element('span', '', 'npc-row-face');
+    const picture = record.portrait?.moods?.neutral ?? Object.values(record.portrait?.moods ?? {})[0];
+    if (picture) { face.replaceChildren(portraitImage(picture, 'avatar-image', '')); face.toggleAttribute('data-face', true); }
+    else face.textContent = record.name.slice(0, 1).toUpperCase();
+    const text = element('div', '', 'npc-row-text');
+    const title = element('div', '', 'npc-row-title');
+    title.append(element('strong', record.name));
+    text.append(title, element('small', vaultDetail(record)));
+    const titles = Object.values(record.links ?? {});
+    text.append(element('p', titles.length ? 'In ' + titles.join(', ') : 'Not in any chronicle on this device', 'npc-row-note'));
+    const newest = ChronicleVault.latestState(record);
+    if (newest) text.append(element('p', 'Latest state: ' + (record.links?.[newest.tableId] ?? 'another chronicle') + (newest.world ? ' · ' + newest.world.replace('T', ' ') : '') +
+      ' · saved ' + new Date(newest.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) + (vaultStateLine(newest.values) ? ' · ' + vaultStateLine(newest.values) : ''), 'npc-row-note'));
+    const tools = element('div', '', 'button-row npc-row-tools');
+    if (vaultPick) {
+      const here = record.kind === 'character' ? tableSheets().some(sheet => sheet.id === record.id) : Boolean(ChronicleNpcs.byId(host, record.id));
+      const add = playerButton(here ? 'In this chronicle ✓' : 'Add', () => addVaultToHost(record), here ? 'small npc-in-scene' : 'small');
+      add.disabled = here;
+      add.setAttribute('aria-label', here ? record.name + ' is in this chronicle' : 'Add ' + record.name + ' to this chronicle');
+      tools.append(add);
+    } else {
+      const more = playerButton('⋯', () => showVaultMenu(record, more), 'ghost small npc-more');
+      more.setAttribute('aria-label', 'More for ' + record.name);
+      more.setAttribute('aria-haspopup', 'menu');
+      tools.append(more);
+    }
+    row.append(face, text, tools);
+    return row;
+  }));
+}
+function addVaultToHost(record) {
+  if (!host) return;
+  // The newest version, also when the dialog was drawn before another tab saved.
+  const fresh = vaultGet(record.id) ?? record;
+  if (!changeDesk(table => addVaultRecordTo(table, fresh), 'vault-feedback')) return;
+  $('vault-feedback').textContent = fresh.name + ' joined ' + host.title + '.';
+  if (fresh.kind === 'character') {
+    refreshActiveCharacter();
+    renderCharacterRoster();
+    if (sessionMode === 'coop') { syncGuestCharacters(); renderSeats(); }
+  } else { if ($('npcs-dialog').open) renderNpcs(); renderNpcCards(); }
+  broadcastPortraits();
+  refreshPortraitViews();
+  renderVault();
+}
+function showVaultMenu(record, anchor) {
+  const panel = $('vault-menu');
+  if (panel.matches?.(':popover-open')) panel.hidePopover();
+  const close = action => () => { panel.hidePopover(); action(); };
+  const items = [];
+  const targets = savedChronicles.concat(featuredChronicle ?? []).filter(table => table.rules === record.rules && !table.scenarioId)
+    .filter((table, index, list) => list.findIndex(other => other.id === table.id) === index)
+    .filter(table => !(record.kind === 'character' ? (table.sheets ?? []).some(sheet => sheet.id === record.id) : ChronicleNpcs.byId(table, record.id)));
+  if (targets.length) {
+    items.push(element('p', 'Add to chronicle', 'npc-menu-head'));
+    for (const table of targets) {
+      const choice = playerButton(table.title, close(() => addVaultToSaved(vaultGet(record.id) ?? record, table.id)
+        .then(() => { refreshSaved(); renderVault(); $('vault-feedback').textContent = record.name + ' joined ' + table.title + '.'; })
+        .catch(error => { $('vault-feedback').textContent = error.message; })), 'ghost npc-menu-phone');
+      choice.setAttribute('aria-label', 'Add ' + record.name + ' to ' + table.title);
+      items.push(choice);
+    }
+  } else items.push(element('p', 'No other ' + rulesLabel(record.rules) + ' chronicle to add ' + record.name + ' to.', 'npc-menu-note'));
+  items.push(playerButton('Remove from vault…', close(() => {
+    if (!confirm('Remove ' + record.name + ' from the vault? Every chronicle keeps its own copy, but they stop syncing.')) return;
+    void vaultStore.remove(record.id);
+    $('vault-feedback').textContent = record.name + ' was removed from the vault.';
+    renderVault();
+  }), 'ghost'));
+  panel.replaceChildren(...items);
+  positionMenu(panel, anchor, 220);
+  panel.showPopover({ source: anchor });
+  const box = anchor.getBoundingClientRect();
+  if (box.bottom + 5 + panel.offsetHeight > document.documentElement.clientHeight) panel.style.top = Math.max(8, box.top - panel.offsetHeight - 5) + 'px';
+  panel.querySelector('button')?.focus();
+}
+// Imported entries are checked with their ruleset's own sheet rules before anything is stored.
+function checkVaultRecord(record) {
+  if (record.kind === 'character') normalizeAnySheet(ChronicleVault.materialize(record));
+  else ChronicleNpcs.validate([ChronicleVault.materialize(record)]);
+}
+$('open-vault').onclick = () => openVault();
+$('vault-search').oninput = $('vault-kind').onchange = $('vault-rules').onchange = () => renderVault();
+$('vault-export').onclick = () => {
+  const records = vaultRecords();
+  if (!records.length) { $('vault-feedback').textContent = 'The vault is empty.'; return; }
+  downloadFile(new Blob([JSON.stringify(ChronicleVault.exportBundle(records), null, 1)], { type: 'application/json' }), 'ChronicleDesk-vault-' + new Date().toISOString().slice(0, 10) + '.json');
+  $('vault-feedback').textContent = 'Exported ' + records.length + (records.length === 1 ? ' entry' : ' entries') + '. Pictures stay in this browser.';
+};
+$('vault-import').onclick = () => $('vault-file').click();
+$('vault-file').onchange = async () => {
+  const input = $('vault-file');
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file || !vaultStore) return;
+  try {
+    if (file.size > 20_000_000) throw Error('This vault file is too large.');
+    const result = ChronicleVault.importBundle(JSON.parse(await file.text()), vaultRecords(), { known: rules => Object.hasOwn(rulesets, rules), check: checkVaultRecord });
+    for (const record of [...result.added, ...result.updated]) void vaultStore.put(record);
+    $('vault-feedback').textContent = 'Imported ' + result.added.length + ' new, updated ' + result.updated.length + (result.skipped.length ? ', kept ' + result.skipped.length + ' newer or different here' : '') + '.';
+    renderVault();
+  } catch (error) { $('vault-feedback').textContent = error instanceof SyntaxError ? 'This file is not valid JSON.' : error.message; }
+};
+$('roster-vault').onclick = () => openVault('character');
+$('npc-vault').onclick = () => openVault('npc');
 
 // World knowledge for one AI turn: the acting character, the NPCs named in the scene and the recent journal decide what fits.
 function loreForTurn(table, actorId, actionText) {
@@ -2692,7 +2959,9 @@ function setHost(next) {
   try { void tableStore.put(next); }
   catch { throw Error('Could not save in this browser. Storage may be full or blocked. Export your journal, then free up space.'); }
   const changedCast = host && (host.npcs !== next.npcs || host.lore !== next.lore || host.seats !== next.seats || host.sheets !== next.sheets);
+  const before = host;
   host = next;
+  syncVault(before, next);
   if (changedCast) for (const peer of peers) sendCastMap(peer);
   watchStorage();
 }
@@ -2766,6 +3035,11 @@ async function openHost(table, create = false, playMode = 'local') {
           if (create) setHost(table);
           else host = readTable(table.id);
           if (!host) throw Error('This chronicle is missing or damaged and cannot be opened.');
+          // Linked vault entries may have changed in another chronicle since this one was saved.
+          if (!create) {
+            const pulled = pullVault(host);
+            if (pulled !== host) { void tableStore.put(pulled); host = pulled; }
+          }
           sessionMode = playMode === 'coop' && !host.scenarioId ? 'coop' : 'local';
           const rules = rulesets[host.rules];
           try { write('last-opened', host.id); } catch { /* A missing convenience preference does not block play. */ }
@@ -3135,6 +3409,7 @@ function renderCharacterRoster() {
   const list = $('character-roster');
   list.replaceChildren();
   $('roster-empty').hidden = tableSheets().length > 0;
+  $('roster-vault').hidden = !host || !vaultRecords().some(record => record.kind === 'character' && record.rules === host.rules);
   for (const sheet of tableSheets()) {
     const row = element('li', '', 'character-card');
     const actions = element('div', '', 'button-row');
@@ -3154,6 +3429,7 @@ function renderCharacterRoster() {
       return points === null ? '' : (key === 'blood' ? 'Blood ' : 'Willpower ') + points;
     }).filter(Boolean);
     const traits = sheetLine(sheet, current);
+    actions.append(vaultToggle('character', sheet, renderCharacterRoster));
     row.append(element('strong', sheet.name),
       element('p', traits || Object.keys(sheet.attributes).length + ' attributes / ' + Object.keys(sheet.abilities).length + ' abilities recorded', 'hint'), actions);
     list.append(row);
@@ -8518,6 +8794,7 @@ function renderNpcs() {
   const shown = all.filter(npc => ChronicleNpcs.matches(npc, query) && (filter === 'all' || (filter === 'active' ? npc.status === 'active'
     : filter === 'scene' ? inScene(npc.name) : filter === 'key' ? npc.central === true : npc.status !== 'active')));
   $('npc-empty').hidden = shown.length > 0;
+  $('npc-vault').hidden = !vaultRecords().some(record => record.kind === 'npc' && record.rules === host.rules);
   $('npc-empty').textContent = all.length ? 'No NPC matches.' : 'No NPCs yet. Add the first one, or let the AI write them with Import.';
   const unsaved = npcsUnsaved();
   $('npc-met-offer').hidden = !unsaved.length;
@@ -8537,6 +8814,7 @@ function renderNpcs() {
     if (npc.attitude) title.append(npcBadge(ChronicleNpcs.attitudes[npc.attitude], 'attitude', npc.attitude));
     if (npc.status !== 'active') title.append(npcBadge(ChronicleNpcs.statuses[npc.status], 'status', npc.status));
     if (npc.central) title.append(npcBadge('Key', 'key', 'key'));
+    if (inVault(npc)) title.append(npcBadge('Vault', 'vault', 'yes'));
     const contact = npcContact(npc.name);
     if (contact) title.append(npcBadge('☎ ' + npcPhoneLabel(contact.owner), 'phone', 'yes'));
     text.append(title);
@@ -8587,6 +8865,15 @@ function showNpcMenu(npc, anchor) {
   const close = action => () => { panel.hidePopover(); action(); };
   const items = [playerButton('Edit', close(() => editNpc(npc)), 'ghost'),
   playerButton(ChroniclePortraits.figure(host.portraits, npc.name) ? 'Picture and moods' : 'Add picture', close(() => openPortraits(npc.name)), 'ghost')];
+  if (inVault(npc)) {
+    const count = vaultLinkCount(npc);
+    items.push(element('p', 'In the vault' + (count > 1 ? ' · in ' + count + ' chronicles' : ''), 'npc-menu-note'),
+      playerButton('Stop syncing with the vault', close(() => { unlinkFromVault(npc); $('npc-feedback').textContent = npc.name + ' no longer syncs with the vault. This copy stays.'; renderNpcs(); }), 'ghost'));
+  } else items.push(playerButton('Save to vault', close(() => {
+    try { saveToVault('npc', npc); $('npc-feedback').textContent = npc.name + ' is in the vault now and can join other ' + rulesLabel(host.rules) + ' chronicles.'; }
+    catch (error) { $('npc-feedback').textContent = error.message; }
+    renderNpcs();
+  }), 'ghost'));
   if (hasAddon(host, 'phone')) {
     const contact = npcContact(npc.name);
     if (contact) items.push(element('p', 'In ' + (contact.owner === 'all' ? 'every phone' : npcPhoneLabel(contact.owner) + '\'s phone') + ' · ' + contact.number, 'npc-menu-note'),

@@ -90,6 +90,18 @@ Choose **NPCs → Directory** to open your cast for the whole chronicle, indepen
 - **Key NPC** marks someone who carries the story. Give them a **Motive** (what they want) and a **Voice** (how they talk). The AI Storyteller gets both, a longer note when they are in the scene, and a bigger share of what they know whenever they are in the scene or named in the action. The filter **Key NPCs** lists them.
 - **Memory** in an NPC's form is their part of World knowledge: how much they know, what is recorded about them, their relationships, open promises and the newest things they learned. **Open in World knowledge** shows everything as they see it. The AI Storyteller can propose new memories as bookkeeping: a fact an NPC learned, or a change in how they feel about the character (a **feeling**).
 
+### Vault: characters and NPCs across chronicles
+
+The **Vault** (library, next to Import chronicle) keeps characters and NPCs outside any one chronicle, for cross-chronicle sessions. Each entry plays by one ruleset (Vampire V20, Fantasy 5e, Freeform) and can join every chronicle of that ruleset.
+
+- In a chronicle, **Characters → Save to vault** or an NPC's **⋯ → Save to vault** puts them in. A **Vault** badge marks linked NPCs; **Vault ✓** on a character card stops syncing on request.
+- **From vault** in the character roster or the NPC directory adds an entry to the open chronicle. In the library, an entry's **⋯** menu adds it to a saved chronicle that is not open in another tab.
+- Entries are live links: saving a linked character or NPC in one chronicle updates the vault, and every other linked chronicle takes that version the next time it opens. With the same entry open in two tabs at once, the last save wins.
+- Some things stay with each chronicle: who plays a sheet and whether players may take it, and an NPC's attitude, whereabouts, Key flag, agenda history and who knows them. Traits, XP, dossier, notes and status travel. A rename carries the picture along.
+- **Time-sensitive state runs per chronicle**: V20 Blood, Willpower and wounds, and in Fantasy 5e hit points, spell slots, hit dice, death saves, conditions, exhaustion and inspiration. The vault keeps each chronicle's state with a timestamp (the real save time and the chronicle's in-world clock, if set). A character joining another chronicle starts from the newest state; the vault list shows it under **Latest state**.
+- **Remove from vault** leaves every chronicle's copy in place; they just stop syncing. Deleting a chronicle removes it from the entries' links.
+- **Export vault** / **Import vault** move entries between devices as JSON (without pictures). Import adds new entries and replaces only older versions of the same entry.
+
 ### World knowledge
 
 **World knowledge** in the Storyteller bar records what is true in the chronicle and who knows it. Only the Storyteller sees it; guests never receive it.

@@ -3168,3 +3168,12 @@ body.at-table:has(#table[data-solo]) #heading:focus:not(:focus-visible) { outlin
 .connection-row .button-row { margin: 0; }
 .connection-row .button-row button { min-height: 2.1rem; font-size: .82rem; padding-block: .2rem; }
 .net-log { max-height: 18rem; overflow: auto; margin: .3rem 0 .6rem; padding: .7rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--surface); font: .76rem/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Vault: characters and NPCs outside any chronicle (library and From vault pickers). */
+.vault-dialog { width: min(46rem, calc(100vw - 1.5rem)); }
+.vault-dialog .npc-row-face { cursor: default; }
+.vault-dialog .npc-row-tools { gap: .6rem; align-self: center; }
+.vault-dialog .npc-row-tools button { padding: .45rem .9rem; min-height: 2.2rem; }
+.vault-dialog .npc-row-tools button.npc-more { min-width: 2.4rem; padding-inline: .6rem; font-size: 1.1rem; line-height: 1; }
+.vault-dialog select:disabled { opacity: .7; }
+.vault-row[data-kind="character"] .npc-row-face { border-radius: .45rem; }
+.npc-badge[data-vault] { border-color: var(--brass); color: var(--brass); }

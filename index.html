@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ChronicleDesk">
 <meta name="chronicledesk-metered-key" content="">
-<link rel="stylesheet" href="./src/desk.css?v=0.1.29">
+<link rel="stylesheet" href="./src/desk.css?v=0.1.30">
 </head>
 <body>
 <header class="masthead">
@@ -67,6 +67,7 @@
         <button id="quick-playtest" type="button" class="library-action" aria-describedby="quick-playtest-hint"><span aria-hidden="true">&#x2684;</span> Quick V20 playtest</button>
         <button id="import-chronicle" type="button" class="library-action"><span aria-hidden="true">&#x21E3;</span> Import chronicle</button>
         <input id="chronicle-file" type="file" accept=".json,application/json" hidden>
+        <button id="open-vault" type="button" class="library-action" aria-haspopup="dialog"><span aria-hidden="true">&#x2756;</span> Vault</button>
         <span id="quick-playtest-hint" class="hint">Playtest: a separate sample chronicle with a character ready to roll.</span>
         <button id="install-app" type="button" class="library-action" hidden><span aria-hidden="true">&#x2913;</span> Install app</button>
         <button id="mock-coop" type="button" class="library-action library-dev"><span aria-hidden="true">&#x2699;</span> Mock co-op (dev)</button>
@@ -638,7 +639,7 @@
     </header>
     <ul id="character-roster" class="player-list"></ul>
     <p id="roster-empty" class="hint">No characters yet. Create a mortal, ghoul or vampire in a few steps, or start a blank sheet and fill it in yourself.</p>
-    <div class="button-row dialog-actions"><button id="roster-add" type="button" class="ghost">Blank sheet</button><button id="roster-create" type="button" class="primary">Create a character</button></div>
+    <div class="button-row dialog-actions"><button id="roster-vault" type="button" class="ghost" hidden>From vault</button><button id="roster-add" type="button" class="ghost">Blank sheet</button><button id="roster-create" type="button" class="primary">Create a character</button></div>
   </dialog>
   <dialog id="intro-dialog" class="table-dialog intro-dialog" aria-labelledby="intro-heading">
     <header class="dialog-header">
@@ -868,6 +869,31 @@
       <button type="button" id="connections-export-one" class="ghost" disabled>Export shown log</button>
       <button type="button" id="connections-export" class="primary">Export all logs</button>
     </div>
+  </dialog>
+  <dialog id="vault-dialog" class="table-dialog vault-dialog" aria-labelledby="vault-title">
+    <header class="dialog-header">
+      <div><p class="dialog-kicker" id="vault-kicker">Across chronicles</p><h2 id="vault-title">Vault</h2></div>
+      <button type="button" class="dialog-close" data-dismiss aria-label="Close vault" title="Close (Esc)">&times;</button>
+    </header>
+    <p id="vault-hint" class="hint">Characters and NPCs that live outside any one chronicle. Each one plays by one ruleset and can join every chronicle of that ruleset. Traits, XP and dossiers stay in sync: changes made in one chronicle reach the others the next time they open. Time-sensitive state (Blood, Willpower, wounds, hit points) runs separately in each chronicle and is stamped with the save time and the chronicle&rsquo;s clock; a character joining another chronicle starts from the newest one.</p>
+    <div class="npc-dir-tools vault-tools">
+      <input id="vault-search" type="search" placeholder="Search name, clan, chronicle" aria-label="Search the vault">
+      <select id="vault-kind" aria-label="Show">
+        <option value="all">Characters and NPCs</option>
+        <option value="character">Characters</option>
+        <option value="npc">NPCs</option>
+      </select>
+      <select id="vault-rules" aria-label="Ruleset"></select>
+    </div>
+    <ul id="vault-list" class="npc-list vault-list"></ul>
+    <p id="vault-empty" class="hint">The vault is empty. Open a chronicle and choose Save to vault on a character or in an NPC&rsquo;s &#x22EF; menu.</p>
+    <p id="vault-feedback" class="hint" role="status"></p>
+    <div class="button-row dialog-actions" id="vault-actions">
+      <button type="button" id="vault-import" class="ghost">Import vault</button>
+      <button type="button" id="vault-export" class="primary">Export vault</button>
+      <input id="vault-file" type="file" accept=".json,application/json" hidden>
+    </div>
+    <section id="vault-menu" class="npc-menu" role="dialog" aria-label="Vault entry actions" popover></section>
   </dialog>
   <dialog id="guest-character-dialog" class="table-dialog" aria-labelledby="guest-character-title">
     <header class="dialog-header"><h2 id="guest-character-title">Choose your character</h2><button type="button" class="dialog-close" data-dismiss="guest-character-later" aria-label="Back to chat" title="Close (Esc)">&times;</button></header>
@@ -1165,6 +1191,7 @@
         <option value="key">Key NPCs</option>
         <option value="inactive">Missing, dead or gone</option>
       </select>
+      <button type="button" id="npc-vault" class="ghost small" hidden>From vault</button>
       <button type="button" id="npc-new" class="primary small">New NPC</button>
     </div>
     <p id="npc-met-offer" class="npc-met-offer" hidden><span id="npc-met-text"></span> <button type="button" id="npc-met-add" class="ghost small">Add them</button></p>
@@ -1761,6 +1788,7 @@
 <script src="./src/chronicle-backup.js?v=0.1.28" defer></script>
 <script src="./src/chronicle-wheel.js?v=0.1.8" defer></script>
 <script src="./src/chronicle-netlog.js?v=0.1.8" defer></script>
+<script src="./src/chronicle-vault.js?v=0.1.1" defer></script>
 <script src="./src/storyteller-provider.js?v=0.1.28" defer></script>
 <script src="./src/storyteller-agent.js?v=0.1.15" defer></script>
 <script src="./src/v20-reference.js?v=0.1.8" defer></script>
@@ -1778,7 +1806,7 @@
 <script src="./src/scene-editor.js?v=2" defer></script>
 <script src="./src/lobby-code.js?v=1" defer></script>
 <script src="./src/lobby-qr.js?v=1" defer></script>
-<script src="./src/desk.js?v=0.1.29" defer></script>
+<script src="./src/desk.js?v=0.1.31" defer></script>
 <script src="./src/llm-lab.js?v=0.1.8" defer></script>
 </body>
 </html>
