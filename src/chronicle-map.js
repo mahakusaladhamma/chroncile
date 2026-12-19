@@ -224,6 +224,30 @@ const ChronicleMap = (() => {
     return next;
   }
 
+  // Older saves and edits can leave a map that the strict check refuses: places from before hidden/known existed,
+  // a known character who is gone, an unknown kind, a position or route that points nowhere. Repair fills in the
+  // defaults and drops dangling references, so a backup never fails over them. Returns the same object when sound.
+  function repair(value, sheetIds = new Set()) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+    const clip = (input, max) => typeof input === 'string' ? input.trim().replace(/\s+/gu, ' ').slice(0, max) : '';
+    const spot = input => { const number = Number(input); return Number.isFinite(number) ? round(Math.max(-limits.coord, Math.min(limits.coord, number))) : 0; };
+    const names = new Set(), ids = new Set();
+    const list = (Array.isArray(value.places) ? value.places : []).flatMap(item => {
+      if (!item || typeof item !== 'object' || typeof item.id !== 'string' || !item.id || ids.has(item.id)) return [];
+      const name = clip(item.name, limits.name);
+      if (!name || names.has(name.toLowerCase())) return [];
+      ids.add(item.id); names.add(name.toLowerCase());
+      return [{ ...item, name, kind: kind(item.kind), x: spot(item.x), y: spot(item.y), note: clip(item.note, limits.note), hidden: item.hidden === true,
+        known: [...new Set(Array.isArray(item.known) ? item.known : [])].filter(id => sheetIds.has(id)) }];
+    }).slice(0, limits.places);
+    const kept = new Set(list.map(item => item.id)), seen = new Set();
+    const lines = (Array.isArray(value.routes) ? value.routes : []).filter(item => item && typeof item.id === 'string' && !seen.has(item.id) && seen.add(item.id) &&
+      kept.has(item.a) && kept.has(item.b) && item.a !== item.b && Number.isFinite(item.km) && item.km > 0 && item.km <= limits.km).slice(0, limits.routes);
+    const at = value.at && typeof value.at === 'object' && !Array.isArray(value.at)
+      ? Object.fromEntries(Object.entries(value.at).filter(([sheet, placeId]) => sheetIds.has(sheet) && kept.has(placeId))) : {};
+    const next = { ...(value.places !== undefined || list.length ? { places: list } : {}), ...(value.routes !== undefined || lines.length ? { routes: lines } : {}), ...(value.at !== undefined ? { at } : {}) };
+    return JSON.stringify(next) === JSON.stringify(value) ? value : next;
+  }
   // Checks a map from a backup against the sheets it may refer to.
   function validate(value, sheetIds = new Set()) {
     if (value === undefined) return;
@@ -246,6 +270,6 @@ const ChronicleMap = (() => {
     ok(Object.entries(at).every(([sheet, placeId]) => sheetIds.has(sheet) && ids.has(placeId)), 'Invalid position on the map.');
   }
   return Object.freeze({ limits, kinds, modes, detour, places, routes, positions, place, hasMap, addPlace, updatePlace, removePlace, reveal, routeBetween, addRoute, updateRoute, removeRoute,
-    suggestedKm, clear, setPosition, positionOf, knows, visiblePlaces, shortestPath, route, minutes, times, travel, publicView, storytellerView, project, loadBrooklyn, validate });
+    suggestedKm, clear, setPosition, positionOf, knows, visiblePlaces, shortestPath, route, minutes, times, travel, publicView, storytellerView, project, loadBrooklyn, repair, validate });
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ChronicleMap;

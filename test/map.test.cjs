@@ -111,3 +111,25 @@ test('backups keep the map and refuse a broken one', () => {
   assert.throws(() => World.validate({ map: { ...t.world.map, places: [{ ...t.world.map.places[0], kind: 'castle' }] } }, sheets), /Invalid place/);
   assert.equal(typeof Backup, 'object');
 });
+
+test('a backup repairs stale map data instead of failing with "Invalid place on the map"', () => {
+  const Backup = require('../src/chronicle-backup.js');
+  const uuid = n => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
+  const sheet = { id: uuid(9), name: 'Joshua Jones', attributes: {}, abilities: {}, revision: 1, joinable: false };
+  const table = { id: uuid(1), title: 'The City That Never Sleeps', rules: 'v20@1', seats: [], entries: [], sheets: [sheet], world: { map: {
+    places: [
+      { id: 'a', name: 'Old haven', kind: 'haven', x: 1, y: 2, note: 'from an older save' },
+      { id: 'b', name: 'Secret dock', kind: 'pier', x: 3, y: 4, note: '', hidden: true, known: [uuid(9), uuid(77)] }
+    ],
+    routes: [{ id: 'r1', a: 'a', b: 'b', km: 2 }, { id: 'r2', a: 'a', b: 'gone', km: 1 }],
+    at: { [uuid(9)]: 'a', [uuid(77)]: 'b' }
+  } } };
+  assert.throws(() => CityMap.validate(table.world.map, new Set([uuid(9)])), /Invalid place on the map/);
+  const restored = Backup.restore(Backup.serialize(table), uuid(2));
+  const map = restored.world.map;
+  assert.deepEqual(map.places.map(p => [p.name, p.kind, p.hidden, p.known.length]), [['Old haven', 'haven', false, 0], ['Secret dock', 'other', true, 1]]);
+  assert.deepEqual(map.routes.map(r => r.id), ['r1']);
+  assert.equal(Object.keys(map.at).length, 1);
+  // A sound map stays the same object.
+  assert.equal(CityMap.repair(map, new Set(restored.sheets.map(s => s.id))), map);
+});

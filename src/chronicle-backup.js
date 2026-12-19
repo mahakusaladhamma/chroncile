@@ -269,6 +269,11 @@ const ChronicleBackup = (() => {
       check(obj(notes) && Object.keys(notes).length <= 60 && Object.entries(notes).every(([name, text]) => string(name, 48) && string(text, 400)), 'Invalid NPC notes.');
     }
     // In-world clock, calendar and money; money accounts must be saved sheets or the party funds.
+    // A map with stale references (an older place without hidden/known, a character no longer here) is repaired, not refused.
+    if (table.world?.map !== undefined) {
+      const map = (typeof ChronicleMap !== 'undefined' ? ChronicleMap : require('./chronicle-map.js')).repair(table.world.map, new Set(sheets.map(sheet => sheet.id)));
+      if (map !== table.world.map) table = { ...table, world: { ...table.world, map } };
+    }
     if (table.world !== undefined) (typeof ChronicleWorld !== 'undefined' ? ChronicleWorld : require('./chronicle-world.js')).validate(table.world, new Set(sheets.map(sheet => sheet.id)));
     // Storyteller notes, scene presets, a running fight and the last session summary.
     const desk = table.desk === undefined ? undefined : (typeof ChronicleTools !== 'undefined' ? ChronicleTools : require('./chronicle-tools.js')).validate(table.desk, new Set(sheets.map(sheet => sheet.id)));
