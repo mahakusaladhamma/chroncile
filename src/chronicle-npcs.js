@@ -5,7 +5,7 @@ const ChronicleNpcs = (() => {
   const limits = Object.freeze({ npcs: 300, name: 48, role: 60, faction: 48, place: 80, note: 1000, motive: 400, voice: 200 });
   const attitudes = Object.freeze({ '': 'Unknown', ally: 'Ally', friendly: 'Friendly', neutral: 'Neutral', wary: 'Wary', hostile: 'Hostile' });
   const statuses = Object.freeze({ active: 'Active', missing: 'Missing', torpor: 'Torpor', dead: 'Dead', gone: 'Gone' });
-  const fields = Object.freeze(['id', 'name', 'role', 'faction', 'place', 'attitude', 'status', 'note', 'central', 'motive', 'voice', 'profile', 'sheet', 'agendaLog']);
+  const fields = Object.freeze(['id', 'name', 'role', 'faction', 'place', 'attitude', 'status', 'note', 'central', 'motive', 'voice', 'profile', 'sheet', 'agendaLog', 'combat']);
   const fail = message => { throw Error(message); };
   const obj = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
   const key = name => String(name ?? '').normalize('NFKC').trim().toLowerCase();
@@ -45,6 +45,10 @@ const ChronicleNpcs = (() => {
         return { at:entry.at, previous:line(entry.previous,400,'Previous action'), next:line(entry.next,400,'Next action'),
           reason:line(entry.reason,120,'Reason') };
       });
+    }
+    if (raw.combat != null) {
+      const combat = (typeof ChronicleCombat !== 'undefined' ? ChronicleCombat : require('./chronicle-combat.js')).clean(raw.combat);
+      if (combat) out.combat = combat;
     }
     if (raw.sheet != null) {
       if (!obj(raw.sheet)) fail('Invalid NPC sheet.');

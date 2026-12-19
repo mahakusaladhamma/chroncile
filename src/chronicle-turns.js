@@ -15,7 +15,8 @@ const ChronicleTurns = (() => {
   const resourceEntries = (table, actorId) => table.entries.filter(entry => isResourceEntry(entry) && entry.receipt.actorId === actorId);
   const latestResource = (table, actorId) => resourceEntries(table, actorId).findLast(entry => entry.receipt.voidedAt == null);
   const normalizeNight = value => value.trim().replace(/\s+/g, ' ').toLowerCase();
-  const shared = entry => !isResourceEntry(entry);
+  // Bookings and hidden rolls (storytellerOnly, e.g. an NPC's quick roll) stay with the Storyteller.
+  const shared = entry => !isResourceEntry(entry) && entry?.storytellerOnly !== true;
   // Willpower spent on a sheet roll outside a turn (a deleted roll no longer counts).
   const rollSpend = entry => entry?.kind === 'roll' && !entry.deleted && entry.receipt?.type === 'sheet-v20@1' && entry.receipt.request?.willpower === true
     ? { actorId: entry.receipt.request.sheetId, key: 'willpower', amount: 1 } : null;
