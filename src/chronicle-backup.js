@@ -3,8 +3,9 @@ const ChronicleBackup = (() => {
   const format = 'chronicledesk-chronicle';
   const version = 1;
   const maxChars = 20_000_000;
-  // Portrait pictures ride beside the chronicle, each in text parts the size checks below allow.
-  const maxImageChars = 6_000_000;
+  // Portraits and journal pictures ride beside the chronicle, each in text parts the size checks below allow.
+  const maxImageChars = 30_000_000;
+  const maxImages = 1200;
   const maxFileChars = maxChars + maxImageChars + 200_000;
   const portraitsAPI = () => typeof ChroniclePortraits !== 'undefined' ? ChroniclePortraits : require('./chronicle-portraits.js');
   const systemsAPI = () => typeof ChronicleSystems !== 'undefined' ? ChronicleSystems : require('./systems.js');
@@ -163,6 +164,7 @@ const ChronicleBackup = (() => {
         (!Object.hasOwn(entry, 'request') || isId(entry.request)) &&
         (!Object.hasOwn(entry, 'turnId') || isId(entry.turnId)) &&
         (!Object.hasOwn(entry, 'deleted') || (entry.deleted === true && entry.text === '[Deleted]' && !entry.turnId && !entry.receipt)) &&
+        (!Object.hasOwn(entry, 'image') || (!entry.deleted && Boolean(portraitsAPI().readPicture(entry.image)))) &&
         (!Object.hasOwn(entry, 'editedAt') || timestamp(entry.editedAt)) &&
         (!Object.hasOwn(entry, 'at') || timestamp(entry.at)), 'Invalid journal entry.');
       if (entry.receipt !== undefined) verifyReceipt(entry.receipt, entry, table.scenarioId);
@@ -355,9 +357,11 @@ const ChronicleBackup = (() => {
     check(JSON.stringify(chronicle).length <= maxChars, 'The chronicle backup is too large.');
     const pictures = [];
     let pictureChars = 0;
-    for (const id of portraitsAPI().ids(normalized.portraits)) {
+    const faces = new Set(portraitsAPI().ids(normalized.portraits));
+    for (const id of new Set([...faces, ...portraitsAPI().pictureIds(normalized.entries)])) {
       const data = images?.[id];
-      if (!portraitsAPI().validData(data)) continue;
+      if (!(faces.has(id) ? portraitsAPI().validData(data) : portraitsAPI().validPicture(data))) continue;
+      check(pictures.length < maxImages, 'This chronicle has too many pictures for a backup.');
       pictureChars += data.length;
       check(pictureChars <= maxImageChars, 'The pictures of this chronicle are too large for a backup.');
       const parts = [];
@@ -388,14 +392,15 @@ const ChronicleBackup = (() => {
     check(parsed.id !== newId, 'Restore must create a separate chronicle.');
     const images = {};
     const list = envelope.images === undefined ? [] : envelope.images;
-    check(Array.isArray(list) && list.length <= 1200, 'Invalid pictures in the backup.');
-    const wanted = new Set(portraitsAPI().ids(parsed.portraits));
+    check(Array.isArray(list) && list.length <= maxImages, 'Invalid pictures in the backup.');
+    const faces = new Set(portraitsAPI().ids(parsed.portraits));
+    const pictures = new Set(portraitsAPI().pictureIds(parsed.entries));
     const renamed = new Map();
     for (const item of list) {
       check(obj(item) && isId(item.id) && Array.isArray(item.parts) && item.parts.length <= 12 && item.parts.every(part => typeof part === 'string' && part.length <= 15_000),
         'Invalid pictures in the backup.');
       const data = item.parts.join('');
-      if (!wanted.has(item.id) || !portraitsAPI().validData(data)) continue;
+      if (!(faces.has(item.id) && portraitsAPI().validData(data)) && !(pictures.has(item.id) && portraitsAPI().validPicture(data))) continue;
       const id = makeId ? makeId() : item.id;
       check(isId(id), 'Invalid picture ID.');
       renamed.set(item.id, id);
@@ -408,11 +413,17 @@ const ChronicleBackup = (() => {
         moods: Object.fromEntries(Object.entries(figure.moods).filter(([, id]) => renamed.has(id)).map(([mood, id]) => [mood, renamed.get(id)])) }])
         .filter(([, figure]) => Object.keys(figure.moods).length));
     }
+    // The same for journal pictures: without its picture, an entry keeps only its text.
+    const entries = parsed.entries.map(entry => {
+      if (!entry.image) return entry;
+      const { image, ...rest } = entry;
+      return renamed.has(image.id) ? { ...rest, image: { ...image, id: renamed.get(image.id) } } : rest;
+    });
     const { portraits: _drop, ...rest } = parsed;
-    const table = { ...rest, ...(portraits && Object.keys(portraits).length ? { portraits } : {}), id: newId, seats: [], playtest: false };
+    const table = { ...rest, entries, ...(portraits && Object.keys(portraits).length ? { portraits } : {}), id: newId, seats: [], playtest: false };
     return { table, images };
   }
 
-  return Object.freeze({ format, version, maxChars, maxFileChars, serialize, restore, restoreWithImages });
+  return Object.freeze({ format, version, maxChars, maxFileChars, maxImageChars, maxImages, serialize, restore, restoreWithImages });
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ChronicleBackup;

@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ChronicleDesk">
 <meta name="chronicledesk-metered-key" content="">
-<link rel="stylesheet" href="./src/desk.css?v=0.1.31">
+<link rel="stylesheet" href="./src/desk.css?v=0.1.33">
 </head>
 <body>
 <header class="masthead">
@@ -338,7 +338,7 @@
             <select id="audience"></select>
           </div>
           <button type="button" class="npc-roster-tool" id="scene-npcs-tool" aria-haspopup="dialog" aria-controls="scene-npcs-dialog" hidden>Scene NPCs</button>
-          <span id="storyteller-composer-help" class="composer-help" hidden>Write <code>Name: dialogue</code> on a new line. For scene NPCs, type a name and press Tab.</span>
+          <span id="storyteller-composer-help" class="composer-help" hidden>Write <code>Name: dialogue</code> on a new line. For scene NPCs, type a name and press Tab. Paste a picture to send it.</span>
         </div>
         <div id="composer-context" class="composer-context">
           <span id="writing-role" class="writing-role" role="status">Player</span>
@@ -348,6 +348,10 @@
           <span id="composer-audience" aria-live="polite"></span>
         </div>
         <div id="mood-chips" class="mood-chips" role="group" aria-label="Mood of this line" hidden></div>
+        <div id="pasted-picture" class="pasted-picture" hidden>
+          <img id="pasted-picture-image" alt="Picture to send">
+          <button type="button" id="pasted-picture-remove" class="ghost small">Remove picture</button>
+        </div>
         <div class="message-row">
           <div class="npc-editor">
             <div class="npc-suggestions" id="entry-npc-suggestions" aria-label="NPC suggestions" hidden></div>
@@ -1525,6 +1529,13 @@
       <button type="button" id="mortal-next" class="primary">Next</button>
     </footer>
   </dialog>
+  <dialog id="picture-dialog" class="table-dialog picture-dialog" aria-labelledby="picture-title">
+    <header class="dialog-header">
+      <h2 id="picture-title">Picture</h2>
+      <button type="button" class="dialog-close" aria-label="Close picture">&times;</button>
+    </header>
+    <img id="picture-large" alt="">
+  </dialog>
   <dialog id="portrait-dialog" class="table-dialog portrait-dialog" aria-labelledby="portrait-title">
     <form method="dialog">
       <header class="dialog-header">
@@ -1787,9 +1798,9 @@
 <script src="./src/chronicle-changes.js?v=0.1.28" defer></script>
 <script src="./src/chronicle-import.js?v=0.1.28" defer></script>
 <script src="./src/chronicle-canon.js?v=0.1.8" defer></script>
-<script src="./src/chronicle-portraits.js?v=0.1.8" defer></script>
+<script src="./src/chronicle-portraits.js?v=0.1.33" defer></script>
 <script src="./src/chronicle-storage.js?v=0.1.9" defer></script>
-<script src="./src/chronicle-backup.js?v=0.1.29" defer></script>
+<script src="./src/chronicle-backup.js?v=0.1.33" defer></script>
 <script src="./src/chronicle-wheel.js?v=0.1.8" defer></script>
 <script src="./src/chronicle-netlog.js?v=0.1.8" defer></script>
 <script src="./src/chronicle-vault.js?v=0.1.1" defer></script>
@@ -1810,7 +1821,7 @@
 <script src="./src/scene-editor.js?v=2" defer></script>
 <script src="./src/lobby-code.js?v=1" defer></script>
 <script src="./src/lobby-qr.js?v=1" defer></script>
-<script src="./src/desk.js?v=0.1.32" defer></script>
+<script src="./src/desk.js?v=0.1.33" defer></script>
 <script src="./src/llm-lab.js?v=0.1.8" defer></script>
 </body>
 </html>

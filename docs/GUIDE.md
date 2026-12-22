@@ -142,7 +142,13 @@ Each line of NPC dialogue shows in a dialogue box with the speaker's nameplate. 
 - The AI Storyteller learns who has a face and may write their lines in this format.
 - In co-op, the Storyteller's browser sends the pictures to the players once. Players set their own character's picture from their sheet; everyone sees it.
 
-Pictures are cut to a small square (about 20 KB) and kept in the browser's picture store, not in the chronicle's 5 MB space. **Export backup** includes them.
+Portraits are cut to a small square (about 20 KB) and kept in the browser's picture store, not in the chronicle's 5 MB space. **Export backup** includes them.
+
+### Pictures in the journal
+
+As Storyteller, copy a picture (from a web page, a screenshot or an image file) and press **Ctrl+V** (⌘V) in the message box. A preview appears above it. Add a caption if you like and send; the picture goes to whoever is chosen under **To**, so a private message or a room shows it only there. Click a picture in the journal to enlarge it.
+
+Pictures are scaled down to at most 1280 pixels and about 130 KB. Moving GIFs become a still picture. Only the Storyteller can send pictures. Deleting the message deletes the picture, and **Export backup** includes it (in a very large chronicle, the newest ones first). Players need the current version of the app; an older one shows `[Picture]`. The AI Storyteller does not see the picture, only the caption.
 
 ## Connection log and bans
 

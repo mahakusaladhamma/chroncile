@@ -13,11 +13,22 @@ const ChroniclePortraits = (() => {
     afraid: ['afraid', 'scared', 'frightened', 'nervous', 'worried', 'ängstlich', 'verängstigt', 'angst', 'nervös', 'besorgt', 'erschrocken'],
     hungry: ['hungry', 'frenzy', 'beast', 'feral', 'bloodthirsty', 'hungrig', 'raserei', 'bestie', 'blutdurstig', 'gierig']
   }).flatMap(([mood, words]) => words.map(word => [word, mood])));
-  const limits = Object.freeze({ figures: 200, image: 90_000, part: 9000, parts: 12, side: 256 });
+  // picture: a journal picture. Its limit is what older versions accept per picture in a backup (12 parts of 15,000).
+  const limits = Object.freeze({ figures: 200, image: 90_000, part: 9000, parts: 12, side: 256, picture: 180_000, pictureParts: 20, pictureSide: 1280 });
   const idPattern = /^[a-f0-9-]{36}$/;
   const dataPattern = /^data:image\/(?:webp|jpeg|png);base64,[A-Za-z0-9+/]+=*$/;
   const isId = value => typeof value === 'string' && idPattern.test(value);
   const validData = value => typeof value === 'string' && value.length <= limits.image && dataPattern.test(value);
+  const validPicture = value => typeof value === 'string' && value.length <= limits.picture && dataPattern.test(value);
+  // A picture in the journal: entry.image = { id, width, height }. The text stands in for it where there is no caption,
+  // so the AI Storyteller and players on an older version still see that something was shown.
+  const pictureText = '[Picture]';
+  function readPicture(value) {
+    const side = length => Number.isSafeInteger(length) && length >= 1 && length <= limits.pictureSide;
+    if (value === null || typeof value !== 'object' || !isId(value.id) || !side(value.width) || !side(value.height)) return null;
+    return { id: value.id, width: value.width, height: value.height };
+  }
+  const pictureIds = entries => [...new Set((entries ?? []).map(entry => readPicture(entry.image)?.id).filter(Boolean))];
   const key = name => String(name ?? '').normalize('NFKC').trim().toLowerCase();
 
   // A free word in parentheses names a mood when it is one of the aliases; otherwise it is a stage direction.
@@ -86,16 +97,18 @@ const ChroniclePortraits = (() => {
 
   // Pictures travel over the co-op channel in parts well below its packet limit.
   function split(data) {
-    if (!validData(data)) throw Error('Invalid picture.');
+    if (!validPicture(data)) throw Error('Invalid picture.');
     const parts = [];
     for (let at = 0; at < data.length; at += limits.part) parts.push(data.slice(at, at + limits.part));
     return parts;
   }
   // Collects parts per picture id; returns the whole picture when the last part arrives.
-  function assembler() {
+  // Journal pictures come from the Storyteller only and may be larger than the faces players upload.
+  function assembler({ pictures = false } = {}) {
+    const maxParts = pictures ? limits.pictureParts : limits.parts;
     const open = new Map();
     return (id, index, count, part) => {
-      if (!isId(id) || !Number.isSafeInteger(count) || count < 1 || count > limits.parts || !Number.isSafeInteger(index) || index < 0 || index >= count ||
+      if (!isId(id) || !Number.isSafeInteger(count) || count < 1 || count > maxParts || !Number.isSafeInteger(index) || index < 0 || index >= count ||
         typeof part !== 'string' || part.length > limits.part) throw Error('Invalid picture part.');
       if (open.size > 40 && !open.has(id)) open.delete(open.keys().next().value);
       const parts = open.get(id) ?? Array(count).fill(null);
@@ -105,7 +118,7 @@ const ChroniclePortraits = (() => {
       if (parts.some(item => item === null)) return null;
       open.delete(id);
       const data = parts.join('');
-      if (!validData(data)) throw Error('Invalid picture.');
+      if (!(pictures ? validPicture : validData)(data)) throw Error('Invalid picture.');
       return data;
     };
   }
@@ -131,6 +144,31 @@ const ChroniclePortraits = (() => {
       if (!data.startsWith('data:image/webp')) data = canvas.toDataURL('image/jpeg', quality);
       if (validData(data)) return data;
     }
+    throw Error('This image stays too large after shrinking.');
+  }
+
+  // Browser only: a whole picture for the journal, scaled down but never cropped.
+  async function shrinkPicture(file) {
+    if (!file || !/^image\//.test(file.type || '')) throw Error('Choose an image file.');
+    if (file.size > 20 * 1024 * 1024) throw Error('That image is larger than 20 MB.');
+    let bitmap;
+    try { bitmap = await createImageBitmap(file); } catch { throw Error('This image could not be read.'); }
+    try {
+      for (const side of [limits.pictureSide, 1024, 768, 512]) {
+        const scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height));
+        const canvas = document.createElement('canvas');
+        const width = canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+        const height = canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+        const context = canvas.getContext('2d');
+        context.imageSmoothingQuality = 'high';
+        context.drawImage(bitmap, 0, 0, width, height);
+        for (const quality of [0.85, 0.72, 0.6]) {
+          let data = canvas.toDataURL('image/webp', quality);
+          if (!data.startsWith('data:image/webp')) data = canvas.toDataURL('image/jpeg', quality);
+          if (validPicture(data)) return { data, width, height };
+        }
+      }
+    } finally { bitmap.close?.(); }
     throw Error('This image stays too large after shrinking.');
   }
 
@@ -163,11 +201,11 @@ const ChroniclePortraits = (() => {
     if (!isId(id)) return null;
     let data = null;
     try { data = await run('readonly', store => store.get(id)); } catch { return null; }
-    if (validData(data)) { cache.set(id, data); return data; }
+    if (validPicture(data)) { cache.set(id, data); return data; }
     return null;
   }
   async function save(id, data) {
-    if (!isId(id) || !validData(data)) throw Error('Invalid picture.');
+    if (!isId(id) || !validPicture(data)) throw Error('Invalid picture.');
     await run('readwrite', store => store.put(data, id));
     cache.set(id, data);
   }
@@ -178,7 +216,7 @@ const ChroniclePortraits = (() => {
   }
   const cached = id => cache.get(id) ?? null;
 
-  return Object.freeze({ moods, labels, limits, key, moodOf, parseLine, parseSpeech, validate, validData, figure, pick, set, ids, storytellerView,
-    split, assembler, shrink, load, save, remove, cached });
+  return Object.freeze({ moods, labels, limits, key, moodOf, parseLine, parseSpeech, validate, validData, validPicture, pictureText, readPicture, pictureIds, figure, pick, set, ids, storytellerView,
+    split, assembler, shrink, shrinkPicture, load, save, remove, cached });
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = ChroniclePortraits;

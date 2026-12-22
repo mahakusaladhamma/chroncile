@@ -2317,3 +2317,15 @@ test('solo workspace keeps the local composer and switches cleanly to co-op', ()
   assert.equal(run("$('table').hasAttribute('data-solo')"),false);
   assert.equal(run("$('world-quick').hasAttribute('popover')"),false);
 });
+test('a private journal picture is served only to the player who may see it, and goes with its message', async () => {
+  const { run } = browser();
+  await run('openMockTable()');
+  run("var [a,b] = [...mockPlayers], served = [], removed = [], shot = id(); servePicture = (peer, imageId) => served.push([peer.seat, imageId]); commit({id:id(),kind:'narration',style:'script',author:'Storyteller',text:'[Picture]',audience:a.seat,image:{id:shot,width:640,height:480}})");
+  run("receiveHost(b,{type:'image-get',id:shot}); receiveHost(a,{type:'image-get',id:shot}); receiveHost(a,{type:'image-get',id:shot})");
+  assert.equal(run("JSON.stringify(served) === JSON.stringify([[a.seat, shot]])"), true);
+  run("deleteEntry(host.entries.at(-1).id)");
+  assert.equal(run("host.entries.at(-1).image"), undefined);
+  assert.equal(run("host.entries.at(-1).deleted"), true);
+  run("a.servedImages.clear(); receiveHost(a,{type:'image-get',id:shot})");
+  assert.equal(run('served.length'), 1);
+});

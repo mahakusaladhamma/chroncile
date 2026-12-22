@@ -89,7 +89,7 @@ Logik-Module sind möglichst rein (Tabelle rein, neue Tabelle raus); `desk.js` s
 - Fantasy 5e heißt „Fantasy 5e (SRD)“, Markenname bewusst vermieden; CC-BY-Hinweis beibehalten.
   Keine urheberrechtlich geschützten V20-Buchtexte ins Repo (Regelkorpus bleibt lokal).
 - Website-Farbpaletten in `site/site.css` spiegeln `src/desk.css`; ändert sich eine, die andere mitziehen.
-- Vor jedem Commit `node --test test/*.test.cjs` laufen lassen (383 Tests, alle grün).
+- Vor jedem Commit `node --test test/*.test.cjs` laufen lassen (388 Tests, alle grün).
 
 ## Desktop und Release
 

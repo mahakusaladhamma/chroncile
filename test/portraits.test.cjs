@@ -57,3 +57,29 @@ test('a backup carries the pictures, and a restored copy gets its own picture id
   assert.equal(images[id(100)], picture('C', 40000));
   assert.equal(Object.keys(images).length, 1);
 });
+
+test('a journal picture may be larger than a face, but players cannot upload one that size', () => {
+  const data = picture('E', 170000);
+  assert.equal(Portraits.validData(data), false);
+  assert.equal(Portraits.validPicture(data), true);
+  const parts = Portraits.split(data);
+  const collect = Portraits.assembler({ pictures: true });
+  let whole = null;
+  parts.forEach((part, index) => { whole = collect(id(5), index, parts.length, part) ?? whole; });
+  assert.equal(whole, data);
+  assert.throws(() => Portraits.assembler()(id(5), 0, parts.length, parts[0]), /Invalid picture part/);
+  assert.deepEqual(Portraits.readPicture({ id: id(1), width: 640, height: 480, onload: 'x' }), { id: id(1), width: 640, height: 480 });
+  for (const bad of [undefined, null, {}, { id: 'x', width: 1, height: 1 }, { id: id(1), width: 0, height: 5 }, { id: id(1), width: 9999, height: 5 }]) assert.equal(Portraits.readPicture(bad), null);
+});
+
+test('a backup carries journal pictures; one that is missing leaves only the text', () => {
+  const entry = (n, image) => ({ id: id(n), kind: 'narration', style: 'script', author: 'Storyteller', audience: '', text: '[Picture]', at: 1, image: { id: id(image), width: 800, height: 600 } });
+  const table = { id: id(1), title: 'Handouts', rules: 'v20@1', seats: [], entries: [entry(10, 2), entry(11, 3)] };
+  let next = 100;
+  const { table: copy, images } = restoreWithImages(serialize(table, { [id(2)]: picture('F', 170000) }), id(50), () => id(next++));
+  assert.deepEqual(copy.entries[0].image, { id: id(100), width: 800, height: 600 });
+  assert.equal(images[id(100)], picture('F', 170000));
+  assert.equal(copy.entries[1].image, undefined);
+  assert.equal(copy.entries[1].text, '[Picture]');
+  assert.throws(() => serialize({ ...table, entries: [{ ...entry(10, 2), image: { id: 'x' } }] }), /Invalid journal entry/);
+});
