@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ChronicleDesk">
 <meta name="chronicledesk-metered-key" content="">
-<link rel="stylesheet" href="./src/desk.css?v=0.1.30">
+<link rel="stylesheet" href="./src/desk.css?v=0.1.31">
 </head>
 <body>
 <header class="masthead">
@@ -321,6 +321,11 @@
       </section>
       <button type="button" id="vitals" class="vitals" hidden></button>
       <div id="npc-stage" class="npc-stage" role="group" aria-label="NPCs in the scene" hidden></div>
+      <div id="cast-strip" role="group" aria-label="On scene, only you see this" hidden>
+        <span class="cast-strip-label">On scene</span>
+        <div id="cast-strip-list"></div>
+        <button id="cast-toggle" type="button" popovertarget="cast-list" title="Bring NPCs into the scene or send them off">+ Add</button>
+      </div>
       <form id="composer" hidden>
         <div class="toolbar" role="group" aria-label="Message type">
           <button type="button" id="solo-action" class="tool solo-action" data-mode="action" aria-pressed="false" aria-label="Write as player" title="Write as player" hidden>Player</button>
@@ -360,7 +365,6 @@
         <button type="button" id="voice-stats" class="table-tool" aria-pressed="false" aria-controls="voice-reference">Traits</button>
         <button type="button" id="voice-items" class="table-tool" aria-pressed="false" aria-controls="voice-reference">Inventory</button>
         <span id="voice-actions"></span>
-        <button id="cast-toggle" type="button" popovertarget="cast-list">Cast</button>
         <button id="view-toggle" type="button" popovertarget="view-options">Layout</button>
       </div>
     </div>
@@ -1806,7 +1810,7 @@
 <script src="./src/scene-editor.js?v=2" defer></script>
 <script src="./src/lobby-code.js?v=1" defer></script>
 <script src="./src/lobby-qr.js?v=1" defer></script>
-<script src="./src/desk.js?v=0.1.31" defer></script>
+<script src="./src/desk.js?v=0.1.32" defer></script>
 <script src="./src/llm-lab.js?v=0.1.8" defer></script>
 </body>
 </html>

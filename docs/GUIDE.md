@@ -64,6 +64,8 @@ Use **Scene NPCs** or enter `/npc Vanessa` by itself to add a name without posti
 
 When the scene has NPCs, their portraits stand in a row above the message box. Click a portrait (or press **Alt+1** to **Alt+9**) to put that NPC in focus: their picture grows and gets a nameplate, the others step back. Click it again to clear the focus. Players see the NPC in focus, and only those other scene NPCs you make visible: right-click a portrait, Shift+click it or press **Alt+Shift+1** to **9** to show or hide it. Hidden ones have a dashed frame on your screen. Over voice chat this shows who is talking without a change of voice. With mood faces, the focused NPC shows small mood buttons; the players see the chosen face.
 
+In the voice workspace the Storyteller has an **On scene** strip above the footer with everyone in the scene, including those the players cannot see. Click a name to put them in focus, click the eye to show or hide them for the players, right-click to open the character. **+ Add** brings active NPCs from the directory into the scene or removes them. Players never see the strip.
+
 While an NPC is in focus, a Storyteller post without its own `Name:` line is spoken by them (`Corey (angry): ...`). The **Speaking as** chip beside the message box switches back to plain narration. 
 ### People & relationships
 
