@@ -2558,10 +2558,10 @@ body.at-table:has(#table[data-voice]) #subtitle { order:-1; color:#d5a5be; margi
 .desk-pop:popover-open { display:grid; gap:12px }
 .desk-pop label { display:grid; gap:6px; color:var(--muted); font-size:.85rem }
 .desk-pop select { width:100%; background:var(--raised) }
-.cast-row { display:grid; grid-template-columns:minmax(8rem,1fr) auto auto; align-items:center; gap:4px }
+.cast-row { display:grid; grid-template-columns:minmax(8rem,1fr) auto; align-items:center; gap:4px }
 #cast-list #st-npcs svg, #table-more .st-tool svg { display:none }
 #table-more .st-tool span,#cast-list .st-label { display:inline }
-#table[data-voice][data-player-view] :is(#cast-toggle,#st-phone,#st-sound),
+#table[data-voice][data-player-view] :is(#st-phone,#st-sound),
 body:has(#table[data-player-view]) #table-more .st-tool { display:none }
 #table[data-voice] #voice-layout {
   display:grid; grid-template:minmax(0,1fr)/minmax(0,var(--stage-width,61%)) 20px minmax(0,1fr);
@@ -2846,7 +2846,7 @@ body.at-table:has(#table[data-solo]) #heading:focus:not(:focus-visible) { outlin
   #table #mobile-actions #voice-write { min-width:64px; background:#542b48; color:#ffe3f4; border-color:#865071 }
   #table #mobile-actions #voice-write[aria-expanded=true] { color:var(--text); background:var(--raised) }
   #table:has(#composer[hidden]) #mobile-actions #voice-write { display:none }
-  #table[data-player-view] #mobile-actions :is(.st-tool,#cast-toggle) { display:none }
+  #table[data-player-view] #mobile-actions .st-tool { display:none }
   #table #mobile-tabs {
     width:100%; flex:none; flex-wrap:nowrap; margin:0; height:var(--dock);
     padding:3px 4px calc(3px + env(safe-area-inset-bottom)); gap:2px;
@@ -2948,12 +2948,12 @@ body.at-table:has(#table[data-solo]) #heading:focus:not(:focus-visible) { outlin
   #table-more #mobile-journal select { grid-column:1/-1 }
   body:has(#table[data-player-view]) #table-more #mobile-story { display:none }
   .desk-pop :is(button,select), #table-sidebar button { min-height:44px }
-  .desk-pop .cast-row { grid-template-columns:minmax(0,1fr) auto auto }
+  .desk-pop .cast-row { grid-template-columns:minmax(0,1fr) auto }
   .cast-row button { white-space:normal; overflow-wrap:anywhere }
   dialog :is(textarea,input:not([type=checkbox],[type=radio]),select), #journal-find-input { font-size:16px }
   #table #mobile-actions #journal-filter, #table #mobile-actions #audience { font-size:16px }
   #table #mobile-actions #audience { padding-inline:5px }
-  #table #mobile-actions :is(#cast-toggle,#voice-write) { padding-inline:8px }
+  #table #mobile-actions #voice-write { padding-inline:8px }
   #table #voice-reference button { min-height:44px; margin:3px; border:1px solid var(--line); background:var(--paper) }
   #table #voice-reference .voice-trait { margin:2px }
   #table #reference-title { min-width:0 }
@@ -3041,7 +3041,7 @@ body.at-table:has(#table[data-solo]) #heading:focus:not(:focus-visible) { outlin
 @media (max-width:760px), (max-width:960px) and (max-height:500px) {
   body.at-table[data-compact-input] {
     &:has(#table) .page-heading, & #table #mobile-tabs, & #table #vitals,
-    & #table #npc-stage, & #table #guest-connection-bar { display:none }
+    & #table :is(#npc-stage,#cast-strip), & #table #guest-connection-bar { display:none }
     & #table:not([data-voice-host]) #mobile-actions { display:none }
     & #table #composer { padding-block:4px max(6px,env(safe-area-inset-bottom)) }
     & #table #composer #entry { max-height:80px }
@@ -3177,3 +3177,49 @@ body.at-table:has(#table[data-solo]) #heading:focus:not(:focus-visible) { outlin
 .vault-dialog select:disabled { opacity: .7; }
 .vault-row[data-kind="character"] .npc-row-face { border-radius: .45rem; }
 .npc-badge[data-vault] { border-color: var(--brass); color: var(--brass); }
+
+/* On scene: the Storyteller's strip of everyone present, above the footer of the voice workspace. */
+#cast-strip {
+  order:19; display:flex; align-items:center; gap:10px; min-width:0;
+  padding:6px var(--gutter); border-top:1px solid var(--line); background:var(--paper); color:var(--ink);
+}
+.cast-strip-label { flex:none; color:var(--muted); font:500 .68rem/1.35 ui-monospace,Consolas,monospace; text-transform:uppercase; letter-spacing:.12em }
+#cast-strip-list { display:flex; align-items:center; gap:6px; min-width:0; overflow-x:auto; scrollbar-width:thin; padding:2px }
+#cast-strip button { margin:0; min-height:36px; border:1px solid transparent; border-radius:7px; background:transparent; color:inherit; font:500 .84rem/1.2 system-ui }
+#cast-strip button:hover:not(:disabled) { background:var(--raised) }
+#cast-strip #cast-toggle { flex:none; padding:4px 12px; border-color:var(--line) }
+.cast-chip { display:flex; flex:none; align-items:center; border:1px dashed var(--field-line); border-radius:8px }
+.cast-chip[data-shown] { border-style:solid }
+.cast-chip[data-focused] { border-color:var(--rose); background:#332333 }
+#cast-strip .cast-face { display:flex; align-items:center; gap:8px; padding:2px 6px 2px 3px }
+.cast-chip:not([data-shown]) :is(.cast-portrait,.cast-name) { opacity:.65 }
+.cast-portrait { display:grid; place-items:center; flex:none; width:32px; height:32px; overflow:hidden; border-radius:6px; background:var(--raised); font:600 1rem var(--serif) }
+.cast-portrait img { width:100%; height:100%; object-fit:cover; object-position:50% 25% }
+.cast-name { max-width:9rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+#cast-strip .cast-eye { display:grid; place-items:center; flex:none; width:36px; padding:0; color:var(--muted) }
+#cast-strip .cast-eye[aria-pressed=true] { color:var(--brass) }
+#cast-strip .cast-eye:disabled { opacity:1 }
+.cast-eye svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.65; stroke-linecap:round; stroke-linejoin:round }
+.cast-row[data-on] > button:first-child { color:var(--brass) }
+
+/* Desktop table: the page is exactly one window high, whatever the heading and the notices take. Only the
+   journal scrolls. In a very low window the panel scrolls and its last bar still stays at the bottom. */
+@media (min-width:961px), (min-width:761px) and (min-height:501px) {
+  body.at-table:has(#table:not([hidden])) {
+    display:flex; flex-direction:column; height:100dvh; min-height:0;
+    & > .masthead { flex:none }
+    & main { flex:1 1 0; display:flex; flex-direction:column; min-height:0; padding-bottom:.75rem }
+    &:has(#table[data-voice]) main { padding-bottom:0 }
+    & main > * { flex-shrink:0 }
+    & #table { flex:1 1 0; min-height:0; grid-template-rows:minmax(0,1fr) }
+    & #table .journal-panel { height:100%; min-height:0; overflow-y:auto }
+    & #table #table-sidebar { max-height:100% }
+    & #table:not([data-voice],[data-solo]) #composer, & #table:is([data-voice],[data-solo]) #world-card { position:sticky; bottom:0; z-index:3 }
+  }
+}
+@media (max-width:760px), (max-width:960px) and (max-height:500px) {
+  #cast-strip { padding:4px 10px; gap:8px; position:sticky; bottom:0; z-index:3 }
+  .cast-strip-label { display:none }
+  #cast-strip button { min-height:44px }
+  #cast-strip .cast-eye { width:44px }
+}
