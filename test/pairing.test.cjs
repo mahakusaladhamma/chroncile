@@ -1037,6 +1037,21 @@ test('co-op sends the seat perspective and revokes it on reassignment', () => {
   assert.doesNotMatch(deliver(),/Priya|Josh/);
 });
 
+test('the On scene strip lists every scene NPC for the Storyteller only', () => {
+  const author = browser();
+  author.run("host={id:id(),title:'Strip',rules:'freeform@1',seats:[],entries:[]}; $('table').hasAttribute = name => name === 'data-voice'; addSceneNpc('Corey'); addSceneNpc('Victoria Ash')");
+  assert.equal(author.run("$('cast-strip').hidden"), false);
+  assert.equal(author.run("$('cast-strip-list').children.length"), 2);
+  assert.equal(author.run('stageView(null).cast.length'), 0);
+  author.run("$('cast-strip-list').children[1].children[1].onclick()");
+  assert.equal(author.run('stageView(null).cast.join()'), 'Victoria Ash');
+  author.run("$('cast-strip-list').children[0].children[0].onclick()");
+  assert.equal(author.run('stageFocus'), 'Corey');
+  assert.equal(author.run('stageView(null).cast.join()'), 'Corey,Victoria Ash');
+  author.run("host=null; guest={admitted:true}; renderStage()");
+  assert.equal(author.run("$('cast-strip').hidden"), true);
+});
+
 test('the stage puts a scene NPC in focus for every player, and a plain post is spoken by them', async () => {
   const author = browser();
   const visitor = browser();

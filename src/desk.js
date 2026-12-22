@@ -1622,7 +1622,7 @@ function mountMobileControls() {
   move('mobile-invite', 'invite-toggle');
   move('mobile-world', 'world-card');
   move('mobile-actions', voice && host ? 'audience-field' : 'journal-filter');
-  if (host) move('mobile-actions', voice ? 'cast-toggle' : 'st-npcs', 'st-phone');
+  if (host) move('mobile-actions', ...(voice ? [] : ['st-npcs']), 'st-phone');
   else move('mobile-actions', 'player-phone');
   if (voice) move('mobile-actions', 'voice-write');
   else move('mobile-actions', 'reading-mode');
@@ -1687,7 +1687,7 @@ function mountVoiceControls(enabled) {
   $('session-meta').hidden = !enabled;
   $('connection-count').hidden = !enabled;
   $('reference-bar').hidden = true;
-  $('cast-toggle').hidden = !host;
+  renderCastStrip();
   $('world-quick').toggleAttribute('popover', enabled && !!host);
   $('clock-steps').hidden = !enabled || !host || $('world-quick').hidden;
   $('voice-mode').textContent = enabled ? 'Classic view' : 'Voice';
@@ -1812,14 +1812,27 @@ $('workspace-divider').onkeydown = event => {
 function showCastMenu() {
   if (!host) return;
   const list = $('cast-list');
+  const present = npcNames();
+  const here = name => present.some(other => npcKey(other) === npcKey(name));
+  const away = ChronicleNpcs.list(host).filter(npc => npc.status === 'active' && !here(npc.name))
+    .map(npc => npc.name).sort((left, right) => left.localeCompare(right));
   list.replaceChildren($('st-npcs'));
-  for (const name of stageCast()) {
+  if (!present.length && !away.length) list.append(element('p', 'No active NPCs yet. Create them in the directory.', 'hint'));
+  for (const name of [...present, ...away]) {
+    const on = here(name);
     const row = element('div', '', 'cast-row');
-    const focused = stageFocus && npcKey(stageFocus) === npcKey(name);
-    const visible = stageShown().some(other => npcKey(other) === npcKey(name));
-    row.append(playerButton(name, () => { list.hidePopover(); openNpcs(name); }),
-      playerButton(focused ? 'Unfocus' : 'Focus', () => { setStageFocus(focused ? null : name); showCastMenu(); }),
-      playerButton(visible ? 'Hide' : 'Show', () => { toggleStageShown(name); showCastMenu(); }));
+    const toggle = playerButton(on ? 'Remove' : 'Bring in', () => {
+      try {
+        if (!on && npcNames().length >= sceneNpcLimit) throw Error('This scene already has ' + sceneNpcLimit + ' NPCs. Remove one first.');
+        setSceneNpcs(on ? npcNames().filter(other => npcKey(other) !== npcKey(name)) : [...npcNames(), name]);
+        showCastMenu();
+        [...list.children].find(item => item.dataset.name === name)?.lastElementChild?.focus();
+      } catch (error) { status(error.message); }
+    });
+    toggle.setAttribute('aria-label', (on ? 'Remove ' + name + ' from' : 'Bring ' + name + ' into') + ' the scene');
+    row.dataset.name = name;
+    row.toggleAttribute('data-on', on);
+    row.append(playerButton(name, () => { list.hidePopover(); openNpcs(name); }), toggle);
     list.append(row);
   }
 }
@@ -8709,7 +8722,49 @@ function renderStage() {
     }
     return item;
   }));
+  renderCastStrip();
   renderSpeakAs();
+}
+// The voice workspace shows players' view on its stage, so the Storyteller gets the whole scene list in a strip
+// that stays in place: tap a face to focus it, tap the eye to show or hide it for the players.
+function renderCastStrip() {
+  const strip = $('cast-strip');
+  strip.hidden = !host || !$('table').hasAttribute('data-voice');
+  const list = $('cast-strip-list');
+  if (strip.hidden) { list.replaceChildren(); return; }
+  const active = list.contains?.(document.activeElement) ? document.activeElement : null;
+  const held = active && { name: active.closest('.cast-chip')?.dataset.name, part: ['cast-eye', 'cast-rolls'].find(name => active.classList.contains(name)) ?? 'cast-face' };
+  const cast = npcNames();
+  list.replaceChildren(...(cast.length ? cast.map((name, index) => {
+    const focused = Boolean(stageFocus && npcKey(stageFocus) === npcKey(name));
+    const shown = stageShown().some(entry => npcKey(entry) === npcKey(name));
+    const chip = element('div', '', 'cast-chip');
+    chip.dataset.name = name;
+    chip.toggleAttribute('data-focused', focused);
+    chip.toggleAttribute('data-shown', shown || focused);
+    const face = playerButton('', () => setStageFocus(focused ? null : name), 'cast-face');
+    face.append(stageFace(name, focused ? stageMood : 'neutral', 'cast-portrait'), element('span', name, 'cast-name'));
+    face.setAttribute('aria-pressed', String(focused));
+    face.setAttribute('aria-label', name + (focused ? ', in focus' : ''));
+    face.title = (focused ? 'Take out of focus' : 'Put in focus') + (index < 9 ? ' (Alt+' + (index + 1) + ')' : '') + '\nRight-click: open character';
+    face.oncontextmenu = event => { event.preventDefault(); openNpcs(name); };
+    // Players always see whoever is in focus, so the eye only decides once the focus is gone.
+    const eye = playerButton('', () => toggleStageShown(name), 'cast-eye');
+    eye.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/>' + (shown || focused ? '' : '<path d="M4 20 20 4"/>') + '</svg>';
+    eye.disabled = focused;
+    eye.setAttribute('aria-pressed', String(shown || focused));
+    eye.setAttribute('aria-label', 'Players see ' + name);
+    eye.title = focused ? 'In focus: players see them' : (shown ? 'Hide from players' : 'Show to players') + (index < 9 ? ' (Alt+Shift+' + (index + 1) + ')' : '');
+    chip.append(face, eye);
+    if (quickSystem()) {
+      const rolls = playerButton('⚔', () => openQuickRolls(name), 'cast-rolls');
+      rolls.setAttribute('aria-label', 'Quick rolls for ' + name);
+      rolls.title = 'Quick rolls: attack, dodge, soak…';
+      chip.append(rolls);
+    }
+    return chip;
+  }) : [element('span', 'Nobody yet', 'hint')]));
+  if (held?.name) [...list.children].find(item => item.dataset.name === held.name)?.querySelector('.' + held.part)?.focus();
 }
 // The composer says who a Storyteller post will be spoken by, and lets the narrator take it back.
 function renderSpeakAs() {
