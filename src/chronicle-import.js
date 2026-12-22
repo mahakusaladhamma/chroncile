@@ -142,7 +142,8 @@ const ChronicleImport = (() => {
     if (!obj(raw)) fail('Write each NPC as an object with a name.');
     const existing = Npcs().find(table, raw.name);
     const fields = { name: raw.name, profile: raw.profile ? { ...existing?.profile, ...raw.profile } : undefined, sheet: raw.sheet, role: raw.role ?? raw.clan, faction: raw.faction, place: raw.place ?? raw.location, attitude: raw.attitude, status: raw.status, note: raw.note ?? raw.notes,
-      central: (raw.key ?? raw.central) === undefined ? undefined : (raw.key ?? raw.central) === true, motive: raw.motive ?? raw.goals, voice: raw.voice };
+      central: (raw.key ?? raw.central) === undefined ? undefined : (raw.key ?? raw.central) === true, motive: raw.motive ?? raw.goals, voice: raw.voice,
+      combat: raw.combat ? { ...existing?.combat, ...raw.combat } : undefined };
     const changed = Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
     const next = Npcs().save(table, existing ? { ...changed, name: existing.name, id: existing.id } : changed, newId());
     const saved = Npcs().find(next, raw.name);
@@ -255,7 +256,7 @@ const ChronicleImport = (() => {
       '  A place that already exists is updated with the fields given.',
       '- routes: from and to are place names; km optional.',
       '- positions: who is a character or "party" (everyone); place is a place name.',
-      '- npcs: the Storyteller\'s NPC directory. name (at most 48) is required; role (clan, job; 60), faction (48), place (where to find them; 80), note (private; 1000), key (true for an NPC who carries the story), motive (what they want; 400), voice (how they speak; 200). Optional profile object with kind (vampire, ghoul, mortal, hunter, other), alias, clan, background, goal, next, due, obstacles, activity, pools and history.',
+      '- npcs: the Storyteller\'s NPC directory. name (at most 48) is required; role (clan, job; 60), faction (48), place (where to find them; 80), note (private; 1000), key (true for an NPC who carries the story), motive (what they want; 400), voice (how they speak; 200). Optional profile object with kind (vampire, ghoul, mortal, hunter, other), alias, clan, background, goal, next, due, obstacles, activity, pools and history. Optional combat object for quick rolls: { "v20": { attack, damage, dodge, soak, initiative, willpower, perception (dice), weapon, extra: [{ name, pool, difficulty }] } } or { "dnd5e": { ac, attack, damage ("1d8+3"), weapon, initiative, str, dex, con, wis, perception, extra: [{ name, bonus, damage }] } }.',
       '  attitude towards the party: ' + Object.keys(Npcs().attitudes).filter(Boolean).join(', ') + '. status: ' + Object.keys(Npcs().statuses).join(', ') + '. An NPC with the same name is updated with the fields given.',
       '- scenes: Storyteller scene presets. time is HH:MM (sets the clock), music is one of: ' + music + '. At most 12 npcs. A scene with the same name is replaced.',
       '- items: owner is a character or "party". name at most 60 characters, note at most 120. The same item again adds to its quantity.',

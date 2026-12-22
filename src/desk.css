@@ -3178,6 +3178,40 @@ body.at-table:has(#table[data-solo]) #heading:focus:not(:focus-visible) { outlin
 .vault-row[data-kind="character"] .npc-row-face { border-radius: .45rem; }
 .npc-badge[data-vault] { border-color: var(--brass); color: var(--brass); }
 
+/* NPC quick rolls (chronicle-combat.js) */
+.stage-rolls { position: absolute; top: .3rem; right: .3rem; display: grid; place-items: center; width: 1.8rem; height: 1.8rem; border: 1px solid var(--brass);
+  border-radius: 50%; background: var(--surface); color: var(--brass); font-size: .95rem; cursor: pointer; }
+.stage-rolls:hover, .stage-rolls:focus-visible { background: var(--brass); color: #22190a; }
+.roll-npc-quick { display: block; margin: 0 0 .6rem auto; }
+.qr-dialog { width: min(40rem, calc(100vw - 1.5rem)); }
+.qr-who { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem; margin-top: .4rem; }
+.qr-scene { display: flex; flex-wrap: wrap; gap: .35rem; flex: 1 1 18rem; }
+button.qr-chip { display: inline-flex; align-items: center; gap: .45rem; white-space: nowrap; padding: .25rem .9rem .25rem .3rem; border: 1px solid var(--line) !important; border-radius: 999px; }
+button.qr-chip[aria-pressed="true"] { border-color: var(--brass) !important; color: var(--text); background: var(--raised); }
+.qr-face { display: grid; place-items: center; width: 1.6rem; height: 1.6rem; overflow: hidden; border-radius: 50%; background: var(--raised); font-size: .75rem; }
+.qr-face img { width: 100%; height: 100%; object-fit: cover; }
+.qr-pick { display: grid; gap: .2rem; font-size: .8rem; color: var(--muted); }
+.qr-summary:empty { display: none; }
+.qr-actions { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); gap: .45rem; margin-top: .8rem; }
+.qr-action { display: grid; gap: .1rem; justify-items: start; padding: .55rem .7rem; text-align: start; border: 1px solid var(--line); background: var(--raised); }
+.qr-action:hover:not([disabled]) { border-color: var(--brass); }
+.qr-action[disabled] { opacity: .45; }
+.qr-action[data-extra] { border-style: dashed; }
+.qr-label { font-weight: 650; }
+.qr-value { font-variant-numeric: tabular-nums; }
+.qr-options { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem .8rem; margin-top: .8rem; }
+.qr-options label:not(.check) { display: grid; gap: .2rem; font-size: .8rem; color: var(--muted); }
+.qr-options input[type="number"] { width: 5.5rem; }
+.qr-log { margin: .6rem 0 0; padding: 0; list-style: none; font-size: .85rem; }
+.qr-log li { display: flex; flex-wrap: wrap; gap: .2rem .7rem; padding: .3rem 0; border-top: 1px solid var(--line); }
+.qr-log li:first-child { color: var(--text); }
+.qr-log li.qr-hidden span { font-style: italic; }
+.qr-stats-box { margin-top: .9rem; }
+.qr-stat-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: .5rem; margin-top: .5rem; }
+.qr-stat-fields label { display: grid; gap: .2rem; font-size: .8rem; color: var(--muted); }
+.qr-extra { margin-top: .7rem; border: 1px solid var(--line); border-radius: .4rem; }
+.qr-extra-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); gap: .4rem; margin-top: .35rem; }
+
 /* On scene: the Storyteller's strip of everyone present, above the footer of the voice workspace. */
 #cast-strip {
   order:19; display:flex; align-items:center; gap:10px; min-width:0;
@@ -3199,6 +3233,8 @@ body.at-table:has(#table[data-solo]) #heading:focus:not(:focus-visible) { outlin
 #cast-strip .cast-eye { display:grid; place-items:center; flex:none; width:36px; padding:0; color:var(--muted) }
 #cast-strip .cast-eye[aria-pressed=true] { color:var(--brass) }
 #cast-strip .cast-eye:disabled { opacity:1 }
+#cast-strip .cast-rolls { display:grid; place-items:center; flex:none; width:36px; padding:0; color:var(--muted); font-size:1rem }
+#cast-strip .cast-rolls:hover { color:var(--brass) }
 .cast-eye svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.65; stroke-linecap:round; stroke-linejoin:round }
 .cast-row[data-on] > button:first-child { color:var(--brass) }
 
@@ -3221,5 +3257,5 @@ body.at-table:has(#table[data-solo]) #heading:focus:not(:focus-visible) { outlin
   #cast-strip { padding:4px 10px; gap:8px; position:sticky; bottom:0; z-index:3 }
   .cast-strip-label { display:none }
   #cast-strip button { min-height:44px }
-  #cast-strip .cast-eye { width:44px }
+  #cast-strip .cast-eye, #cast-strip .cast-rolls { width:44px }
 }

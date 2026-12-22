@@ -4295,6 +4295,7 @@ function showDice(open, target = '', explicitSheet = '') {
     else if (sessionMode === 'local') refreshRollSheets(ChronicleTurns.active(host)?.actorId ?? activeCharacter()?.id);
   }
   $('roll-willpower').checked = false;
+  $('roll-npc-quick').hidden = target !== '' || !quickSystem() || !quickPeople().scene.length && !ChronicleNpcs.list(host).length;
   if (sessionMode === 'local' && ChronicleTurns.active(host)) $('roll').elements.namedItem('specialty').checked = false;
   updateRoll();
   dialog.showModal();
@@ -7180,6 +7181,14 @@ function quickWheelSections() {
       }))
     });
   }
+  if (host && quickSystem()) {
+    const { scene, others } = quickPeople();
+    const people = [...scene, ...others.filter(name => ChronicleNpcs.find(host, name)?.combat)].slice(0, 10);
+    if (people.length) sections.push({
+      id: 'npc-rolls', label: 'NPC rolls', icon: '⚔', hint: 'NPC quick rolls: attack, dodge, soak…', run: () => openQuickRolls(stageFocus),
+      items: people.map(name => ({ label: name, pressed: stageFocus ? npcKey(stageFocus) === npcKey(name) : false, hint: 'Quick rolls for ' + name, run: () => openQuickRolls(name) }))
+    });
+  }
   if (supports(host, 'world') || guest?.world) sections.push({ id: 'map', label: 'Map', icon: '⌖', hint: 'Open the map', run: openMaps, items: [] });
   return sections;
 }
@@ -8637,6 +8646,7 @@ function syncStage() {
     saveStageShown(next);
   }
   if (host && stageFocus && !npcNames().some(item => npcKey(item) === npcKey(stageFocus))) { stageFocus = null; stageMood = null; }
+  if ($('qr-dialog').open) renderQuickRolls();
   renderStage();
   broadcastStage();
 }
@@ -8678,6 +8688,17 @@ function renderStage() {
     item.append(stageFace(name, focused ? mood : 'neutral', 'stage-face'), element('span', name, 'stage-name'));
     if (host && item.dataset.hidden !== undefined) item.append(element('span', 'Hidden', 'stage-hidden'));
     else if (host && !focused) item.append(element('span', 'Visible', 'stage-shown'));
+    if (focused && host && quickSystem()) {
+      const rolls = element('span', '⚔', 'stage-rolls');
+      rolls.setAttribute('role', 'button');
+      rolls.tabIndex = 0;
+      rolls.title = 'Quick rolls for ' + name + ': attack, dodge, soak… (Alt+R)';
+      rolls.setAttribute('aria-label', 'Quick rolls for ' + name);
+      const open = event => { event.stopPropagation(); openQuickRolls(name); };
+      rolls.onclick = open;
+      rolls.onkeydown = event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); open(event); } };
+      item.append(rolls);
+    }
     if (focused && host) {
       const figure = ChroniclePortraits.figure(portraitMap(), name);
       const moods = figure ? ChroniclePortraits.moods.filter(entry => entry !== 'neutral' && figure.moods[entry]) : [];
@@ -8712,7 +8733,7 @@ function renderCastStrip() {
   const list = $('cast-strip-list');
   if (strip.hidden) { list.replaceChildren(); return; }
   const active = list.contains?.(document.activeElement) ? document.activeElement : null;
-  const held = active && { name: active.closest('.cast-chip')?.dataset.name, eye: active.classList.contains('cast-eye') };
+  const held = active && { name: active.closest('.cast-chip')?.dataset.name, part: ['cast-eye', 'cast-rolls'].find(name => active.classList.contains(name)) ?? 'cast-face' };
   const cast = npcNames();
   list.replaceChildren(...(cast.length ? cast.map((name, index) => {
     const focused = Boolean(stageFocus && npcKey(stageFocus) === npcKey(name));
@@ -8735,9 +8756,15 @@ function renderCastStrip() {
     eye.setAttribute('aria-label', 'Players see ' + name);
     eye.title = focused ? 'In focus: players see them' : (shown ? 'Hide from players' : 'Show to players') + (index < 9 ? ' (Alt+Shift+' + (index + 1) + ')' : '');
     chip.append(face, eye);
+    if (quickSystem()) {
+      const rolls = playerButton('⚔', () => openQuickRolls(name), 'cast-rolls');
+      rolls.setAttribute('aria-label', 'Quick rolls for ' + name);
+      rolls.title = 'Quick rolls: attack, dodge, soak…';
+      chip.append(rolls);
+    }
     return chip;
   }) : [element('span', 'Nobody yet', 'hint')]));
-  if (held?.name) [...list.children].find(item => item.dataset.name === held.name)?.querySelector(held.eye ? '.cast-eye' : '.cast-face')?.focus();
+  if (held?.name) [...list.children].find(item => item.dataset.name === held.name)?.querySelector('.' + held.part)?.focus();
 }
 // The composer says who a Storyteller post will be spoken by, and lets the narrator take it back.
 function renderSpeakAs() {
@@ -8756,6 +8783,13 @@ function spokenByFocus(text) {
   return stageFocus + (stageMood ? ' (' + stageMood + ')' : '') + ': ' + text.replace(/\s*\r?\n\s*/gu, ' ');
 }
 $('speak-as').onclick = () => { speakAsFocus = !speakAsFocus; renderSpeakAs(); };
+// Alt+R: quick rolls for the NPC in focus (or the first in the scene).
+document.addEventListener?.('keydown', event => {
+  if (!host || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.code !== 'KeyR' || !quickSystem() || $('qr-dialog').open) return;
+  if (document.querySelector?.('dialog[open]')) return;
+  event.preventDefault();
+  openQuickRolls(stageFocus);
+});
 document.addEventListener?.('keydown', event => {
   if (!host || !event.altKey || event.ctrlKey || event.metaKey || !/^Digit[1-9]$/u.test(event.code) || !$('npc-stage') || $('npc-stage').hidden) return;
   const name = npcNames()[Number(event.code.slice(5)) - 1];
@@ -8914,6 +8948,7 @@ function showNpcMenu(npc, anchor) {
   const close = action => () => { panel.hidePopover(); action(); };
   const items = [playerButton('Edit', close(() => editNpc(npc)), 'ghost'),
   playerButton(ChroniclePortraits.figure(host.portraits, npc.name) ? 'Picture and moods' : 'Add picture', close(() => openPortraits(npc.name)), 'ghost')];
+  if (quickSystem()) items.push(playerButton('Quick rolls', close(() => openQuickRolls(npc.name)), 'ghost'));
   if (inVault(npc)) {
     const count = vaultLinkCount(npc);
     items.push(element('p', 'In the vault' + (count > 1 ? ' · in ' + count + ' chronicles' : ''), 'npc-menu-note'),
@@ -8944,6 +8979,182 @@ function showNpcMenu(npc, anchor) {
   if (box.bottom + 5 + panel.offsetHeight > document.documentElement.clientHeight) panel.style.top = Math.max(8, box.top - panel.offsetHeight - 5) + 'px';
   panel.querySelector('button')?.focus();
 }
+// NPC quick rolls (src/chronicle-combat.js): attack, damage, dodge, soak, initiative and saves in one click.
+let quickName = null;
+let quickBonus = null; // V20: { name, dice } extra damage dice from the last successful attack.
+const quickLog = [];
+function quickKey() { return key + 'qr-hidden'; }
+function quickSystem() { return host ? ChronicleCombat.systemOf(host.rules) : null; }
+function quickNpc() { return quickName ? ChronicleNpcs.find(host, quickName) ?? { name: quickName } : null; }
+// Who can be picked: the scene first, then active NPCs from the directory.
+function quickPeople() {
+  const seen = new Set(), scene = [], others = [];
+  for (const name of npcNames()) if (!seen.has(npcKey(name))) { seen.add(npcKey(name)); scene.push(name); }
+  for (const npc of ChronicleNpcs.sorted(host)) if (npc.status === 'active' && !seen.has(npcKey(npc.name))) { seen.add(npcKey(npc.name)); others.push(npc.name); }
+  return { scene, others };
+}
+function openQuickRolls(name = null) {
+  if (!host || !quickSystem()) return;
+  const { scene, others } = quickPeople();
+  const keep = quickName && [...scene, ...others].some(item => npcKey(item) === npcKey(quickName)) ? quickName : null;
+  quickName = name ?? keep ?? (stageFocus && scene.find(item => npcKey(item) === npcKey(stageFocus))) ?? scene[0] ?? others[0] ?? null;
+  try { $('qr-hidden').checked = localStorage.getItem(quickKey()) === 'on'; } catch { /* Off by default. */ }
+  $('qr-feedback').textContent = quickName ? '' : 'Put an NPC in the scene or add one to the NPC directory first.';
+  renderQuickRolls();
+  if (!$('qr-dialog').open) $('qr-dialog').showModal();
+  $('qr-actions').querySelector('button:not([disabled])')?.focus();
+}
+function renderQuickRolls() {
+  const system = quickSystem();
+  if (!host || !system) return;
+  const { scene, others } = quickPeople();
+  if (quickName && ![...scene, ...others].some(item => npcKey(item) === npcKey(quickName)) && !ChronicleNpcs.find(host, quickName)) quickName = null;
+  $('qr-scene').replaceChildren(...scene.slice(0, 12).map((name, index) => {
+    const chip = playerButton(name, () => { quickName = name; $('qr-feedback').textContent = ''; renderQuickRolls(); }, 'ghost small qr-chip');
+    chip.setAttribute('aria-pressed', String(npcKey(name) === npcKey(quickName ?? '')));
+    chip.prepend(stageFace(name, 'neutral', 'qr-face'));
+    if (index < 9) chip.title = 'Alt+' + (index + 1);
+    return chip;
+  }));
+  $('qr-scene').hidden = !scene.length;
+  const picker = $('qr-npc');
+  picker.replaceChildren(new Option(quickName ? '' : 'Choose an NPC…', ''));
+  picker.options[0].hidden = Boolean(quickName);
+  for (const [label, names] of [['In the scene', scene], ['NPC directory', others]]) {
+    if (!names.length) continue;
+    const group = document.createElement('optgroup');
+    group.label = label;
+    for (const name of names) group.append(new Option(name, name));
+    picker.append(group);
+  }
+  picker.value = quickName ?? '';
+  for (const label of $('qr-dialog').querySelectorAll('[data-system]')) label.hidden = label.dataset.system !== system;
+  const npc = quickNpc();
+  const shown = npc ? ChronicleCombat.view(npc, system) : null;
+  const notes = [];
+  if (shown?.ac != null) notes.push('AC ' + shown.ac);
+  if (shown?.weapon) notes.push(shown.weapon);
+  if (shown?.wound) notes.push(shown.wound.label + (shown.wound.penalty ? ' (' + shown.wound.penalty + ' dice)' : ''));
+  if (npc && system === 'v20' && npc.sheet) notes.push('Pools from the V20 sheet unless set under Stats');
+  if (npc?.profile?.pools) notes.push(npc.profile.pools);
+  if (shown && ![...shown.rows, ...shown.extra].some(row => row.value != null)) notes.push('No stats yet: open Stats below and fill in what you need');
+  $('qr-summary').textContent = notes.join(' · ');
+  const bonus = quickBonus && npc && npcKey(quickBonus.name) === npcKey(npc.name) ? quickBonus.dice : 0;
+  const rows = shown ? [...shown.rows, ...shown.extra] : [];
+  $('qr-actions').replaceChildren(...rows.map((row, index) => {
+    const button = playerButton('', () => quickRoll(row.id), 'qr-action');
+    const extra = row.id === 'damage' && bonus ? ' +' + bonus : '';
+    button.append(element('span', row.label + extra, 'qr-label'), element('small', ChronicleCombat.badge(system, row), 'qr-value'));
+    button.disabled = row.value == null;
+    button.title = (row.value == null ? 'Add a value under Stats' : row.hint || (row.from === 'stats' ? 'From the stat block' : '')) +
+      (extra ? '\nIncludes ' + bonus + ' extra dice from the last attack' : '') + (index < 9 ? '\nKey ' + (index + 1) : '');
+    if (row.id.startsWith('extra:')) button.dataset.extra = '';
+    return button;
+  }));
+  $('qr-log').replaceChildren(...quickLog.map(item => {
+    const line = element('li', '', item.hidden ? 'qr-hidden' : '');
+    line.append(element('strong', item.name + ' · ' + item.label), element('span', item.short));
+    if (item.hidden) line.append(element('small', 'Hidden'));
+    return line;
+  }));
+  renderQuickStats(npc, system);
+}
+function renderQuickStats(npc, system) {
+  $('qr-stats-box').hidden = !npc;
+  if (!npc) return;
+  $('qr-stats-name').textContent = npc.name;
+  $('qr-stats-hint').textContent = (ChronicleNpcs.find(host, npc.name) ? '' : npc.name + ' joins the NPC directory when you save. ') +
+    (system === 'v20' ? 'Dice pools. Leave a field empty to use the NPC’s V20 sheet, if it has one.' : 'Bonuses as in a stat block, damage like 1d8+3. Attack rolls damage along with it.');
+  const block = npc.combat?.[system] ?? {};
+  const fromSheet = system === 'v20' ? ChronicleCombat.sheetPools(npc.sheet) : {};
+  $('qr-stat-fields').replaceChildren(...ChronicleCombat.stats[system].map(field => {
+    const label = element('label', field.label);
+    const input = document.createElement('input');
+    input.name = field.key;
+    if (field.type) { input.maxLength = field.max; input.placeholder = field.type === 'dice' ? '1d8+3' : field.key === 'weapon' ? (system === 'v20' ? 'Knife (Str+1)' : 'Longsword') : ''; }
+    else Object.assign(input, { type: 'number', min: field.min, max: field.max, step: 1 });
+    if (!field.type && fromSheet[field.key]) input.placeholder = fromSheet[field.key].value + ' (sheet)';
+    input.value = block[field.key] ?? '';
+    label.append(input);
+    return label;
+  }));
+  const rows = [...(block.extra ?? []), {}].slice(0, ChronicleCombat.limits.extra);
+  $('qr-extra-rows').replaceChildren(...rows.map(item => {
+    const row = element('div', '', 'qr-extra-row');
+    const field = (name, value, attrs) => { const input = document.createElement('input'); input.dataset.field = name; Object.assign(input, attrs); input.value = value ?? ''; return input; };
+    row.append(field('name', item.name, { maxLength: ChronicleCombat.limits.name, placeholder: system === 'v20' ? 'Claws, Obfuscate…' : 'Bite, Multiattack…', ariaLabel: 'Name' }));
+    if (system === 'v20') row.append(field('pool', item.pool, { type: 'number', min: 1, max: 20, placeholder: 'Dice', ariaLabel: 'Dice pool' }),
+      field('difficulty', item.difficulty, { type: 'number', min: 2, max: 10, placeholder: 'Diff 6', ariaLabel: 'Difficulty' }));
+    else row.append(field('bonus', item.bonus, { type: 'number', min: -10, max: 30, placeholder: '+0', ariaLabel: 'Bonus' }),
+      field('damage', item.damage, { maxLength: 24, placeholder: 'Damage (optional)', ariaLabel: 'Damage' }));
+    return row;
+  }));
+}
+function readQuickStats(system) {
+  const block = {};
+  const number = input => input.value === '' ? undefined : input.valueAsNumber;
+  for (const field of ChronicleCombat.stats[system]) {
+    const input = $('qr-stat-fields').querySelector('[name="' + field.key + '"]');
+    block[field.key] = field.type ? input.value : number(input);
+  }
+  block.extra = [...$('qr-extra-rows').children].map(row => {
+    const get = name => row.querySelector('[data-field="' + name + '"]');
+    return system === 'v20' ? { name: get('name').value, pool: number(get('pool')), difficulty: number(get('difficulty')) }
+      : { name: get('name').value, bonus: number(get('bonus')), damage: get('damage').value };
+  }).filter(item => item.name.trim());
+  return block;
+}
+$('qr-stats').addEventListener('submit', event => {
+  event.preventDefault();
+  const system = quickSystem(), npc = quickNpc();
+  if (!npc || !system) return;
+  try {
+    const combat = ChronicleCombat.withBlock(npc.combat, system, readQuickStats(system));
+    setHost(ChronicleNpcs.save(host, npc.id ? { id: npc.id, combat: combat ?? null } : { name: npc.name, combat }, id()));
+    $('qr-feedback').textContent = 'Stats saved for ' + npc.name + '.';
+    renderQuickRolls();
+    if ($('npcs-dialog').open) renderNpcs();
+  } catch (error) { $('qr-feedback').textContent = error.message; }
+});
+function quickRoll(actionId) {
+  const system = quickSystem(), npc = quickNpc();
+  if (!host || !system || !npc) return;
+  $('qr-feedback').textContent = '';
+  try {
+    if (sessionMode === 'local' && ChronicleTurns.active(host)) throw Error('Finish the open turn first.');
+    const number = (input, fallback) => input.value === '' ? fallback : input.valueAsNumber;
+    const bonusDice = actionId === 'damage' && quickBonus && npcKey(quickBonus.name) === npcKey(npc.name) ? quickBonus.dice : 0;
+    const options = system === 'v20'
+      ? { difficulty: actionId.startsWith('extra:') && $('qr-difficulty').valueAsNumber === 6 ? undefined : number($('qr-difficulty'), 6), dice: number($('qr-dice'), 0), bonusDice }
+      : { mode: $('qr-mode').value, dc: number($('qr-dc'), null), bonus: number($('qr-bonus'), 0) };
+    const request = ChronicleCombat.plan(npc, system, actionId, options);
+    const result = ChronicleCombat.roll(request);
+    const hidden = $('qr-hidden').checked;
+    const rollId = id();
+    const receipt = { type: 'npc-roll@1', requestId: rollId, rng: 'Web Crypto getRandomValues', request: { ...(npc.id ? { npcId: npc.id } : {}), action: actionId, options }, result };
+    commit({ id: rollId, kind: 'roll', author: 'Storyteller', text: ChronicleCombat.format(result), audience: hidden ? '' : $('audience').value, receipt, ...(hidden ? { storytellerOnly: true } : {}) });
+    if (actionId === 'damage') quickBonus = null;
+    if (system === 'v20' && actionId === 'attack') quickBonus = ChronicleCombat.extraDamage(result) ? { name: npc.name, dice: ChronicleCombat.extraDamage(result) } : null;
+    quickLog.unshift({ name: npc.name, label: result.label, short: ChronicleCombat.short(result), hidden });
+    quickLog.length = Math.min(quickLog.length, 8);
+    renderQuickRolls();
+  } catch (error) { $('qr-feedback').textContent = error.message; }
+}
+$('qr-npc').onchange = () => { quickName = $('qr-npc').value || null; $('qr-feedback').textContent = ''; renderQuickRolls(); };
+$('qr-hidden').onchange = () => { try { localStorage.setItem(quickKey(), $('qr-hidden').checked ? 'on' : 'off'); } catch { /* This tab only. */ } };
+$('qr-dialog').addEventListener('keydown', event => {
+  if (event.ctrlKey || event.metaKey || ['INPUT', 'SELECT', 'TEXTAREA'].includes(event.target?.tagName)) return;
+  const digit = /^Digit([1-9])$/u.exec(event.code ?? '')?.[1];
+  if (!digit) return;
+  event.preventDefault();
+  if (event.altKey) {
+    const name = quickPeople().scene[Number(digit) - 1];
+    if (name) { quickName = name; renderQuickRolls(); }
+    return;
+  }
+  $('qr-actions').children[Number(digit) - 1]?.click();
+});
+$('roll-npc-quick').onclick = () => { showDice(false); openQuickRolls(); };
 function toggleNpcScene(name) {
   try {
     if (inScene(name)) {
@@ -9394,6 +9605,11 @@ function renderCombat() {
     name.append(element('strong', String(item.total)), element('span', ' ' + item.name), element('small', ' rating ' + item.rating + ' + roll ' + item.roll));
     const tools = element('div', '', 'button-row');
     if (item.sheetId && supports(host, 'health')) tools.append(playerButton('Health', () => openHealth(item.sheetId), 'ghost small'));
+    if (!item.sheetId && quickSystem()) {
+      const rolls = playerButton('Rolls', () => { $('combat-dialog').close(); openQuickRolls(item.name); }, 'ghost small');
+      rolls.setAttribute('aria-label', 'Quick rolls for ' + item.name);
+      tools.append(rolls);
+    }
     const remove = playerButton('Remove', () => { if (changeDesk(table => ChronicleTools.removeCombatant(table, item.id), 'combat-feedback')) afterCombatChange(); }, 'ghost small');
     remove.setAttribute('aria-label', 'Remove ' + item.name + ' from the fight');
     tools.append(remove);
@@ -9409,6 +9625,12 @@ function readNpcFighter(nameKey, ratingKey) {
   $(nameKey).value = '';
   return { name, rating, sheetId: '' };
 }
+// An NPC with an initiative value in their quick-roll stats (or V20 sheet) brings it along.
+for (const [nameKey, ratingKey] of [['combat-npc-name', 'combat-npc-rating'], ['combat-add-name', 'combat-add-rating']]) $(nameKey).addEventListener('change', () => {
+  const npc = host && quickSystem() === 'v20' ? ChronicleNpcs.find(host, $(nameKey).value) : null;
+  const rating = npc ? ChronicleCombat.view(npc, 'v20').rows.find(row => row.id === 'initiative')?.value : null;
+  if (Number.isInteger(rating)) $(ratingKey).value = String(rating);
+});
 $('combat-npc-form').addEventListener('submit', event => {
   event.preventDefault();
   try { combatNpcs.push(readNpcFighter('combat-npc-name', 'combat-npc-rating')); $('combat-feedback').textContent = ''; renderCombat(); }
@@ -9454,6 +9676,12 @@ function renderCombatBar() {
   }));
   $('combat-bar-next').hidden = !host;
   $('combat-bar-manage').hidden = !host;
+  // An NPC's turn: their quick rolls are one click away.
+  const current = state.order[state.turn];
+  $('combat-bar-rolls').hidden = !(host && current && !current.sheetId && quickSystem());
+  $('combat-bar-rolls').textContent = '⚔ ' + (current?.name ?? '');
+  $('combat-bar-rolls').title = current ? 'Quick rolls for ' + current.name : '';
+  $('combat-bar-rolls').onclick = () => { if (current) openQuickRolls(current.name); };
 }
 
 // "Your turn": a banner and a soft chime on the player's screen.

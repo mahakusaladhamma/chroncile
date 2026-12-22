@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ChronicleDesk">
 <meta name="chronicledesk-metered-key" content="">
-<link rel="stylesheet" href="./src/desk.css?v=0.1.31">
+<link rel="stylesheet" href="./src/desk.css?v=0.1.32">
 </head>
 <body>
 <header class="masthead">
@@ -186,7 +186,7 @@
       <section id="combat-bar" class="combat-bar" aria-labelledby="combat-bar-round" hidden>
         <strong id="combat-bar-round"></strong>
         <ol id="combat-bar-order" class="combat-bar-order" aria-label="Initiative order"></ol>
-        <span class="combat-bar-tools"><button type="button" id="combat-bar-next" class="primary small">Next turn</button><button type="button" id="combat-bar-manage" class="ghost small">Manage</button></span>
+        <span class="combat-bar-tools"><button type="button" id="combat-bar-rolls" class="ghost small" hidden>⚔ Rolls</button><button type="button" id="combat-bar-next" class="primary small">Next turn</button><button type="button" id="combat-bar-manage" class="ghost small">Manage</button></span>
       </section>
       <section id="sound-ask" class="turn-signal sound-ask" role="status" hidden>
         <span id="sound-ask-text"></span>
@@ -580,6 +580,7 @@
     <form id="roll" aria-label="Roll dice">
       <div id="roll-body">
       <p id="roll-audience" class="roll-audience"></p>
+      <button type="button" id="roll-npc-quick" class="ghost small roll-npc-quick" hidden>NPC quick rolls: attack, dodge, soak…</button>
       <div id="roll-sheet-row" hidden>
         <label for="roll-sheet">Roll from</label>
         <select id="roll-sheet"></select>
@@ -1180,6 +1181,37 @@
       <div class="button-row"><button type="button" class="ghost" id="net-cancel">Cancel</button><button class="primary" id="net-save">Save</button></div>
     </form>
   </dialog>
+  <dialog id="qr-dialog" class="table-dialog qr-dialog" aria-labelledby="qr-title">
+    <header class="dialog-header">
+      <div><p class="dialog-kicker">Storyteller</p><h2 id="qr-title">NPC quick rolls</h2></div>
+      <button type="button" class="dialog-close" data-dismiss aria-label="Close NPC quick rolls" title="Close (Esc)">&times;</button>
+    </header>
+    <div class="qr-who">
+      <div id="qr-scene" class="qr-scene" role="group" aria-label="NPCs in the scene"></div>
+      <label class="qr-pick">NPC<select id="qr-npc"></select></label>
+    </div>
+    <p id="qr-summary" class="hint qr-summary"></p>
+    <div id="qr-actions" class="qr-actions" role="group" aria-label="Quick rolls"></div>
+    <div class="qr-options">
+      <label data-system="v20">Difficulty<input id="qr-difficulty" type="number" min="2" max="10" value="6"></label>
+      <label data-system="v20">Dice ±<input id="qr-dice" type="number" min="-10" max="10" value="0" title="Multiple actions, cover, a good weapon: dice to add or take away"></label>
+      <label data-system="dnd5e">Roll<select id="qr-mode"><option value="normal">Normal</option><option value="advantage">Advantage</option><option value="disadvantage">Disadvantage</option></select></label>
+      <label data-system="dnd5e">Target AC / DC<input id="qr-dc" type="number" min="1" max="40" placeholder="—"></label>
+      <label data-system="dnd5e">Bonus<input id="qr-bonus" type="number" min="-20" max="20" value="0"></label>
+      <label class="check"><input id="qr-hidden" type="checkbox"> Hidden roll: only you see it</label>
+    </div>
+    <p id="qr-feedback" class="hint" role="status"></p>
+    <ol id="qr-log" class="qr-log" aria-label="Recent quick rolls"></ol>
+    <details id="qr-stats-box" class="qr-stats-box">
+      <summary>Stats for <span id="qr-stats-name">this NPC</span></summary>
+      <p id="qr-stats-hint" class="hint"></p>
+      <form id="qr-stats" class="qr-stats">
+        <div id="qr-stat-fields" class="qr-stat-fields"></div>
+        <fieldset class="qr-extra"><legend>Own quick rolls</legend><div id="qr-extra-rows"></div></fieldset>
+        <div class="button-row"><span class="npc-form-gap"></span><button id="qr-stats-save" class="primary small">Save stats</button></div>
+      </form>
+    </details>
+  </dialog>
   <dialog id="npcs-dialog" class="table-dialog npcs-dialog" aria-labelledby="npcs-title">
     <header class="dialog-header">
       <div><p class="dialog-kicker">Storyteller</p><h2 id="npcs-title">NPCs</h2></div>
@@ -1773,23 +1805,23 @@
 <script src="./src/narration-audit.js?v=0.1.8" defer></script>
 <script src="./src/archive-scene.js?v=0.1.8" defer></script>
 <script src="./src/scene-log.js?v=0.1.8" defer></script>
-<script src="./src/chronicle-turns.js?v=0.1.13" defer></script>
+<script src="./src/chronicle-turns.js?v=0.1.14" defer></script>
 <script src="./src/chronicle-map.js?v=0.1.9" defer></script>
 <script src="./src/chronicle-world.js?v=0.1.9" defer></script>
 <script src="./src/beepbox-synth.js?v=4.2.0" defer></script>
 <script src="./src/chronicle-songs.js?v=0.1.9" defer></script>
 <script src="./src/chronicle-audio.js?v=0.1.9" defer></script>
 <script src="./src/chronicle-tools.js?v=0.1.9" defer></script>
-<script src="./src/chronicle-npcs.js?v=0.1.28" defer></script>
+<script src="./src/chronicle-npcs.js?v=0.1.29" defer></script>
 <script src="./src/chronicle-lore.js?v=0.1.28" defer></script>
 <script src="./src/chronicle-cast.js?v=0.1.1" defer></script>
-<script src="./src/cast-ui.js?v=0.1.1" defer></script>
+<script src="./src/cast-ui.js?v=0.1.2" defer></script>
 <script src="./src/chronicle-changes.js?v=0.1.28" defer></script>
-<script src="./src/chronicle-import.js?v=0.1.28" defer></script>
+<script src="./src/chronicle-import.js?v=0.1.29" defer></script>
 <script src="./src/chronicle-canon.js?v=0.1.8" defer></script>
 <script src="./src/chronicle-portraits.js?v=0.1.8" defer></script>
 <script src="./src/chronicle-storage.js?v=0.1.9" defer></script>
-<script src="./src/chronicle-backup.js?v=0.1.29" defer></script>
+<script src="./src/chronicle-backup.js?v=0.1.30" defer></script>
 <script src="./src/chronicle-wheel.js?v=0.1.8" defer></script>
 <script src="./src/chronicle-netlog.js?v=0.1.8" defer></script>
 <script src="./src/chronicle-vault.js?v=0.1.1" defer></script>
@@ -1800,6 +1832,7 @@
 <script src="./src/v20-mechanics.js?v=0.1.11" defer></script>
 <script src="./src/freeform-system.js?v=0.1.8" defer></script>
 <script src="./src/dnd5e-rules.js?v=0.1.8" defer></script>
+<script src="./src/chronicle-combat.js?v=0.1.0" defer></script>
 <script src="./src/dnd5e-system.js?v=0.1.8" defer></script>
 <script src="./src/addon-phone.js?v=0.1.9" defer></script>
 <script src="./src/v20-creation.js?v=0.1.9" defer></script>
@@ -1810,7 +1843,7 @@
 <script src="./src/scene-editor.js?v=2" defer></script>
 <script src="./src/lobby-code.js?v=1" defer></script>
 <script src="./src/lobby-qr.js?v=1" defer></script>
-<script src="./src/desk.js?v=0.1.32" defer></script>
+<script src="./src/desk.js?v=0.1.33" defer></script>
 <script src="./src/llm-lab.js?v=0.1.8" defer></script>
 </body>
 </html>

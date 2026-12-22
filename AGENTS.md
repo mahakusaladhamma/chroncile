@@ -48,6 +48,7 @@ icons/, manifest.webmanifest, sw.js   PWA (Service Worker cacht nur die Shell �
 | Telefon (Kontakte, SMS, Anrufe, Gruppenchats) | `src/addon-phone.js` |
 | **Stadtkarte** (Orte, Routen, Reisezeit) | `src/chronicle-map.js`, `src/chronicle-world.js` |
 | **NSC-Verzeichnis**, Bühne/Fokus | `src/chronicle-npcs.js`, `src/chronicle-portraits.js` |
+| **NSC-Schnellwürfe** (Angriff, Schaden, Ausweichen, Soak, Initiative, Rettungswürfe) | `src/chronicle-combat.js` (rein: Statblock `npc.combat.v20`/`.dnd5e`, Pools aus V20-Bogen, plan/roll/format), UI in `desk.js` (`openQuickRolls`, `quickRoll`, Dialog `#qr-dialog`; nicht verwechseln mit dem Initiative-Tracker `openCombat`/`#combat-dialog` in `chronicle-tools.js`, der pro NSC-Zeile einen Rolls-Knopf hat); Beleg `npc-roll@1`; versteckte Würfe per `entry.storytellerOnly` |
 | **Vault** (Charaktere/NSCs über Chroniken hinweg, Live-Link) | `src/chronicle-vault.js` (rein: capture/pull/push; zeitabhängiger Zustand pro Chronik in `states` mit Zeitstempel), Store und UI in `desk.js` (`syncVault` in `setHost`, `pullVault` in `openHost`, `openVault`); eigene IndexedDB `chronicledesk-vault` |
 | **Musik** und Soundeffekte | `src/chronicle-audio.js`, `chronicle-songs.js`, `beepbox-synth.js`, `music/compose.mjs` |
 | JSON-Import (Orte, Szenen, Kontakte, NSCs …) | `src/chronicle-import.js` |
@@ -89,7 +90,7 @@ Logik-Module sind möglichst rein (Tabelle rein, neue Tabelle raus); `desk.js` s
 - Fantasy 5e heißt „Fantasy 5e (SRD)“, Markenname bewusst vermieden; CC-BY-Hinweis beibehalten.
   Keine urheberrechtlich geschützten V20-Buchtexte ins Repo (Regelkorpus bleibt lokal).
 - Website-Farbpaletten in `site/site.css` spiegeln `src/desk.css`; ändert sich eine, die andere mitziehen.
-- Vor jedem Commit `node --test test/*.test.cjs` laufen lassen (383 Tests, alle grün).
+- Vor jedem Commit `node --test test/*.test.cjs` laufen lassen (392 Tests, alle grün).
 
 ## Desktop und Release
 

@@ -421,6 +421,7 @@ const CastUI = (() => {
       actions.append(btn('Portrait', () => openPortraits(n.name)));
       if (supports(host,'trait-rolls')) actions.append(btn('V20 sheet', () => openNpcSheet(npc)),btn('Roll', () => roll(npc)));
       else actions.append(btn('Dice', () => { $('cast-dialog').close(); showDice(true); }));
+      if (ChronicleCombat.systemOf(host.rules)) actions.append(btn('Quick rolls', () => { $('cast-dialog').close(); openQuickRolls(npc.name); }));
       if (hasAddon(host,'phone')) {
         const contact = npcContact(n.name);
         actions.append(btn(contact ? 'Conversation' : 'Add to phone', () => {
